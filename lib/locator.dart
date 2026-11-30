@@ -630,7 +630,6 @@ class AppLocator {
         openHome: (context) => context.goNamed(WalletRoute.walletHome.name),
         openPayjoinSettings: (context) =>
             context.pushNamed(SettingsRoute.payjoinSettings.name),
-        successAnimation: AssetImage(Assets.animations.successTick.path),
         orderSwapUnderReview: (order) =>
             OrderSwapUnderReviewCard(orderSwap: order),
       ),
