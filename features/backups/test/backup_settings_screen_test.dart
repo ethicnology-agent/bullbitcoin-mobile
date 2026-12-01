@@ -57,4 +57,20 @@ void main() {
 
     expect(opens, 1);
   });
+
+  for (final available in [true, false]) {
+    testWidgets('the RecoverBull entry is ${available ? 'shown' : 'hidden'} '
+        'when RecoverBull is ${available ? 'available' : 'off'} (R3)', (
+      tester,
+    ) async {
+      await pumpScreen(tester, recoverBullAvailable: available);
+      await tester.pump();
+
+      expect(
+        find.text('Recoverbull'),
+        available ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Money backup'), findsOneWidget);
+    });
+  }
 }
