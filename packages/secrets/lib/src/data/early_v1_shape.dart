@@ -26,6 +26,21 @@ Future<bool> hasLastViewColumn(SecretsDatabase database) async {
   return column.isNotEmpty;
 }
 
+/// Whether the file keeps a failure counter per credential. Development files
+/// written before it kept one counter for the whole installation; schema v1
+/// is unpublished, so such a file is refused, never adapted, and the
+/// development install is reset.
+Future<bool> hasCredentialCounters(SecretsDatabase database) async {
+  final rows = await database.customSelect('''
+      SELECT
+        EXISTS (SELECT 1 FROM pragma_table_info('credentials')
+                WHERE name = 'failed_attempts') AS counters,
+        EXISTS (SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'credential_skips') AS skips
+      ''').getSingle();
+  return rows.read<int>('counters') == 1 && rows.read<int>('skips') == 1;
+}
+
 /// Adds `last_view_id` once, only when missing, under the admission the
 /// foreground opener already holds. Nothing is reset. Another foreground
 /// connection may add it first: that leaves the guard satisfied, and a busy

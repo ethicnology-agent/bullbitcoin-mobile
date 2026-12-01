@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/key_derivators/argon2.dart';
 
@@ -23,8 +24,16 @@ abstract final class AccessVerifier {
     );
   }
 
-  static Future<Uint8List> derive(String candidate, Uint8List salt) =>
-      Isolate.run(() => _derive(candidate, salt));
+  /// Derivations started in this isolate, so a test can check that two
+  /// outcomes cost the same work. It counts calls and holds nothing else.
+  @visibleForTesting
+  static int get derivations => _derivations;
+  static var _derivations = 0;
+
+  static Future<Uint8List> derive(String candidate, Uint8List salt) {
+    _derivations++;
+    return Isolate.run(() => _derive(candidate, salt));
+  }
 
   static bool supports({
     required String storedScheme,

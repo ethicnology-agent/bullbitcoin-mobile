@@ -194,6 +194,7 @@ void main() {
   test('refuses an import receipt if the persisted cooldown differs', () async {
     _createSource(source);
     final keychain = OwnerKeychain();
+    expect(await keychain.write(OwnerKey.pin, '1234'), isA<Ok>());
     final deadline = DateTime.now().add(const Duration(minutes: 1));
     final epoch = deadline.millisecondsSinceEpoch.toString();
     expect(await keychain.write(OwnerKey.attempts, '4'), isA<Ok>());
@@ -207,9 +208,9 @@ void main() {
       );
       final store = (opened as Ok<InventoryStore, DatabaseOpenFailure>).value;
       await store.database.customStatement('''
-        CREATE TRIGGER mutate_cooldown AFTER INSERT ON access_state
+        CREATE TRIGGER mutate_cooldown AFTER INSERT ON credentials
         BEGIN
-          UPDATE access_state SET locked_until = NULL;
+          UPDATE credentials SET locked_until = NULL;
         END
       ''');
       await store.close();

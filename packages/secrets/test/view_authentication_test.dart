@@ -197,40 +197,5 @@ void _suite() {
         'Bravo',
       ]);
     });
-
-    test('dissociating gives the view a new row, and a later rotation of '
-        'either leaves the other', () async {
-      authority.grant('b');
-      ok(await inventory.dissociateView());
-      ok(await inventory.setCredential('3333'));
-      await inventory.lock();
-      expect((await authenticate('1111')).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ]);
-      await inventory.lock();
-      expect((await authenticate('3333')).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-    });
-
-    test('rotating it moves every view that shares it, a dissociated view '
-        'keeps its own PIN', () async {
-      authority.grant('c');
-      ok(await inventory.dissociateView());
-      authority.grant('b');
-      ok(await inventory.setCredential('5555'));
-      await inventory.lock();
-      expect((await authenticate("5555")).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-      await inventory.lock();
-      expect((await authenticate("1111")).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ]);
-    });
   });
 }

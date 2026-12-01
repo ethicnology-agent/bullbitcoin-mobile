@@ -20,6 +20,8 @@ import 'package:secrets/src/data/data.dart'
 import '../data/access_repository.dart';
 import '../data/ark_notify_policy.dart';
 import '../data/backup_guard.dart';
+import '../data/credential_ledger.dart';
+import '../data/view_format.dart' show multiViewSupported;
 import '../data/derivation_repository.dart';
 import '../data/inventory_import.dart';
 import '../data/inventory_repository.dart';
@@ -97,9 +99,23 @@ final class SecretsInventory implements WalletInventory {
   var _openedViews = <ViewSummary>[];
   var _epoch = 0;
 
-  SecretsInventory._(this._store, this._access, this._guard, this._authority)
-    : _wallets = InventoryRepository(_store.database),
-      _administration = ViewAdministrationRepository(_store.database, _guard),
+  /// The credentials the live session opened: those an authentication matched
+  /// and those it wrote itself. A proposed PIN is compared, with accounting,
+  /// against every other credential. Empty while locked.
+  var _openedCredentials = <String>{};
+
+  SecretsInventory._(
+    this._store,
+    this._access,
+    this._guard,
+    CredentialLedger ledger,
+    this._authority,
+  ) : _wallets = InventoryRepository(_store.database),
+      _administration = ViewAdministrationRepository(
+        _store.database,
+        _guard,
+        ledger,
+      ),
       _derivations = DerivationRepository(_store.database) {
     _authority.bindMemberships(_seedsOf);
   }
@@ -158,7 +174,8 @@ final class SecretsInventory implements WalletInventory {
           return Err(inventoryReadinessFailure(failure));
         }
         final guard = BackupGuard(backupVerification, value.database);
-        final access = AccessRepository(value.database, guard);
+        final ledger = CredentialLedger(value.database);
+        final access = AccessRepository(value.database, guard, ledger);
         switch (await access.protectionAtOpen()) {
           case Err(:final failure):
             await value.close();
@@ -168,6 +185,7 @@ final class SecretsInventory implements WalletInventory {
               value,
               access,
               guard,
+              ledger,
               authority,
             );
             if (protected) return Ok(inventory);
@@ -221,8 +239,11 @@ final class SecretsInventory implements WalletInventory {
       _unlocked ? OpenedViews._(this, _epoch) : null;
 
   /// Presents [candidate] to every credential at once and opens the views it
-  /// unlocks. One guess is one attempt, whatever the number of credentials.
-  /// The result names the views opened and nothing about the others.
+  /// unlocks. Each credential keeps its own counter: a credential in its
+  /// cooldown is not compared, a miss counts against every credential
+  /// compared, and a match forgives the matching credentials only. The result
+  /// names the views opened and nothing about the others; with several views
+  /// supported it shows no attempt count.
   ///
   /// Authenticating inside a live session adds the views the credential opens
   /// and keeps the view in use and its handles. Only a locked inventory starts
@@ -252,6 +273,10 @@ final class SecretsInventory implements WalletInventory {
           return const Err(inventorySessionChangedFailure);
         }
         if (wasLocked) _epoch++;
+        _openedCredentials = {
+          if (!wasLocked) ..._openedCredentials,
+          ...value.credentials,
+        };
         _mergeOpened(value.opened);
         final opened = OpenedViews._(this, _epoch);
         if (chosen != null) await _startSession(chosen);
@@ -350,6 +375,7 @@ final class SecretsInventory implements WalletInventory {
     _session++;
     _epoch++;
     _openedViews = <ViewSummary>[];
+    _openedCredentials = <String>{};
     final pending = inventoryWritesSettled();
     _pendingDrain = pending;
     _authority.revoke();
@@ -387,40 +413,80 @@ final class SecretsInventory implements WalletInventory {
     });
   }
 
-  /// The secrets of the active view without a tested backup, by the same rule
-  /// that protecting the view applies. Empty means the view can be protected;
-  /// a view holding only watch-only wallets has no seed to prove (D95) and is
-  /// still not backed up. Read only: [setCredential] decides again under the
-  /// write lock.
+  /// The secrets [setCredential] would have to prove, by the same rule. A
+  /// first PIN protects every view, so it covers the secrets of every view;
+  /// once a PIN exists, those of the active view. Empty means the PIN can be
+  /// set; a view holding only watch-only wallets has no seed to prove (D95)
+  /// and is still not backed up. Read only: [setCredential] decides again
+  /// under the write lock.
   @useResult
   Future<Result<List<Fingerprint>, SecretFailure>> unbackedSecrets() =>
       _inSession((_, view) => _access.unbackedSecrets(view));
 
-  /// Protect the active view, or replace its PIN, from an authenticated
-  /// foreground session. Protecting needs a tested backup of every secret the
-  /// view holds, judged by the verifier bound at composition.
+  /// Sets the first PIN, which protects every view at once, or changes the
+  /// PIN of the active view for every view that shares it, from an
+  /// authenticated foreground session. A first PIN needs a tested backup of
+  /// every secret it protects, judged by the verifier bound at composition.
+  ///
+  /// A changed PIN is compared like an unlock entry against the credentials
+  /// this session did not open, and joins the one it matches; the session does
+  /// not gain that credential's other views.
   @useResult
   Future<Result<void, SecretFailure>> setCredential(String candidate) =>
       _inSession(
-        (_, view) => _access.replaceCredential(candidate, view),
+        (session, view) async => _granted(
+          session,
+          await _access.setCredential(
+            candidate,
+            view,
+            opened: _openedCredentials,
+          ),
+        ),
         preserveCommittedCommand: true,
       );
 
-  /// Gives the active view a credential of its own with the PIN it already
-  /// has, so rotating or removing either no longer moves the other. No effect
-  /// on a view that does not share one.
+  /// Remove access protection from an authenticated foreground session. A
+  /// build that supports several views refuses with
+  /// [PinRemovalRefusedFailure]: protection is all or none.
   @useResult
-  Future<Result<void, SecretFailure>> dissociateView() => _inSession(
-    (_, view) => _access.dissociate(view),
+  Future<Result<void, SecretFailure>> removeCredential() => _inSession(
+    (session, view) async =>
+        _refreshed(session, await _access.removeCredential(view)),
     preserveCommittedCommand: true,
   );
 
-  /// Remove access protection from an authenticated foreground session.
-  @useResult
-  Future<Result<void, SecretFailure>> removeCredential() => _inSession(
-    (_, view) => _access.replaceCredential(null, view),
-    preserveCommittedCommand: true,
-  );
+  /// Records [result]'s credentials as opened by this session and refreshes
+  /// the summaries of the views it opened, without adding any.
+  /// [session] is the generation the command ran in: a lock that landed
+  /// meanwhile already cleared the session's state, which nothing refills.
+  Future<Result<void, SecretFailure>> _granted(
+    int session,
+    Result<Set<String>, SecretFailure> result,
+  ) async {
+    switch (result) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        if (session == _session) {
+          _openedCredentials = {..._openedCredentials, ...value};
+        }
+        return _refreshed(session, const Ok(null));
+    }
+  }
+
+  Future<Result<void, SecretFailure>> _refreshed(
+    int session,
+    Result<void, SecretFailure> result,
+  ) async {
+    if (result is Err || session != _session) return result;
+    final views = await _access.summariesOf([
+      for (final view in _openedViews) view.id,
+    ]);
+    if (views case Ok(:final value) when session == _session) {
+      _openedViews = List.unmodifiable(value);
+    }
+    return result;
+  }
 
   /// Permit background sync to read the active view's descriptors while locked.
   @useResult

@@ -47,8 +47,37 @@ class Credentials extends Table {
   TextColumn get params => text()();
   BlobColumn get verifier => blob()();
 
+  /// Entries compared against this credential and refused since it last
+  /// matched. Each credential keeps its own count, so a PIN that opens some
+  /// views never forgives the guesses spent on another.
+  IntColumn get failedAttempts => integer().withDefault(const Constant(0))();
+
+  /// Wall-clock end of this credential's cooldown, bounded when read.
+  IntColumn get lockedUntil => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => ['CHECK (failed_attempts >= 0)'];
+}
+
+/// Credentials a proposed PIN could not be compared against because they were
+/// in their cooldown when [credentialId] was written. The comparison owed is
+/// charged the next time an unlock matches [credentialId].
+class CredentialSkips extends Table {
+  @internal
+  CredentialSkips();
+
+  @ReferenceName('recordedSkips')
+  TextColumn get credentialId =>
+      text().references(Credentials, #id, onDelete: KeyAction.cascade)();
+  @ReferenceName('skippedBy')
+  TextColumn get skippedId =>
+      text().references(Credentials, #id, onDelete: KeyAction.cascade)();
+
+  @override
+  Set<Column> get primaryKey => {credentialId, skippedId};
 }
 
 @DataClassName('AccessViewRow')
@@ -85,8 +114,6 @@ class AccessState extends Table {
   AccessState();
 
   IntColumn get singleton => integer()();
-  IntColumn get failedAttempts => integer()();
-  IntColumn get lockedUntil => integer().nullable()();
   TextColumn get importReceipt => text()();
 
   /// The view opened last, so the next opening starts there. A memory, never a
@@ -98,14 +125,19 @@ class AccessState extends Table {
   Set<Column> get primaryKey => {singleton};
 
   @override
-  List<String> get customConstraints => [
-    'CHECK (singleton = 1)',
-    'CHECK (failed_attempts >= 0)',
-  ];
+  List<String> get customConstraints => ['CHECK (singleton = 1)'];
 }
 
 @DriftDatabase(
-  tables: [Wallets, Derivations, Credentials, Views, ViewMembers, AccessState],
+  tables: [
+    Wallets,
+    Derivations,
+    Credentials,
+    CredentialSkips,
+    Views,
+    ViewMembers,
+    AccessState,
+  ],
 )
 final class SecretsDatabase extends $SecretsDatabase {
   @internal

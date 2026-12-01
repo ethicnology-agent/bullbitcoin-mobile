@@ -5,7 +5,9 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
 import '../domain/domain.dart';
+import 'access_repository.dart' show Refused, everyViewSecrets, refusing;
 import 'backup_guard.dart';
+import 'credential_ledger.dart';
 import 'boundary.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
@@ -20,27 +22,36 @@ import 'view_format.dart' show multiViewSupported;
 final class ViewAdministrationRepository {
   final SecretsDatabase _database;
   final BackupGuard _guard;
+  final CredentialLedger _ledger;
 
   @internal
-  const ViewAdministrationRepository(this._database, this._guard);
+  const ViewAdministrationRepository(this._database, this._guard, this._ledger);
 
-  /// Makes a view with no credential, holding the given members of [source].
-  /// Each member must already belong to [source]: the source view is the
+  /// Makes a view holding the given members of [source], protected as
+  /// [protection] says, in one transaction: the view, its members, the
+  /// credentials and the backup decision commit together or not at all. Each
+  /// member must already belong to [source]: the source view is the
   /// authorized capability for what it shares.
-  Future<Result<ViewSummary, SecretFailure>> create({
+  ///
+  /// A PIN of the view's own is a proposal compared against the credentials
+  /// outside [opened]; a new view with one starts with background off.
+  /// Returns the view and the credentials the session now holds.
+  Future<Result<({ViewSummary view, Set<String> credentials}), SecretFailure>>
+  create({
     required String source,
     required String name,
     required Set<Fingerprint> secrets,
     required Set<String> publicWallets,
+    required ViewProtection protection,
+    required Set<String> opened,
   }) async {
     // A build that supports one view never writes a second: the file would
     // then be unreadable to the next start of that same build.
     if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
-    SecretFailure? refused;
     final id = _newId();
-    final result = await boundary(
+    return refusing(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
         final held = await _members(source);
@@ -49,9 +60,26 @@ final class ViewAdministrationRepository {
           for (final wallet in publicWallets) 'wallet:$wallet',
         ];
         if (!wanted.every(held.contains)) {
-          refused = secretNotInViewFailure;
-          return false;
+          throw const Refused(secretNotInViewFailure);
         }
+        await _ledger.checkAllOrNone();
+        final views = await _database.select(_database.views).get();
+        final sourceRow = views.where((view) => view.id == source);
+        if (sourceRow.isEmpty) throw const _NoSuchView();
+        final inherited = sourceRow.first.credentialId;
+        final protectedNow = inherited != null;
+        final guarded = switch (protection) {
+          InheritedProtection() =>
+            protectedNow ? secrets : const <Fingerprint>{},
+          EveryViewProtection() || SplitProtection() when !protectedNow => {
+            ...await everyViewSecrets(_database),
+            ...secrets,
+          },
+          OwnProtection() when protectedNow => secrets,
+          _ => throw const Refused(ViewProtectionConflictFailure()),
+        };
+        final refusal = await _guard.require(guarded);
+        if (refusal != null) throw Refused(refusal);
         await _database
             .into(_database.views)
             .insert(ViewsCompanion.insert(id: id, name: clean));
@@ -60,20 +88,88 @@ final class ViewAdministrationRepository {
               .into(_database.viewMembers)
               .insert(ViewMembersCompanion.insert(viewId: id, member: member));
         }
-        return wanted.isNotEmpty;
-      }, catalogueChanged: (changed) => changed),
+        final granted = <String>{};
+        Future<String> settle(String pin, Set<String> session) async {
+          final written = await _ledger.settle(
+            await _ledger.propose(pin, session),
+          );
+          if (written.granted) granted.add(written.id);
+          return written.id;
+        }
+
+        final String? own;
+        switch (protection) {
+          case InheritedProtection():
+            own = inherited;
+          case EveryViewProtection(:final pin):
+            own = await settle(pin, opened);
+            await _protectEveryView(own, except: id);
+          case SplitProtection(:final everyView, own: final pin):
+            final every = await settle(everyView, opened);
+            await _protectEveryView(every, except: id);
+            own = await settle(pin, {...opened, ...granted});
+          case OwnProtection(:final pin):
+            own = await settle(pin, opened);
+        }
+        final separate =
+            protection is SplitProtection || protection is OwnProtection;
+        await (_database.update(
+          _database.views,
+        )..where((view) => view.id.equals(id))).write(
+          ViewsCompanion(
+            credentialId: Value(own),
+            backgroundEnabled: Value(!separate),
+          ),
+        );
+        await _ledger.checkAllOrNone();
+        return (
+          view: ViewSummary(
+            id: ViewId(id),
+            name: clean,
+            isProtected: own != null,
+            backgroundEnabled: !separate,
+          ),
+          credentials: granted,
+          changed: wanted.isNotEmpty,
+        );
+      }, catalogueChanged: (created) => created.changed),
       orElse: StoreSecretFailure.new,
-    );
-    if (refused case final refusal?) return Err(refusal);
-    return result.map(
-      (_) => ViewSummary(
-        id: ViewId(id),
-        name: clean,
-        isProtected: false,
-        backgroundEnabled: true,
+    ).then(
+      (result) => result.map(
+        (created) => (view: created.view, credentials: created.credentials),
       ),
     );
   }
+
+  /// The secrets [create] would have to prove for [secrets], with a PIN of
+  /// the new view's own or not. Read only and PIN-free: [create] decides
+  /// again under the write lock.
+  Future<Result<List<Fingerprint>, SecretFailure>> unbackedFor({
+    required String source,
+    required Set<Fingerprint> secrets,
+    required bool withPin,
+  }) async {
+    final candidates = await boundary(() async {
+      final view = await (_database.select(
+        _database.views,
+      )..where((row) => row.id.equals(source))).getSingleOrNull();
+      if (view == null) throw const _NoSuchView();
+      final protectedNow = view.credentialId != null;
+      if (!protectedNow && withPin) {
+        return {...await everyViewSecrets(_database), ...secrets};
+      }
+      return protectedNow ? secrets : const <Fingerprint>{};
+    }, orElse: FetchSecretFailure.new);
+    return switch (candidates) {
+      Ok(:final value) => _guard.missing(value),
+      Err(:final failure) => Err(failure),
+    };
+  }
+
+  Future<void> _protectEveryView(String credential, {required String except}) =>
+      (_database.update(_database.views)
+            ..where((view) => view.id.equals(except).not()))
+          .write(ViewsCompanion(credentialId: Value(credential)));
 
   Future<Result<void, SecretFailure>> rename(String id, String name) async {
     final clean = _validName(name);
@@ -129,17 +225,10 @@ final class ViewAdministrationRepository {
         await (_database.delete(
           _database.views,
         )..where((view) => view.id.equals(id))).go();
+        // A credential left with no view goes in the same transaction, and
+        // with it every skipped set that listed it.
         final credential = target.credentialId;
-        if (credential != null) {
-          final remaining = await (_database.select(
-            _database.views,
-          )..where((view) => view.credentialId.equals(credential))).get();
-          if (remaining.isEmpty) {
-            await (_database.delete(
-              _database.credentials,
-            )..where((row) => row.id.equals(credential))).go();
-          }
-        }
+        if (credential != null) await _ledger.deleteIfUnused(credential);
         return members.isNotEmpty;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,

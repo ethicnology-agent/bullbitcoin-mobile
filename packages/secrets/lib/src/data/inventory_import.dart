@@ -223,7 +223,29 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
         // A fresh receipt never imported a credential. Any existing PIN
         // there was explicitly set through the live inventory.
         if (state.importReceipt != _fresh || currentView.credentialId == null) {
-          await _writeInitialCredential(database, pin);
+          final existing =
+              await (database.select(database.credentials)
+                    ..where((row) => row.id.equals(initialCredentialId)))
+                  .getSingleOrNull();
+          final deadline = switch ((
+            existing?.lockedUntil,
+            snapshot.lockedUntil,
+          )) {
+            (final int current, final int historical) => math.max(
+              current,
+              historical,
+            ),
+            (final current, final historical) => current ?? historical,
+          };
+          await _writeInitialCredential(
+            database,
+            pin,
+            failedAttempts: math.max(
+              existing?.failedAttempts ?? 0,
+              snapshot.failedAttempts,
+            ),
+            lockedUntil: deadline,
+          );
           await (database.update(
             database.views,
           )..where((row) => row.id.equals(defaultViewId))).write(
@@ -233,20 +255,6 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
               initialCredentialId) {
             throw const _VerificationRejected();
           }
-          final deadline = switch ((state.lockedUntil, snapshot.lockedUntil)) {
-            (final int current, final int historical) => math.max(
-              current,
-              historical,
-            ),
-            (final current, final historical) => current ?? historical,
-          };
-          next = next.copyWith(
-            failedAttempts: math.max(
-              state.failedAttempts,
-              snapshot.failedAttempts,
-            ),
-            lockedUntil: Value(deadline),
-          );
         }
       }
       await database.update(database.accessState).replace(next);
@@ -279,10 +287,14 @@ LegacyImportFailure _admittedReadFailure(SqliteException error) =>
       _ => const LegacyImportUnavailable(),
     };
 
+/// The counter and deadline of the legacy PIN go on its credential row, which
+/// is where every credential keeps its own.
 Future<void> _writeInitialCredential(
   SecretsDatabase database,
-  String pin,
-) async {
+  String pin, {
+  required int failedAttempts,
+  required int? lockedUntil,
+}) async {
   final salt = AccessVerifier.newSalt();
   final verifier = await AccessVerifier.derive(pin, salt);
   try {
@@ -295,6 +307,8 @@ Future<void> _writeInitialCredential(
             salt: salt,
             params: AccessVerifier.params,
             verifier: verifier,
+            failedAttempts: Value(failedAttempts),
+            lockedUntil: Value(lockedUntil),
           ),
         );
     final written = await (database.select(
@@ -308,6 +322,8 @@ Future<void> _writeInitialCredential(
           verifier: written.verifier,
         ) ||
         !AccessVerifier.equals(verifier, written.verifier) ||
+        written.failedAttempts != failedAttempts ||
+        written.lockedUntil != lockedUntil ||
         !salt.indexed.every((entry) => written.salt[entry.$1] == entry.$2)) {
       throw const _VerificationRejected();
     }
@@ -379,7 +395,14 @@ final class _PreparedInventory implements PreparedOwner {
 
         final pin = access.pin;
         final credentialId = pin == null ? null : initialCredentialId;
-        if (pin != null) await _writeInitialCredential(_database, pin);
+        if (pin != null) {
+          await _writeInitialCredential(
+            _database,
+            pin,
+            failedAttempts: access.failedAttempts,
+            lockedUntil: access.lockedUntil,
+          );
+        }
         await _database
             .into(_database.views)
             .insert(
@@ -428,8 +451,6 @@ final class _PreparedInventory implements PreparedOwner {
             .insert(
               AccessStateCompanion.insert(
                 singleton: const Value(1),
-                failedAttempts: access.failedAttempts,
-                lockedUntil: Value(access.lockedUntil),
                 importReceipt: importReceipt,
               ),
             );
@@ -438,8 +459,6 @@ final class _PreparedInventory implements PreparedOwner {
             .getSingleOrNull();
         if (state == null ||
             state.singleton != 1 ||
-            state.failedAttempts != access.failedAttempts ||
-            state.lockedUntil != access.lockedUntil ||
             state.importReceipt != importReceipt) {
           throw const _VerificationRejected();
         }

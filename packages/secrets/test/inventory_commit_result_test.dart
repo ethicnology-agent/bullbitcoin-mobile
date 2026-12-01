@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/src/data/credential_ledger.dart';
 import 'package:secrets/src/data/access_repository.dart';
 import 'package:secrets/src/data/backup_guard.dart';
 import 'package:secrets/src/data/inventory_repository.dart';
@@ -48,6 +49,7 @@ void main() {
       final repo = ViewAdministrationRepository(
         database,
         BackupGuard(null, database),
+        CredentialLedger(database),
       );
       final secret = Fingerprint.tryParse('01234567');
       if (secret == null) throw StateError('Fixture fingerprint is invalid');
@@ -235,6 +237,7 @@ void main() {
         () => AccessRepository(
           database,
           BackupGuard(null, database),
+          CredentialLedger(database),
         ).setBackgroundEnabled(true, 'all'),
       );
       final rows = await database
@@ -353,7 +356,6 @@ void main() {
         marked,
         unorderedEquals([
           'setCredential',
-          'dissociateView',
           'removeCredential',
           'setBackgroundEnabled',
           'removeWallet',
@@ -364,7 +366,7 @@ void main() {
       );
       expect(
         'preserveCommittedCommand: true'.allMatches(source).length,
-        8,
+        7,
         reason: 'a read, a reveal or a projection must never be preserved',
       );
       // A reservation hands a value back and may be derived next: it stays

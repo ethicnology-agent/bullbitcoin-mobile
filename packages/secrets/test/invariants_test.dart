@@ -92,6 +92,7 @@ void main() {
       'lib/src/data/database_key_repository.dart', // not-found on an open-only read
       'lib/src/data/backup_guard.dart', // typed outcomes from backup proof reads
       'lib/src/data/view_administration_repository.dart', // typed refusals read from the memberships
+      'lib/src/data/access_repository.dart', // typed refusals of the protection rules
     };
 
     // Absence, unreadable records and duplicate identities are Results from
@@ -383,6 +384,9 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'InvalidViewNameFailure',
       'ViewsUnsupportedFailure',
       'SharedWithOtherViewFailure',
+      'MixedViewProtectionFailure',
+      'ViewProtectionConflictFailure',
+      'PinRemovalRefusedFailure',
       // the failure family
       'SecretFailure',
       'BackupRequiredFailure',

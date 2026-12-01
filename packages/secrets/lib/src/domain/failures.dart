@@ -58,6 +58,26 @@ final class ViewsUnsupportedFailure extends SecretFailure {
   const ViewsUnsupportedFailure() : super('views unsupported');
 }
 
+/// The views disagree on protection: some require a PIN and others none.
+/// Protection is all or none, so nothing is opened or written until the file
+/// is repaired. Only a development file can be in this state.
+final class MixedViewProtectionFailure extends SecretFailure {
+  const MixedViewProtectionFailure() : super('mixed view protection');
+}
+
+/// The requested protection does not fit the installation: a PIN for every
+/// view when views already have one, a PIN of a view's own when no view has
+/// one yet, or a different PIN for a view that has none. Nothing was written.
+final class ViewProtectionConflictFailure extends SecretFailure {
+  const ViewProtectionConflictFailure() : super('view protection conflict');
+}
+
+/// A build that supports several views never removes a PIN: protection stays
+/// all or none, whatever the views this session opened.
+final class PinRemovalRefusedFailure extends SecretFailure {
+  const PinRemovalRefusedFailure() : super('pin removal refused');
+}
+
 sealed class SecretFailure extends Failure {
   const SecretFailure([super.logMessage]);
 }

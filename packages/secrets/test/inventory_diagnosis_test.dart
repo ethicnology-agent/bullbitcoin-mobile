@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/src/data/credential_ledger.dart';
 import 'package:secrets/src/data/access_repository.dart';
 import 'package:secrets/src/data/backup_guard.dart';
 import 'package:secrets/src/data/database_key_repository.dart';
@@ -364,6 +365,7 @@ void main() {
         final result = await AccessRepository(
           database,
           BackupGuard(null, database),
+          CredentialLedger(database),
         ).protectionAtOpen();
         expect(
           result,

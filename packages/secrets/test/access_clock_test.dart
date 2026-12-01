@@ -40,8 +40,8 @@ void main() {
         .add(const Duration(days: 3650))
         .millisecondsSinceEpoch;
     return fixture.sql([
-      'UPDATE access_state SET failed_attempts = $attempts, '
-          'locked_until = $years WHERE singleton = 1',
+      'UPDATE credentials SET failed_attempts = $attempts, '
+          'locked_until = $years',
     ]);
   }
 
@@ -58,8 +58,8 @@ void main() {
         .add(const Duration(seconds: 20))
         .millisecondsSinceEpoch;
     await fixture.sql([
-      'UPDATE access_state SET failed_attempts = 4, '
-          'locked_until = $soon WHERE singleton = 1',
+      'UPDATE credentials SET failed_attempts = 4, '
+          'locked_until = $soon',
     ]);
     inventory = await open();
     final refused = ok(await inventory.authenticate('1111'));

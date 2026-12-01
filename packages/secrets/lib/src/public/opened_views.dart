@@ -82,22 +82,47 @@ final class ViewAdministration {
 
   bool _opened(ViewId id) => _views.views.any((view) => view.id == id);
 
-  /// Makes a view with no PIN and puts it among the opened views. [secrets]
-  /// and [publicWallets] must belong to the view in use.
+  /// Makes a view and puts it among the opened views, with its members and
+  /// its protection in one transaction. [secrets] and [publicWallets] must
+  /// belong to the view in use.
+  ///
+  /// Protection is all or none: [ViewProtection.inherit] takes the PIN of the
+  /// view in use, or none while no view has one; [ViewProtection.everyView]
+  /// and [ViewProtection.split] set the first PIN and protect every view;
+  /// [ViewProtection.own] gives the new view a PIN of its own once views have
+  /// one. Every seed a PIN would newly protect needs a tested backup, see
+  /// [unbackedFor]. A PIN of the view's own already used by another view joins
+  /// that view's credential without opening it, and the new view starts with
+  /// background off.
   @useResult
   Future<Result<ViewSummary, SecretFailure>> create({
     required String name,
     Set<Fingerprint> secrets = const {},
     Set<String> publicWallets = const {},
+    ViewProtection protection = const ViewProtection.inherit(),
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
-    final result = await _inventory._inSession(
-      (_, view) async => (await _inventory._administration.create(
-        source: view,
-        name: name,
-        secrets: secrets,
-        publicWallets: publicWallets,
-      )).map((summary) => summary),
+    final result = await _inventory._inSession<ViewSummary>(
+      (session, view) async {
+        final created = await _inventory._administration.create(
+          source: view,
+          name: name,
+          secrets: secrets,
+          publicWallets: publicWallets,
+          protection: protection,
+          opened: _inventory._openedCredentials,
+        );
+        switch (created) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(:final value):
+            final granted = await _inventory._granted(
+              session,
+              Ok(value.credentials),
+            );
+            return granted.map((_) => value.view);
+        }
+      },
       preserveCommittedCommand: true,
       expect: _token,
     );
@@ -105,6 +130,51 @@ final class ViewAdministration {
       _inventory._mergeOpened([value]);
     }
     return result;
+  }
+
+  /// The seeds [create] would have to prove for [secrets], with a new PIN
+  /// ([withPin], whether [ViewProtection.everyView], [ViewProtection.split]
+  /// or [ViewProtection.own]) or with [ViewProtection.inherit]. It takes no
+  /// PIN and writes nothing: [create] decides again under the write lock.
+  @useResult
+  Future<Result<List<Fingerprint>, SecretFailure>> unbackedFor({
+    Set<Fingerprint> secrets = const {},
+    required bool withPin,
+  }) async {
+    if (_stale) return const Err(inventorySessionChangedFailure);
+    return _inventory._inSession(
+      (_, view) => _inventory._administration.unbackedFor(
+        source: view,
+        secrets: secrets,
+        withPin: withPin,
+      ),
+      expect: _token,
+    );
+  }
+
+  /// "Use a different PIN": gives the opened view [id], already protected, a
+  /// PIN that no longer moves with the views it shared one with. The PIN is
+  /// compared like an unlock entry against the credentials this session did
+  /// not open and joins the one it matches, without opening its views. The
+  /// view's background grant is turned off.
+  @useResult
+  Future<Result<void, SecretFailure>> setPin(ViewId id, String pin) async {
+    // A build with one view changes its PIN through setCredential only.
+    if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
+    if (_stale) return const Err(inventorySessionChangedFailure);
+    if (!_opened(id)) return const Err(viewNotOpenFailure);
+    return _inventory._inSession(
+      (session, _) async => _inventory._granted(
+        session,
+        await _inventory._access.setPin(
+          pin,
+          id.value,
+          opened: _inventory._openedCredentials,
+        ),
+      ),
+      preserveCommittedCommand: true,
+      expect: _token,
+    );
   }
 
   @useResult

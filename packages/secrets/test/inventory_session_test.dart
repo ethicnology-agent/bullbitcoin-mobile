@@ -549,7 +549,7 @@ void main() {
         await InventoryStore.open(file, admission, existing: true),
       );
       await store.database.customStatement(
-        'UPDATE access_state SET failed_attempts = ?, locked_until = ?',
+        'UPDATE credentials SET failed_attempts = ?, locked_until = ?',
         [
           5,
           DateTime.now()
