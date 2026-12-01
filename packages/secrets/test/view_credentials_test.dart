@@ -271,13 +271,15 @@ void _suite() {
       expect(match, miss);
       expect(
         match,
-        4,
-        reason: 'the current PIN, a fresh verifier and both credentials',
+        5,
+        reason:
+            'the current PIN against both credentials, a fresh verifier '
+            'and both credentials',
       );
     });
 
-    test('a PIN of its own needs the current PIN first: a wrong one is '
-        'counted and nothing is compared', () async {
+    test('a PIN of its own needs the current PIN first: a wrong one counts '
+        'like an unlock entry and no proposal is compared', () async {
       final before = await counter('all');
       final derived = AccessVerifier.derivations;
       final refused = await administration().create(
@@ -286,8 +288,16 @@ void _suite() {
         currentPin: '0000',
       );
       expect((refused as Err).failure, isA<AccessRefusedFailure>());
-      expect(AccessVerifier.derivations - derived, 1, reason: 'only its own');
-      expect(await counter('all'), before, reason: 'no proposal was compared');
+      expect(
+        AccessVerifier.derivations - derived,
+        2,
+        reason: 'every credential, as an unlock, and no proposal',
+      );
+      expect(
+        (await counter('all')).attempts,
+        before.attempts + 1,
+        reason: 'a miss charges every credential compared',
+      );
       final decoy = present(inventory.openedViews).views.single.id.value;
       expect((await counter(decoy)).attempts, 1);
       expect(await fixture.viewRows(), 2);
@@ -298,6 +308,7 @@ void _suite() {
       );
       expect((setPin as Err).failure, isA<AccessRefusedFailure>());
       expect((await counter(decoy)).attempts, 2);
+      expect((await counter('all')).attempts, before.attempts + 2);
       expect(await fixture.credentialRows(), 2);
     });
 
@@ -310,9 +321,15 @@ void _suite() {
           'Guess',
           const ViewProtection.own('1111'),
         );
-        expect((refused as Err).failure, isA<AccessRefusedFailure>());
+        final failure = (refused as Err).failure;
+        expect(failure, isA<AccessRefusedFailure>());
         expect((await counter(decoy)).attempts, 4);
         expect(await fixture.viewRows(), 2);
+        expect(
+          (failure as AccessRefusedFailure).remaining,
+          ok(await inventory.accessStatus()).remaining,
+          reason: 'the installation-wide value, not the view\'s own cooldown',
+        );
       },
     );
 
@@ -343,7 +360,7 @@ void _suite() {
       final before = await counter('all');
       final derived = AccessVerifier.derivations;
       final twin = await create('Twin', const ViewProtection.own('2222'));
-      expect(AccessVerifier.derivations - derived, 4);
+      expect(AccessVerifier.derivations - derived, 5);
       expect(await credentialOf(twin.id.value), decoy);
       expect(await fixture.credentialRows(), 2);
       expect(

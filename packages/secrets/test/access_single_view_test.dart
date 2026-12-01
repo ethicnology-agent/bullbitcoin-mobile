@@ -127,7 +127,13 @@ void main() {
       expect((refused as Err).failure, isA<AccessRefusedFailure>());
       expect(await stored(), 1);
       final missing = await inventory.setCredential('2222');
-      expect((missing as Err).failure, isA<AccessRefusedFailure>());
+      final refusal = (missing as Err).failure;
+      expect(refusal, isA<AccessRefusedFailure>());
+      expect(
+        (refusal as AccessRefusedFailure).remaining,
+        isNull,
+        reason: 'no PIN given, no deadline shown',
+      );
       expect(await stored(), 1, reason: 'nothing compared, nothing counted');
       await inventory.lock();
       expect((await unlock('2222')).accepted, isFalse);
