@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
@@ -19,6 +20,8 @@ import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 import 'package:secrets/testing.dart';
+import 'package:notifications/notifications.dart'
+    show NotificationsFailure, NotificationsGatewayFailure;
 
 import 'ark_background_reminder_veto_test.dart' show Gateway;
 import 'ark_durable_stores_test.dart' show value;
@@ -31,6 +34,53 @@ final class _Verified implements InventoryBackupVerification {
     Fingerprint secret, {
     ({String walletId, bool regtest})? replacingWallet,
   }) async => const Ok(BackupProof.verified);
+}
+
+/// An exit ledger holding a shown notice (41), a cancelled one (42) and one
+/// whose cancellation was interrupted (43). Returns its path.
+String seedExitNotices(String directory) {
+  final store = '$directory/exit-notices.sqlite';
+  final db = sqlite3.open(store);
+  db.execute(
+    'CREATE TABLE exit_notices (account TEXT NOT NULL, group_id TEXT NOT NULL, platform_id INTEGER NOT NULL UNIQUE, members TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(account, group_id))',
+  );
+  db.userVersion = 1;
+  for (final (group, id, member, state) in [
+    ('shown-group', 41, 'v', 'shown'),
+    ('gone-group', 42, 'w', 'cancelled'),
+    ('cancelling-group', 43, 'x', 'cancel_pending'),
+  ]) {
+    db.execute('INSERT INTO exit_notices VALUES (?, ?, ?, ?, ?)', [
+      account().canonical,
+      group,
+      id,
+      '["$member"]',
+      state,
+    ]);
+  }
+  db.close();
+  File('$store.initialized').writeAsStringSync('ark-exit-notices:1\n');
+  return store;
+}
+
+String exitState(String store, String group) {
+  final db = sqlite3.open(store);
+  try {
+    return db.select('SELECT state FROM exit_notices WHERE group_id = ?', [
+          group,
+        ]).single['state']
+        as String;
+  } finally {
+    db.close();
+  }
+}
+
+final class _RefusingGateway extends Gateway {
+  @override
+  Future<Result<void, NotificationsFailure>> cancelScheduled(int id) async {
+    actions.add('refused:$id');
+    return const Err(NotificationsGatewayFailure());
+  }
 }
 
 /// M5 in the Ark task: with multiple views supported and any credential, the
@@ -97,22 +147,7 @@ void main() {
     setUp(() {
       directory = Directory.systemTemp.createTempSync('ark-exit-withdraw-');
       Directory('${directory.path}/ark').createSync();
-      store = '${directory.path}/ark/exit-notices.sqlite';
-      final db = sqlite3.open(store);
-      db.execute(
-        'CREATE TABLE exit_notices (account TEXT NOT NULL, group_id TEXT NOT NULL, platform_id INTEGER NOT NULL UNIQUE, members TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(account, group_id))',
-      );
-      db.userVersion = 1;
-      db.execute(
-        "INSERT INTO exit_notices VALUES (?, 'shown-group', 41, '[\"v\"]', 'shown')",
-        [account().canonical],
-      );
-      db.execute(
-        "INSERT INTO exit_notices VALUES (?, 'gone-group', 42, '[\"w\"]', 'cancelled')",
-        [account().canonical],
-      );
-      db.close();
-      File('$store.initialized').writeAsStringSync('ark-exit-notices:1\n');
+      store = seedExitNotices('${directory.path}/ark');
     });
     tearDown(() => directory.deleteSync(recursive: true));
 
@@ -126,17 +161,7 @@ void main() {
           vetoed: () async => vetoed,
         );
 
-    String state(String group) {
-      final db = sqlite3.open(store);
-      try {
-        return db.select('SELECT state FROM exit_notices WHERE group_id = ?', [
-              group,
-            ]).single['state']
-            as String;
-      } finally {
-        db.close();
-      }
-    }
+    String state(String group) => exitState(store, group);
 
     test('under the veto a notice shown before the PIN is withdrawn, and '
         'nothing new is posted', () async {
@@ -147,10 +172,30 @@ void main() {
       expect(await exits.withdrawIfVetoed(), isTrue);
 
       expect(exits.failed, isFalse);
-      expect(gateway.actions, ['cancel:41']);
+      expect(gateway.actions, ['cancel:41', 'cancel:43']);
       expect(state('shown-group'), 'pending');
       expect(state('gone-group'), 'cancelled');
+      expect(
+        state('cancelling-group'),
+        'cancelled',
+        reason: 'an interrupted cancellation ends, it is not re-armed',
+      );
     });
+
+    test(
+      'a refused withdrawal marks the run failed so it is retried',
+      () async {
+        final gateway = _RefusingGateway();
+        final exits = observer(gateway, vetoed: true);
+        addTearDown(exits.close);
+
+        expect(await exits.withdrawIfVetoed(), isTrue);
+
+        expect(exits.failed, isTrue);
+        expect(gateway.actions, ['refused:41']);
+        expect(state('shown-group'), 'shown');
+      },
+    );
 
     test(
       'an admitted claim under the veto withdraws and posts nothing',
@@ -173,7 +218,7 @@ void main() {
         );
 
         expect(exits.failed, isFalse);
-        expect(gateway.actions, ['cancel:41']);
+        expect(gateway.actions, ['cancel:41', 'cancel:43']);
         expect(
           gateway.actions.where((action) => action.startsWith('schedule:')),
           isEmpty,
@@ -337,14 +382,11 @@ void main() {
       expect(await backgroundExitVeto(access)(), multiViewSupported);
     });
 
-    test('creating the PIN cancels the armed alarm at once in a build with '
-        'multiple views, through the foreground host', () async {
-      Directory('${directory.path}/ark').createSync();
-      final path = '${directory.path}/ark/reminders.sqlite';
-      final gateway = Gateway();
+    Future<String> armAlarm(Gateway gateway) async {
+      Directory('${directory.path}/ark').createSync(recursive: true);
       final foreground = value(
         SqliteArkReminderRepository.open(
-          path: path,
+          path: '${directory.path}/ark/reminders.sqlite',
           notifications: gateway,
           title: 'Urgent',
           body: 'Open Ark',
@@ -360,7 +402,14 @@ void main() {
       final id = gateway.actions.single.substring('schedule:'.length);
       await foreground.close();
       gateway.actions.clear();
+      return id;
+    }
 
+    ArkForegroundHost host(
+      Gateway gateway,
+      Stream<bool> changes, {
+      List<Duration> retries = const [],
+    }) {
       const channel = MethodChannel('plugins.flutter.io/path_provider');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (_) async => directory.path);
@@ -368,29 +417,99 @@ void main() {
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, null),
       );
-      final host = ArkForegroundHost(
+      final created = ArkForegroundHost(
         GetIt.asNewInstance(),
         arkUrl: Uri.parse('http://ark.regtest'),
         primaryEsploraUrl: Uri.parse('http://chain.regtest'),
         initializeNew: false,
         boardFunding: () => throw UnimplementedError(),
         inventory: inventory,
-        backgroundVetoChanges: inventory.backgroundVetoChanges,
+        backgroundVetoChanges: changes,
         reminderNotifications: gateway,
+        withdrawalRetries: retries,
       );
-      addTearDown(host.close);
+      addTearDown(created.close);
+      return created;
+    }
+
+    test('creating the PIN withdraws the armed alarm and the shown exit '
+        'notice at once in a build with multiple views', () async {
+      final gateway = Gateway();
+      final id = await armAlarm(gateway);
+      final store = seedExitNotices('${directory.path}/ark');
+      final foreground = host(gateway, inventory.backgroundVetoChanges);
 
       expect(await inventory.setCredential('1234'), isA<Ok>());
       await pumpEventQueue();
-      await host.withdrawals;
+      await foreground.withdrawals;
 
       expect(
         gateway.actions,
-        multiViewSupported ? ['cancel:$id'] : isEmpty,
+        multiViewSupported ? ['cancel:$id', 'cancel:41', 'cancel:43'] : isEmpty,
         reason: multiViewSupported
-            ? 'the alarm must not wait for the next background run'
+            ? 'nothing waits for the next background run'
             : 'a build without multiple views keeps today\'s schedule',
       );
+      expect(
+        exitState(store, 'shown-group'),
+        multiViewSupported ? 'pending' : 'shown',
+      );
+    });
+
+    test('a ledger busy in another connection, as an open runtime holds it, '
+        'is retried until the alarm is withdrawn', () async {
+      final gateway = Gateway();
+      final id = await armAlarm(gateway);
+      expect(await inventory.setCredential('1234'), isA<Ok>());
+      // The runtime's own ledger is in the middle of re-arming, so it holds
+      // the ledger's guard until the platform answers.
+      final runtimeLedger = value(
+        SqliteArkReminderRepository.open(
+          path: '${directory.path}/ark/reminders.sqlite',
+          notifications: gateway,
+          title: 'Urgent',
+          body: 'Open Ark',
+          foreground: true,
+          initializeNew: false,
+        ),
+      );
+      addTearDown(runtimeLedger.close);
+      gateway.hold = Completer<void>();
+      final rearming = runtimeLedger.reapplyStored();
+      await pumpEventQueue();
+      expect(gateway.actions, ['schedule:$id']);
+
+      final changes = StreamController<bool>();
+      addTearDown(changes.close);
+      final foreground = host(
+        gateway,
+        changes.stream,
+        retries: List.filled(20, const Duration(milliseconds: 20)),
+      );
+      changes.add(true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(gateway.actions, ['schedule:$id'], reason: 'still busy');
+      gateway.hold?.complete();
+      gateway.hold = null;
+      expect(await rearming, isA<Ok>());
+      await foreground.withdrawals;
+
+      expect(gateway.actions, ['schedule:$id', 'cancel:$id']);
+    });
+
+    test('a signal that the veto does not hold withdraws nothing', () async {
+      final gateway = Gateway();
+      await armAlarm(gateway);
+      expect(await inventory.setCredential('1234'), isA<Ok>());
+      final changes = StreamController<bool>();
+      addTearDown(changes.close);
+      final foreground = host(gateway, changes.stream);
+
+      changes.add(false);
+      await pumpEventQueue();
+      await foreground.withdrawals;
+
+      expect(gateway.actions, isEmpty);
     });
   });
 }
