@@ -1,4 +1,5 @@
 import 'package:get_it/get_it.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:go_router/go_router.dart';
 
 export '../src/domain/logs_failure.dart';
@@ -16,8 +17,13 @@ import '../src/domain/usecases/share_all_logs_usecase.dart';
 final class LogsFeature {
   const LogsFeature();
 
-  void setup(GetIt locator) {
-    LogsLocator.setup(locator);
+  /// [installationWideStores] decides whether logs may leave the device: they
+  /// hold the activity of every view (R3).
+  void setup(
+    GetIt locator, {
+    required InstallationWideStores installationWideStores,
+  }) {
+    LogsLocator.setup(locator, installationWideStores: installationWideStores);
     locator.registerLazySingleton<LogsFacade>(
       () => LogsFacade._(locator(), locator()),
     );
@@ -32,6 +38,9 @@ final class LogsFacade {
   final ExportAllLogsUsecase _exportAll;
 
   const LogsFacade._(this._shareAll, this._exportAll);
+
+  /// Whether [shareAll] and [exportAll] may be offered; each decides again.
+  Future<bool> exportAvailable() => _shareAll.available();
 
   /// Shares every persisted log through the configured platform adapter.
   Future<Result<void, LogsFailure>> shareAll() => _shareAll.execute();

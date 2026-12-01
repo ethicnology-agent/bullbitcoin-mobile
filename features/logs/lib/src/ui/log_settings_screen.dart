@@ -74,12 +74,7 @@ final class _LogSettingsView extends StatelessWidget {
             );
           },
         ),
-        IconButton(
-          key: const ValueKey('logs-share'),
-          tooltip: LogsLocalizations.of(context).logsViewerShareButton,
-          icon: const Icon(Icons.share),
-          onPressed: () => _showShareSheet(context),
-        ),
+        _ShareAction(onPressed: () => _showShareSheet(context)),
       ],
     ),
     body: const SafeArea(child: LogsViewerWidget()),
@@ -121,4 +116,34 @@ final class _LogSettingsView extends StatelessWidget {
         );
     }
   }
+}
+
+/// The share entry, shown only once the logs are known to be allowed to leave
+/// the device.
+final class _ShareAction extends StatefulWidget {
+  final VoidCallback onPressed;
+
+  const _ShareAction({required this.onPressed});
+
+  @override
+  State<_ShareAction> createState() => _ShareActionState();
+}
+
+final class _ShareActionState extends State<_ShareAction> {
+  late final Future<bool> _available = context
+      .read<LogsCubit>()
+      .exportAvailable();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _available,
+    builder: (context, available) => available.data == true
+        ? IconButton(
+            key: const ValueKey('logs-share'),
+            tooltip: LogsLocalizations.of(context).logsViewerShareButton,
+            icon: const Icon(Icons.share),
+            onPressed: widget.onPressed,
+          )
+        : const SizedBox.shrink(),
+  );
 }

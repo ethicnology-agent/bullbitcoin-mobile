@@ -15,6 +15,9 @@ import 'package:bull_logs/src/ui/log_viewer_widget.dart';
 import 'package:bull_logs/generated/l10n/logs_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/installation_wide_stores.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -74,8 +77,8 @@ void main() {
     final cubit = LogsCubit(
       LoadLogsUsecase(repository),
       DeleteLogsUsecase(repository),
-      ShareLogsUsecase(repository),
-      ExportLogsUsecase(repository),
+      ShareLogsUsecase(repository, allowedExport),
+      ExportLogsUsecase(repository, allowedExport),
       const FilterLogsUsecase(),
     );
     addTearDown(cubit.close);
@@ -122,8 +125,8 @@ void main() {
     final cubit = LogsCubit(
       LoadLogsUsecase(repository),
       DeleteLogsUsecase(repository),
-      ShareLogsUsecase(repository),
-      ExportLogsUsecase(repository),
+      ShareLogsUsecase(repository, allowedExport),
+      ExportLogsUsecase(repository, allowedExport),
       const FilterLogsUsecase(),
     );
     addTearDown(cubit.close);
@@ -164,8 +167,8 @@ void main() {
       final cubit = LogsCubit(
         LoadLogsUsecase(repository),
         DeleteLogsUsecase(repository),
-        ShareLogsUsecase(repository),
-        ExportLogsUsecase(repository),
+        ShareLogsUsecase(repository, allowedExport),
+        ExportLogsUsecase(repository, allowedExport),
         const FilterLogsUsecase(),
       );
       addTearDown(cubit.close);
@@ -245,8 +248,8 @@ void main() {
     final cubit = LogsCubit(
       LoadLogsUsecase(repository),
       DeleteLogsUsecase(repository),
-      ShareLogsUsecase(repository),
-      ExportLogsUsecase(repository),
+      ShareLogsUsecase(repository, allowedExport),
+      ExportLogsUsecase(repository, allowedExport),
       const FilterLogsUsecase(),
     );
     addTearDown(cubit.close);
@@ -300,8 +303,8 @@ void main() {
     final cubit = LogsCubit(
       LoadLogsUsecase(repository),
       DeleteLogsUsecase(repository),
-      ShareLogsUsecase(repository),
-      ExportLogsUsecase(repository),
+      ShareLogsUsecase(repository, allowedExport),
+      ExportLogsUsecase(repository, allowedExport),
       const FilterLogsUsecase(),
     );
     await cubit.load();

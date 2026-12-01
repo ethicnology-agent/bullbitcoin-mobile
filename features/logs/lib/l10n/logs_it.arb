@@ -21,5 +21,6 @@
   "retry": "Riprova",
   "@retry": {
     "description": "Generic retry button label"
-  }
+  },
+  "logsExportUnavailable": "La condivisione dei log è disattivata finché un PIN protegge l’app."
 }

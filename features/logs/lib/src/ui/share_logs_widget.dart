@@ -3,13 +3,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:bull_ui/bull_ui.dart';
 import 'package:bull_logs/generated/l10n/logs_localizations.dart';
 
-class ShareLogsWidget extends StatelessWidget {
+class ShareLogsWidget extends StatefulWidget {
   const ShareLogsWidget({super.key, required this.facade});
 
   final LogsFacade facade;
 
   @override
-  Widget build(BuildContext context) => Column(
+  State<ShareLogsWidget> createState() => _ShareLogsWidgetState();
+}
+
+class _ShareLogsWidgetState extends State<ShareLogsWidget> {
+  /// Hidden until the logs are known to be allowed to leave the device.
+  late final Future<bool> _available = widget.facade.exportAvailable();
+
+  LogsFacade get facade => widget.facade;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _available,
+    builder: (context, available) =>
+        available.data == true ? _entries(context) : const SizedBox.shrink(),
+  );
+
+  Widget _entries(BuildContext context) => Column(
     children: [
       BullSettingsEntryItem(
         icon: Icons.share_sharp,

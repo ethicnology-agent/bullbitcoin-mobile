@@ -12,6 +12,8 @@ import 'package:bull_logs/src/domain/usecases/share_logs_usecase.dart';
 import 'package:bull_logs/src/presentation/logs_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/installation_wide_stores.dart';
+
 class _LogsRepository implements LogsRepository {
   List<LogEntry> entries;
   List<LogEntry>? sharedEntries;
@@ -127,7 +129,7 @@ void main() {
 LogsCubit _buildCubit(_LogsRepository repository) => LogsCubit(
   LoadLogsUsecase(repository),
   DeleteLogsUsecase(repository),
-  ShareLogsUsecase(repository),
-  ExportLogsUsecase(repository),
+  ShareLogsUsecase(repository, allowedExport),
+  ExportLogsUsecase(repository, allowedExport),
   const FilterLogsUsecase(),
 );

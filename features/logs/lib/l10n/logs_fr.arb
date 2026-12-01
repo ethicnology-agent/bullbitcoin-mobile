@@ -27,5 +27,6 @@
   "retry": "Réessayer",
   "@retry": {
     "description": "Generic retry button label"
-  }
+  },
+  "logsExportUnavailable": "Le partage des journaux est désactivé tant qu’un code PIN protège l’application."
 }

@@ -21,5 +21,6 @@
   "retry": "Tentar novamente",
   "@retry": {
     "description": "Generic retry button label"
-  }
+  },
+  "logsExportUnavailable": "A partilha de registos está desativada enquanto um PIN proteger a aplicação."
 }

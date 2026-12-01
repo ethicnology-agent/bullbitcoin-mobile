@@ -18,5 +18,6 @@
   "retry": "Wiederholen",
   "@retry": {
     "description": "Generic retry button label"
-  }
+  },
+  "logsExportUnavailable": "Das Teilen von Protokollen ist deaktiviert, solange eine PIN die App schützt."
 }

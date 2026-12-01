@@ -17,6 +17,8 @@ dependencies:
   bull_logger:
   bull_ui:
   primitives:
+  # Whether support logs may leave the device (R3: installation-wide stores).
+  secrets:
   go_router: ^18.1.4
   get_it: ^9.1.1
   meta: ^1.17.0

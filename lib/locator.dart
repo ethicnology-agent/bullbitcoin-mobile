@@ -538,7 +538,10 @@ class AppLocator {
       ),
       dispose: (settings) => settings.close(),
     );
-    const LogsFeature().setup(locator);
+    const LogsFeature().setup(
+      locator,
+      installationWideStores: inventory.installationWideStores,
+    );
     BtcMapFeature.setup(locator);
     locator.registerLazySingleton<BitcoinPriceFeature>(
       () => BitcoinPriceFeature.mount(

@@ -68,6 +68,9 @@ class LogsCubit extends Cubit<LogsState> {
     return result;
   }
 
+  /// Whether the share entry may be offered; [share] and [export] decide again.
+  Future<bool> exportAvailable() => _shareLogs.available();
+
   Future<Result<void, LogsFailure>> share(List<LogEntry> entries) =>
       _shareLogs.execute(entries);
   Future<Result<bool, LogsFailure>> export(List<LogEntry> entries) =>

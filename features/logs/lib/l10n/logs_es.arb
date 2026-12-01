@@ -27,5 +27,6 @@
   "retry": "Reintentar",
   "@retry": {
     "description": "Generic retry button label"
-  }
+  },
+  "logsExportUnavailable": "Compartir los registros está desactivado mientras un PIN proteja la aplicación."
 }

@@ -7,3 +7,9 @@ sealed class LogsFailure extends Failure {
 final class LogsStorageFailure extends LogsFailure {
   const LogsStorageFailure([super.logMessage]);
 }
+
+/// Logs may not leave the device: a PIN protects an installation built with
+/// multiple views (R3).
+final class LogsExportUnavailableFailure extends LogsFailure {
+  const LogsExportUnavailableFailure();
+}

@@ -4,6 +4,8 @@ import 'package:bull_logs/bull_logs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
+import 'support/installation_wide_stores.dart';
+
 void main() {
   test('publishes the route through the feature facade', () {
     const facade = LogsFeature();
@@ -16,7 +18,10 @@ void main() {
     final locator = GetIt.asNewInstance();
     addTearDown(locator.reset);
 
-    const LogsFeature().setup(locator);
+    const LogsFeature().setup(
+      locator,
+      installationWideStores: const StoresOn(),
+    );
 
     expect(locator<LogsFacade>(), isA<LogsFacade>());
   });

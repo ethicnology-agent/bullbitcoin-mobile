@@ -110,5 +110,9 @@
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"
+  },
+  "logsExportUnavailable": "Sharing logs is turned off while a PIN protects this app.",
+  "@logsExportUnavailable": {
+    "description": "Shown when sharing or exporting logs is refused because a PIN protects an installation that supports multiple views"
   }
 }

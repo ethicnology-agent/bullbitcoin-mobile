@@ -4,12 +4,22 @@ import 'package:bull_logs/src/domain/repositories/logs_repository.dart';
 import 'package:bull_logs/src/domain/logs_failure.dart';
 import 'package:meta/meta.dart';
 
+import 'check_logs_export_usecase.dart';
+
 class ShareLogsUsecase {
   final LogsRepository _repository;
+  final CheckLogsExportUsecase _check;
 
-  const ShareLogsUsecase(this._repository);
+  const ShareLogsUsecase(this._repository, this._check);
+
+  /// Whether the entry may be offered; [execute] decides again.
+  Future<bool> available() => _check.execute();
 
   @useResult
-  Future<Result<void, LogsFailure>> execute(List<LogEntry> entries) =>
-      _repository.share(entries);
+  Future<Result<void, LogsFailure>> execute(List<LogEntry> entries) async {
+    if (!await _check.execute()) {
+      return const Err(LogsExportUnavailableFailure());
+    }
+    return _repository.share(entries);
+  }
 }
