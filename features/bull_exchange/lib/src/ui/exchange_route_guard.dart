@@ -179,12 +179,17 @@ class ExchangeRouteGuard {
   final Future<Result<ExchangeAvailability, ExchangeFailure>> Function()
   checkAvailability;
   final Future<Result<void, ExchangeFailure>> Function() resolveAccess;
+
+  /// Whether the Exchange is off with the installation-wide stores (R3): no
+  /// exchange path is entered, open ones included.
+  final Future<bool> Function() installationOff;
   final ExchangeGuardedPaths paths;
 
   const ExchangeRouteGuard({
     required this.navigatorKey,
     required this.checkAvailability,
     required this.resolveAccess,
+    required this.installationOff,
     required this.paths,
   });
 
@@ -195,7 +200,9 @@ class ExchangeRouteGuard {
     GoRouter router,
   ) async {
     final need = paths.needOf(next.uri.path);
-    if (need == null || need == ExchangeRouteNeed.open) return const Allow();
+    if (need == null) return const Allow();
+    if (await installationOff()) return const Block.stop();
+    if (need == ExchangeRouteNeed.open) return const Allow();
     final availability = switch (await checkAvailability()) {
       Ok(:final value) => value,
       Err() => ExchangeAvailability.unavailable,

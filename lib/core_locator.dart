@@ -12,6 +12,7 @@ import 'package:preferences/preferences.dart' as settings;
 import 'package:settings/setup.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/storage.dart' show SecretsInventory;
 import 'package:bull_logger/bull_logger.dart';
 import 'package:bull_tor/tor_adapter.dart' as bull_tor;
 import 'package:get_it/get_it.dart';
@@ -31,6 +32,7 @@ class CoreLocator {
       () => BullExchangeServices.open(
         storage: locator<ExchangeCredentialStorage>(),
         preferences: locator<settings.Preferences>(),
+        installation: locator<SecretsInventory>().installationWideStores,
       ),
       dispose: (exchange) => exchange.close(),
     );

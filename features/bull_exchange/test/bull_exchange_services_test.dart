@@ -5,8 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/storage.dart';
 
 class _Preferences extends Mock implements Preferences {}
+
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
+}
 
 void main() {
   late _Preferences preferences;
@@ -19,6 +27,7 @@ void main() {
     final exchange = BullExchangeServices.open(
       storage: InMemoryExchangeCredentialStorage(),
       preferences: preferences,
+      installation: const _StoresOn(),
       platform: platform,
     );
     addTearDown(exchange.close);

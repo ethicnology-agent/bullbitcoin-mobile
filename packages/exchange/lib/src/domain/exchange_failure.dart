@@ -16,6 +16,12 @@ final class ExchangeNotAuthenticatedFailure extends ExchangeFailure {
   const ExchangeNotAuthenticatedFailure([super.logMessage]);
 }
 
+/// The Exchange is off while a PIN protects a build with multiple views
+/// (R3): its account and credentials serve every view of the installation.
+final class ExchangeInstallationOffFailure extends ExchangeFailure {
+  const ExchangeInstallationOffFailure([super.logMessage]);
+}
+
 /// A server HTTP 401 rejected the active request's credential.
 /// Only this failure may expire a session automatically.
 final class ExchangeSessionRejectedFailure extends ExchangeFailure {

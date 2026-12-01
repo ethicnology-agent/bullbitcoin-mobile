@@ -68,13 +68,15 @@ const _outsidePaths = [
 Future<GoRouter> _pumpRouter(
   WidgetTester tester,
   _Exchange exchange,
-  String target,
-) async {
+  String target, {
+  bool installationOff = false,
+}) async {
   final key = GlobalKey<NavigatorState>();
   final guard = ExchangeRouteGuard(
     navigatorKey: key,
     checkAvailability: exchange.guardTradingEntry,
     resolveAccess: exchange.resolveAccess,
+    installationOff: () async => installationOff,
     paths: _paths,
   );
   late final GoRouter router;

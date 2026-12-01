@@ -425,6 +425,7 @@ class AppRouter {
       navigatorKey: rootNavigatorKey,
       checkAvailability: locator<Exchange>().guardTradingEntry,
       resolveAccess: locator<Exchange>().resolveAccess,
+      installationOff: locator<Exchange>().installationOff,
       // The exchange settings routes are nested under the settings hub below.
       paths:
           ExchangeGuardedPaths.mounted +

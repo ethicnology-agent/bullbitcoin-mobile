@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bbx_api/bbx_api.dart'
     show Bbx, BbxCredentialUnavailableFailure, BbxTimeouts;
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:primitives/primitives.dart';
 import 'package:meta/meta.dart';
 import 'package:preferences/preferences.dart';
@@ -167,6 +168,11 @@ final class Exchange {
   /// One financial write at a time per account, shared by every flow.
   final ExchangeWriteGate writeGate;
 
+  /// Whether the installation-wide stores are off (R3): every Exchange entry
+  /// is hidden and every operation refuses with
+  /// [ExchangeInstallationOffFailure].
+  final Future<bool> Function() _installationOff;
+
   const Exchange._(
     this._hasPendingOrders,
     this._getOrderStats,
@@ -189,8 +195,11 @@ final class Exchange {
     this._sessionPreferences,
     this._webAuthEndpoints,
     this._basicAuth,
-    this.writeGate,
-  );
+    this.writeGate, [
+    this._installationOff = _neverOff,
+  ]);
+
+  static Future<bool> _neverOff() async => false;
 
   /// Opens the capability without doing I/O. [readSession] must return an
   /// authoritative snapshot of the current session; its epoch must change when
@@ -207,7 +216,9 @@ final class Exchange {
     Preferences? sessionPreferences,
     ExchangeWebAuthEndpoints? webAuthEndpoints,
     ExchangeBasicAuthStore? basicAuth,
+    InstallationWideStores? installation,
   }) => _open(
+    installation: installation,
     mainnetEndpoint: mainnetEndpoint,
     testnetEndpoint: testnetEndpoint,
     readSession: readSession,
@@ -237,9 +248,23 @@ final class Exchange {
     Preferences? sessionPreferences,
     ExchangeWebAuthEndpoints? webAuthEndpoints,
     ExchangeBasicAuthStore? basicAuth,
+    InstallationWideStores? installation,
   }) {
+    final installationOff = installation?.off ?? _neverOff;
+    // Every client operation, the pending-order inventory and the
+    // notifications read the session here: none runs while the
+    // installation-wide stores are off (R3).
+    Future<
+      Result<
+        ({ExchangeEnvironment environment, int epoch, String? apiKey}),
+        ExchangeFailure
+      >
+    >
+    readAdmitted() async => await installationOff()
+        ? const Err(ExchangeInstallationOffFailure())
+        : readSession();
     Future<Result<InventorySession, ExchangeFailure>> sessionSnapshot() async =>
-        (await readSession()).map(
+        (await readAdmitted()).map(
           (session) => (
             endpoint: switch (session.environment) {
               ExchangeEnvironment.mainnet => mainnetEndpoint,
@@ -356,7 +381,7 @@ final class Exchange {
         if (notifications case final bindings?) {
           return bindings.readKey(isTestnet: isTestnet);
         }
-        return (await readSession()).map(
+        return (await readAdmitted()).map(
           (session) =>
               (session.environment == ExchangeEnvironment.testnet) == isTestnet
               ? session.apiKey
@@ -661,16 +686,24 @@ final class Exchange {
       webAuthEndpoints,
       basicAuth,
       ExchangeWriteGate(),
+      installationOff,
     );
   }
 
+  /// Whether every Exchange entry is hidden and every operation refused now
+  /// (R3). Read again at each decision: a PIN created during the session
+  /// turns the Exchange off.
+  Future<bool> installationOff() => _installationOff();
+
   /// Applies onboarding's choice only if access has not already been set.
   @useResult
-  Future<Result<void, ExchangeFailure>> applyInitialChoice(
-    bool enabled,
-  ) async =>
-      await _access?.enable(onlyIfUnset: true, choice: enabled) ??
-      const Err(ExchangeSessionClearFailure());
+  Future<Result<void, ExchangeFailure>> applyInitialChoice(bool enabled) async {
+    if (await _installationOff()) {
+      return const Err(ExchangeInstallationOffFailure());
+    }
+    return await _access?.enable(onlyIfUnset: true, choice: enabled) ??
+        const Err(ExchangeSessionClearFailure());
+  }
 
   ExchangeAccess get currentAccess =>
       _access?.current ?? const ExchangeAccessUnreadable();
@@ -742,29 +775,43 @@ final class Exchange {
       const Err(ExchangeBasicAuthSaveFailure());
 
   /// Whether the active network has no Exchange service.
-  Future<bool> networkUnavailable() async =>
-      switch (await loadWebPreferences()) {
-        Err(failure: ExchangeUnsupportedNetworkFailure()) => true,
-        _ => false,
-      };
+  /// Also true while the installation-wide stores are off (R3), which hides
+  /// the trading and activation entries.
+  Future<bool> networkUnavailable() async {
+    if (await _installationOff()) return true;
+    return switch (await loadWebPreferences()) {
+      Err(failure: ExchangeUnsupportedNetworkFailure()) => true,
+      _ => false,
+    };
+  }
 
   /// Decides whether a trading route may open now.
   @useResult
   Future<Result<ExchangeAvailability, ExchangeFailure>>
-  guardTradingEntry() async =>
-      await _access?.tradingAvailability() ??
-      const Err(ExchangeAccountUnavailableFailure());
+  guardTradingEntry() async {
+    if (await _installationOff()) return const Ok(ExchangeAvailability.hidden);
+    return await _access?.tradingAvailability() ??
+        const Err(ExchangeAccountUnavailableFailure());
+  }
 
   @useResult
-  Future<Result<void, ExchangeFailure>> resolveAccess() async =>
-      await _access?.resolve() ?? const Err(ExchangeSessionClearFailure());
+  Future<Result<void, ExchangeFailure>> resolveAccess() async {
+    if (await _installationOff()) {
+      return const Err(ExchangeInstallationOffFailure());
+    }
+    return await _access?.resolve() ?? const Err(ExchangeSessionClearFailure());
+  }
 
   @useResult
   Future<Result<void, ExchangeFailure>> enableAccess({
     bool forSupport = false,
-  }) async =>
-      await _access?.enable(forSupport: forSupport) ??
-      const Err(ExchangeSessionClearFailure());
+  }) async {
+    if (await _installationOff()) {
+      return const Err(ExchangeInstallationOffFailure());
+    }
+    return await _access?.enable(forSupport: forSupport) ??
+        const Err(ExchangeSessionClearFailure());
+  }
 
   /// Completes one WebView authentication. The session owner checks the
   /// active environment and the view lifetime before saving a credential.
@@ -774,6 +821,9 @@ final class Exchange {
     required bool Function() isCurrent,
     required Future<Object> Function(String) evaluateJavaScript,
   }) async {
+    if (await _installationOff()) {
+      return const Err(ExchangeInstallationOffFailure());
+    }
     final access = _access;
     final endpoints = _webAuthEndpoints;
     if (access == null || endpoints == null) {

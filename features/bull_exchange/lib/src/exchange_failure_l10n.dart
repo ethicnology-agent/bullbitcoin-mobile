@@ -10,6 +10,7 @@ extension ExchangeFailureL10n on ExchangeFailure {
   String toTranslated(BuildContext context) => switch (this) {
     ExchangeUnsupportedNetworkFailure() =>
       context.loc.networkFeatureUnavailable,
+    ExchangeInstallationOffFailure() => context.loc.exchangeTradingUnavailable,
     ExchangeAccountUnavailableFailure() =>
       context.loc.exchangeAccountInfoLoadErrorMessage,
     ExchangeNotAuthenticatedFailure() ||

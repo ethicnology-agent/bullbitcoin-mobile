@@ -2,6 +2,7 @@ import 'package:exchange/exchange.dart';
 import 'package:exchange/setup.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -12,6 +13,7 @@ abstract final class BullExchangeServices {
   static Exchange open({
     required ExchangeCredentialStorage storage,
     required Preferences preferences,
+    required InstallationWideStores installation,
     ExchangePlatform? platform,
   }) {
     final credentials = ExchangeCredentials.open(storage);
@@ -25,8 +27,11 @@ abstract final class BullExchangeServices {
         (value) => value,
         (failure) => throw Exception('Preferences read failed'),
       )).environment.requireHistoricalTestnet(),
-      platformAllowed: () =>
-          _platformAllowed(activePlatform, preferences: preferences),
+      // Off with the installation-wide stores (R3): no access is enabled and
+      // no notification connects.
+      platformAllowed: () async =>
+          !await installation.off() &&
+          await _platformAllowed(activePlatform, preferences: preferences),
       disconnectNotifications: () async => exchange.disconnectNotifications(),
       connectNotifications: (environment, {required reconnect}) async {
         final _ = reconnect
@@ -49,6 +54,7 @@ abstract final class BullExchangeServices {
       access: access,
       sessionPreferences: preferences,
       basicAuth: basicAuth,
+      installation: installation,
       webAuthEndpoints: (
         mainnet: Uri.parse(ExchangeDefaults.bbAuthUrl),
         testnet: Uri.parse(ExchangeDefaults.bbAuthTestUrl),
