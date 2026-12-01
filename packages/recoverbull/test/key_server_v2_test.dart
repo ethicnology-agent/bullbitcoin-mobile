@@ -350,8 +350,8 @@ void main() {
 
             expect(result.backupKey, _vaultKey);
             final status = result.attemptStatus;
-            expect(status, isNotNull);
-            expect(status!.totalAttempts, 3);
+            if (status == null) fail('Expected attempt status');
+            expect(status.totalAttempts, 3);
             expect(status.totalRequests, 5);
             expect(status.failedAttempts, 2);
             expect(status.remainingAttempts, 7);

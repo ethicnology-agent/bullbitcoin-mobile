@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -49,6 +50,18 @@ void main() {
   final filePlaintext = utf8.encode(_filePlaintext);
   final fileEnvelope = HEX.decode(_fileEnvelopeHex);
   final serverEnvelope = HEX.decode(_serverEnvelopeHex);
+
+  test('propagates programmer errors without wrapping them', () {
+    expect(
+      () => V2Envelope.sealWithNonce(
+        key: _FaultyKey(),
+        plaintext: filePlaintext,
+        aad: V2Envelope.fileAad(backupId),
+        nonce: nonce,
+      ),
+      throwsStateError,
+    );
+  });
 
   List<int> fileAad([List<int>? id]) => V2Envelope.fileAad(id ?? backupId);
   List<int> serverAad([List<int>? id]) => V2Envelope.serverAad(id ?? backupId);
@@ -427,4 +440,19 @@ void main() {
       );
     });
   });
+}
+
+final class _FaultyKey extends ListBase<int> {
+  @override
+  int get length => 32;
+
+  @override
+  set length(int value) => throw UnsupportedError('Not mutable');
+
+  @override
+  int operator [](int index) => throw StateError('Broken key source');
+
+  @override
+  void operator []=(int index, int value) =>
+      throw UnsupportedError('Not mutable');
 }
