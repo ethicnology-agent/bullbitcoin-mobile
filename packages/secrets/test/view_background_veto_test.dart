@@ -87,6 +87,20 @@ void main() {
     );
   });
 
+  test('creating a PIN signals the veto change only in a build with multiple '
+      'views', () async {
+    var signals = 0;
+    final subscription = inventory.backgroundVetoChanges.listen(
+      (_) => signals++,
+    );
+    addTearDown(subscription.cancel);
+
+    ok(await inventory.setCredential('1234'));
+    await pumpEventQueue();
+
+    expect(signals, multiViewSupported ? 1 : 0);
+  });
+
   multiViewSuite(() {
     test('a credential on another view vetoes every descriptor and every '
         'Ark reminder of the unprotected view', () async {
