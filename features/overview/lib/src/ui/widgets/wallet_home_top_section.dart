@@ -217,14 +217,14 @@ class _TitleRow extends StatelessWidget {
 }
 
 class _TitleRowLayout extends SingleChildRenderObjectWidget {
+  final double minHeight;
+  final double top;
+
   const _TitleRowLayout({
     required this.minHeight,
     required this.top,
     required super.child,
   });
-
-  final double minHeight;
-  final double top;
 
   @override
   _RenderTitleRow createRenderObject(BuildContext context) =>
@@ -239,10 +239,10 @@ class _TitleRowLayout extends SingleChildRenderObjectWidget {
 }
 
 class _RenderTitleRow extends RenderShiftedBox {
-  _RenderTitleRow({required this._minHeight, required this._top}) : super(null);
-
   double _minHeight;
   double _top;
+
+  _RenderTitleRow({required this._minHeight, required this._top}) : super(null);
 
   set minHeight(double value) {
     if (value == _minHeight) return;
