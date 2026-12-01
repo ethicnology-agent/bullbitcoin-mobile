@@ -41,6 +41,8 @@ void main() {
     settingsCubit = _MockSettingsCubit();
     when(() => settingsCubit.stream).thenAnswer((_) => const Stream.empty());
     when(() => settingsCubit.checkSpWalletSetup()).thenAnswer((_) async {});
+    when(() => settingsCubit.checkInstallationWideStores())
+        .thenAnswer((_) async {});
   });
 
   // Pumps the screen with the given gate flags + setup state. Both SP entries

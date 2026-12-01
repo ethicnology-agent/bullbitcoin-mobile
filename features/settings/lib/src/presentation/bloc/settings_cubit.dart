@@ -7,6 +7,7 @@ import 'package:settings/src/domain/usecases/set_amount_input_mode_usecase.dart'
 import 'package:preferences/preferences.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:screen_privacy/screen_privacy.dart';
+import 'package:settings/src/domain/usecases/check_installation_wide_stores_usecase.dart';
 import 'package:settings/src/domain/usecases/check_sp_wallet_setup_for_settings_usecase.dart';
 import 'package:settings/src/domain/settings_failure.dart';
 import 'package:settings/src/domain/usecases/revoke_sp_wallet_for_settings_usecase.dart';
@@ -32,6 +33,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:bull_payjoin/bull_payjoin.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 import 'package:primitives/primitives.dart'
     show BitcoinUnit, Err, Ok, Result, Sats;
 
@@ -53,6 +55,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     required this._setThemeModeUsecase,
     required this._revokeSpWalletUsecase,
     required this._checkSpWalletSetupUsecase,
+    required this._checkInstallationWideStoresUsecase,
     required this._setErrorReportingUsecase,
     required this._setScreenCaptureProtectionUsecase,
     required this._loadExchangeTestnetBasicAuthUsecase,
@@ -84,6 +87,7 @@ class SettingsCubit extends Cubit<SettingsState> {
   final SetIsDevModeUsecase _setIsDevModeUsecase;
   final RevokeSpWalletForSettingsUsecase _revokeSpWalletUsecase;
   final CheckSpWalletSetupForSettingsUsecase _checkSpWalletSetupUsecase;
+  final CheckInstallationWideStoresUsecase _checkInstallationWideStoresUsecase;
   final SetErrorReportingUsecase _setErrorReportingUsecase;
   final SetScreenCaptureProtectionUsecase _setScreenCaptureProtectionUsecase;
   final LoadExchangeTestnetBasicAuthUsecase
@@ -146,6 +150,16 @@ class SettingsCubit extends Cubit<SettingsState> {
       ),
     );
     await checkSpWalletSetup();
+    await checkInstallationWideStores();
+  }
+
+  /// Refresh whether the entries of the installation-wide stores are hidden
+  /// (R3). Called on init and whenever a settings screen is entered, since a
+  /// PIN created during the session turns them off.
+  Future<void> checkInstallationWideStores() async {
+    final off = await _checkInstallationWideStoresUsecase.execute();
+    if (isClosed || state.installationWideStoresOff == off) return;
+    emit(state.copyWith(installationWideStoresOff: off));
   }
 
   /// Refresh whether the SP wallet is set up (read through the facade). Called

@@ -8,6 +8,8 @@ import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../support/installation_wide_stores.dart';
+
 class _MockGetSettingsUsecase extends Mock implements Preferences {}
 
 class _MockSetEnvironmentUsecase extends Mock
@@ -90,6 +92,7 @@ class _TestSettingsCubit extends SettingsCubit {
     required super.setThemeModeUsecase,
     required super.revokeSpWalletUsecase,
     required super.checkSpWalletSetupUsecase,
+    required super.checkInstallationWideStoresUsecase,
     required super.setErrorReportingUsecase,
     required super.setScreenCaptureProtectionUsecase,
     required super.loadExchangeTestnetBasicAuthUsecase,
@@ -138,6 +141,7 @@ void main() {
       setThemeModeUsecase: _MockSetThemeModeUsecase(),
       revokeSpWalletUsecase: _MockRevokeSpWalletForSettingsUsecase(),
       checkSpWalletSetupUsecase: _MockCheckSpWalletSetupForSettingsUsecase(),
+      checkInstallationWideStoresUsecase: storesOnCheck,
       setErrorReportingUsecase: _MockSetErrorReportingUsecase(),
       setScreenCaptureProtectionUsecase: setScreenCapture,
       loadExchangeTestnetBasicAuthUsecase: _loadBasicAuth(),

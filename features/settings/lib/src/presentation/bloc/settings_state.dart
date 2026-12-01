@@ -19,6 +19,9 @@ sealed class SettingsState with _$SettingsState {
     // read through the SP facade. Drives the bitcoin-settings SP setup/settings
     // entry, so the screen reads it here instead of the WalletBloc.
     @Default(false) bool isSpWalletSetup,
+    // Whether the entries of the installation-wide stores are hidden (R3).
+    // Hidden until read in a build with multiple views; never in another.
+    @Default(multiViewSupported) bool installationWideStoresOff,
     // Held by Exchange, not by the stored settings; null until the read ends.
     String? exchangeTestnetBasicAuthUsername,
     String? exchangeTestnetBasicAuthPassword,

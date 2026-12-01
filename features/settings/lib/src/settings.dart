@@ -1,4 +1,7 @@
+import 'package:secrets/storage.dart' show InstallationWideStores;
+
 import 'domain/usecases/background_preferences_usecase.dart';
+import 'domain/usecases/check_installation_wide_stores_usecase.dart';
 import 'presentation/bloc/background_preferences_cubit.dart';
 import 'background_setup.dart';
 import 'ui/settings_item.dart';
@@ -125,6 +128,7 @@ class Settings {
     required PayjoinPolicyAccess payjoin,
     required BackgroundSchedule backgroundSchedule,
     required String notificationChannelId,
+    required InstallationWideStores installationWideStores,
   }) {
     final disclaimer = PayjoinDisclaimerRepositoryImpl();
     final setPayjoinEnabled = SetPayjoinEnabledUsecase(
@@ -170,6 +174,9 @@ class Settings {
         revokeSpWalletUsecase: RevokeSpWalletForSettingsUsecase(silent: silent),
         checkSpWalletSetupUsecase: CheckSpWalletSetupForSettingsUsecase(
           silent: silent,
+        ),
+        checkInstallationWideStoresUsecase: CheckInstallationWideStoresUsecase(
+          installationWideStores,
         ),
         setErrorReportingUsecase: SetErrorReportingUsecase(
           settingsRepository: preferences,

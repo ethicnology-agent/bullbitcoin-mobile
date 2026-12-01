@@ -29,6 +29,7 @@ void main() {
       );
       when(() => cubit.stream).thenAnswer((_) => const Stream.empty());
       when(cubit.checkSpWalletSetup).thenAnswer((_) async {});
+      when(cubit.checkInstallationWideStores).thenAnswer((_) async {});
       await tester.pumpWidget(
         BlocProvider<SettingsCubit>.value(
           value: cubit,

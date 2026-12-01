@@ -74,6 +74,22 @@ enum SettingsItemId {
   permissions,
 }
 
+/// Entries of the stores shared by every view (R3), hidden while a PIN
+/// protects a build with multiple views. Label export and log sharing live
+/// inside their screens, which hide them there.
+const installationWideSettingsItems = {
+  SettingsItemId.exchange,
+  SettingsItemId.exchangeAccountSettings,
+  SettingsItemId.testnetCredentials,
+  SettingsItemId.recoverbull,
+  SettingsItemId.payjoin,
+  SettingsItemId.ark,
+  SettingsItemId.autoswap,
+  SettingsItemId.swaps,
+  SettingsItemId.swapRestore,
+  SettingsItemId.sp,
+};
+
 enum SettingsItemSection { root, backup, wallet, exchange, app, permissions }
 
 const walletSettingsItemOrder = [
@@ -200,12 +216,16 @@ List<SettingsItem> settingsItemsOf(
   final isSpWalletSetup = context.select(
     (SettingsCubit cubit) => cubit.state.isSpWalletSetup,
   );
+  final installationWideStoresOff = context.select(
+    (SettingsCubit cubit) => cubit.state.installationWideStoresOff,
+  );
 
   return buildSettingsItems(
     localization: context.loc,
     isSuperuser: isSuperuser,
     isDevModeEnabled: isDevModeEnabled,
     isSpWalletSetup: isSpWalletSetup,
+    installationWideStoresOff: installationWideStoresOff,
     accountReady: accountReady,
     environment: context.select(
       (SettingsCubit cubit) => cubit.state.storedSettings?.activeNetwork,
@@ -218,6 +238,7 @@ List<SettingsItem> buildSettingsItems({
   bool isSuperuser = false,
   bool isDevModeEnabled = false,
   bool isSpWalletSetup = false,
+  bool installationWideStoresOff = false,
   bool accountReady = false,
   required NetworkEnv? environment,
 }) {
@@ -867,6 +888,10 @@ List<SettingsItem> buildSettingsItems({
         ),
       ),
   ].where((item) {
+    if (installationWideStoresOff &&
+        installationWideSettingsItems.contains(item.id)) {
+      return false;
+    }
     final capability = switch (item.id) {
       SettingsItemId.exchange ||
       SettingsItemId.exchangeAccountSettings ||

@@ -12,11 +12,15 @@ class AllSettingsScreen extends StatefulWidget {
   final SettingsLabels Function(BuildContext) labelsOf;
   final void Function(BuildContext) openSearch;
 
+  /// Called once when the screen opens, to refresh what the menu depends on.
+  final void Function(BuildContext)? onOpen;
+
   const AllSettingsScreen({
     required this.watchServiceHealth,
     required this.menuOf,
     required this.labelsOf,
     required this.openSearch,
+    this.onOpen,
   });
 
   @override
@@ -25,6 +29,12 @@ class AllSettingsScreen extends StatefulWidget {
 
 class _AllSettingsScreenState extends State<AllSettingsScreen> {
   late final _serviceHealth = widget.watchServiceHealth();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onOpen?.call(context);
+  }
 
   @override
   Widget build(BuildContext context) {

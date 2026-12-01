@@ -65,6 +65,7 @@ final class SettingsFeature {
     SettingsMenu Function(BuildContext) menuOf = SettingsHubBindings.menuOf,
     SettingsLabels Function(BuildContext) labelsOf =
         SettingsHubBindings.labelsOf,
+    void Function(BuildContext) onOpen = SettingsHubBindings.refresh,
     required NetworkStatus status,
     required List<RouteBase> childRoutes,
     List<RouteBase> appSettingsRoutes = const [],
@@ -93,6 +94,7 @@ final class SettingsFeature {
             menuOf: menuOf,
             labelsOf: labelsOf,
             openSearch: SettingsNavigation.openSearch,
+            onOpen: onOpen,
             watchServiceHealth: WatchSettingsServiceHealthUsecase(status)
                 .execute,
           ),

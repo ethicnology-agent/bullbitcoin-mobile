@@ -8,6 +8,8 @@ import 'package:primitives/primitives.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../support/installation_wide_stores.dart';
+
 class _MockGetSettingsUsecase extends Mock implements Preferences {}
 
 class _MockSetEnvironmentUsecase extends Mock
@@ -125,6 +127,7 @@ void main() {
       setThemeModeUsecase: _MockSetThemeModeUsecase(),
       revokeSpWalletUsecase: revokeSpWalletUsecase,
       checkSpWalletSetupUsecase: checkSpWalletSetupUsecase,
+      checkInstallationWideStoresUsecase: storesOnCheck,
       setErrorReportingUsecase: _MockSetErrorReportingUsecase(),
       setScreenCaptureProtectionUsecase:
           _MockSetScreenCaptureProtectionUsecase(),

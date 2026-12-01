@@ -535,6 +535,7 @@ class AppLocator {
         payjoin: locator<PayjoinPolicyAccess>(),
         backgroundSchedule: locator<BackgroundSchedule>(),
         notificationChannelId: PaymentNotifications.channelId,
+        installationWideStores: inventory.installationWideStores,
       ),
       dispose: (settings) => settings.close(),
     );

@@ -18,6 +18,7 @@ class _WalletSettingsScreenState extends State<WalletSettingsScreen> {
     // Refresh the SP setup flag on entry so the SP entry reflects a setup that
     // happened elsewhere (the settings cubit is a singleton).
     context.read<SettingsCubit>().checkSpWalletSetup();
+    context.read<SettingsCubit>().checkInstallationWideStores();
   }
 
   @override

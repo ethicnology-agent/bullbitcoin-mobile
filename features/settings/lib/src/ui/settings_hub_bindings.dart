@@ -28,6 +28,12 @@ abstract final class SettingsHubBindings {
     );
   }
 
+  /// Reads again whether the installation-wide entries are hidden (R3): a PIN
+  /// created during the session turns them off.
+  static void refresh(BuildContext context) {
+    context.read<SettingsCubit?>()?.checkInstallationWideStores();
+  }
+
   static SettingsLabels labelsOf(BuildContext context) => (
     title: context.loc.settingsScreenTitle,
     searchHint: context.loc.settingsSearchHint,
