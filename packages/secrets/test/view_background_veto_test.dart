@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 
@@ -89,16 +90,31 @@ void main() {
 
   test('creating a PIN signals the veto change only in a build with multiple '
       'views', () async {
-    var signals = 0;
-    final subscription = inventory.backgroundVetoChanges.listen(
-      (_) => signals++,
-    );
+    final signals = <bool>[];
+    final subscription = inventory.backgroundVetoChanges.listen(signals.add);
     addTearDown(subscription.cancel);
 
     ok(await inventory.setCredential('1234'));
     await pumpEventQueue();
 
-    expect(signals, multiViewSupported ? 1 : 0);
+    expect(signals, multiViewSupported ? [true] : isEmpty);
+  });
+
+  test('removing the PIN signals the veto read again, whatever the command '
+      'answers', () async {
+    ok(await inventory.setCredential('1234'));
+    final signals = <bool>[];
+    final subscription = inventory.backgroundVetoChanges.listen(signals.add);
+    addTearDown(subscription.cancel);
+
+    final removed = await inventory.removeCredential();
+    expect(removed, isA<Result<void, SecretFailure>>());
+    await pumpEventQueue();
+
+    expect(
+      signals,
+      multiViewSupported ? [(await background()).vetoed] : isEmpty,
+    );
   });
 
   multiViewSuite(() {
