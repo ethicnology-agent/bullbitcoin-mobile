@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/silent_feature.dart';
@@ -129,20 +131,90 @@ void main() {
     expect(account.teardownInProgress, isTrue);
   });
 
-  test('turning the installation-wide stores off stops the live session '
-      '(R3)', () async {
-    final changes = StreamController<bool>();
-    addTearDown(changes.close);
-    feature.followInstallation(changes.stream);
+  group('installation-wide stores (R3)', () {
+    test('turning them off stops the live session, and a later resume '
+        'restarts nothing', () async {
+      final stores = _Stores();
+      addTearDown(stores.controller.close);
+      feature.followInstallation(stores);
+      await _settle();
 
-    changes.add(false);
-    await _settle();
-    expect(account.depth, 0, reason: 'stores still on: nothing stops');
+      stores.controller.add(false);
+      await _settle();
+      expect(account.depth, 0, reason: 'stores still on: nothing stops');
 
-    changes.add(true);
-    await _settle();
-    expect(account.depth, 1);
-    expect(account.disposes, 1);
-    expect((tip.disposes, reconnect.disposes), (1, 1));
+      stores.controller.add(true);
+      await _settle();
+      expect(account.depth, 1);
+      expect((tip.disposes, reconnect.disposes), (1, 1));
+
+      account.stop.complete(const Ok(null));
+      await _settle();
+      feature.resume();
+      feature.startForegroundWatchers();
+
+      expect(account.depth, 1, reason: 'the account stays torn down');
+      expect((tip.starts, reconnect.starts), (1, 1));
+      expect(feature.foregroundWatchersStarted, isFalse);
+    });
+
+    test('stores already off at mount stop the session at once', () async {
+      final stores = _Stores(off: true);
+      addTearDown(stores.controller.close);
+      feature.followInstallation(stores);
+      await _settle();
+
+      expect(account.depth, 1);
+      expect(feature.foregroundWatchersStarted, isFalse);
+    });
+
+    test('a failed stop is logged, never thrown into the zone', () async {
+      final stores = _Stores();
+      addTearDown(stores.controller.close);
+      feature.followInstallation(stores);
+      stores.controller.add(true);
+      await _settle();
+
+      account.stop.complete(const Err(SilentUnexpected('stop failed')));
+      await _settle();
+
+      expect(account.disposes, 1);
+    });
   });
+
+  testWidgets('a Silent Payments path leads home while the stores are off, '
+      'before any setup read', (tester) async {
+    final services = GetIt.asNewInstance()
+      ..registerSingleton<InstallationWideStores>(_Stores(off: true));
+    final gated = SilentFeature.forTesting(
+      services,
+      readRouteAccess: (_) =>
+          (environment: null, isSuperuser: true, isDevModeEnabled: true),
+    );
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (built) {
+          context = built;
+          return const SizedBox();
+        },
+      ),
+    );
+
+    expect(await gated.redirect(context, '/sp-settings'), '/');
+    expect(await gated.redirect(context, '/elsewhere'), isNull);
+  });
+}
+
+final class _Stores implements InstallationWideStores {
+  final bool _off;
+  final controller = StreamController<bool>.broadcast();
+
+  _Stores({this._off = false});
+
+  @override
+  Future<bool> off() async => _off;
+
+  @override
+  Stream<bool> get changes => controller.stream;
 }
