@@ -37,7 +37,26 @@ except ModuleNotFoundError:  # Direct execution: python3 tools/unit_test_matrix.
 
 ROOT_PACKAGE = "bb_mobile"
 ROOT_SHARDS = 3
-MULTI_VIEW_PACKAGES = frozenset({"secrets", "sync", "bull_ark", "background_tasks"})
+MULTI_VIEW_PACKAGES = frozenset(
+    {
+        "secrets",
+        "sync",
+        "bull_ark",
+        "background_tasks",
+        "labels",
+        "bull_logs",
+        "settings",
+        "transactions",
+        "bull_recoverbull",
+        "bull_exchange",
+        "exchange",
+        "silent",
+        "swaps",
+        "swap_feature",
+        "overview",
+        "bb_mobile",
+    }
+)
 
 
 def selected_packages(

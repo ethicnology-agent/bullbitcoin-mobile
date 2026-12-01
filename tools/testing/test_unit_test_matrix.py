@@ -13,7 +13,7 @@ from tools import unit_test_matrix as tool
 
 MEMBERS = {
     "bb_mobile": ".",
-    "exchange": "packages/exchange",
+    "fees": "packages/fees",
     "secrets": "packages/secrets",
     "sync": "packages/sync",
     "without_tests": "packages/without_tests",
@@ -28,14 +28,14 @@ class MatrixWorkspace(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temporary.name)
-        for name in ("bb_mobile", "exchange", "secrets", "sync"):
+        for name in ("bb_mobile", "fees", "secrets", "sync"):
             (self.workspace / MEMBERS[name] / "test").mkdir(parents=True)
         (self.workspace / MEMBERS["without_tests"]).mkdir(parents=True)
 
     def tearDown(self):
         self.temporary.cleanup()
 
-    def jobs(self, mode=tool.IMPACTED, packages="exchange"):
+    def jobs(self, mode=tool.IMPACTED, packages="fees"):
         return tool.build_jobs(
             mode=mode,
             packages=packages,
@@ -56,14 +56,14 @@ class MatrixWorkspace(unittest.TestCase):
             self.assertTrue(job["run"])
 
     def test_impacted_mode_has_one_rerunnable_job_per_selected_member(self):
-        jobs, multi_view = self.jobs(packages="exchange,without_tests")
+        jobs, multi_view = self.jobs(packages="fees,without_tests")
         self.assertFalse(multi_view)
         self.assertEqual(
             jobs,
             [
                 {
-                    "name": "Unit tests / exchange",
-                    "package": "exchange",
+                    "name": "Unit tests / fees",
+                    "package": "fees",
                     "run": True,
                     "shard": 0,
                     "shards": 1,
@@ -91,16 +91,33 @@ class MatrixWorkspace(unittest.TestCase):
     def test_background_veto_members_select_the_multi_view_gate(self):
         self.assertEqual(
             tool.MULTI_VIEW_PACKAGES,
-            {"secrets", "sync", "bull_ark", "background_tasks"},
+            {
+                "secrets",
+                "sync",
+                "bull_ark",
+                "background_tasks",
+                "labels",
+                "bull_logs",
+                "settings",
+                "transactions",
+                "bull_recoverbull",
+                "bull_exchange",
+                "exchange",
+                "silent",
+                "swaps",
+                "swap_feature",
+                "overview",
+                "bb_mobile",
+            },
         )
 
     def test_invalid_input_never_becomes_an_empty_or_silent_full_run(self):
         cases = (
-            (tool.FULL, "exchange", "full mode"),
-            (tool.IMPACTED, "exchange,,sync", "empty name"),
-            (tool.IMPACTED, "exchange,exchange", "duplicate"),
+            (tool.FULL, "fees", "full mode"),
+            (tool.IMPACTED, "fees,,sync", "empty name"),
+            (tool.IMPACTED, "fees,fees", "duplicate"),
             (tool.IMPACTED, "ghost", "unknown members"),
-            ("other", "exchange", "unsupported"),
+            ("other", "fees", "unsupported"),
         )
         for mode, packages, message in cases:
             with self.subTest(mode=mode, packages=packages):
@@ -108,7 +125,7 @@ class MatrixWorkspace(unittest.TestCase):
                     self.jobs(mode=mode, packages=packages)
 
     def test_github_output_uses_one_compact_json_include_array(self):
-        jobs, _ = self.jobs(packages="exchange")
+        jobs, _ = self.jobs(packages="fees")
         lines = tool.github_output(jobs, False).splitlines()
         self.assertEqual(lines[0], "jobs<<BULL_UNIT_TEST_MATRIX")
         self.assertEqual(json.loads(lines[1]), jobs)
@@ -138,7 +155,7 @@ class MatrixWorkspace(unittest.TestCase):
                         "--mode",
                         tool.IMPACTED,
                         "--packages",
-                        "exchange",
+                        "fees",
                         "--workspace",
                         str(self.workspace),
                         "--output",
@@ -151,7 +168,7 @@ class MatrixWorkspace(unittest.TestCase):
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertEqual(len(calls), 1)
         self.assertIn("melos", calls[0])
-        self.assertIn('"package": "exchange"', stdout.getvalue())
+        self.assertIn('"package": "fees"', stdout.getvalue())
         self.assertIn("multi_view=false", text)
 
 
