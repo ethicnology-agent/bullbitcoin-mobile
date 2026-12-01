@@ -3,6 +3,7 @@ import 'package:primitives/primitives.dart';
 import 'package:exchange/testing.dart';
 
 import 'dart:collection';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:exchange/exchange.dart';
@@ -14,6 +15,8 @@ import 'package:primitives/primitives.dart' as bb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:bull_payjoin/bull_payjoin.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
+import 'package:secrets/testing.dart';
 
 import '../../swap_scope_fixture.dart';
 
@@ -656,6 +659,55 @@ void main() {
       );
     },
   );
+
+  group('a protected installation (R3)', () {
+    late Directory directory;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('history-r3-');
+    });
+
+    tearDown(() => directory.delete(recursive: true));
+
+    test('history lists no swap or order swap of an unread wallet, only in a '
+        'build with multiple views', () async {
+      final opened = await openInventoryForTesting(directory, protected: true);
+      addTearDown(opened.close);
+      when(() => payjoinSessions.list(any()))
+          .thenAnswer((_) async => const Ok([]));
+      when(() => swapStore.all(walletId: any(named: 'walletId')))
+          .thenAnswer((_) async => bb.Ok([_lnReceiveSwap()]));
+      when(() => getOrderSwaps.execute(walletId: any(named: 'walletId')))
+          .thenAnswer(
+            (_) async => bb.Ok<List<OrderSwapRecord>, TransactionFailure>([
+              _receiveOrderSwap(),
+            ]),
+          );
+      final scoped = GetTransactionsUsecase(
+        settingsRepository: settingsRepository,
+        walletTransactionRepository: walletTransactionRepository,
+        swapStore: swapStore,
+        swapScope: CheckSwapOpenedUsecase(
+          opened.inventory,
+          opened.inventory.installationWideStores,
+        ),
+        payjoinSessions: payjoinSessions,
+        exchange: exchangeForTesting(
+          orders: (environment) => mainnetOrderRepository,
+        ),
+        labelExchangeOrdersUsecase: labelExchangeOrdersUsecase,
+        getTransactionOrderSwapsUsecase: getOrderSwaps,
+      );
+
+      final transactions = unwrap(await scoped.execute());
+
+      expect(
+        transactions.where((tx) => tx.swap != null || tx.orderSwap != null),
+        multiViewSupported ? isEmpty : hasLength(2),
+        reason: 'a release build keeps every swap and order swap row',
+      );
+    });
+  });
 
   test('consumes exchange orders independently from order swaps', () async {
     final walletTransaction = _walletTransaction(
