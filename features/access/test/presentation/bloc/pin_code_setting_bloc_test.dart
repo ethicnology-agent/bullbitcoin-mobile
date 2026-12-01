@@ -69,13 +69,23 @@ void main() {
       await bloc.stream.firstWhere(
         (s) => s.status == PinCodeSettingStatus.unlock,
       );
-      bloc.add(const PinCodeSettingStarted(currentPin: '1234'));
+      final seen = <String>[];
+      final watch = bloc.stream.listen((s) => seen.add(s.toString()));
+      bloc.add(const PinCodeSettingStarted());
       await bloc.stream.firstWhere(
         (s) => s.status == PinCodeSettingStatus.settings,
       );
-      bloc.add(const PinCodeDelete());
-      await untilCalled(() => delete.execute(currentPin: '1234'));
+      bloc.add(const PinCodeDelete(currentPin: '1234'));
+      await bloc.stream.firstWhere(
+        (s) => s.status == PinCodeSettingStatus.deleted,
+      );
       verify(() => delete.execute(currentPin: '1234')).called(1);
+      await watch.cancel();
+      expect(
+        [...seen, bloc.state.toString()].where((s) => s.contains('1234')),
+        isEmpty,
+        reason: 'the current PIN passes through the event, never the state',
+      );
       await bloc.close();
     },
   );

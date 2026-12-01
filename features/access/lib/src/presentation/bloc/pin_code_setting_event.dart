@@ -9,10 +9,7 @@ class PinCodeSettingInitialized extends PinCodeSettingEvent {
 }
 
 class PinCodeSettingStarted extends PinCodeSettingEvent {
-  /// The PIN the unlock step verified, proven again by a change or removal.
-  final String? currentPin;
-
-  const PinCodeSettingStarted({this.currentPin});
+  const PinCodeSettingStarted();
 }
 
 class PinCodeSettingPinCodeNumberAdded extends PinCodeSettingEvent {
@@ -41,7 +38,11 @@ class PinCodeSettingPinCodeConfirmationNumberRemoved
 }
 
 class PinCodeSettingPinCodeConfirmed extends PinCodeSettingEvent {
-  const PinCodeSettingPinCodeConfirmed();
+  /// The current PIN, proven again by the change; used by the handler and
+  /// never kept in state.
+  final String? currentPin;
+
+  const PinCodeSettingPinCodeConfirmed({this.currentPin});
 }
 
 class PinCodeSettingPinCodeObscureToggled extends PinCodeSettingEvent {
@@ -53,5 +54,8 @@ class PinCodeCreate extends PinCodeSettingEvent {
 }
 
 class PinCodeDelete extends PinCodeSettingEvent {
-  const PinCodeDelete();
+  /// The current PIN, proven again by the removal; never kept in state.
+  final String? currentPin;
+
+  const PinCodeDelete({this.currentPin});
 }

@@ -20,20 +20,27 @@ class PinCodeUnlockScreen extends StatelessWidget {
   final VoidCallback _onSuccess;
 
   /// Receives the PIN this screen verified, for a caller whose next command
-  /// must prove it again. Not called when no PIN is set.
+  /// must prove it again. Not called when no PIN is set. The bloc never keeps
+  /// it: it is taken from the entry being verified, before the bloc clears it.
   final ValueChanged<String>? onVerifiedPin;
   final bool canPop;
 
   @override
   Widget build(BuildContext context) {
+    // The entry under verification, held only until its outcome is known.
+    String? verifying;
     return BlocProvider(
       create: (_) =>
           accessLocator<AppUnlockBloc>()..add(const AppUnlockStarted()),
       child: BlocListener<AppUnlockBloc, AppUnlockState>(
-        listenWhen: (previous, current) =>
-            previous.timeoutSeconds != current.timeoutSeconds ||
-            previous.status != current.status,
+        listenWhen: (previous, current) {
+          if (current.isVerifying) verifying = current.pinCode;
+          return previous.timeoutSeconds != current.timeoutSeconds ||
+              previous.status != current.status;
+        },
         listener: (context, state) async {
+          final entry = verifying;
+          if (!state.isVerifying) verifying = null;
           if (state.status == AppUnlockStatus.failure) {
             if (state.failure case final failure?) {
               BullSnackBar.show(
@@ -42,7 +49,7 @@ class PinCodeUnlockScreen extends StatelessWidget {
               );
             }
           } else if (state.status == AppUnlockStatus.success) {
-            if (state.pinCode.isNotEmpty) onVerifiedPin?.call(state.pinCode);
+            if (entry != null && entry.isNotEmpty) onVerifiedPin?.call(entry);
             _onSuccess();
           } else if (state.timeoutSeconds > 0) {
             await Future.delayed(const Duration(seconds: 1), () {
