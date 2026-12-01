@@ -13,6 +13,7 @@ import 'package:secrets/storage.dart'
         SessionToken,
         multiViewSupported;
 import 'package:secrets/src/data/inventory_store.dart';
+import 'package:secrets/src/data/secrets_database.dart';
 import 'package:secrets/testing.dart';
 
 /// A fresh admitted inventory file for the view tests. [close] releases it.
@@ -96,6 +97,87 @@ final class ViewFixture {
           )
           .get();
       return rows.isNotEmpty;
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// Each view's credential with its counter and deadline, read from the
+  /// file. A view without a credential is absent.
+  Future<Map<String, ({String id, int attempts, int? until})>> credentials() =>
+      _read((database) async {
+        final rows = await database
+            .customSelect(
+              'SELECT v.id AS view, c.id AS id, c.failed_attempts AS attempts, '
+              'c.locked_until AS until '
+              'FROM views v JOIN credentials c ON c.id = v.credential_id',
+            )
+            .get();
+        return {
+          for (final row in rows)
+            row.read<String>('view'): (
+              id: row.read<String>('id'),
+              attempts: row.read<int>('attempts'),
+              until: row.read<int?>('until'),
+            ),
+        };
+      });
+
+  /// The number of credential rows, referenced or not.
+  Future<int> credentialRows() => _read(
+    (database) async =>
+        (await database
+                .customSelect('SELECT COUNT(*) AS n FROM credentials')
+                .getSingle())
+            .read<int>('n'),
+  );
+
+  /// The number of views.
+  Future<int> viewRows() => _read(
+    (database) async =>
+        (await database
+                .customSelect('SELECT COUNT(*) AS n FROM views')
+                .getSingle())
+            .read<int>('n'),
+  );
+
+  /// The skipped sets, as (listing credential, listed credential) pairs.
+  Future<Set<(String, String)>> skips() => _read(
+    (database) async => {
+      for (final row
+          in await database
+              .customSelect(
+                'SELECT credential_id AS c, skipped_id AS s FROM credential_skips',
+              )
+              .get())
+        (row.read<String>('c'), row.read<String>('s')),
+    },
+  );
+
+  /// Puts the credential of [view] in a cooldown of 30 seconds, as a fourth
+  /// failure would.
+  Future<void> cool(String view) {
+    final until = DateTime.now()
+        .add(const Duration(seconds: 30))
+        .millisecondsSinceEpoch;
+    return sql([
+      'UPDATE credentials SET failed_attempts = 4, locked_until = $until '
+          "WHERE id = (SELECT credential_id FROM views WHERE id = '$view')",
+    ]);
+  }
+
+  /// Ends the cooldown of [view]'s credential as time would: three failures
+  /// stay counted, which earn no delay.
+  Future<void> warm(String view) => sql([
+    'UPDATE credentials SET failed_attempts = 3, locked_until = NULL '
+        "WHERE id = (SELECT credential_id FROM views WHERE id = '$view')",
+  ]);
+
+  Future<T> _read<T>(Future<T> Function(SecretsDatabase database) read) async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      return await read(store.database);
     } finally {
       await store.close();
     }
