@@ -3,6 +3,7 @@ import 'package:primitives/primitives.dart';
 import 'package:views/src/domain/entities/view_selection.dart';
 import 'package:views/src/domain/entities/view_wallet.dart';
 import 'package:views/src/domain/entities/wallet_unit.dart';
+import 'package:views/src/domain/usecases/list_untested_seeds_usecase.dart';
 import 'package:views/src/domain/usecases/list_wallet_units_usecase.dart';
 
 import 'support/fake_views_port.dart';
@@ -58,5 +59,15 @@ void main() {
     expect(selection.publicWallets, {'w4'});
     expect(selection.walletCount, 3);
     expect(selection.seedCount, 1);
+  });
+
+  test('untested seeds keep only those of the view in use', () async {
+    final port = FakeViewsPort()..unbacked = [seedB, Fingerprint('0badc0de')];
+    final units = WalletUnit.group(port.walletList);
+    final result = await ListUntestedSeedsUsecase(port).execute(units);
+    expect((result as Ok).value, {seedB});
+    final none = await ListUntestedSeedsUsecase(port).execute([units.last]);
+    expect((none as Ok).value, isEmpty);
+    expect(port.calls, hasLength(1));
   });
 }
