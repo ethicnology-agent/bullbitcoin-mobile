@@ -65,7 +65,10 @@ final class SettingsFeature {
     SettingsMenu Function(BuildContext) menuOf = SettingsHubBindings.menuOf,
     SettingsLabels Function(BuildContext) labelsOf =
         SettingsHubBindings.labelsOf,
-    void Function(BuildContext) onOpen = SettingsHubBindings.refresh,
+
+    /// Reads the installation-wide entries again each time the hub opens (R3).
+    /// Off by default so a host without a live settings cubit is unaffected.
+    bool refreshOnOpen = false,
     required NetworkStatus status,
     required List<RouteBase> childRoutes,
     List<RouteBase> appSettingsRoutes = const [],
@@ -94,7 +97,7 @@ final class SettingsFeature {
             menuOf: menuOf,
             labelsOf: labelsOf,
             openSearch: SettingsNavigation.openSearch,
-            onOpen: onOpen,
+            onOpen: refreshOnOpen ? SettingsHubBindings.refresh : null,
             watchServiceHealth: WatchSettingsServiceHealthUsecase(status)
                 .execute,
           ),

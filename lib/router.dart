@@ -499,6 +499,7 @@ class AppRouter {
       ),
       _sendRoutes.consolidation,
       SettingsFeature.mount(
+        refreshOnOpen: true,
         exchange: locator.call<Exchange>,
         settings: locator.call<Settings>,
         appSettingsRoutes: locator<NetworkFeature>().routes.appSettings,
