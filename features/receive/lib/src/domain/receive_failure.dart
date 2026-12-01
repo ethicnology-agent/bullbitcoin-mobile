@@ -87,7 +87,16 @@ final class ReceivePayjoinSettingFailure extends ReceiveFailure {
 /// The caller fails closed — payjoin off — rather than telling the user,
 /// so this must stay distinct from [ReceivePayjoinSettingFailure].
 final class ReceivePayjoinPolicyUnavailableFailure extends ReceiveFailure {
-  const ReceivePayjoinPolicyUnavailableFailure([super.logMessage]);
+  /// True when Payjoin refuses every role, as while the installation-wide
+  /// stores are off (R3): the toggle is then hidden, not shown disabled.
+  final bool payjoinOff;
+
+  const ReceivePayjoinPolicyUnavailableFailure([super.logMessage])
+    : payjoinOff = false;
+
+  const ReceivePayjoinPolicyUnavailableFailure.payjoinOff()
+    : payjoinOff = true,
+      super('Payjoin unavailable');
 }
 
 /// Checking for a competing transaction failed before any broadcast.

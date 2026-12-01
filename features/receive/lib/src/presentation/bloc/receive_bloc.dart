@@ -520,7 +520,13 @@ class ReceiveBloc extends Bloc<ReceiveEvent, ReceiveState> {
       state.copyWith(
         payjoinGloballyEnabled: payjoinEnabled,
         payjoinMinAmountSat: payjoinMinAmountSat,
-        payjoinAvailable: policyResult is Ok,
+        payjoinAvailable: switch (policyResult) {
+          Err(
+            failure: ReceivePayjoinPolicyUnavailableFailure(payjoinOff: true),
+          ) =>
+            false,
+          _ => true,
+        },
       ),
     );
     if (state.payjoin == null && _isPayjoinEligible(wallet, payjoinEnabled)) {
@@ -1359,7 +1365,15 @@ class ReceiveBloc extends Bloc<ReceiveEvent, ReceiveState> {
           state.copyWith(
             payjoinGloballyEnabled: payjoinEnabled,
             payjoinMinAmountSat: payjoinMinAmountSat,
-            payjoinAvailable: policyResult is Ok,
+            payjoinAvailable: switch (policyResult) {
+              Err(
+                failure: ReceivePayjoinPolicyUnavailableFailure(
+                  payjoinOff: true,
+                ),
+              ) =>
+                false,
+              _ => true,
+            },
           ),
         );
         if (_isPayjoinEligible(wallet, payjoinEnabled)) {

@@ -35,7 +35,9 @@ class GetReceivePayjoinPolicyUsecase {
             log.warning(
               'Failed to read receive Payjoin policy: ${failure.runtimeType}',
             );
-            return const ReceivePayjoinPolicyUnavailableFailure();
+            return failure is PayjoinUnavailableFailure
+                ? const ReceivePayjoinPolicyUnavailableFailure.payjoinOff()
+                : const ReceivePayjoinPolicyUnavailableFailure();
           });
     } on Object catch (e, st) {
       // Logged HERE, at the boundary that owns the raw reason. The failure's
