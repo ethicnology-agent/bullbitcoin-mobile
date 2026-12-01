@@ -14,4 +14,6 @@ The backup test flow (`BackupsNavigation.open`) chooses the seed it tests and ca
 
 Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them), and the entries in Settings and on the home screen. They arrive with the activation.
 
-Run the gate-open suite with `make secrets-multiview-test`.
+Run the gate-open suite with `make secrets-multiview-test`: it covers the route gate and `SecretsViewsPort` over a real inventory file.
+
+`legacy_storage` is a dev dependency only: that port test admits the inventory file through the same native file gate (`NativeFileGate`, from `package:legacy_storage/coordination.dart`) the app uses at startup, so it can run the real `SecretsInventory` instead of a double of the custody boundary. Production code never imports it.
