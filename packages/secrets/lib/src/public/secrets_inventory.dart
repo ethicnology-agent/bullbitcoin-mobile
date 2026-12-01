@@ -21,7 +21,6 @@ import '../data/access_repository.dart';
 import '../data/ark_notify_policy.dart';
 import '../data/backup_guard.dart';
 import '../data/credential_ledger.dart';
-import '../data/view_format.dart' show multiViewSupported;
 import '../data/derivation_repository.dart';
 import '../data/inventory_import.dart';
 import '../data/inventory_repository.dart';

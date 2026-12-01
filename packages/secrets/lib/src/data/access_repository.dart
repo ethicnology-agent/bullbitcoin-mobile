@@ -260,29 +260,35 @@ final class AccessRepository {
     String pin,
     String viewId, {
     required Set<String> opened,
-  }) => _refusing(
-    () => inventoryWriteTransaction(_database, () async {
-      await serializeInventoryWrites(_database);
-      await _ledger.checkAllOrNone();
-      final view = await _view(viewId);
-      final current = view.credentialId;
-      if (current == null) {
-        throw const Refused(ViewProtectionConflictFailure());
-      }
-      final written = await _ledger.settle(await _ledger.propose(pin, opened));
-      await (_database.update(
-        _database.views,
-      )..where((v) => v.id.equals(view.id))).write(
-        ViewsCompanion(
-          credentialId: Value(written.id),
-          backgroundEnabled: const Value(false),
-        ),
-      );
-      await _ledger.deleteIfUnused(current);
-      return {if (written.granted) written.id};
-    }),
-    orElse: StoreSecretFailure.new,
-  );
+  }) async {
+    // A build with one view changes its PIN through setCredential only.
+    if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
+    return _refusing(
+      () => inventoryWriteTransaction(_database, () async {
+        await serializeInventoryWrites(_database);
+        await _ledger.checkAllOrNone();
+        final view = await _view(viewId);
+        final current = view.credentialId;
+        if (current == null) {
+          throw const Refused(ViewProtectionConflictFailure());
+        }
+        final written = await _ledger.settle(
+          await _ledger.propose(pin, opened),
+        );
+        await (_database.update(
+          _database.views,
+        )..where((v) => v.id.equals(view.id))).write(
+          ViewsCompanion(
+            credentialId: Value(written.id),
+            backgroundEnabled: const Value(false),
+          ),
+        );
+        await _ledger.deleteIfUnused(current);
+        return {if (written.granted) written.id};
+      }),
+      orElse: StoreSecretFailure.new,
+    );
+  }
 
   /// Removes the PIN of the installation's single view. A build that
   /// supports several views refuses: protection stays all or none.

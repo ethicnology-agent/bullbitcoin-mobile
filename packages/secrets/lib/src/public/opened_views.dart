@@ -159,8 +159,6 @@ final class ViewAdministration {
   /// view's background grant is turned off.
   @useResult
   Future<Result<void, SecretFailure>> setPin(ViewId id, String pin) async {
-    // A build with one view changes its PIN through setCredential only.
-    if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     if (_stale) return const Err(inventorySessionChangedFailure);
     if (!_opened(id)) return const Err(viewNotOpenFailure);
     return _inventory._inSession(
