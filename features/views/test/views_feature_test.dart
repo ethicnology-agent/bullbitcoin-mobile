@@ -279,6 +279,20 @@ void main() {
     expect(port.calls.last, 'background:false');
   });
 
+  testWidgets('the view in use offers no deletion', (tester) async {
+    port = FakeViewsPort()..views = [FakeViewsPort().views.single, _secondView];
+    await pumpMirage(tester);
+    await tester.tap(find.text('All wallets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this view'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cold storage'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Delete this view');
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
   testWidgets('the switcher is silent with one view and names the view in '
       'use with two', (tester) async {
     final one = viewsCubit(port, loadWallets: false);
