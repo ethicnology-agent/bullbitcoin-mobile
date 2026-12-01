@@ -252,6 +252,7 @@ secrets-multiview-test:
 	@(cd features/bull_exchange && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/bull_exchange_services_test.dart)
 	@(cd features/silent && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/domain/usecases/get_sp_feature_gate_usecase_test.dart)
 	@(cd features/swap && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/list_restorable_swaps_usecase_test.dart)
+	@(cd features/backups && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/backup_settings_screen_test.dart)
 	@fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/background_tasks/wallet_task_locked_veto_test.dart test/features/overview/domain/ongoing_swaps_test.dart test/features/transactions/application/usecases/get_transaction_swap_usecase_test.dart test/features/transactions/application/usecases/get_transactions_usecase_test.dart test/features/app_startup/ui/startup_error_screens_test.dart
 
 .PHONY: secrets-drift-migrations
