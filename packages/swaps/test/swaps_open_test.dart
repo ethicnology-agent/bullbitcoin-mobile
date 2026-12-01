@@ -41,6 +41,7 @@ void main() {
     addTearDown(database.close);
     addTearDown(regtest.close);
     final opened = await Swaps.open(
+      installation: const FixedInstallationWideStores(),
       database: database,
       regtestDatabase: regtest,
       preferences: prefs,

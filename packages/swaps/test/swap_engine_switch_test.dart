@@ -49,7 +49,10 @@ void main() {
     test('forwards to the current engine and moves on replace', () async {
       final mainnet = _Engine(environment: NetworkEnv.mainnet);
       final testnet = _Engine(environment: NetworkEnv.testnet);
-      final repository = SwitchableSwapEngine(mainnet.parts);
+      final repository = SwitchableSwapEngine(
+        mainnet.parts,
+        installationOff: () async => false,
+      );
       final seen = <String>[];
       final sub = repository.updates.listen((swap) => seen.add(swap.id));
       addTearDown(sub.cancel);
@@ -87,7 +90,10 @@ void main() {
     setUp(() {
       mainnet = _Engine(environment: NetworkEnv.mainnet);
       testnet = _Engine(environment: NetworkEnv.testnet);
-      repository = SwitchableSwapEngine(mainnet.parts);
+      repository = SwitchableSwapEngine(
+        mainnet.parts,
+        installationOff: () async => false,
+      );
       settingsRepository = _MockSettingsRepository();
       watcher = _MockSwapWatcher();
       environments =

@@ -33,11 +33,9 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   /// key, so both refuse. Claims and refunds of stored swaps never ask.
   final Future<bool> Function() _installationOff;
 
-  SwitchableSwapEngine(this._parts, {this._installationOff = _neverOff}) {
+  SwitchableSwapEngine(this._parts, {required this._installationOff}) {
     _forward();
   }
-
-  static Future<bool> _neverOff() async => false;
 
   SwapStore get _store => _parts.store;
   BoltzSwapRepository get _boltz => _parts.boltz;

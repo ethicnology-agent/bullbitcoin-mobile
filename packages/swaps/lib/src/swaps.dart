@@ -88,11 +88,11 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     required Future<SwapWalletTx?> Function(String, {required String walletId})
     walletTx,
     required Future<List<SwapWalletTx>> Function(String, {bool sync}) walletTxs,
-    InstallationWideStores? installation,
+    required InstallationWideStores installation,
   }) async {
     // R3: the auto-swap target, the server setting, restore and rescue serve
     // the whole installation. Claims and refunds of stored swaps never ask.
-    final installationOff = installation?.off ?? () async => false;
+    final installationOff = installation.off;
     final servers = SwapServerSettingRepositoryImpl(
       secrets: secrets.swapKeychain,
     );
