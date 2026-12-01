@@ -4,11 +4,13 @@ Mirage: the views of one installation. The member lists the views a session open
 
 The member sits behind a build gate. `ViewsFeature.mount(enabled: false)` contributes no route and builds empty widgets, which is the production state: `BULL_MULTI_VIEW` is not defined for release and reproducible builds. Nothing here decides access. The inventory in `secrets` decides which views a session opened, which view is in use, what each may reach and whether a PIN is accepted; this member only asks it through the published capability and shows the answer.
 
-The host lends two things through `ViewsFeature.mount`: `onBackUp`, the existing backup test flow, and optionally `walletTrailing`, the balance of a wallet row, so this member depends on neither backups nor balances.
+The host lends three things through `ViewsFeature.mount`: the route access (superuser and developer mode, read at each navigation), `onBackUp`, the existing backup test flow, and optionally `walletTrailing`, the balance of a wallet row, so this member depends on neither backups nor balances.
 
 PINs are secrets here too. A PIN-sensitive command (a new view with a PIN of its own, "Use a different PIN") asks the PIN of the view in use first and hands it, with the new PIN, straight to the inventory, which counts it like an unlock. The PINs live in a private field of the flow widget that asked them and reach the command through a closed, argument-free command object; no cubit state, log or getter holds them, and no screen shows an attempt count.
 
 Layers: `ui → presentation (cubits) → domain/usecases → ViewsPort ← data/SecretsViewsPort`.
+
+The backup test flow (`BackupsNavigation.open`) chooses the seed it tests and cannot be pointed at a fingerprint, so the backup check lists the seeds the inventory reports and offers one "Test your backups" action, then reads the list again.
 
 Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them), and the entries in Settings and on the home screen. They arrive with the activation.
 

@@ -300,10 +300,6 @@
   "@viewsBackupWayBack": {
     "description": "Backup explanation"
   },
-  "viewsBackupTest": "Test backup",
-  "@viewsBackupTest": {
-    "description": "Opens the backup test"
-  },
   "viewsBackupAllTested": "Every backup listed is tested.",
   "@viewsBackupAllTested": {
     "description": "Shown once no seed lacks a tested backup"
@@ -428,5 +424,9 @@
   "viewsRetry": "Retry",
   "@viewsRetry": {
     "description": "Retries screen-capture protection"
+  },
+  "viewsBackupTestAll": "Test your backups",
+  "@viewsBackupTestAll": {
+    "description": "Opens the backup test, which chooses the seed itself; the list is read again afterwards"
   }
 }

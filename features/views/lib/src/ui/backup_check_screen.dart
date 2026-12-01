@@ -5,8 +5,8 @@ import '../../generated/l10n/views_localizations.dart';
 import 'views_chrome.dart';
 
 /// The seeds the inventory listed as lacking a tested backup, and nothing
-/// else. Testing a backup opens the host's flow; the list is read again when
-/// it returns.
+/// else. One action opens the host's backup test, which cannot target a given
+/// seed; the list is read again when it returns.
 final class BackupCheckScreen extends StatelessWidget {
   final List<Fingerprint> missing;
 
@@ -42,24 +42,23 @@ final class BackupCheckScreen extends StatelessWidget {
                 : l10n.viewsBackupWayBack,
           ),
           const Gap(16),
+          // The host's backup test chooses its seed itself and cannot be
+          // pointed at one fingerprint, so one action covers the list, which
+          // is read again when it returns.
           for (final seed in missing) ...[
             BullBorderedTile(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      seedLabel(context, seed),
-                      style: context.bullType.body,
-                    ),
-                  ),
-                  BullButton.secondary(
-                    label: l10n.viewsBackupTest,
-                    compact: true,
-                    size: BullButtonSize.small,
-                    onPressed: busy ? null : onTestBackup,
-                  ),
-                ],
+              child: Text(
+                seedLabel(context, seed),
+                style: context.bullType.body,
               ),
+            ),
+            const Gap(8),
+          ],
+          if (missing.isNotEmpty) ...[
+            const Gap(4),
+            BullButton.secondary(
+              label: l10n.viewsBackupTestAll,
+              onPressed: busy ? null : onTestBackup,
             ),
             const Gap(8),
           ],
