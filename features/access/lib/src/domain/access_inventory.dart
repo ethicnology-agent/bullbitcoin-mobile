@@ -29,8 +29,13 @@ final class AccessInventory {
 
   Stream<bool> get locked => _inventory.lockedChanges;
 
-  Future<Result<void, AccessFailure>> setCredential(String pin) async =>
-      (await _inventory.setCredential(pin)).mapErr(_saveFailure);
+  Future<Result<void, AccessFailure>> setCredential(
+    String pin, {
+    String? currentPin,
+  }) async => (await _inventory.setCredential(
+    pin,
+    currentPin: currentPin,
+  )).mapErr(_saveFailure);
 
   /// Whether the active view can take a PIN: every secret it holds has a
   /// tested backup. A read that cannot tell never says yes. This is the same
@@ -53,10 +58,11 @@ final class AccessInventory {
     _ => const AccessPinSaveFailure(),
   };
 
-  Future<Result<void, AccessFailure>> removeCredential() async =>
-      (await _inventory.removeCredential()).mapErr(
-        (_) => const AccessPinDeleteFailure(),
-      );
+  Future<Result<void, AccessFailure>> removeCredential({
+    String? currentPin,
+  }) async =>
+      (await _inventory.removeCredential(currentPin: currentPin))
+          .mapErr((_) => const AccessPinDeleteFailure());
 
   Future<Result<UnlockAttempt, AccessFailure>> status() async =>
       (await _inventory.accessStatus())

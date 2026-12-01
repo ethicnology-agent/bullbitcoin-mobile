@@ -72,6 +72,15 @@ final class ViewProtectionConflictFailure extends SecretFailure {
   const ViewProtectionConflictFailure() : super('view protection conflict');
 }
 
+/// The current PIN a PIN-sensitive command requires was wrong, missing, or
+/// could not be compared during a cooldown. Counted like a refused unlock;
+/// [remaining] is the cooldown left, as an unlock would report it.
+final class AccessRefusedFailure extends SecretFailure {
+  final Duration remaining;
+
+  const AccessRefusedFailure(this.remaining) : super('access refused');
+}
+
 /// A build that supports several views never removes a PIN: protection stays
 /// all or none, whatever the views this session opened.
 final class PinRemovalRefusedFailure extends SecretFailure {

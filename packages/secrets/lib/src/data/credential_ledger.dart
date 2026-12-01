@@ -112,6 +112,27 @@ final class CredentialLedger {
     return matched;
   }
 
+  /// Verifies [current], the PIN of credential [id], like an unlock entry:
+  /// derived always, compared unless [id] is cooling, a miss charged and a
+  /// match forgiven. Returns null when it matched, else the cooldown left. A
+  /// missing [current] is refused without a comparison or a charge.
+  Future<Duration?> verifyCurrent(String? current, String id) async {
+    final rows = await bounded(await this.rows());
+    final row = rows.where((r) => r.id == id).firstOrNull;
+    if (row == null) throw const InvalidAccessState();
+    if (current == null) return attempt([row], accepted: false).remaining;
+    final comparable = {if (!cooling(row)) row.id};
+    final matched = await matches(current, [row], comparable);
+    if (comparable.isEmpty) return attempt([row], accepted: false).remaining;
+    if (matched.isEmpty) {
+      final next = charged(row);
+      await write(next);
+      return attempt([next], accepted: false).remaining;
+    }
+    await write(forgiven(row));
+    return null;
+  }
+
   /// What an unlock does to the counters: with no match every compared
   /// credential is charged. With a match the matching credentials are
   /// forgiven, and each credential that a matching row lists, that was

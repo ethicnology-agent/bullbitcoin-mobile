@@ -5,7 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
 import '../domain/domain.dart';
-import 'access_repository.dart' show Refused, everyViewSecrets, refusing;
+import 'access_repository.dart' show Refused, everyViewSecrets, reauthenticated;
 import 'backup_guard.dart';
 import 'credential_ledger.dart';
 import 'boundary.dart';
@@ -44,6 +44,7 @@ final class ViewAdministrationRepository {
     required Set<String> publicWallets,
     required ViewProtection protection,
     required Set<String> opened,
+    required String? currentPin,
   }) async {
     // A build that supports one view never writes a second: the file would
     // then be unreadable to the next start of that same build.
@@ -51,9 +52,17 @@ final class ViewAdministrationRepository {
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
     final id = _newId();
-    return refusing(
-      () => inventoryWriteTransaction(_database, () async {
-        await serializeInventoryWrites(_database);
+    // A PIN of the view's own is compared with every credential: the
+    // session first proves the PIN of the view in use, counted like an
+    // unlock. Inheriting, or the first PIN, compares nothing yet.
+    return reauthenticated(
+      _database,
+      _ledger,
+      viewId: source,
+      currentPin: currentPin,
+      verify: protection is OwnProtection,
+      catalogueChanged: (created) => created.changed,
+      command: () async {
         final held = await _members(source);
         final wanted = [
           for (final secret in secrets) 'secret:${secret.hex}',
@@ -132,8 +141,7 @@ final class ViewAdministrationRepository {
           credentials: granted,
           changed: wanted.isNotEmpty,
         );
-      }, catalogueChanged: (created) => created.changed),
-      orElse: StoreSecretFailure.new,
+      },
     ).then(
       (result) => result.map(
         (created) => (view: created.view, credentials: created.credentials),

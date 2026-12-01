@@ -75,7 +75,7 @@ void main() {
     'changing the PIN keeps one credential and forgets the old PIN',
     () async {
       await unlock('1111');
-      ok(await inventory.setCredential('2222'));
+      ok(await inventory.setCredential('2222', currentPin: '1111'));
       expect(await fixture.credentialRows(), 1);
       await inventory.lock();
       expect((await unlock('1111')).accepted, isFalse);
@@ -86,7 +86,7 @@ void main() {
 
   test('removing the PIN opens the view without one, as before', () async {
     await unlock('1111');
-    ok(await inventory.removeCredential());
+    ok(await inventory.removeCredential(currentPin: '1111'));
     expect(ok(await inventory.isProtected()), isFalse);
     expect(await fixture.credentialRows(), 0);
     await inventory.lock();
@@ -96,7 +96,7 @@ void main() {
   test('a build with one view has no different PIN per view', () async {
     await unlock('1111');
     final refused = await present(inventory.openedViews).administration
-        .setPin(const ViewId('all'), '2222');
+        .setPin(const ViewId('all'), '2222', currentPin: '1111');
     expect((refused as Err).failure, isA<ViewsUnsupportedFailure>());
     await inventory.lock();
     expect((await unlock('1111')).accepted, isTrue);
@@ -107,7 +107,7 @@ void main() {
     await fixture.sqlWhileOpen(inventory, [
       'UPDATE credentials SET failed_attempts = 2',
     ]);
-    ok(await inventory.setCredential('1111'));
+    ok(await inventory.setCredential('1111', currentPin: '1111'));
     expect(await fixture.credentialRows(), 1);
     final counters = present((await fixture.credentials())['all']);
     expect((counters.attempts, counters.until), (0, null));

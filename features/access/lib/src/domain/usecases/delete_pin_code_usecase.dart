@@ -7,6 +7,7 @@ class DeletePinCodeUsecase {
 
   DeletePinCodeUsecase({required this._inventory});
 
-  Future<Result<void, AccessFailure>> execute() =>
-      _inventory.removeCredential();
+  /// [currentPin] is verified again, counted like an unlock.
+  Future<Result<void, AccessFailure>> execute({String? currentPin}) =>
+      _inventory.removeCredential(currentPin: currentPin);
 }

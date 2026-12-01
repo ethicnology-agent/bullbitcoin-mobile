@@ -9,7 +9,10 @@ class PinCodeSettingInitialized extends PinCodeSettingEvent {
 }
 
 class PinCodeSettingStarted extends PinCodeSettingEvent {
-  const PinCodeSettingStarted();
+  /// The PIN the unlock step verified, proven again by a change or removal.
+  final String? currentPin;
+
+  const PinCodeSettingStarted({this.currentPin});
 }
 
 class PinCodeSettingPinCodeNumberAdded extends PinCodeSettingEvent {

@@ -33,10 +33,14 @@ void _suite() {
   late SecretsInventory inventory;
   late _Proofs proofs;
 
+  /// The PIN of the view in use, which a PIN-sensitive command proves.
+  String? activePin;
+
   setUp(() async {
     fixture = await ViewFixture.create();
     authority = SessionAuthority();
     proofs = _Proofs();
+    activePin = null;
     inventory = ok(
       await SecretsInventory.open(
         file: fixture.file,
@@ -55,17 +59,28 @@ void _suite() {
   ViewAdministration administration() =>
       present(inventory.openedViews).administration;
 
-  Future<ViewSummary> create(String name, ViewProtection protection) async =>
-      ok(await administration().create(name: name, protection: protection));
-
   Future<Result<ViewSummary, SecretFailure>> attempt(
     String name,
     ViewProtection protection,
-  ) => administration().create(name: name, protection: protection);
+  ) => administration().create(
+    name: name,
+    protection: protection,
+    currentPin: activePin,
+  );
+
+  Future<ViewSummary> create(String name, ViewProtection protection) async =>
+      ok(await attempt(name, protection));
+
+  /// Changes the PIN of the view in use, proving the current one.
+  Future<void> rotate(String pin) async {
+    ok(await inventory.setCredential(pin, currentPin: activePin));
+    activePin = pin;
+  }
 
   Future<List<String>> names(String pin) async {
     final result = ok(await inventory.authenticate(pin));
     expect(result.attempt.accepted, isTrue, reason: pin);
+    activePin = pin;
     return present(result.views).views.map((v) => v.name).toList();
   }
 
@@ -134,7 +149,7 @@ void _suite() {
       expect((refused as Err).failure, isA<BackupRequiredFailure>());
       await nothingProtected(views: 2);
       proofs.verified.add(seed.hex);
-      ok(await inventory.setCredential('1111'));
+      await rotate('1111');
       expect(
         (await fixture.credentials()).keys,
         unorderedEquals(['all', work.id.value]),
@@ -196,7 +211,7 @@ void _suite() {
       expect((own as Err).failure, isA<ViewProtectionConflictFailure>());
       await nothingProtected(views: 2);
       proofs.verified.add(seed.hex);
-      ok(await inventory.setCredential('1111'));
+      await rotate('1111');
       final every = await attempt('All', const ViewProtection.everyView('3'));
       expect((every as Err).failure, isA<ViewProtectionConflictFailure>());
       expect(await fixture.viewRows(), 2);
@@ -220,7 +235,7 @@ void _suite() {
 
   group('proposals', () {
     setUp(() async {
-      ok(await inventory.setCredential('1111'));
+      await rotate('1111');
       await create('Decoy', const ViewProtection.own('2222'));
       await inventory.lock();
       expect(await names('2222'), ['Decoy']);
@@ -254,7 +269,11 @@ void _suite() {
       await create('Miss', const ViewProtection.own('9998'));
       final miss = AccessVerifier.derivations - derived;
       expect(match, miss);
-      expect(match, 3, reason: 'a fresh verifier and both credentials');
+      expect(
+        match,
+        4,
+        reason: 'the current PIN, a fresh verifier and both credentials',
+      );
     });
 
     test('a joined credential stays unopened: a later proposal is charged '
@@ -268,7 +287,8 @@ void _suite() {
         'that view alone', () async {
       final hidden = await create('Hidden', const ViewProtection.own('1111'));
       ok(await present(inventory.openedViews).activate(hidden.id));
-      ok(await inventory.setCredential('3333'));
+      activePin = '1111';
+      await rotate('3333');
       await inventory.lock();
       expect(await names('1111'), ['All'], reason: 'the owner keeps the PIN');
       await inventory.lock();
@@ -283,7 +303,7 @@ void _suite() {
       final before = await counter('all');
       final derived = AccessVerifier.derivations;
       final twin = await create('Twin', const ViewProtection.own('2222'));
-      expect(AccessVerifier.derivations - derived, 3);
+      expect(AccessVerifier.derivations - derived, 4);
       expect(await credentialOf(twin.id.value), decoy);
       expect(await fixture.credentialRows(), 2);
       expect(
@@ -296,7 +316,7 @@ void _suite() {
     test('changing the PIN right after a PIN joined an opened credential '
         'leaves the old PIN opening nothing', () async {
       await create('Twin', const ViewProtection.own('2222'));
-      ok(await inventory.setCredential('4444'));
+      await rotate('4444');
       await inventory.lock();
       expect(ok(await inventory.authenticate('2222')).views, isNull);
       expect(await names('4444'), ['Decoy', 'Twin']);
@@ -309,8 +329,9 @@ void _suite() {
         expect(await names('2222'), contains('Decoy'));
         final first = await create('First $pin', ViewProtection.own(pin));
         ok(await present(inventory.openedViews).activate(first.id));
+        activePin = pin;
         await create('Sibling $pin', const ViewProtection.inherit());
-        ok(await inventory.setCredential('5$pin'));
+        await rotate('5$pin');
         await inventory.lock();
         expect(await names('5$pin'), ['First $pin', 'Sibling $pin']);
       }
@@ -334,7 +355,7 @@ void _suite() {
         'INSERT INTO credential_skips (credential_id, skipped_id) '
             "VALUES ('$mine', 'credential-other')",
       ]);
-      ok(await inventory.setCredential('1111'));
+      await rotate('1111');
       expect(await credentialOf(decoy), all);
       expect(await fixture.skips(), isEmpty);
     });
@@ -348,7 +369,7 @@ void _suite() {
         ['All', 'Decoy'],
       );
       ok(await present(inventory.openedViews).activate(const ViewId('all')));
-      ok(await inventory.setCredential('2222'));
+      await rotate('2222');
       expect(await fixture.credentialRows(), 1);
       await inventory.lock();
       expect(ok(await inventory.authenticate('1111')).views, isNull);
@@ -363,7 +384,7 @@ void _suite() {
         final listed = await credentialOf(guess.id.value);
         final all = await credentialOf('all');
         expect(await fixture.skips(), {(listed, all)});
-        ok(await inventory.setCredential('8888'));
+        await rotate('8888');
         final decoy = present(inventory.openedViews).views
             .singleWhere((v) => v.name == 'Decoy')
             .id
@@ -377,7 +398,13 @@ void _suite() {
     test('a different PIN for a view on a joined credential moves that view '
         'alone', () async {
       final hidden = await create('Hidden', const ViewProtection.own('1111'));
-      ok(await administration().setPin(hidden.id, '6666'));
+      ok(
+        await administration().setPin(
+          hidden.id,
+          '6666',
+          currentPin: present(activePin),
+        ),
+      );
       await inventory.lock();
       expect(await names('1111'), ['All']);
       await inventory.lock();
@@ -386,7 +413,13 @@ void _suite() {
 
     test('a different PIN for an opened view is a proposal too', () async {
       final decoy = present(inventory.openedViews).views.single;
-      ok(await administration().setPin(decoy.id, '1111'));
+      ok(
+        await administration().setPin(
+          decoy.id,
+          '1111',
+          currentPin: present(activePin),
+        ),
+      );
       expect(await fixture.credentialRows(), 1, reason: 'joined, the old went');
       expect(present(inventory.openedViews).views.map((v) => v.name), [
         'Decoy',

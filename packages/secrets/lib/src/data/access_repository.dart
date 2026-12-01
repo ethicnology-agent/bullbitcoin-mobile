@@ -227,9 +227,13 @@ final class AccessRepository {
     String viewId, {
     required Set<String> opened,
     required Set<String> openedViews,
-  }) => _refusing(
-    () => inventoryWriteTransaction(_database, () async {
-      await serializeInventoryWrites(_database);
+    required String? currentPin,
+  }) => reauthenticated(
+    _database,
+    _ledger,
+    viewId: viewId,
+    currentPin: currentPin,
+    command: () async {
       await _ledger.checkAllOrNone();
       final view = await _view(viewId);
       final current = view.credentialId;
@@ -278,8 +282,7 @@ final class AccessRepository {
       await (_database.update(_database.views)..where((v) => v.id.isIn(mine)))
           .write(ViewsCompanion(credentialId: Value(written.id)));
       return {if (written.granted) written.id};
-    }),
-    orElse: StoreSecretFailure.new,
+    },
   );
 
   /// Gives [viewId], already protected, a different PIN. The PIN is a
@@ -291,12 +294,17 @@ final class AccessRepository {
     String pin,
     String viewId, {
     required Set<String> opened,
+    required String activeView,
+    required String currentPin,
   }) async {
     // A build with one view changes its PIN through setCredential only.
     if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
-    return _refusing(
-      () => inventoryWriteTransaction(_database, () async {
-        await serializeInventoryWrites(_database);
+    return reauthenticated(
+      _database,
+      _ledger,
+      viewId: activeView,
+      currentPin: currentPin,
+      command: () async {
         await _ledger.checkAllOrNone();
         final view = await _view(viewId);
         final current = view.credentialId;
@@ -316,18 +324,23 @@ final class AccessRepository {
         );
         await _ledger.deleteIfUnused(current);
         return {if (written.granted) written.id};
-      }),
-      orElse: StoreSecretFailure.new,
+      },
     );
   }
 
   /// Removes the PIN of the installation's single view. A build that
   /// supports several views refuses: protection stays all or none.
-  Future<Result<void, SecretFailure>> removeCredential(String viewId) async {
+  Future<Result<void, SecretFailure>> removeCredential(
+    String viewId, {
+    required String? currentPin,
+  }) async {
     if (multiViewSupported) return const Err(PinRemovalRefusedFailure());
-    final removed = await _refusing<bool>(
-      () => inventoryWriteTransaction(_database, () async {
-        await serializeInventoryWrites(_database);
+    final removed = await reauthenticated<bool>(
+      _database,
+      _ledger,
+      viewId: viewId,
+      currentPin: currentPin,
+      command: () async {
         final view = await _view(viewId);
         final current = view.credentialId;
         if (current != null) {
@@ -338,8 +351,7 @@ final class AccessRepository {
         }
         await _ledger.checkAllOrNone();
         return true;
-      }),
-      orElse: StoreSecretFailure.new,
+      },
     );
     return removed.map((_) {});
   }
@@ -408,6 +420,50 @@ Future<List<Fingerprint>> everyViewSecrets(SecretsDatabase database) async {
     all.addAll(await viewSecrets(database, view.id));
   }
   return List.unmodifiable(all);
+}
+
+/// Runs [command] in one write transaction after the current PIN of
+/// [viewId]'s credential is verified like an unlock entry: counted, refused
+/// during a cooldown, a miss charged. A refusal commits its charge and returns
+/// [AccessRefusedFailure] without running [command]. A view without a
+/// credential needs no current PIN. [verify] false runs [command] alone.
+Future<Result<T, SecretFailure>> reauthenticated<T extends Object>(
+  SecretsDatabase database,
+  CredentialLedger ledger, {
+  required String viewId,
+  required String? currentPin,
+  required Future<T> Function() command,
+  bool verify = true,
+  bool Function(T)? catalogueChanged,
+}) async {
+  Duration? denied;
+  final result = await refusing<T?>(
+    () => inventoryWriteTransaction<T?>(
+      database,
+      () async {
+        await serializeInventoryWrites(database);
+        final view = await (database.select(
+          database.views,
+        )..where((v) => v.id.equals(viewId))).getSingleOrNull();
+        if (view == null) throw const InvalidAccessState();
+        final credential = view.credentialId;
+        if (verify && credential != null) {
+          denied = await ledger.verifyCurrent(currentPin, credential);
+          if (denied != null) return null;
+        }
+        return command();
+      },
+      catalogueChanged: (value) =>
+          value != null && (catalogueChanged?.call(value) ?? false),
+    ),
+    orElse: StoreSecretFailure.new,
+  );
+  if (denied case final remaining?) return Err(AccessRefusedFailure(remaining));
+  return switch (result) {
+    Ok(:final T value) => Ok(value),
+    Ok() => const Err(StoreSecretFailure('no outcome')),
+    Err(:final failure) => Err(failure),
+  };
 }
 
 /// A typed refusal decided inside a transaction: thrown so the transaction

@@ -387,6 +387,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'MixedViewProtectionFailure',
       'ViewProtectionConflictFailure',
       'PinRemovalRefusedFailure',
+      'AccessRefusedFailure',
       // the failure family
       'SecretFailure',
       'BackupRequiredFailure',

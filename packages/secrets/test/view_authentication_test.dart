@@ -48,9 +48,10 @@ void _suite() {
       ok(await inventory.setCredential(pin));
 
   /// "Use a different PIN" for an opened view.
+  /// The view in use holds '1111' in every group that calls it.
   Future<void> ownPin(String view, String pin) async => ok(
     await present(inventory.openedViews).administration
-        .setPin(ViewId(view), pin),
+        .setPin(ViewId(view), pin, currentPin: '1111'),
   );
 
   Future<OpenedViews> authenticate(String pin) async {
@@ -225,7 +226,7 @@ void _suite() {
     });
 
     test('changing it moves every view that shares it', () async {
-      ok(await inventory.setCredential('5555'));
+      ok(await inventory.setCredential('5555', currentPin: '1111'));
       await inventory.lock();
       expect(ok(await inventory.authenticate('1111')).views, isNull);
       expect(await names('5555'), ['All', 'Bravo']);

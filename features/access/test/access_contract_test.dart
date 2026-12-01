@@ -109,13 +109,16 @@ void main() {
       final committed = Completer<void>();
       final release = Completer<void>();
       final delete = _DelayedPinDelete();
-      when(() => delete.execute()).thenAnswer((_) async {
-        final result = await fixture.inventory.removeCredential();
-        expect(result, isA<Ok>());
-        committed.complete();
-        await release.future;
-        return const Ok(null);
-      });
+      when(() => delete.execute(currentPin: any(named: 'currentPin')))
+          .thenAnswer((_) async {
+            final result = await fixture.inventory.removeCredential(
+              currentPin: '1234',
+            );
+            expect(result, isA<Ok>());
+            committed.complete();
+            await release.future;
+            return const Ok(null);
+          });
       await services.unregister<DeletePinCodeUsecase>();
       services.registerFactory<DeletePinCodeUsecase>(() => delete);
       final bloc = services<PinCodeSettingBloc>();

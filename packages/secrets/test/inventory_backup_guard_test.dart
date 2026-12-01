@@ -425,7 +425,7 @@ void main() {
 
     test('without a new secret needs no proof', () async {
       await protectThenLoseProof();
-      _value(await inventory.setCredential('5678'));
+      _value(await inventory.setCredential('5678', currentPin: '1234'));
       await inventory.lock();
       expect(_value(await inventory.unlock('1234')).accepted, isFalse);
       expect(_value(await inventory.unlock('5678')).accepted, isTrue);
@@ -450,7 +450,10 @@ void main() {
         "BEGIN SELECT RAISE(ABORT, 'rotation failed'); END",
       );
 
-      expect(await inventory.setCredential('5678'), isA<Err>());
+      expect(
+        await inventory.setCredential('5678', currentPin: '1234'),
+        isA<Err>(),
+      );
       expect(_value(await inventory.isProtected()), isTrue);
       expect(_value(await inventory.accessStatus()).failedAttempts, 1);
       await inventory.lock();
@@ -611,7 +614,9 @@ void main() {
         );
         // The next round starts from the same state, with this seed backed.
         proofs.proofs[seed] = BackupProof.verified;
-        if (protected) _value(await inventory.removeCredential());
+        if (protected) {
+          _value(await inventory.removeCredential(currentPin: '1234'));
+        }
         await other.close();
       }
     });

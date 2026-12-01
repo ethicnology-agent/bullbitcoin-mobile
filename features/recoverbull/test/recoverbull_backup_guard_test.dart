@@ -402,7 +402,7 @@ void main() {
         await back(mainBackups, 'wallet-b', _b, tested: false);
         expect(_ok(await inventory.unbackedSecrets()), hasLength(2));
 
-        _ok(await inventory.setCredential('5678'));
+        _ok(await inventory.setCredential('5678', currentPin: '1234'));
         await inventory.lock();
         expect(_ok(await inventory.unlock('1234')).accepted, isFalse);
         expect(_ok(await inventory.unlock('5678')).accepted, isTrue);

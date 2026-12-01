@@ -96,6 +96,10 @@ class PinCodeSettingBloc
   late final StreamSubscription<bool> _lockSubscription;
   var _revocations = 0;
 
+  /// The current PIN from the unlock step, which a change or removal must
+  /// prove again. Null when no PIN was set.
+  String? _currentPin;
+
   @override
   Future<void> close() async {
     await _lockSubscription.cancel();
@@ -106,6 +110,7 @@ class PinCodeSettingBloc
     PinCodeSettingStarted event,
     Emitter<PinCodeSettingState> emit,
   ) async {
+    _currentPin = event.currentPin;
     final result = await _isPinCodeSetUsecase.execute();
     switch (result) {
       case Ok(:final value):
@@ -155,7 +160,7 @@ class PinCodeSettingBloc
     Emitter<PinCodeSettingState> emit,
   ) async {
     final revocations = _revocations;
-    final result = await _deletePinCodeUsecase.execute();
+    final result = await _deletePinCodeUsecase.execute(currentPin: _currentPin);
     if (revocations != _revocations) return;
     switch (result) {
       case Ok():
@@ -260,7 +265,10 @@ class PinCodeSettingBloc
 
     emit(state.copyWith(isConfirming: true));
     final revocations = _revocations;
-    final result = await _setPinCodeUsecase.execute(state.pinCode);
+    final result = await _setPinCodeUsecase.execute(
+      state.pinCode,
+      currentPin: _currentPin,
+    );
     if (revocations != _revocations) return;
     switch (result) {
       case Ok():

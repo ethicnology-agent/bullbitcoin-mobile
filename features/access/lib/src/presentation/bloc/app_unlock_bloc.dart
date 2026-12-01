@@ -133,7 +133,9 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
             isVerifying: false,
             failedAttempts: value.failedAttempts,
             timeoutSeconds: value.timeout,
-            pinCode: '',
+            // A verified PIN stays for the screen that asked for it, which
+            // needs it to prove a PIN change; a refused one is cleared.
+            pinCode: value.success ? state.pinCode : '',
             showError: !value.success,
           ),
         );

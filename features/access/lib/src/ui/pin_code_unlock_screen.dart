@@ -11,12 +11,17 @@ class PinCodeUnlockScreen extends StatelessWidget {
   const PinCodeUnlockScreen({
     super.key,
     required VoidCallback onSuccess,
+    this.onVerifiedPin,
     this.canPop = false,
     // Keep the public constructor parameter distinct from the private field.
     // ignore: prefer_initializing_formals
   }) : _onSuccess = onSuccess;
 
   final VoidCallback _onSuccess;
+
+  /// Receives the PIN this screen verified, for a caller whose next command
+  /// must prove it again. Not called when no PIN is set.
+  final ValueChanged<String>? onVerifiedPin;
   final bool canPop;
 
   @override
@@ -37,6 +42,7 @@ class PinCodeUnlockScreen extends StatelessWidget {
               );
             }
           } else if (state.status == AppUnlockStatus.success) {
+            if (state.pinCode.isNotEmpty) onVerifiedPin?.call(state.pinCode);
             _onSuccess();
           } else if (state.timeoutSeconds > 0) {
             await Future.delayed(const Duration(seconds: 1), () {

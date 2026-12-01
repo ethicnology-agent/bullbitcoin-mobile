@@ -60,7 +60,7 @@ void _suite() {
     ok(await inventory.setCredential('1111'));
     ok(
       await present(inventory.openedViews).administration
-          .setPin(const ViewId('c'), '2222'),
+          .setPin(const ViewId('c'), '2222', currentPin: '1111'),
     );
     await inventory.lock();
     final first = present(ok(await inventory.authenticate('2222')).views);

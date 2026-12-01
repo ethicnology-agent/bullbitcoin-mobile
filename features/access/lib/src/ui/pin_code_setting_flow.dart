@@ -63,9 +63,11 @@ class PinCodeSettingFlow extends StatelessWidget {
                       description: context.loc.pinCodeCheckingStatus,
                     );
                   case PinCodeSettingStatus.unlock:
+                    String? verified;
                     return PinCodeUnlockScreen(
+                      onVerifiedPin: (pin) => verified = pin,
                       onSuccess: () => context.read<PinCodeSettingBloc>().add(
-                        const PinCodeSettingStarted(),
+                        PinCodeSettingStarted(currentPin: verified),
                       ),
                       canPop: true,
                     );

@@ -427,33 +427,43 @@ final class SecretsInventory implements WalletInventory {
   /// authenticated foreground session. A first PIN needs a tested backup of
   /// every secret it protects, judged by the verifier bound at composition.
   ///
-  /// A changed PIN is compared like an unlock entry against the credentials
-  /// this session did not open, and joins the one it matches; the session does
-  /// not gain that credential's other views.
+  /// Once the view has a PIN, [currentPin] must be that PIN: it is verified
+  /// like an unlock, in the same transaction, before anything else; a wrong
+  /// or missing one, or a cooldown, refuses with [AccessRefusedFailure] and a
+  /// wrong one is counted. The new PIN is then compared like an unlock entry
+  /// against the credentials this session did not open, and joins the one it
+  /// matches; the session does not gain that credential's other views.
   @useResult
-  Future<Result<void, SecretFailure>> setCredential(String candidate) =>
+  Future<Result<void, SecretFailure>> setCredential(
+    String candidate, {
+    String? currentPin,
+  }) => _inSession(
+    (session, view) async => _granted(
+      session,
+      await _access.setCredential(
+        candidate,
+        view,
+        opened: _openedCredentials,
+        openedViews: {for (final opened in _openedViews) opened.id.value},
+        currentPin: currentPin,
+      ),
+    ),
+    preserveCommittedCommand: true,
+  );
+
+  /// Remove access protection from an authenticated foreground session, which
+  /// proves [currentPin] as [setCredential] does. A build that supports
+  /// several views refuses with [PinRemovalRefusedFailure]: protection is all
+  /// or none.
+  @useResult
+  Future<Result<void, SecretFailure>> removeCredential({String? currentPin}) =>
       _inSession(
-        (session, view) async => _granted(
+        (session, view) async => _refreshed(
           session,
-          await _access.setCredential(
-            candidate,
-            view,
-            opened: _openedCredentials,
-            openedViews: {for (final opened in _openedViews) opened.id.value},
-          ),
+          await _access.removeCredential(view, currentPin: currentPin),
         ),
         preserveCommittedCommand: true,
       );
-
-  /// Remove access protection from an authenticated foreground session. A
-  /// build that supports several views refuses with
-  /// [PinRemovalRefusedFailure]: protection is all or none.
-  @useResult
-  Future<Result<void, SecretFailure>> removeCredential() => _inSession(
-    (session, view) async =>
-        _refreshed(session, await _access.removeCredential(view)),
-    preserveCommittedCommand: true,
-  );
 
   /// Records [result]'s credentials as opened by this session and refreshes
   /// the summaries of the views it opened, without adding any.

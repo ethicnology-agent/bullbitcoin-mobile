@@ -7,6 +7,10 @@ class SetPinCodeUsecase {
 
   SetPinCodeUsecase({required this._inventory});
 
-  Future<Result<void, AccessFailure>> execute(String pinCode) =>
-      _inventory.setCredential(pinCode);
+  /// [currentPin] is required once a PIN is set: the inventory verifies it
+  /// again, counted like an unlock, before changing the PIN.
+  Future<Result<void, AccessFailure>> execute(
+    String pinCode, {
+    String? currentPin,
+  }) => _inventory.setCredential(pinCode, currentPin: currentPin);
 }
