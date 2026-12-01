@@ -9,6 +9,7 @@ import '../domain/domain.dart';
 import '../domain/metadata_backup_wallet.dart';
 import '../domain/registered_wallet.dart';
 import '../domain/wallet_registration.dart';
+import 'background_veto.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
 import 'secrets_database.dart';
@@ -430,7 +431,7 @@ final class InventoryRepository {
           '''
       SELECT w.id, w.network, w.external_descriptor, w.internal_descriptor
       FROM wallets w
-      WHERE EXISTS (
+      WHERE (? IS NOT NULL OR NOT $lockedBackgroundVetoSql) AND EXISTS (
         SELECT 1 FROM view_members m JOIN views v ON v.id = m.view_id
         WHERE (v.id = ? OR (? IS NULL AND v.background_enabled = 1))
           AND m.member = CASE WHEN w.secret_fingerprint IS NULL
@@ -438,11 +439,17 @@ final class InventoryRepository {
       )
       ORDER BY w.id
       ''',
-          variables: [Variable(foregroundView), Variable(foregroundView)],
+          variables: [
+            Variable(foregroundView),
+            lockedBackgroundGate,
+            Variable(foregroundView),
+            Variable(foregroundView),
+          ],
           readsFrom: {
             _database.wallets,
             _database.views,
             _database.viewMembers,
+            _database.credentials,
           },
         )
         .get();

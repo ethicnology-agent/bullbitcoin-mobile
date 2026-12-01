@@ -19,6 +19,7 @@ import 'package:secrets/src/data/data.dart'
 
 import '../data/access_repository.dart';
 import '../data/ark_notify_policy.dart';
+import '../data/background_veto.dart';
 import '../data/backup_guard.dart';
 import '../data/derivation_repository.dart';
 import '../data/inventory_import.dart';
@@ -869,9 +870,18 @@ final class BackgroundWalletDescriptors {
     admission,
   )).map(BackgroundWalletDescriptors._);
 
+  /// Empty while [backgroundVetoed] holds, read in the same query.
   @useResult
   Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>> list() =>
       _wallets.descriptors();
+
+  /// Whether the locked worker must read no descriptor and create no
+  /// notification producer (M5): with multiple views supported and any
+  /// credential present. It does not depend on how many views exist. A build
+  /// without multiple views always answers false; an unreadable answer is a
+  /// veto.
+  @useResult
+  Future<bool> backgroundVetoed() => lockedBackgroundVetoed(_store.database);
 
   Future<void> close() => _store.close();
 }

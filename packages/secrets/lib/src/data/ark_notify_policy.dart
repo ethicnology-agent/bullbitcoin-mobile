@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Variable;
 import 'package:primitives/primitives.dart';
 
+import 'background_veto.dart';
 import 'backup_guard.dart';
 import 'secrets_database.dart';
 
@@ -8,6 +9,9 @@ import 'secrets_database.dart';
 /// under the inventory's write lock (a PIN set concurrently is serialized with
 /// this read). It reads no seed and answers a bool.
 ///
+/// 0. the locked background veto does not hold ([lockedBackgroundVetoed]):
+///    with multiple views supported, any credential refuses every parent, so
+///    no alarm is scheduled or re-armed and a programmed one is cancelled;
 /// 1. [parent] belongs to at least one view with background access enabled;
 ///    no membership never satisfies "every view is unprotected";
 /// 2. no view that contains [parent] has a credential.
@@ -21,6 +25,7 @@ Future<bool> arkNotifyPermitted(
   try {
     return await inventoryWriteTransaction(database, () async {
       await serializeInventoryWrites(database);
+      if (await lockedBackgroundVetoed(database)) return false;
       final rows = await database
           .customSelect(
             'SELECT v.background_enabled AS background, '
