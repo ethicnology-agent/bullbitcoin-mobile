@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_logger/bull_logger.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 import 'package:startup/generated/l10n/startup_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -65,10 +66,16 @@ class _AppInitErrorScreenState extends State<AppInitErrorScreen> {
     );
   }
 
+  /// Whether support logs may leave the device from this screen. It shows
+  /// before any inventory is open, so a build with multiple views cannot tell
+  /// whether a PIN protects the installation and keeps the logs (R3).
+  static const _logsMayLeave = !multiViewSupported;
+
   Future<void> _shareLogs(
     BuildContext context,
     StartupLocalizations loc,
   ) async {
+    if (!_logsMayLeave) return;
     try {
       final logs = await readLogsForSharing();
       await shareLogsAsFile(logs);
@@ -90,6 +97,7 @@ class _AppInitErrorScreenState extends State<AppInitErrorScreen> {
     BuildContext context,
     StartupLocalizations loc,
   ) async {
+    if (!_logsMayLeave) return;
     try {
       final logs = await readLogsForSharing();
       final saved = await exportLogsAsFile(logs);
@@ -210,20 +218,22 @@ class _AppInitErrorScreenState extends State<AppInitErrorScreen> {
                       bgColor: context.appColors.primary,
                       textColor: context.appColors.onPrimary,
                     ),
-                    const Gap(12),
-                    BullButton.secondary(
-                      label: loc.appInitErrorShareLogsButton,
-                      iconData: Icons.share,
-                      iconFirst: true,
-                      onPressed: () => _shareLogs(context, loc),
-                    ),
-                    const Gap(12),
-                    BullButton.secondary(
-                      label: loc.logsShareOptionExport,
-                      iconData: Icons.file_download_outlined,
-                      iconFirst: true,
-                      onPressed: () => _exportLogs(context, loc),
-                    ),
+                    if (_logsMayLeave) ...[
+                      const Gap(12),
+                      BullButton.secondary(
+                        label: loc.appInitErrorShareLogsButton,
+                        iconData: Icons.share,
+                        iconFirst: true,
+                        onPressed: () => _shareLogs(context, loc),
+                      ),
+                      const Gap(12),
+                      BullButton.secondary(
+                        label: loc.logsShareOptionExport,
+                        iconData: Icons.file_download_outlined,
+                        iconFirst: true,
+                        onPressed: () => _exportLogs(context, loc),
+                      ),
+                    ],
                     const Gap(12),
                     BullButton.secondary(
                       label: loc.deleteLogsTitle,
