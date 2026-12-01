@@ -24,6 +24,7 @@ class WalletHomeTopSection extends StatelessWidget {
     required this.chart,
     required this.onCloseChart,
     required this.closeChartLabel,
+    this.title,
   });
 
   final Widget actions;
@@ -40,6 +41,13 @@ class WalletHomeTopSection extends StatelessWidget {
   final Widget chart;
   final VoidCallback onCloseChart;
   final String closeChartLabel;
+
+  /// Optional row under the app bar, above the balance, such as the switcher
+  /// of the view in use. Its text and icons default to the `onPrimary` token,
+  /// the colour of the balance on this background. Without it the layout is
+  /// the historical one; a title that draws nothing leaves the balance where
+  /// it was.
+  final Widget? title;
 
   /// Minimum height of the dark area behind the balance.
   static const double _balanceAreaHeight = 208;
@@ -140,7 +148,10 @@ class WalletHomeTopSection extends StatelessWidget {
       key: const ValueKey('amounts'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Gap(_balanceTopSpacing),
+        if (title case final title?)
+          _TitleRow(minHeight: _balanceTopSpacing, child: title)
+        else
+          const Gap(_balanceTopSpacing),
         if (isLoading || hideAmounts == null)
           const BullShimmerBox(
             width: 200,
@@ -174,6 +185,39 @@ class WalletHomeTopSection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Places [child] right under the app bar and keeps the balance at least
+/// [minHeight] from the top, lower only when [child] needs the room.
+class _TitleRow extends StatelessWidget {
+  const _TitleRow({required this.minHeight, required this.child});
+
+  final double minHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = context.appColors.onPrimary;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + kToolbarHeight,
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: IconTheme.merge(
+            data: IconThemeData(color: foreground),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: foreground),
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

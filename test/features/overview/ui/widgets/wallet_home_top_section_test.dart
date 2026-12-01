@@ -28,6 +28,8 @@ Future<void> _pump(
   VoidCallback? closeChart,
   double scale = 1,
   ImageProvider? darkBackground,
+  Widget? title,
+  EdgeInsets padding = EdgeInsets.zero,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -53,6 +55,7 @@ Future<void> _pump(
           body: MediaQuery(
             data: MediaQueryData(
               size: const Size(360, 800),
+              padding: padding,
               textScaler: TextScaler.linear(scale),
             ),
             child: BullAmountScope(
@@ -68,6 +71,7 @@ Future<void> _pump(
                   child: WalletHomeTopSection(
                     background: AssetImage(Assets.backgrounds.bgRed.path),
                     darkBackground: darkBackground,
+                    title: title,
                     totalSat: total,
                     isLoading: false,
                     hideAmounts: hide,
@@ -178,5 +182,49 @@ void main() {
       ),
     );
     expect(background.bottom, closeTo(actions.center.dy, 0.01));
+  });
+
+  group('title slot', () {
+    const status = EdgeInsets.only(top: 40);
+    const titleKey = ValueKey('home-title');
+
+    testWidgets('sits under the app bar, above the balance, in onPrimary', (
+      tester,
+    ) async {
+      await _pump(tester, padding: status);
+      final historical = tester.getRect(find.byType(BullAmount));
+      await _pump(
+        tester,
+        padding: status,
+        title: const SizedBox(
+          key: titleKey,
+          height: 48,
+          child: Row(children: [Text('Cold storage'), Icon(Icons.expand_more)]),
+        ),
+      );
+      final title = tester.getRect(find.byKey(titleKey));
+      final balance = tester.getRect(find.byType(BullAmount));
+      expect(title.top, status.top + kToolbarHeight);
+      expect(balance.top, greaterThanOrEqualTo(title.bottom));
+      expect(balance.top, greaterThanOrEqualTo(historical.top));
+      final context = tester.element(find.text('Cold storage'));
+      expect(
+        DefaultTextStyle.of(context).style.color,
+        context.appColors.onPrimary,
+      );
+      expect(
+        IconTheme.of(tester.element(find.byIcon(Icons.expand_more))).color,
+        context.appColors.onPrimary,
+      );
+    });
+
+    testWidgets('an empty title leaves the balance where it was', (
+      tester,
+    ) async {
+      await _pump(tester, padding: status);
+      final historical = tester.getRect(find.byType(BullAmount));
+      await _pump(tester, padding: status, title: const SizedBox.shrink());
+      expect(tester.getRect(find.byType(BullAmount)), historical);
+    });
   });
 }
