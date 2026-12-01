@@ -7,6 +7,7 @@ import 'package:bull_payjoin/setup.dart';
 import 'package:fees/fees.dart';
 import 'package:get_it/get_it.dart';
 import 'package:legacy_storage/coordination.dart';
+import 'package:meta/meta.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
@@ -20,9 +21,22 @@ import 'payjoin_broadcast_wallet.dart';
 import 'payjoin_transaction_adapter.dart';
 import 'payjoin_wallet_adapter.dart';
 
+/// The runtime admission of Payjoin: [environment] still matches the family
+/// captured at launch, and the installation-wide stores are on (R3). The
+/// Payjoin sessions, policy and directories are one store for the whole
+/// installation, so while a PIN protects a build with multiple views every
+/// role refuses with `PayjoinUnavailableFailure`: sending and receiving, the
+/// policy and the recovery of sessions alike.
+@visibleForTesting
+Future<bool> Function() payjoinCurrent(
+  InstallationWideStores installation,
+  Future<bool> Function() environment,
+) =>
+    () async => !await installation.off() && await environment();
+
 void mountPayjoin(GetIt locator, {bool startRecovery = true}) {
   bool? capturedRegtest;
-  Future<bool> isCurrent() async {
+  Future<bool> environmentCurrent() async {
     try {
       final active = ((await locator<Preferences>().fetch()).fold(
         (value) => value,
@@ -37,6 +51,11 @@ void mountPayjoin(GetIt locator, {bool startRecovery = true}) {
       return false;
     }
   }
+
+  final isCurrent = payjoinCurrent(
+    locator<SecretsInventory>().installationWideStores,
+    environmentCurrent,
+  );
 
   Future<RegtestHostProfile?>? capturedProfile;
   Future<RegtestHostProfile?> captureProfile() => capturedProfile ??= () async {
