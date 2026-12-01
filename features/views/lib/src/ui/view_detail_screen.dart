@@ -159,11 +159,14 @@ final class _Detail extends StatelessWidget {
               l10n.viewsWalletsOfOtherView,
               style: type.caption.copyWith(color: colors.textMuted),
             ),
-          const Gap(16),
-          BullButton.secondary(
-            label: l10n.viewsDeleteThisView,
-            onPressed: state.busy ? null : () => _delete(context),
-          ),
+          // The view in use cannot be deleted: switch first.
+          if (!inUse) ...[
+            const Gap(16),
+            BullButton.secondary(
+              label: l10n.viewsDeleteThisView,
+              onPressed: state.busy ? null : () => _delete(context),
+            ),
+          ],
         ],
       ),
     );
