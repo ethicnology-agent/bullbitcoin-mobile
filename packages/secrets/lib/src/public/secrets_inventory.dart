@@ -439,6 +439,7 @@ final class SecretsInventory implements WalletInventory {
             candidate,
             view,
             opened: _openedCredentials,
+            openedViews: {for (final opened in _openedViews) opened.id.value},
           ),
         ),
         preserveCommittedCommand: true,

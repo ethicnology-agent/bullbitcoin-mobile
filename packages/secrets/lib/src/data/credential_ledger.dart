@@ -179,36 +179,43 @@ final class CredentialLedger {
   /// [opened]: a credential in its cooldown is skipped, never waited for; the
   /// others are charged if none matches, or the match is forgiven.
   ///
-  /// The credentials of [opened] are derived like every row but never
-  /// compared or charged. A PIN equal to one of them is written as a row of
-  /// its own, and the next unlock with that PIN matches both and merges them,
-  /// so the views share it from then on without a proposal ever comparing a
-  /// credential the session already holds.
+  /// The credentials of [opened] are compared too, with no accounting of
+  /// their own: the session already holds their PINs, so a match teaches it
+  /// nothing, and like any match it charges no other credential. A PIN equal
+  /// to one of them joins it, preferred to an unopened match.
   ///
-  /// The fresh verifier is always derived, so a match and a non-match cost the
-  /// same number of derivations.
+  /// Every row is derived and the fresh verifier always is, so a match and a
+  /// non-match cost the same number of derivations.
   Future<CredentialProposal> propose(String pin, Set<String> opened) async {
     final rows = await bounded(await this.rows());
     final salt = AccessVerifier.newSalt();
     final verifier = await AccessVerifier.derive(pin, salt);
     final skipped = <String>{};
     final compared = <String>{};
+    final held = <String>{};
     for (final row in rows) {
-      if (opened.contains(row.id)) continue;
+      if (opened.contains(row.id)) {
+        held.add(row.id);
+        continue;
+      }
       (cooling(row) ? skipped : compared).add(row.id);
     }
-    final unopened = await matches(pin, rows, compared);
+    final matched = await matches(pin, rows, {...held, ...compared});
+    final unopened = matched.intersection(compared);
+    // Like an unlock: a PIN that matches any credential charges none, and
+    // forgives the unopened ones it matched.
     for (final row in rows) {
       if (!compared.contains(row.id)) continue;
       await write(
-        unopened.isEmpty
+        matched.isEmpty
             ? charged(row)
             : unopened.contains(row.id)
             ? forgiven(row)
             : row,
       );
     }
-    final join = ([...unopened]..sort()).firstOrNull;
+    final own = [...matched.intersection(held)]..sort();
+    final join = own.firstOrNull ?? ([...unopened]..sort()).firstOrNull;
     return CredentialProposal._(join, skipped, salt, verifier);
   }
 

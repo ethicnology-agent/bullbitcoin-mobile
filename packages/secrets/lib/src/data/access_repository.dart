@@ -216,13 +216,17 @@ final class AccessRepository {
   /// protection.
   ///
   /// A change of PIN is a proposal: when the new PIN is already another
-  /// credential's, the views move to that credential.
+  /// credential's, the views move to that credential. It moves exactly the
+  /// views of [openedViews] on the active view's credential; a view the
+  /// session did not open keeps the old PIN, so the outcome is the same
+  /// whether the session wrote that credential or joined it.
   ///
   /// Returns the credentials the session may now count as opened.
   Future<Result<Set<String>, SecretFailure>> setCredential(
     String pin,
     String viewId, {
     required Set<String> opened,
+    required Set<String> openedViews,
   }) => _refusing(
     () => inventoryWriteTransaction(_database, () async {
       await serializeInventoryWrites(_database);
@@ -243,23 +247,36 @@ final class AccessRepository {
         await _ledger.checkAllOrNone();
         return {written.id};
       }
+      // The PIN moves for the views this session opened on that credential,
+      // whether it wrote the credential or joined it; a view it did not open
+      // keeps its PIN.
+      final users = await (_database.select(
+        _database.views,
+      )..where((v) => v.credentialId.equals(current))).get();
+      final mine = {
+        for (final user in users)
+          if (openedViews.contains(user.id)) user.id,
+      }..add(view.id);
       final proposal = await _ledger.propose(pin, opened);
-      if (!opened.contains(current)) {
-        // The view joined a credential this session never opened: its other
-        // views are not the session's to move. The view alone takes the PIN.
-        final written = await _ledger.settle(proposal);
-        await (_database.update(_database.views)
-              ..where((v) => v.id.equals(view.id)))
-            .write(ViewsCompanion(credentialId: Value(written.id)));
-        await _ledger.deleteIfUnused(current);
+      if (users.every((user) => mine.contains(user.id))) {
+        final written = await _ledger.settle(proposal, rewrite: current);
+        if (written.id == current) {
+          await _ledger.write(
+            _ledger.forgiven(
+              (await _ledger.rows()).firstWhere((row) => row.id == current),
+            ),
+          );
+        } else {
+          // The PIN is another credential's: what the old PIN owed goes with
+          // it.
+          await _ledger.clearSkips(current);
+          await _ledger.merge(from: current, into: written.id);
+        }
         return {if (written.granted) written.id};
       }
-      final written = await _ledger.settle(proposal, rewrite: current);
-      if (written.id != current) {
-        // The PIN is another credential's: what the old PIN owed goes with it.
-        await _ledger.clearSkips(current);
-        await _ledger.merge(from: current, into: written.id);
-      }
+      final written = await _ledger.settle(proposal);
+      await (_database.update(_database.views)..where((v) => v.id.isIn(mine)))
+          .write(ViewsCompanion(credentialId: Value(written.id)));
       return {if (written.granted) written.id};
     }),
     orElse: StoreSecretFailure.new,
