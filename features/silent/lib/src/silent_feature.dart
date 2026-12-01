@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:go_router/go_router.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
@@ -46,6 +47,7 @@ final class SilentFeature {
   static SilentFeature mount({
     required Preferences preferences,
     required Secrets secrets,
+    required InstallationWideStores installation,
     required ReadSilentFingerprint readDefaultFingerprint,
     required SilentRouteAccess Function(BuildContext) readRouteAccess,
     required String walletHomePath,
@@ -57,6 +59,7 @@ final class SilentFeature {
     final services = GetIt.asNewInstance();
     services.registerSingleton(preferences);
     services.registerSingleton(secrets);
+    services.registerSingleton<InstallationWideStores>(installation);
     SilentGraph.setup(services, readDefaultFingerprint: readDefaultFingerprint);
     final feature = SilentFeature._(
       services,

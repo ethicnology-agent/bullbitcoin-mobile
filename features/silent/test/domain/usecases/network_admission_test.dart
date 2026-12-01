@@ -6,6 +6,8 @@ import 'package:preferences/preferences.dart';
 import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 import 'package:primitives/primitives.dart';
 
+import '../../support/installation_wide_stores.dart';
+
 class SettingsMock extends Mock implements Preferences {}
 
 void main() {
@@ -24,6 +26,7 @@ void main() {
     );
     expect(
       await GetSpFeatureGateUsecase(
+        installation: const FixedInstallationWideStores(),
         settingsRepository: settings,
         configRepository: FakeSpBackendConfigRepository(),
       ).execute(),

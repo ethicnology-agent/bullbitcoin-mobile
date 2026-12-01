@@ -178,6 +178,7 @@ class AppRouter {
   }) => SilentFeature.mount(
     preferences: locator(),
     secrets: locator(),
+    installation: locator<SecretsInventory>().installationWideStores,
     readDefaultFingerprint: readDefaultFingerprint,
     readRouteAccess: (context) {
       final settings = Settings.readEnvironment(context);

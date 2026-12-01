@@ -6,7 +6,10 @@ import '../../sp_fakes.dart';
 import 'package:preferences/preferences.dart';
 import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:mocktail/mocktail.dart';
+
+import '../../support/installation_wide_stores.dart';
 
 class _MockSettingsRepository extends Mock implements Preferences {}
 
@@ -27,6 +30,7 @@ void main() {
     final config = FakeSpBackendConfigRepository();
     await config.save(spBackendConfig(network: BitcoinNetwork.mainnet));
     usecase = GetSpFeatureGateUsecase(
+      installation: const FixedInstallationWideStores(),
       settingsRepository: settingsRepo,
       configRepository: config,
     );

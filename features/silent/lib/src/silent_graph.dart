@@ -69,6 +69,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:get_it/get_it.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 
 /// DI wiring for the Silent Payments feature:
 /// adapter (single live session) -> use cases -> capability and presentation.
@@ -233,6 +234,7 @@ abstract final class SilentGraph {
       () => GetSpFeatureGateUsecase(
         configRepository: locator<SpBackendConfigRepository>(),
         settingsRepository: locator<Preferences>(),
+        installation: locator<InstallationWideStores>(),
       ),
     );
     // Singleton: the two use cases holding it are factories, so the exclusion

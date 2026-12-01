@@ -347,6 +347,7 @@ void main() {
             authority: unlockedSessionAuthority(),
             scratchDirectory: () async => directory.path,
           ),
+          installation: inventoryFixture.inventory.installationWideStores,
           readDefaultFingerprint: (_) async => const Ok(null),
           readRouteAccess: (_) =>
               (environment: null, isSuperuser: false, isDevModeEnabled: false),

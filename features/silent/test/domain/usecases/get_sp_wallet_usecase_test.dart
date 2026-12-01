@@ -11,6 +11,8 @@ import 'package:silent/src/domain/entities/sp_wallet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../support/installation_wide_stores.dart';
+
 class MockEnsureSpSessionUsecase extends Mock
     implements EnsureSpSessionUsecase {}
 
@@ -48,6 +50,7 @@ void main() {
     usecase = GetSpWalletUsecase(
       ensureSpSessionUsecase: ensureSpSessionUsecase,
       getSpFeatureGateUsecase: GetSpFeatureGateUsecase(
+        installation: const FixedInstallationWideStores(),
         configRepository: config,
         settingsRepository: settingsRepo,
       ),

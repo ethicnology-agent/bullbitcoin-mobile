@@ -1,18 +1,23 @@
 import 'package:primitives/primitives.dart';
 import 'package:preferences/preferences.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 
 /// Admits SP only for the active network and the exact captured configuration.
 /// Missing configuration permits setup, never a live snapshot on its own.
+/// Closed while the installation-wide stores are off (R3): the Silent
+/// Payments account directory serves the whole installation.
 class GetSpFeatureGateUsecase {
   final Preferences _settingsRepository;
   final SpBackendConfigRepository _configRepository;
+  final InstallationWideStores _installation;
 
   GetSpFeatureGateUsecase({
     required this._settingsRepository,
     required this._configRepository,
+    required this._installation,
   });
 
   Future<bool> execute({
@@ -30,6 +35,7 @@ class GetSpFeatureGateUsecase {
     SpBackendConfig? config,
     bool allowUnconfigured = false,
   }) async {
+    if (await _installation.off()) return const Ok(false);
     final settings = (await _settingsRepository.fetch()).fold(
       (value) => value,
       (_) => null,
