@@ -5,8 +5,9 @@ import 'vault_passkey.dart';
 ///
 /// [credentialId] is the decoded `rawId`, which is exactly the metadata that
 /// must be persisted with the vault. [prfOutput] is transient: the caller owns
-/// these bytes and must wipe them once the server keys are derived. The plugin
-/// strings they came from are never mutated.
+/// this mutable buffer exclusively and must wipe it after use. Implementations
+/// transfer ownership and must not retain it. The plugin strings it came from
+/// cannot be wiped here.
 final class PasskeyRegistration {
   final List<int> credentialId;
   final List<int> prfOutput;

@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:convert/convert.dart' as convert;
 import 'package:primitives/primitives.dart';
 import 'package:recoverbull/recoverbull.dart'
-    show PasskeyDerivation, RecoverBullException;
+    show PasskeyDerivation, RecoverBullException, maxCredentialIdBytes;
 
 import '../entities/encrypted_vault.dart';
 import '../entities/passkey_backup_policy.dart';
@@ -59,6 +59,11 @@ final class PasskeyCeremonyUsecase {
         return Err(failure);
       case Ok(:final value):
         try {
+          if (value.credentialId.isEmpty ||
+              value.credentialId.length > maxCredentialIdBytes ||
+              value.credentialId.any((byte) => byte < 0 || byte > 255)) {
+            return const Err(VaultPasskeyUnavailableFailure());
+          }
           final passkey = VaultPasskey(
             rpId: PasskeyBackupPolicy.relyingPartyId,
             credentialId: value.credentialId,
@@ -74,8 +79,6 @@ final class PasskeyCeremonyUsecase {
             ),
             Err(:final failure) => Err(failure),
           };
-        } on ArgumentError {
-          return const Err(VaultPasskeyUnavailableFailure());
         } finally {
           _wipe(value.prfOutput);
         }
@@ -162,8 +165,6 @@ final class PasskeyCeremonyUsecase {
       );
     } on RecoverBullException {
       return const Err(VaultPasskeyUnavailableFailure());
-    } on ArgumentError {
-      return const Err(VaultPasskeyUnavailableFailure());
     }
   }
 
@@ -175,13 +176,6 @@ final class PasskeyCeremonyUsecase {
     return true;
   }
 
-  /// Best effort on caller-owned mutable bytes. Plugin values are immutable
-  /// strings and are never touched; an unmodifiable list is simply left alone.
-  static void _wipe(List<int> bytes) {
-    try {
-      bytes.fillRange(0, bytes.length, 0);
-    } on UnsupportedError {
-      // Ownership of these bytes is not ours; nothing more can be done.
-    }
-  }
+  /// Wipes the mutable buffer transferred by the authenticator.
+  static void _wipe(List<int> bytes) => bytes.fillRange(0, bytes.length, 0);
 }

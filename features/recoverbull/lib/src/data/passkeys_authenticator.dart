@@ -109,7 +109,7 @@ final class PasskeysAuthenticator implements PasskeyAuthenticatorPort {
 
   static List<int> _bytes(String value, String name) {
     try {
-      return List<int>.of(decodeCredentialId(value));
+      return decodeCredentialId(value);
     } on RecoverBullException {
       throw RecoverBullException('Invalid $name');
     }
@@ -132,6 +132,7 @@ final class PasskeysAuthenticator implements PasskeyAuthenticatorPort {
     }
     final bytes = _bytes(first, 'PRF output');
     if (bytes.length != PasskeyDerivation.keyLength) {
+      bytes.fillRange(0, bytes.length, 0);
       throw RecoverBullException('Invalid PRF output');
     }
     return bytes;

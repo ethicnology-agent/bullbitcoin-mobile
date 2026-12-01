@@ -494,7 +494,7 @@ class KeyServer {
   /// Posts the version 1 and version 2 request body and returns the decoded
   /// JSON response, mapping status codes and transport errors identically for
   /// both formats.
-  Future<dynamic> _fetchPayload({
+  Future<Map<String, dynamic>> _fetchPayload({
     required List<int> backupId,
     required BackupKeys keys,
     required bool isTrashingSecret,
@@ -524,7 +524,12 @@ class KeyServer {
         );
       }
 
-      return json.decode(responseBody);
+      final data = json.decode(responseBody);
+      if (data is! Map<String, dynamic> ||
+          data['encrypted_secret'] is! String) {
+        throw const FormatException('Invalid key server response');
+      }
+      return data;
     } catch (e) {
       if (e is HttpClientResponse) {
         final responseBody = await e.transform(utf8.decoder).join();
@@ -541,10 +546,23 @@ class KeyServer {
   /// attempt_status is additive on the server side; older servers do not send
   /// it. Null means "no telemetry": consumers must skip baseline
   /// reconciliation rather than treat a fabricated value as authoritative.
-  static AttemptStatus? _parseAttemptStatus(dynamic data) {
-    return data['attempt_status'] != null
-        ? AttemptStatus.fromMap(data['attempt_status'] as Map<String, dynamic>)
-        : null;
+  static AttemptStatus? _parseAttemptStatus(Map<String, dynamic> data) {
+    final status = data['attempt_status'];
+    if (status == null) return null;
+    if (status is! Map<String, dynamic> ||
+        status['version'] is! int ||
+        status['total_attempts'] is! int ||
+        (status['total_requests'] != null &&
+            status['total_requests'] is! int) ||
+        status['failed_attempts'] is! int ||
+        status['remaining_attempts'] is! int ||
+        status['window_started_at'] is! String ||
+        (status['previous_attempt_at'] != null &&
+            status['previous_attempt_at'] is! String) ||
+        status['resets_at'] is! String) {
+      throw const FormatException('Invalid attempt status');
+    }
+    return AttemptStatus.fromMap(status);
   }
 
   /// Encrypts [backupKey] with [keys] and stores it under [backupId].
