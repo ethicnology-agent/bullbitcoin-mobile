@@ -7,6 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 import 'package:views/setup.dart';
+import 'package:views/src/domain/usecases/activate_view_usecase.dart';
+import 'package:views/src/domain/usecases/create_view_usecase.dart';
+import 'package:views/src/domain/usecases/delete_view_usecase.dart';
+import 'package:views/src/domain/usecases/get_views_usecase.dart';
+import 'package:views/src/domain/usecases/rename_view_usecase.dart';
+import 'package:views/src/domain/usecases/set_view_background_usecase.dart';
+import 'package:views/src/domain/usecases/watch_views_usecase.dart';
 import 'package:views/src/domain/views_failure.dart';
 import 'package:views/src/domain/views_port.dart';
 import 'package:views/src/presentation/views_cubit.dart';
@@ -79,6 +86,16 @@ final class _FakePort implements ViewsPort {
       _do('background:$enabled', null);
 }
 
+ViewsCubit _cubit(ViewsPort port) => ViewsCubit(
+  getViews: GetViewsUsecase(port),
+  watchViews: WatchViewsUsecase(port),
+  activateView: ActivateViewUsecase(port),
+  createView: CreateViewUsecase(port),
+  renameView: RenameViewUsecase(port),
+  deleteView: DeleteViewUsecase(port),
+  setViewBackground: SetViewBackgroundUsecase(port),
+);
+
 Widget _app(Widget child) => MaterialApp(
   theme: AppTheme.themeData(AppThemeType.light),
   localizationsDelegates: const [
@@ -95,7 +112,7 @@ void main() {
   setUp(() => port = _FakePort());
 
   Widget screen() => BlocProvider(
-    create: (_) => ViewsCubit(port),
+    create: (_) => _cubit(port),
     child: ViewsScreen(onBack: () {}),
   );
 
@@ -163,10 +180,7 @@ void main() {
       'use with two', (tester) async {
     await tester.pumpWidget(
       _app(
-        BlocProvider(
-          create: (_) => ViewsCubit(port),
-          child: const ViewSwitcher(),
-        ),
+        BlocProvider(create: (_) => _cubit(port), child: const ViewSwitcher()),
       ),
     );
     await tester.pumpAndSettle();
@@ -175,10 +189,7 @@ void main() {
     port.views = [port.views.first];
     await tester.pumpWidget(
       _app(
-        BlocProvider(
-          create: (_) => ViewsCubit(port),
-          child: const ViewSwitcher(),
-        ),
+        BlocProvider(create: (_) => _cubit(port), child: const ViewSwitcher()),
       ),
     );
     await tester.pumpAndSettle();

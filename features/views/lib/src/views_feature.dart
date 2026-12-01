@@ -4,6 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:secrets/storage.dart' show SecretsInventory;
 
 import 'data/secrets_views_port.dart';
+import 'domain/usecases/activate_view_usecase.dart';
+import 'domain/usecases/create_view_usecase.dart';
+import 'domain/usecases/delete_view_usecase.dart';
+import 'domain/usecases/get_views_usecase.dart';
+import 'domain/usecases/rename_view_usecase.dart';
+import 'domain/usecases/set_view_background_usecase.dart';
+import 'domain/usecases/watch_views_usecase.dart';
 import 'domain/views_port.dart';
 import 'presentation/views_cubit.dart';
 import 'ui/view_switcher.dart';
@@ -52,7 +59,7 @@ final class ViewsFeature {
               name: ViewsRouteData.name,
               path: ViewsRouteData.path,
               builder: (context, state) => BlocProvider(
-                create: (_) => ViewsCubit(port),
+                create: (_) => _cubit(port),
                 child: ViewsScreen(onBack: () => context.pop()),
               ),
             ),
@@ -66,8 +73,18 @@ final class ViewsFeature {
     final port = _port;
     if (!enabled || port == null) return const SizedBox.shrink();
     return BlocProvider(
-      create: (_) => ViewsCubit(port),
+      create: (_) => _cubit(port),
       child: const ViewSwitcher(),
     );
   }
+
+  static ViewsCubit _cubit(ViewsPort port) => ViewsCubit(
+    getViews: GetViewsUsecase(port),
+    watchViews: WatchViewsUsecase(port),
+    activateView: ActivateViewUsecase(port),
+    createView: CreateViewUsecase(port),
+    renameView: RenameViewUsecase(port),
+    deleteView: DeleteViewUsecase(port),
+    setViewBackground: SetViewBackgroundUsecase(port),
+  );
 }
