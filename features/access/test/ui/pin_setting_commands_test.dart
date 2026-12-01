@@ -19,7 +19,8 @@ class _IsSet extends Mock implements IsPinCodeSetUsecase {}
 class _Backup extends Mock implements CheckPinBackupUsecase {}
 
 void main() {
-  test('the verified PIN reaches the removal through a command that never '
+  test('the verified PIN reaches the removal of the bloc the commands were '
+      'built with, through a command that takes no recipient and never '
       'returns it', () async {
     final delete = _Delete();
     final isSet = _IsSet();
@@ -37,13 +38,13 @@ void main() {
     await bloc.stream.firstWhere(
       (s) => s.status == PinCodeSettingStatus.unlock,
     );
-    final commands = PinSettingCommands(() => '1234');
+    final commands = PinSettingCommands(bloc, () => '1234');
     expect(commands.toString(), isNot(contains('1234')));
     expect(
       const PinCodeDelete(currentPin: '1234').toString(),
       isNot(contains('1234')),
     );
-    commands.remove(bloc);
+    commands.remove();
     await untilCalled(() => delete.execute(currentPin: '1234'));
     verify(() => delete.execute(currentPin: '1234')).called(1);
   });
