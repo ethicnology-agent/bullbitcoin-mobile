@@ -983,6 +983,60 @@ void main() {
       expect(stored.status, SwapStatus.refunded.name);
     });
 
+    test('a refund into a wallet of a view not opened waits, and completes '
+        'once that view is opened (R3)', () async {
+      when(() => storage.fetch(any()))
+          .thenAnswer((_) async => chainModel(refundAddress: null));
+      when(
+        () => boltz.refundLbtcToBtcChainSwap(
+          swapId: any(named: 'swapId'),
+          refundLiquidAddress: any(named: 'refundLiquidAddress'),
+          absoluteFees: any(named: 'absoluteFees'),
+          tryCooperate: any(named: 'tryCooperate'),
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'signed-hex');
+      when(
+        () => boltz.broadcastChainSwapRefund(
+          swapId: any(named: 'swapId'),
+          signedTxHex: any(named: 'signedTxHex'),
+          broadcastViaBoltz: any(named: 'broadcastViaBoltz'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'refund-txid');
+      // The address view reads only wallets of the views the session opened.
+      var viewOpened = false;
+      final repository = repo(
+        newAddressFor: (walletId) async => viewOpened
+            ? Ok('addr-of-$walletId')
+            : const Err(SwapsUnexpectedFailure('Receive address unavailable')),
+      );
+
+      final waiting = await repository.refund(chainSwap(refundAddress: null));
+      expect(waiting, isA<Err<String, SwapsFailure>>());
+      verifyNever(
+        () => boltz.broadcastChainSwapRefund(
+          swapId: any(named: 'swapId'),
+          signedTxHex: any(named: 'signedTxHex'),
+          broadcastViaBoltz: any(named: 'broadcastViaBoltz'),
+          electrum: any(named: 'electrum'),
+        ),
+      );
+
+      viewOpened = true;
+      final refunded = await repository.refund(chainSwap(refundAddress: null));
+
+      expect(
+        refunded,
+        isA<Ok<String, SwapsFailure>>().having(
+          (result) => result.value,
+          'txid',
+          'refund-txid',
+        ),
+      );
+    });
+
     test('does NOT settle on an in-wallet but outgoing spend of the lockup '
         '(change consolidation)', () async {
       when(
