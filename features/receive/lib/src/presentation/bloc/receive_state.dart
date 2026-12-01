@@ -44,6 +44,10 @@ abstract class ReceiveState with _$ReceiveState {
     // below-minimum decline on the payjoin-in-progress screen — the decline
     // itself happens in PayjoinRepositoryImpl before any negotiation.
     int? payjoinMinAmountSat,
+    // Whether the Payjoin policy could be read. False while Payjoin refuses
+    // every role, as with the installation-wide stores off (R3): the toggle
+    // is then hidden rather than offered and refused.
+    @Default(true) bool payjoinAvailable,
     @Default(false) bool isBroadcastingOriginalTransaction,
     // True for a short while after the proposal went out: the sender
     // normally broadcasts the payjoin within seconds, so offering the
@@ -99,6 +103,7 @@ abstract class ReceiveState with _$ReceiveState {
     network: networkType,
     walletCount: wallets.length,
     payjoinEnabled: payjoinGloballyEnabled ?? false,
+    payjoinAvailable: payjoinAvailable,
     hasMessage: note.isNotEmpty,
     hasLocalSigner: wallet?.signsLocally ?? false,
     hasFunds: hasUtxos,

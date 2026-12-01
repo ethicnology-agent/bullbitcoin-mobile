@@ -15,6 +15,7 @@ final class ReceiveAdvancedOptions {
     this.supportsDeviceVerification = false,
     this.hasFunds = false,
     this.payjoinSuppressedForAmount = false,
+    this.payjoinAvailable = true,
   });
   final ReceiveNetworkType? network;
   final int walletCount;
@@ -25,10 +26,16 @@ final class ReceiveAdvancedOptions {
   final bool hasFunds;
   final bool payjoinSuppressedForAmount;
 
+  /// False when the Payjoin policy cannot be read, as while Payjoin refuses
+  /// every role (R3): the toggle is hidden.
+  final bool payjoinAvailable;
+
   bool get showWalletPicker =>
       network == ReceiveNetworkType.bitcoin && walletCount > 1;
   bool get showPayjoin =>
-      network == ReceiveNetworkType.bitcoin && hasLocalSigner;
+      network == ReceiveNetworkType.bitcoin &&
+      hasLocalSigner &&
+      payjoinAvailable;
   bool get showNewAddress =>
       network == ReceiveNetworkType.bitcoin ||
       network == ReceiveNetworkType.liquid;
