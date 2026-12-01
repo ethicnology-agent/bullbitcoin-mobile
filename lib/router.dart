@@ -481,6 +481,7 @@ class AppRouter {
             watchUnreadSupportMessages:
                 ExchangeSessionScope.watchUnreadSupportMessages,
             networkWalletProvisioning: locator.call<NetworkWalletProvisioning>,
+            views: locator<ViewsFeature>(),
             announcements: () => _announcements.carousel(),
           ),
           ?_exchangeFeature.dashboardRoute,

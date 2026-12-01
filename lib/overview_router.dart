@@ -30,6 +30,7 @@ import 'package:silent/silent.dart' show SilentNavigation;
 import 'package:swap_feature/swap_feature.dart' show SwapNavigation;
 import 'package:sync/sync.dart' show WalletKey;
 import 'package:transactions/transactions.dart';
+import 'package:views/setup.dart' show ViewsFeature;
 
 import 'package:bb_mobile/generated/flutter_gen/assets.gen.dart';
 import 'package:bb_mobile/localization/app_localizations_context.dart';
@@ -48,6 +49,7 @@ abstract final class OverviewRouter {
     required int Function(BuildContext) watchUnreadSupportMessages,
     required Widget Function() announcements,
     required NetworkWalletProvisioning Function() networkWalletProvisioning,
+    ViewsFeature? views,
   }) => GoRoute(
     name: WalletRoute.walletHome.name,
     path: WalletRoute.walletHome.path,
@@ -85,6 +87,9 @@ abstract final class OverviewRouter {
                   onCloseChart: () => BitcoinPriceFeature.hideChart(context),
                   closeChartLabel: MaterialLocalizations.of(context)
                       .backButtonTooltip,
+                  title: views == null
+                      ? null
+                      : homeTitle(views, color: context.appColors.onPrimary),
                 ),
             announcements: announcements(),
             consolidation: ValueListenableBuilder<OverviewHomeState>(
@@ -165,6 +170,12 @@ abstract final class OverviewRouter {
       ),
     ),
   );
+
+  /// The title row of the home header: the switcher of the view in use in a
+  /// build with views, nothing otherwise.
+  @visibleForTesting
+  static Widget? homeTitle(ViewsFeature views, {required Color color}) =>
+      views.enabled ? views.switcher(color: color) : null;
 
   static GoRoute walletDetailRoute({
     required Widget Function(String walletId, Widget child) scopeWalletHistory,
