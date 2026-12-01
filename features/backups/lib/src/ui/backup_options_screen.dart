@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 
 import '../backups_copy.dart';
 import 'how_to_decide.dart';
+import 'widgets/recoverbull_entry.dart';
 
 class BackupOptionsScreen extends StatelessWidget {
   final BackupsCopy copy;
@@ -20,9 +21,11 @@ class BackupOptionsScreen extends StatelessWidget {
   final Widget encryptedIcon;
   final Widget physicalIcon;
   final void Function(BuildContext) onOpenPhysical;
+  final Future<bool> Function() recoverBullAvailable;
 
   const BackupOptionsScreen({
     super.key,
+    required this.recoverBullAvailable,
     required this.copy,
     required this.verify,
     required this.encryptedIcon,
@@ -55,24 +58,29 @@ class BackupOptionsScreen extends StatelessWidget {
               maxLines: 5,
             ),
             const Gap(16),
-            MergeSemantics(
-              child: Semantics(
-                button: true,
-                child: BullBackupOptionCard(
-                  icon: encryptedIcon,
-                  title: copy.encrypted.title,
-                  description: copy.encrypted.description,
-                  tag: copy.encrypted.tag,
-                  onTap: () => RecoverBullFeature.open(
-                    context,
-                    verify
-                        ? RecoverBullFlow.testVault
-                        : RecoverBullFlow.secureVault,
+            RecoverBullEntry(
+              available: recoverBullAvailable,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: MergeSemantics(
+                  child: Semantics(
+                    button: true,
+                    child: BullBackupOptionCard(
+                      icon: encryptedIcon,
+                      title: copy.encrypted.title,
+                      description: copy.encrypted.description,
+                      tag: copy.encrypted.tag,
+                      onTap: () => RecoverBullFeature.open(
+                        context,
+                        verify
+                            ? RecoverBullFlow.testVault
+                            : RecoverBullFlow.secureVault,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            const Gap(16),
 
             MergeSemantics(
               child: Semantics(

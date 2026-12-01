@@ -526,6 +526,8 @@ class AppRouter {
               ),
               vaultStatus: (context) =>
                   locator<RecoverBullFacade>().status(context),
+              recoverBullAvailable: () =>
+                  locator<RecoverBullFacade>().available(),
               encryptedIcon: Image.asset(
                 Assets.misc.encryptedVault.path,
                 fit: .contain,

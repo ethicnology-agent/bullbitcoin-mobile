@@ -13,6 +13,7 @@ void main() {
     final selected = <String>[];
     String? optionsPath;
     final feature = backupOptionsRoute(
+      recoverBullAvailable: () async => true,
       copyOf: (context) {
         optionsPath = GoRouterState.of(context).uri.path;
         return _copy;

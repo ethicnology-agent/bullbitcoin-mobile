@@ -15,20 +15,24 @@ class _BackupCubit extends Fake implements BackupSettingsCubit {
 }
 
 void main() {
-  Future<void> pumpScreen(WidgetTester tester, {VoidCallback? open}) =>
-      tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(extensions: testBullExtensions),
-          localizationsDelegates: const [BackupsFeature.localizationsDelegate],
-          home: BlocProvider<BackupSettingsCubit>.value(
-            value: _BackupCubit(),
-            child: BackupSettingsScreen(
-              onExportTransactions: () {},
-              onOpenAutomaticBackup: open,
-            ),
-          ),
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    VoidCallback? open,
+    bool recoverBullAvailable = true,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(extensions: testBullExtensions),
+      localizationsDelegates: const [BackupsFeature.localizationsDelegate],
+      home: BlocProvider<BackupSettingsCubit>.value(
+        value: _BackupCubit(),
+        child: BackupSettingsScreen(
+          recoverBullAvailable: () async => recoverBullAvailable,
+          onExportTransactions: () {},
+          onOpenAutomaticBackup: open,
         ),
-      );
+      ),
+    ),
+  );
 
   testWidgets('automatic backup stays hidden before host setup', (
     tester,

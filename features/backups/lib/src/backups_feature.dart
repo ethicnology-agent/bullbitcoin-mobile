@@ -53,6 +53,7 @@ final class BackupsFeature {
       rb.VaultContext,
     )
     vaultStatus,
+    required Future<bool> Function() recoverBullAvailable,
     required Widget encryptedIcon,
     required Widget physicalIcon,
     required ImageProvider successImage,
@@ -78,6 +79,7 @@ final class BackupsFeature {
             ),
           )..checkBackupStatus(),
           child: BackupSettingsScreen(
+            recoverBullAvailable: recoverBullAvailable,
             onExportTransactions: () => onExportTransactions(context),
             onOpenAutomaticBackup: dataBackup == null
                 ? null
@@ -94,6 +96,7 @@ final class BackupsFeature {
               builder: (context, _) => dataBackup(context),
             ),
           backupOptionsRoute(
+            recoverBullAvailable: recoverBullAvailable,
             copyOf: _copyOf,
             encryptedIcon: encryptedIcon,
             physicalIcon: physicalIcon,
@@ -146,6 +149,7 @@ TestWalletBackupBloc createBackupBloc(
 );
 
 GoRoute backupOptionsRoute({
+  required Future<bool> Function() recoverBullAvailable,
   required BackupsCopy Function(BuildContext) copyOf,
   required Widget encryptedIcon,
   required Widget physicalIcon,
@@ -157,6 +161,7 @@ GoRoute backupOptionsRoute({
   builder: (context, state) {
     final verify = state.extra == _BackupIntent.verify;
     return BackupOptionsScreen(
+      recoverBullAvailable: recoverBullAvailable,
       copy: copyOf(context),
       verify: verify,
       encryptedIcon: encryptedIcon,
