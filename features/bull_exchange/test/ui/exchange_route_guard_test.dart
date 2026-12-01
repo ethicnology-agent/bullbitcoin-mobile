@@ -371,4 +371,29 @@ void main() {
     expect(find.text('Target'), findsOneWidget);
     verifyNever(exchange.guardTradingEntry);
   });
+
+  group('while the installation-wide stores are off (R3)', () {
+    final targets = [
+      for (final path in _openPaths)
+        if (path != '/exchange/landing' && path != '/exchange/auth') path,
+      ..._accountPaths.take(3),
+    ];
+    for (final path in targets) {
+      testWidgets('$path is never entered', (tester) async {
+        final exchange = _Exchange();
+        final router = await _pumpRouter(
+          tester,
+          exchange,
+          path,
+          installationOff: true,
+        );
+        router.push(path);
+        await tester.pumpAndSettle();
+        expect(find.text('Target'), findsNothing);
+        expect(find.text('Home'), findsOneWidget);
+        verifyNever(exchange.guardTradingEntry);
+        verifyNever(exchange.resolveAccess);
+      });
+    }
+  });
 }
