@@ -120,4 +120,37 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final off in [false, true]) {
+    test(
+      'the remembered home balance is ${off ? 'withheld' : 'read'} while '
+      'the installation-wide stores are ${off ? 'off' : 'on'} (R3)',
+      () async {
+        final previous = SharedPreferencesAsyncPlatform.instance;
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.withData({
+              'ark_home_balance:s': '42',
+            });
+        addTearDown(() {
+          SharedPreferencesAsyncPlatform.instance =
+              previous ?? InMemorySharedPreferencesAsync.empty();
+        });
+        final services = GetIt.asNewInstance();
+        final host = ArkForegroundHost(
+          services,
+          installation: FixedInstallationWideStores(off: off),
+          arkUrl: Uri.parse('http://127.0.0.1:7070'),
+          primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
+          initializeNew: false,
+          boardFunding: () => throw StateError('no funding'),
+          inventory: _Inventory(),
+        );
+        addTearDown(host.close);
+
+        final balance = await host.lastHomeBalance('s');
+
+        expect(balance?.value.toInt(), off ? isNull : 42);
+      },
+    );
+  }
 }
