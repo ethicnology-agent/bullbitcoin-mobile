@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:secrets/secrets.dart' show WalletInventory;
 import 'package:secrets/storage.dart';
+import 'package:secrets/testing.dart';
+
+import 'dart:io';
 
 /// The failure an [Err] carries, typed by the [Result]; an [Ok] fails the test.
 F _failureOf<T, F extends Failure>(Result<T, F> result) => switch (result) {
@@ -120,6 +123,54 @@ void main() {
         _failureOf(emitted.single),
         isA<TransactionSwapUnavailableFailure>(),
       );
+    });
+  });
+
+  group('a protected installation (R3)', () {
+    late Directory directory;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('swap-details-r3-');
+    });
+
+    tearDown(() => directory.delete(recursive: true));
+
+    test('the details of a swap outside the opened views are refused only in '
+        'a build with multiple views', () async {
+      final opened = await openInventoryForTesting(directory, protected: true);
+      addTearDown(opened.close);
+      final getSwap = _MockGetSwapUsecase();
+      final watchSwap = _MockWatchSwapUsecase();
+      final swap = _swap();
+      when(() => getSwap.execute(swapId: 'swap-1'))
+          .thenAnswer((_) async => Ok(swap));
+      when(() => watchSwap.execute('swap-1'))
+          .thenAnswer((_) => Stream.value(swap));
+      final check = CheckSwapOpenedUsecase(
+        opened.inventory,
+        opened.inventory.installationWideStores,
+      );
+
+      final read = await GetTransactionSwapUsecase(
+        getSwap,
+        check,
+      ).execute('swap-1');
+      final watched = await WatchTransactionSwapUsecase(
+        watchSwap,
+        check,
+      ).execute('swap-1').toList();
+
+      if (multiViewSupported) {
+        expect(_failureOf(read), isA<TransactionSwapUnavailableFailure>());
+        expect(watched, hasLength(1));
+        expect(
+          _failureOf(watched.single),
+          isA<TransactionSwapUnavailableFailure>(),
+        );
+      } else {
+        expect(_valueOf(read), swap);
+        expect(_valueOf(watched.single), swap);
+      }
     });
   });
 }
