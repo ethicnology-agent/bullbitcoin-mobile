@@ -159,6 +159,18 @@ void _suite() {
       expect((still.attempts, still.until), (before.attempts, before.until));
     });
 
+    test('a deadline whose cooldown is over is not shown', () async {
+      final past = DateTime.now()
+          .subtract(const Duration(minutes: 1))
+          .millisecondsSinceEpoch;
+      await fixture.sql([
+        'UPDATE credentials SET failed_attempts = 3, locked_until = $past',
+      ]);
+      final status = ok(await inventory.accessStatus());
+      expect(status.remaining, Duration.zero);
+      expect(status.lockedUntil, isNull);
+    });
+
     test('activating another view revokes the first one\'s session', () async {
       final views = await authenticate('1111');
       final first = present(authority.current);

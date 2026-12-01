@@ -36,27 +36,30 @@ void main() {
   Future<AccessAttempt> unlock(String pin) async =>
       ok(await inventory.unlock(pin));
 
+  /// The count the unlock screen may show: none in a build with views.
+  int shown(int failures) => multiViewSupported ? 0 : failures;
+
   test(
     'the counter, the cooldown and the match keep their behaviour',
     () async {
       for (var failures = 1; failures <= 3; failures++) {
         final refused = await unlock('0000');
         expect(refused.accepted, isFalse);
-        expect(refused.failedAttempts, failures);
+        expect(refused.failedAttempts, shown(failures));
         expect(refused.remaining, Duration.zero);
       }
       final cooled = await unlock('0000');
-      expect(cooled.failedAttempts, 4);
+      expect(cooled.failedAttempts, shown(4));
       expect(cooled.remaining, greaterThan(const Duration(seconds: 29)));
       expect(cooled.lockedUntil, isNotNull);
 
       final derived = AccessVerifier.derivations;
       final blocked = await unlock('1111');
       expect(blocked.accepted, isFalse, reason: 'not compared while cooling');
-      expect(blocked.failedAttempts, 4, reason: 'nor counted');
+      expect(blocked.failedAttempts, shown(4), reason: 'nor counted');
       expect(AccessVerifier.derivations - derived, 1);
       final status = ok(await inventory.accessStatus());
-      expect(status.failedAttempts, 4);
+      expect(status.failedAttempts, shown(4));
       expect(status.lockedUntil, cooled.lockedUntil);
 
       await fixture.warm('all');
@@ -98,4 +101,17 @@ void main() {
     await inventory.lock();
     expect((await unlock('1111')).accepted, isTrue);
   }, skip: multiViewSupported ? 'a build with views has one' : false);
+
+  test('setting the same PIN again clears its counter and deadline', () async {
+    await unlock('1111');
+    await fixture.sqlWhileOpen(inventory, [
+      'UPDATE credentials SET failed_attempts = 2',
+    ]);
+    ok(await inventory.setCredential('1111'));
+    expect(await fixture.credentialRows(), 1);
+    final counters = present((await fixture.credentials())['all']);
+    expect((counters.attempts, counters.until), (0, null));
+    await inventory.lock();
+    expect((await unlock('1111')).accepted, isTrue);
+  });
 }

@@ -237,6 +237,60 @@ void _suite() {
       expect(match, 3, reason: 'a fresh verifier and both credentials');
     });
 
+    test('a joined credential stays unopened: a later proposal is charged '
+        'against it', () async {
+      await create('Hidden', const ViewProtection.own('1111'));
+      await create('Other', const ViewProtection.own('7777'));
+      expect((await counter('all')).attempts, 1);
+    });
+
+    test('changing the PIN of a view that joined an unopened credential moves '
+        'that view alone', () async {
+      final hidden = await create('Hidden', const ViewProtection.own('1111'));
+      ok(await present(inventory.openedViews).activate(hidden.id));
+      ok(await inventory.setCredential('3333'));
+      await inventory.lock();
+      expect(await names('1111'), ['All'], reason: 'the owner keeps the PIN');
+      await inventory.lock();
+      expect(await names('3333'), ['Hidden']);
+    });
+
+    test('a PIN equal to an opened credential\'s is not compared with it: it '
+        'gets its own row, merged at the next unlock', () async {
+      final decoy = await credentialOf(
+        present(inventory.openedViews).views.single.id.value,
+      );
+      final derived = AccessVerifier.derivations;
+      final twin = await create('Twin', const ViewProtection.own('2222'));
+      expect(AccessVerifier.derivations - derived, 3);
+      expect(await credentialOf(twin.id.value), isNot(decoy));
+      expect((await counter('all')).attempts, 1, reason: 'unopened charged');
+      await inventory.lock();
+      expect(await names('2222'), ['Decoy', 'Twin']);
+      expect(await fixture.credentialRows(), 2);
+    });
+
+    test('a change of PIN that joins another credential drops what the old '
+        'PIN owed', () async {
+      final decoy = present(inventory.openedViews).views.single.id.value;
+      final mine = await credentialOf(decoy);
+      final all = await credentialOf('all');
+      // A credential with another PIN that the decoy's still owes a
+      // comparison: the merge must not carry that debt onto the joined row.
+      await fixture.sqlWhileOpen(inventory, [
+        'INSERT INTO credentials (id, scheme, salt, params, verifier) '
+            "SELECT 'credential-other', scheme, salt, params, verifier "
+            "FROM credentials WHERE id = '$mine'",
+        'INSERT INTO views (id, name, background_enabled, credential_id) '
+            "VALUES ('o', 'Other', 0, 'credential-other')",
+        'INSERT INTO credential_skips (credential_id, skipped_id) '
+            "VALUES ('$mine', 'credential-other')",
+      ]);
+      ok(await inventory.setCredential('1111'));
+      expect(await credentialOf(decoy), all);
+      expect(await fixture.skips(), isEmpty);
+    });
+
     test('a different PIN for an opened view is a proposal too', () async {
       final decoy = present(inventory.openedViews).views.single;
       ok(await administration().setPin(decoy.id, '1111'));

@@ -51,6 +51,13 @@ void main() {
     final status = ok(await inventory.accessStatus());
     expect(status.remaining, lessThanOrEqualTo(const Duration(seconds: 30)));
     expect(status.remaining, greaterThan(Duration.zero));
+    final shown = status.lockedUntil;
+    expect(shown, isNotNull);
+    expect(
+      shown?.isBefore(DateTime.now().add(const Duration(seconds: 31))),
+      isTrue,
+      reason: 'the deadline shown is the bounded one',
+    );
   });
 
   test('a deadline within the earned cooldown is left as written', () async {

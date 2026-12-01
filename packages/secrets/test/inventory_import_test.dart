@@ -373,9 +373,14 @@ void main() {
           (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;
       final status = await inventory.accessStatus();
       expect(status.fold((v) => v.failedAttempts, (_) => -1), 4);
+      // The imported deadline is kept; the one shown is bounded by the
+      // cooldown four failures earn (M0).
+      final shown = status.fold((v) => v.lockedUntil, (_) => null);
+      expect(shown, isNotNull);
+      expect(shown?.isBefore(deadline), isTrue);
       expect(
-        status.fold((v) => v.lockedUntil?.millisecondsSinceEpoch, (_) => null),
-        deadline.millisecondsSinceEpoch,
+        shown?.isBefore(DateTime.now().add(const Duration(seconds: 31))),
+        isTrue,
       );
       expect(
         (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
