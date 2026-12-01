@@ -436,7 +436,7 @@ Future<Result<T, SecretFailure>> reauthenticated<T extends Object>(
   bool verify = true,
   bool Function(T)? catalogueChanged,
 }) async {
-  Duration? denied;
+  ({Duration? remaining})? denied;
   final result = await refusing<T?>(
     () => inventoryWriteTransaction<T?>(
       database,
@@ -458,7 +458,9 @@ Future<Result<T, SecretFailure>> reauthenticated<T extends Object>(
     ),
     orElse: StoreSecretFailure.new,
   );
-  if (denied case final remaining?) return Err(AccessRefusedFailure(remaining));
+  if (denied case (:final remaining)) {
+    return Err(AccessRefusedFailure(remaining));
+  }
   return switch (result) {
     Ok(:final T value) => Ok(value),
     Ok() => const Err(StoreSecretFailure('no outcome')),

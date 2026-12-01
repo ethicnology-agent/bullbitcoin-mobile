@@ -73,10 +73,11 @@ final class ViewProtectionConflictFailure extends SecretFailure {
 }
 
 /// The current PIN a PIN-sensitive command requires was wrong, missing, or
-/// could not be compared during a cooldown. Counted like a refused unlock;
-/// [remaining] is the cooldown left, as an unlock would report it.
+/// could not be compared during a cooldown. Counted exactly like an unlock
+/// entry with that PIN; [remaining] is the installation-wide cooldown the
+/// unlock status shows, and null when no PIN was given.
 final class AccessRefusedFailure extends SecretFailure {
-  final Duration remaining;
+  final Duration? remaining;
 
   const AccessRefusedFailure(this.remaining) : super('access refused');
 }

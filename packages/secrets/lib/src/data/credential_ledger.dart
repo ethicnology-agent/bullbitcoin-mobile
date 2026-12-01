@@ -112,25 +112,49 @@ final class CredentialLedger {
     return matched;
   }
 
-  /// Verifies [current], the PIN of credential [id], like an unlock entry:
-  /// derived always, compared unless [id] is cooling, a miss charged and a
-  /// match forgiven. Returns null when it matched, else the cooldown left. A
-  /// missing [current] is refused without a comparison or a charge.
-  Future<Duration?> verifyCurrent(String? current, String id) async {
+  /// Verifies [current] exactly as an unlock entry with it would be counted:
+  /// every credential derived, those not cooling compared, a miss charging
+  /// every compared credential, a match forgiving the matching ones and
+  /// charging what they owe. It is accepted only when it matches [id], the
+  /// credential of the view in use. Returns null when accepted, else the
+  /// refusal: its remaining time is the installation-wide value the unlock
+  /// status shows, so it tells nothing about any one credential. A missing
+  /// [current] is refused with no comparison, no charge and no deadline.
+  Future<({Duration? remaining})?> verifyCurrent(
+    String? current,
+    String id,
+  ) async {
+    if (current == null) return (remaining: null);
     final rows = await bounded(await this.rows());
-    final row = rows.where((r) => r.id == id).firstOrNull;
-    if (row == null) throw const InvalidAccessState();
-    if (current == null) return attempt([row], accepted: false).remaining;
-    final comparable = {if (!cooling(row)) row.id};
-    final matched = await matches(current, [row], comparable);
-    if (comparable.isEmpty) return attempt([row], accepted: false).remaining;
-    if (matched.isEmpty) {
-      final next = charged(row);
-      await write(next);
-      return attempt([next], accepted: false).remaining;
+    if (!rows.any((row) => row.id == id)) throw const InvalidAccessState();
+    final byId = {for (final row in rows) row.id: row};
+    final compared = {
+      for (final row in rows)
+        if (!cooling(row)) row.id,
+    };
+    final matched = await matches(current, rows, compared);
+    final outcome = unlockOutcome(
+      compared: compared,
+      matched: matched,
+      listings: {for (final m in matched) m: await skips(m)},
+    );
+    for (final (listing, listed) in outcome.unlisted) {
+      await unlist(listing, listed);
     }
-    await write(forgiven(row));
-    return null;
+    for (final changed in outcome.charged) {
+      final row = byId[changed];
+      if (row != null) byId[changed] = charged(row);
+    }
+    for (final changed in outcome.forgiven) {
+      final row = byId[changed];
+      if (row != null) byId[changed] = forgiven(row);
+    }
+    for (final changed in {...outcome.charged, ...outcome.forgiven}) {
+      final row = byId[changed];
+      if (row != null) await write(row);
+    }
+    if (matched.contains(id)) return null;
+    return (remaining: attempt([...byId.values], accepted: false).remaining);
   }
 
   /// What an unlock does to the counters: with no match every compared
