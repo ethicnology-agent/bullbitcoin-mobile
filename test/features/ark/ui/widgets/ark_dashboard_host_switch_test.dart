@@ -1,3 +1,5 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
+
 import 'dart:async';
 
 import 'package:bb_mobile/localizations.dart';
@@ -46,6 +48,7 @@ void main() {
       ArkForegroundHost host(int port) {
         final services = GetIt.asNewInstance();
         final host = ArkForegroundHost(
+          installation: const FixedInstallationWideStores(),
           services,
           arkUrl: Uri.parse('http://127.0.0.1:$port'),
           primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),

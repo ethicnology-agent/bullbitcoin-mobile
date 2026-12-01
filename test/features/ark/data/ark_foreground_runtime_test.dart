@@ -582,6 +582,7 @@ void main() {
     });
 
     ArkForegroundHost host() => ArkForegroundHost(
+      installation: const FixedInstallationWideStores(),
       locator,
       inventory: locator<WalletInventory>(),
       arkUrl: Uri.parse('http://127.0.0.1:3535'),
@@ -594,6 +595,7 @@ void main() {
     test('dashboard observation does not open an absent runtime', () async {
       final binding = _Binding();
       final subject = ArkForegroundHost(
+        installation: const FixedInstallationWideStores(),
         locator,
         inventory: locator<WalletInventory>(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
@@ -686,6 +688,7 @@ void main() {
       final gate = Completer<void>();
       final bindings = <_Binding>[];
       final subject = ArkForegroundHost(
+        installation: const FixedInstallationWideStores(),
         locator,
         inventory: locator<WalletInventory>(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
@@ -721,6 +724,7 @@ void main() {
 
     ArkForegroundHost gated(List<_Binding> bindings, Completer<void> gate) =>
         ArkForegroundHost(
+          installation: const FixedInstallationWideStores(),
           locator,
           inventory: locator<WalletInventory>(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),
@@ -805,6 +809,7 @@ void main() {
         final gate = Completer<void>();
         final failure = StateError('board close failed');
         final subject = ArkForegroundHost(
+          installation: const FixedInstallationWideStores(),
           locator,
           inventory: locator<WalletInventory>(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),
@@ -839,6 +844,7 @@ void main() {
         final failure = StateError('board close failed');
         var opened = 0;
         final subject = ArkForegroundHost(
+          installation: const FixedInstallationWideStores(),
           locator,
           inventory: locator<WalletInventory>(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),

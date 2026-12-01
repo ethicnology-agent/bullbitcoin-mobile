@@ -68,8 +68,6 @@ final class ArkForegroundHost {
   /// boards and exits serve the whole installation, so no runtime is handed
   /// out, to a route or to a facade.
   final Future<bool> Function() _installationOff;
-
-  static Future<bool> _neverOff() async => false;
   final ScheduledNotificationPort? _reminderNotifications;
   final List<Duration> _withdrawalRetries;
   StreamSubscription<bool>? _vetoChanges;
@@ -110,7 +108,7 @@ final class ArkForegroundHost {
     required bool initializeNew,
     required this._boardFunding,
     required this._inventory,
-    InstallationWideStores? installation,
+    required InstallationWideStores installation,
     this._preferences,
     this._scanner,
     this.dispatcher,
@@ -125,7 +123,7 @@ final class ArkForegroundHost {
       Duration(seconds: 2),
       Duration(seconds: 4),
     ],
-  }) : _installationOff = installation?.off ?? _neverOff,
+  }) : _installationOff = installation.off,
        _ark = arkUrl,
        _esplora = primaryEsploraUrl,
        _initialize = initializeNew {
