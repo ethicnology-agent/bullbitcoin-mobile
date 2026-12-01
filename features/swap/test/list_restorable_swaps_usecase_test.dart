@@ -12,11 +12,11 @@ class _Restore extends Mock implements RestoreSwapsUsecase {}
 
 const _openedId = 'wpkh([01234567/84h/1h/0h])';
 
-RestoredSwap _restored(String id) => RestoredSwap(
+RestoredSwap _restored(String id, {bool recoverable = true}) => RestoredSwap(
   id: id,
   kind: RestoredSwapKind.crossChain,
   status: SwapStatus.failed,
-  recoverable: true,
+  recoverable: recoverable,
   amountSat: 1000,
   createdAt: DateTime.utc(2026),
   fromAsset: 'BTC',
@@ -48,7 +48,8 @@ void main() {
   tearDown(() => directory.delete(recursive: true));
 
   test('restore lists every swap, but hides a stored swap of wallets the '
-      'session cannot read only in a build with multiple views (R3)', () async {
+      'session cannot read and unstored resolved history, only in a build '
+      'with multiple views (R3)', () async {
     final opened = await openInventoryForTesting(directory);
     addTearDown(opened.close);
     final inventory = opened.inventory;
@@ -87,6 +88,10 @@ void main() {
           stored: _stored('theirs', send: 'hidden-b', receive: 'hidden-l'),
         ),
         RestorableSwap(swap: _restored('lost'), existsLocally: false),
+        RestorableSwap(
+          swap: _restored('history', recoverable: false),
+          existsLocally: false,
+        ),
       ]),
     );
 
@@ -100,7 +105,9 @@ void main() {
       (listed as Ok<List<RestorableSwap>, SwapsFailure>).value.map(
         (restorable) => restorable.swap.id,
       ),
-      multiViewSupported ? ['mine', 'lost'] : ['mine', 'theirs', 'lost'],
+      multiViewSupported
+          ? ['mine', 'lost']
+          : ['mine', 'theirs', 'lost', 'history'],
       reason: 'restore itself is never refused, so no swap is stranded',
     );
   });
