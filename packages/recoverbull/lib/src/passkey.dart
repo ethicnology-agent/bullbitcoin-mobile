@@ -102,7 +102,7 @@ List<int> decodeCredentialId(String value) {
   try {
     final padded = value.padRight(value.length + (4 - remainder) % 4, '=');
     credentialId = base64Url.decode(padded);
-  } catch (_) {
+  } on FormatException {
     throw RecoverBullException('Credential id is not valid base64url');
   }
 

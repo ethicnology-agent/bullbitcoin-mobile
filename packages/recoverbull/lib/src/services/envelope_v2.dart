@@ -199,7 +199,7 @@ class V2Envelope {
           ),
         );
       return cipher.process(Uint8List.fromList(input));
-    } catch (e) {
+    } on InvalidCipherTextException catch (e) {
       throw EncryptionException('AES-256-GCM $operation failed', e);
     }
   }
