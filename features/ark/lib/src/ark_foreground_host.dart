@@ -301,7 +301,10 @@ final class ArkForegroundHost {
 
   /// The balance home last showed for [scope], to show while Ark opens
   /// instead of nothing; null when home never showed one.
+  /// Never while the installation-wide stores are off (R3): the cached
+  /// balance belongs to the installation's Ark account.
   Future<Sats?> lastHomeBalance(String scope) async {
+    if (await _installationOff()) return null;
     try {
       final stored = await SharedPreferencesAsync().getString(
         '$_homeBalanceKey:$scope',
@@ -315,6 +318,7 @@ final class ArkForegroundHost {
 
   /// Remembers what home shows for [scope], for the next cold start.
   Future<void> rememberHomeBalance(String scope, Sats balance) async {
+    if (await _installationOff()) return;
     try {
       await SharedPreferencesAsync().setString(
         '$_homeBalanceKey:$scope',
