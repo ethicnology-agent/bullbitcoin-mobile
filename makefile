@@ -244,6 +244,9 @@ secrets-multiview-test:
 	@(cd packages/secrets && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/view_*_test.dart test/last_view_test.dart test/supported_view_format_test.dart)
 	@(cd packages/sync && fvm flutter test --enable-vmservice --dart-define=BULL_MULTI_VIEW=true test/secrets_wallet_catalog_test.dart)
 	@(cd features/views && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/secrets_views_port_test.dart test/views_route_gate_test.dart)
+	@(cd features/access && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/ui/pin_code_unlock_input_screen_test.dart)
+	@(cd features/settings && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/ui/mirage_settings_entry_test.dart test/ui/settings_search_test.dart)
+	@fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/features/overview/domain/overview_view_switch_test.dart test/features/overview/ui/widgets/home_view_switcher_test.dart
 
 .PHONY: secrets-drift-migrations
 secrets-drift-migrations:
@@ -530,8 +533,8 @@ unit-test:
 		echo "Skipping multiple-view tests: disabled for this per-member job."; \
 	elif [ "$(TEST_SHARD_INDEX)" != 0 ]; then \
 		echo "Skipping multiple-view tests: they run only in shard 0."; \
-	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync|views),'; then \
-		echo "Skipping multiple-view tests: none of secrets, sync and views is impacted."; \
+	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync|views|access|settings|overview|bb_mobile),'; then \
+		echo "Skipping multiple-view tests: none of secrets, sync, views, access, settings, overview and the app is impacted."; \
 	else \
 		$(MAKE) secrets-multiview-test; \
 	fi
