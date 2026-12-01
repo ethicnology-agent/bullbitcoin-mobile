@@ -14,6 +14,8 @@ import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../swap_scope_fixture.dart';
+
 class _Settings extends Mock implements Preferences {}
 
 class _Swaps extends Fake implements SwapStore {}
@@ -74,6 +76,7 @@ class _Harness {
         settingsRepository: settings,
         walletTransactionRepository: history,
         swapStore: _Swaps(),
+        swapScope: unscopedSwaps,
         payjoinSessions: _Payjoins(),
         exchange: exchangeForTesting(orders: (_) => _Orders()),
         labelExchangeOrdersUsecase: _LabelOrders(),

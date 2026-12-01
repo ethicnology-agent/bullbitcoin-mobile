@@ -21,6 +21,8 @@ import 'package:primitives/primitives.dart' as bb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../features/transactions/swap_scope_fixture.dart';
+
 /// The use case returns a `Result`; these tests are about what it binds, so a
 /// failure is a test failure rather than a case to assert on.
 List<Transaction> _transactionsOf(
@@ -125,6 +127,7 @@ void main() {
       settingsRepository: settingsRepository,
       walletTransactionRepository: walletTransactionRepository,
       swapStore: swapStore,
+      swapScope: unscopedSwaps,
       payjoinSessions: payjoinSessions,
       exchange: exchangeForTesting(
         orders: (environment) => environment == ExchangeEnvironment.testnet

@@ -1,6 +1,7 @@
 import 'package:exchange/exchange.dart';
 import 'package:preferences/preferences.dart';
 import 'package:swaps/swaps.dart';
+import 'package:transactions/src/domain/usecases/check_swap_opened_usecase.dart';
 import 'package:transactions/src/domain/entities/wallet_transaction.dart';
 import 'package:transactions/src/domain/repositories/wallet_transaction_repository.dart';
 import 'package:bull_logger/bull_logger.dart';
@@ -19,6 +20,7 @@ class GetTransactionsUsecase {
   final Preferences _settingsRepository;
   final WalletTransactionRepository _walletTransactionRepository;
   final SwapStore _swapStore;
+  final CheckSwapOpenedUsecase _swapScope;
   final PayjoinSessions _payjoinSessions;
   final Exchange _exchange;
   final LabelExchangeOrdersUsecase _labelExchangeOrdersUsecase;
@@ -28,6 +30,7 @@ class GetTransactionsUsecase {
     required this._settingsRepository,
     required this._walletTransactionRepository,
     required this._swapStore,
+    required this._swapScope,
     required this._payjoinSessions,
     required this._exchange,
     required this._labelExchangeOrdersUsecase,
@@ -123,8 +126,9 @@ class GetTransactionsUsecase {
         Ok(:final value) => value,
         Err() => <PayjoinSession>[],
       };
+      // R3: only the swaps and order swaps of wallets the session reads.
       final swaps = switch (swapResult) {
-        Ok(:final value) => value,
+        Ok(:final value) => await _swapScope.visible(value),
         Err(:final failure) => () {
           log.warning(
             'Swaps unavailable; listing without them: '
@@ -143,7 +147,7 @@ class GetTransactionsUsecase {
         );
       }
       final resolvedOrderSwaps = switch (loadedOrderSwaps) {
-        Ok(:final value) => value,
+        Ok(:final value) => await _swapScope.visibleOrders(value),
         Err() => const <OrderSwapRecord>[],
       };
       final orderSwaps = [...resolvedOrderSwaps];

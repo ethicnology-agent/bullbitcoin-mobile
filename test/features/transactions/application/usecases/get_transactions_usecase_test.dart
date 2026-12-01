@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:bull_payjoin/bull_payjoin.dart';
 
+import '../../swap_scope_fixture.dart';
+
 class _MockSettingsRepository extends Mock implements Preferences {}
 
 class _MockWalletTransactionRepository extends Mock
@@ -141,6 +143,7 @@ void main() {
       settingsRepository: settingsRepository,
       walletTransactionRepository: walletTransactionRepository,
       swapStore: swapStore,
+      swapScope: unscopedSwaps,
       payjoinSessions: payjoinSessions,
       exchange: exchangeForTesting(
         orders: (environment) => environment == ExchangeEnvironment.testnet
