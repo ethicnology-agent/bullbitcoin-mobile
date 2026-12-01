@@ -31,6 +31,9 @@ const _secondView = ViewSummary(
   backgroundEnabled: false,
 );
 
+ViewsRouteAccess _open(BuildContext _) =>
+    (isSuperuser: true, isDevModeEnabled: true);
+
 void main() {
   late FakeViewsPort port;
   late ViewsCubit cubit;
@@ -319,10 +322,18 @@ void main() {
   });
 
   test('a closed gate contributes no route and no widget', () {
-    final feature = ViewsFeature.forPort(port, enabled: false);
+    final feature = ViewsFeature.forPort(
+      port,
+      enabled: false,
+      readRouteAccess: _open,
+    );
     expect(feature.routes, isEmpty);
     expect(feature.switcher(), isA<SizedBox>());
-    final open = ViewsFeature.forPort(port, enabled: true);
+    final open = ViewsFeature.forPort(
+      port,
+      enabled: true,
+      readRouteAccess: _open,
+    );
     expect(open.routes, hasLength(1));
   });
 }

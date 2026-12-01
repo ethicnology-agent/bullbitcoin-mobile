@@ -315,6 +315,8 @@ void main() {
         ViewsFeature.mount(
           inventory: inventoryFixture.inventory,
           enabled: false,
+          readRouteAccess: (_) => (isSuperuser: false, isDevModeEnabled: false),
+          gateClosedRedirectPath: '/',
           onBackUp: (_) async {},
         ),
       );

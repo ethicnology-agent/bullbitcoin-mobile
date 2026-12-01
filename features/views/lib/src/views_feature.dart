@@ -33,6 +33,10 @@ final class ViewsRouteData {
   Future<void> push(BuildContext context) => context.pushNamed<void>(name);
 }
 
+/// What the route gate reads at each navigation: Mirage is a developer tool,
+/// open only to a superuser with developer mode on.
+typedef ViewsRouteAccess = ({bool isSuperuser, bool isDevModeEnabled});
+
 /// Mounts the views screens. With [enabled] false, the production state, it
 /// contributes no route and every widget it builds is empty: the gate decides
 /// nothing about access, it only keeps the screens out of a build that cannot
@@ -46,17 +50,23 @@ final class ViewsFeature {
 
   ViewsFeature._(this.enabled, this._port, this.routes);
 
-  /// [onBackUp] opens the existing backup test flow, needed before a PIN
-  /// protects a seed. [walletTrailing] builds the trailing part of a wallet
-  /// row, its balance, when the host has one.
+  /// [readRouteAccess] is read at every navigation to Mirage; unless the
+  /// user is a superuser with developer mode on, the route redirects to
+  /// [gateClosedRedirectPath]. [onBackUp] opens the existing backup test
+  /// flow, needed before a PIN protects a seed. [walletTrailing] builds the
+  /// trailing part of a wallet row, its balance, when the host has one.
   factory ViewsFeature.mount({
     required SecretsInventory inventory,
     required bool enabled,
+    required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
+    required String gateClosedRedirectPath,
     required Future<void> Function(BuildContext context) onBackUp,
     Widget Function(BuildContext context, String walletId)? walletTrailing,
   }) => ViewsFeature._forPort(
     enabled ? SecretsViewsPort(inventory) : null,
     enabled: enabled,
+    readRouteAccess: readRouteAccess,
+    gateClosedRedirectPath: gateClosedRedirectPath,
     host: ViewsHost(onBackUp: onBackUp, walletTrailing: walletTrailing),
   );
 
@@ -65,12 +75,22 @@ final class ViewsFeature {
   factory ViewsFeature.forPort(
     ViewsPort port, {
     required bool enabled,
+    required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
+    String gateClosedRedirectPath = '/',
     ViewsHost host = const ViewsHost(onBackUp: _noBackUp),
-  }) => ViewsFeature._forPort(port, enabled: enabled, host: host);
+  }) => ViewsFeature._forPort(
+    port,
+    enabled: enabled,
+    readRouteAccess: readRouteAccess,
+    gateClosedRedirectPath: gateClosedRedirectPath,
+    host: host,
+  );
 
   factory ViewsFeature._forPort(
     ViewsPort? port, {
     required bool enabled,
+    required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
+    required String gateClosedRedirectPath,
     required ViewsHost host,
   }) {
     final routes = enabled && port != null
@@ -78,6 +98,10 @@ final class ViewsFeature {
             GoRoute(
               name: ViewsRouteData.name,
               path: ViewsRouteData.path,
+              redirect: (context, state) => viewsRedirect(
+                readRouteAccess(context),
+                gateClosedRedirectPath: gateClosedRedirectPath,
+              ),
               builder: (context, state) => BlocProvider(
                 create: (_) => viewsCubit(port),
                 child: mirageScreen(
@@ -104,6 +128,16 @@ final class ViewsFeature {
 }
 
 Future<void> _noBackUp(BuildContext context) async {}
+
+/// The route gate of Mirage: null lets the navigation through, otherwise the
+/// path to go to instead.
+@visibleForTesting
+String? viewsRedirect(
+  ViewsRouteAccess access, {
+  required String gateClosedRedirectPath,
+}) => access.isSuperuser && access.isDevModeEnabled
+    ? null
+    : gateClosedRedirectPath;
 
 /// The Mirage screen over [port], opening the creation flow on its own
 /// route. Its [ViewsCubit] comes from the enclosing provider.
