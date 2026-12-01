@@ -3,6 +3,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:receive/receive.dart';
 import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:meta/meta.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 
 /// The payjoin receiver policy: whether payjoin is on for receiving from other
 /// users, and the anti-probing minimum below which the receiver declines a
@@ -11,8 +12,9 @@ typedef ReceivePayjoinPolicy = ({bool enabled, int minimumAmountSat});
 
 class GetReceivePayjoinPolicyUsecase {
   final PayjoinPolicyAccess _policy;
+  final InstallationWideStores _installation;
 
-  const GetReceivePayjoinPolicyUsecase(this._policy);
+  const GetReceivePayjoinPolicyUsecase(this._policy, this._installation);
 
   /// This is the feature's boundary for the settings read: `.first` throws on
   /// an errored or empty stream, and that must not escape into the bloc.
@@ -24,7 +26,12 @@ class GetReceivePayjoinPolicyUsecase {
   @useResult
   Future<Result<ReceivePayjoinPolicy, ReceiveFailure>> execute() async {
     try {
-      return (await _policy.watch().first)
+      final read = await _policy.watch().first;
+      // Only the installation-wide stores turning Payjoin off hides the
+      // toggle (R3); a suspension or another unavailability keeps it shown
+      // disabled, as before.
+      final off = read is Err && await _installation.off();
+      return read
           .map(
             (policy) => (
               enabled: policy.receiveEnabled,
@@ -35,7 +42,7 @@ class GetReceivePayjoinPolicyUsecase {
             log.warning(
               'Failed to read receive Payjoin policy: ${failure.runtimeType}',
             );
-            return failure is PayjoinUnavailableFailure
+            return off
                 ? const ReceivePayjoinPolicyUnavailableFailure.payjoinOff()
                 : const ReceivePayjoinPolicyUnavailableFailure();
           });

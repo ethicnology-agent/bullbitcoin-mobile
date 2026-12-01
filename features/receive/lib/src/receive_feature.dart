@@ -1,5 +1,6 @@
 import 'domain/usecases/get_receive_swap_limits_usecase.dart';
 
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:receive/receive.dart';
 
 import 'package:receive/src/domain/usecases/poll_receive_wallet_usecase.dart';
@@ -49,6 +50,7 @@ final class ReceiveFeature {
     GetIt locator, {
     required GlobalKey<NavigatorState> rootNavigatorKey,
     required WalletInventory inventory,
+    required InstallationWideStores installation,
     required LoadReceiveWallet loadWallet,
     required ReadReceiveSigner readSigner,
     required PollReceiveWallet poll,
@@ -74,7 +76,10 @@ final class ReceiveFeature {
       () => WatchPayjoinUsecase(locator<PayjoinSessions>()),
     );
     locator.registerFactory<GetReceivePayjoinPolicyUsecase>(
-      () => GetReceivePayjoinPolicyUsecase(locator<PayjoinPolicyAccess>()),
+      () => GetReceivePayjoinPolicyUsecase(
+        locator<PayjoinPolicyAccess>(),
+        installation,
+      ),
     );
     locator.registerFactory<WatchReceivePayjoinEnabledUsecase>(
       () => WatchReceivePayjoinEnabledUsecase(locator<PayjoinPolicyAccess>()),

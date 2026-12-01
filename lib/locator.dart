@@ -620,6 +620,7 @@ class AppLocator {
         locator,
         rootNavigatorKey: AppRouter.rootNavigatorKey,
         inventory: inventory,
+        installation: inventory.installationWideStores,
         loadWallet: (key) => locator<WalletNativeRuntime>().loadWallet(key),
         readSigner: locator<SignerDevices>().read,
         poll: (id, {required isActive}) =>

@@ -499,6 +499,7 @@ void main() {
       locator.registerSingleton(
         ReceiveFeature.mount(
           receiveServices,
+          installation: const FixedInstallationWideStores(),
           rootNavigatorKey: AppRouter.rootNavigatorKey,
           inventory: inventory,
           loadWallet: (_) => throw StateError('Unexpected receive wallet read'),

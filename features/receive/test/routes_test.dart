@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -21,6 +22,7 @@ void main() {
     services.registerSingleton<ActiveEnvironmentReader>(_EnvironmentReader());
     final feature = ReceiveFeature.mount(
       services,
+      installation: const FixedInstallationWideStores(),
       rootNavigatorKey: root,
       inventory: _Inventory(),
       loadWallet: (_) async => const Err(SyncNotFoundFailure()),
