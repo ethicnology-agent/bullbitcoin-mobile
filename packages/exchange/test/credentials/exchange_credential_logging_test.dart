@@ -1,3 +1,5 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -115,6 +117,7 @@ void main() {
   test('statistics credential refusal never invokes the reporter', () async {
     storage.scripted.add(Exception(_sensitive));
     final exchange = Exchange.open(
+      installation: const FixedInstallationWideStores(),
       mainnetEndpoint: Uri.parse(testBbxEndpoint),
       testnetEndpoint: Uri.parse(testBbxEndpoint),
       readSession: () => readLegacyExchangeSession(
@@ -133,6 +136,7 @@ void main() {
   test('document credential refusal never invokes the reporter', () async {
     storage.scripted.add(Exception(_sensitive));
     final exchange = Exchange.open(
+      installation: const FixedInstallationWideStores(),
       mainnetEndpoint: Uri.parse(testBbxEndpoint),
       testnetEndpoint: Uri.parse(testBbxEndpoint),
       readSession: () => readLegacyExchangeSession(

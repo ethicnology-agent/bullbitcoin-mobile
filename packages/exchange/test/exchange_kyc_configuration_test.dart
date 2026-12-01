@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:exchange/exchange.dart';
 import 'package:exchange/setup.dart';
 import 'package:exchange/testing.dart';
@@ -26,6 +27,7 @@ void main() {
     when(preferences.readActiveEnvironment)
         .thenAnswer((_) async => environment);
     final exchange = Exchange.open(
+      installation: const FixedInstallationWideStores(),
       mainnetEndpoint: mainnet,
       testnetEndpoint: testnet,
       readSession: () async => fail('KYC must not read a session key'),

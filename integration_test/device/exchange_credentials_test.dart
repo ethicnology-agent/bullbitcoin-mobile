@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:exchange/setup.dart';
 
 import 'dart:convert';
@@ -183,6 +184,7 @@ void main() {
             };
         final api = Bbx.open(endpoint: baseUrl, readActiveApiKey: credential);
         final exchange = Exchange.open(
+          installation: const FixedInstallationWideStores(),
           mainnetEndpoint: Uri.parse(baseUrl),
           testnetEndpoint: Uri.parse(baseUrl),
           readSession: () async => const Err(ExchangeUnexpectedFailure()),
@@ -250,6 +252,7 @@ void main() {
         );
         expect(await access.enable(), isA<Ok>());
         final exchange = Exchange.open(
+          installation: const FixedInstallationWideStores(),
           mainnetEndpoint: Uri.parse(ExchangeDefaults.bbApiUrl),
           testnetEndpoint: Uri.parse(ExchangeDefaults.bbApiTestUrl),
           readSession: () async => fail('unexpected Exchange API request'),

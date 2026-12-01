@@ -195,11 +195,9 @@ final class Exchange {
     this._sessionPreferences,
     this._webAuthEndpoints,
     this._basicAuth,
-    this.writeGate, [
-    this._installationOff = _neverOff,
-  ]);
-
-  static Future<bool> _neverOff() async => false;
+    this.writeGate,
+    this._installationOff,
+  );
 
   /// Opens the capability without doing I/O. [readSession] must return an
   /// authoritative snapshot of the current session; its epoch must change when
@@ -216,7 +214,7 @@ final class Exchange {
     Preferences? sessionPreferences,
     ExchangeWebAuthEndpoints? webAuthEndpoints,
     ExchangeBasicAuthStore? basicAuth,
-    InstallationWideStores? installation,
+    required InstallationWideStores installation,
   }) => _open(
     installation: installation,
     mainnetEndpoint: mainnetEndpoint,
@@ -248,9 +246,9 @@ final class Exchange {
     Preferences? sessionPreferences,
     ExchangeWebAuthEndpoints? webAuthEndpoints,
     ExchangeBasicAuthStore? basicAuth,
-    InstallationWideStores? installation,
+    required InstallationWideStores installation,
   }) {
-    final installationOff = installation?.off ?? _neverOff;
+    final installationOff = installation.off;
     // Every client operation, the pending-order inventory and the
     // notifications read the session here: none runs while the
     // installation-wide stores are off (R3).
@@ -375,9 +373,18 @@ final class Exchange {
     };
     ExchangeNotificationService? notificationService;
     bool closed = false;
+    // A PIN created during the session closes a live socket at once (R3).
+    final installationChanges = installation.changes
+        .where((off) => off)
+        .listen((_) => notificationService?.disconnect());
     ExchangeNotificationService service() {
       if (closed) throw StateError('Exchange has closed');
       Future<Result<String?, Failure>> readKey(bool isTestnet) async {
+        // The socket never connects while the installation-wide stores are
+        // off (R3), whichever source supplies the key.
+        if (await installationOff()) {
+          return const Err(ExchangeInstallationOffFailure());
+        }
         if (notifications case final bindings?) {
           return bindings.readKey(isTestnet: isTestnet);
         }
@@ -576,6 +583,7 @@ final class Exchange {
         close: () async {
           if (closed) return;
           closed = true;
+          await installationChanges.cancel();
           await notificationService?.dispose();
         },
       ),
@@ -1317,6 +1325,7 @@ Exchange exchangeForTesting({
   null,
   basicAuth,
   writeGate ?? ExchangeWriteGate(),
+  const _StoresOnForTesting().off,
 );
 
 Exchange exchangeWithTransportForTesting({
@@ -1329,4 +1338,16 @@ Exchange exchangeWithTransportForTesting({
   readSession: readSession,
   openClient: openClient,
   access: access,
+  installation: const _StoresOnForTesting(),
 );
+
+/// The testing seams model an installation without a PIN.
+final class _StoresOnForTesting implements InstallationWideStores {
+  const _StoresOnForTesting();
+
+  @override
+  Future<bool> off() async => false;
+
+  @override
+  Stream<bool> get changes => const Stream.empty();
+}

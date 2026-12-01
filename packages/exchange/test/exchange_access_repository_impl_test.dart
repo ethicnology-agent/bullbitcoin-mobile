@@ -1,3 +1,5 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
+
 import 'fixtures/legacy_access.dart';
 
 import 'package:exchange/setup.dart';
@@ -17,6 +19,7 @@ class _Keys extends Mock implements ExchangeCredentials {}
 class _Auth extends Mock implements ExchangeAuthRepository {}
 
 Exchange _exchange(ExchangeAccessLifecycle lifecycle) => Exchange.open(
+  installation: const FixedInstallationWideStores(),
   mainnetEndpoint: Uri.https('mainnet.example.invalid'),
   testnetEndpoint: Uri.https('testnet.example.invalid'),
   readSession: () async => throw StateError('Unexpected session read'),

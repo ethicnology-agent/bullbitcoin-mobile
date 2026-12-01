@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:exchange/setup.dart';
 import 'package:exchange/exchange.dart';
 import 'package:exchange/testing.dart';
@@ -135,6 +136,7 @@ void main() {
         );
       };
       final capability = Exchange.open(
+        installation: const FixedInstallationWideStores(),
         mainnetEndpoint: Uri.https('mainnet.example.invalid'),
         testnetEndpoint: Uri.https('testnet.example.invalid'),
         readSession: () async => fail('unexpected Exchange network request'),

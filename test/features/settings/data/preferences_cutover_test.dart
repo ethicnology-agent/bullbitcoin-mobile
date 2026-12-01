@@ -148,6 +148,7 @@ void main() {
       ),
     );
     final exchange = Exchange.open(
+      installation: const FixedInstallationWideStores(),
       mainnetEndpoint: Uri.https('mainnet.invalid'),
       testnetEndpoint: Uri.https('testnet.invalid'),
       readSession: () async => const Err(ExchangeNotAuthenticatedFailure()),
