@@ -54,6 +54,7 @@ final class BackupsFeature {
     )
     vaultStatus,
     required Future<bool> Function() recoverBullAvailable,
+    required Stream<bool> Function() recoverBullChanges,
     required Widget encryptedIcon,
     required Widget physicalIcon,
     required ImageProvider successImage,
@@ -80,6 +81,7 @@ final class BackupsFeature {
           )..checkBackupStatus(),
           child: BackupSettingsScreen(
             recoverBullAvailable: recoverBullAvailable,
+            recoverBullChanges: recoverBullChanges,
             onExportTransactions: () => onExportTransactions(context),
             onOpenAutomaticBackup: dataBackup == null
                 ? null
@@ -97,6 +99,7 @@ final class BackupsFeature {
             ),
           backupOptionsRoute(
             recoverBullAvailable: recoverBullAvailable,
+            recoverBullChanges: recoverBullChanges,
             copyOf: _copyOf,
             encryptedIcon: encryptedIcon,
             physicalIcon: physicalIcon,
@@ -150,6 +153,7 @@ TestWalletBackupBloc createBackupBloc(
 
 GoRoute backupOptionsRoute({
   required Future<bool> Function() recoverBullAvailable,
+  required Stream<bool> Function() recoverBullChanges,
   required BackupsCopy Function(BuildContext) copyOf,
   required Widget encryptedIcon,
   required Widget physicalIcon,
@@ -162,6 +166,7 @@ GoRoute backupOptionsRoute({
     final verify = state.extra == _BackupIntent.verify;
     return BackupOptionsScreen(
       recoverBullAvailable: recoverBullAvailable,
+      recoverBullChanges: recoverBullChanges,
       copy: copyOf(context),
       verify: verify,
       encryptedIcon: encryptedIcon,

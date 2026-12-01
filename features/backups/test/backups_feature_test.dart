@@ -14,6 +14,7 @@ void main() {
     String? optionsPath;
     final feature = backupOptionsRoute(
       recoverBullAvailable: () async => true,
+      recoverBullChanges: () => const Stream.empty(),
       copyOf: (context) {
         optionsPath = GoRouterState.of(context).uri.path;
         return _copy;

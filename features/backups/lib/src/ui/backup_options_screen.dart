@@ -22,10 +22,12 @@ class BackupOptionsScreen extends StatelessWidget {
   final Widget physicalIcon;
   final void Function(BuildContext) onOpenPhysical;
   final Future<bool> Function() recoverBullAvailable;
+  final Stream<bool> Function() recoverBullChanges;
 
   const BackupOptionsScreen({
     super.key,
     required this.recoverBullAvailable,
+    required this.recoverBullChanges,
     required this.copy,
     required this.verify,
     required this.encryptedIcon,
@@ -60,6 +62,7 @@ class BackupOptionsScreen extends StatelessWidget {
             const Gap(16),
             RecoverBullEntry(
               available: recoverBullAvailable,
+              changes: recoverBullChanges(),
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: MergeSemantics(

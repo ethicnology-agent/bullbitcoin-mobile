@@ -28,10 +28,12 @@ class BackupSettingsScreen extends StatelessWidget {
 
   /// Whether RecoverBull entries may be offered (R3).
   final Future<bool> Function() recoverBullAvailable;
+  final Stream<bool> Function() recoverBullChanges;
 
   const BackupSettingsScreen({
     super.key,
     required this.recoverBullAvailable,
+    required this.recoverBullChanges,
     required this.onExportTransactions,
     this.onOpenAutomaticBackup,
     this.automaticBackupStatus,
@@ -88,6 +90,7 @@ class BackupSettingsScreen extends StatelessWidget {
                         const _TestBackupButton(),
                       RecoverBullEntry(
                         available: recoverBullAvailable,
+                        changes: recoverBullChanges(),
                         child: Column(
                           children: [
                             BullSettingsEntryItem(

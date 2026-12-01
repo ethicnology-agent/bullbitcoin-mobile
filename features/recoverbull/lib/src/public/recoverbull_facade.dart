@@ -60,6 +60,10 @@ final class RecoverBullFacade {
   /// [RecoverBullUnavailableFailure].
   Future<bool> available() => _available.execute();
 
+  /// [available] again after each credential command, so an entry shown
+  /// before a PIN existed hides at once.
+  Stream<bool> availabilityChanges() => _available.changes();
+
   Future<Result<T, RecoverBullFailure>> _admitted<T>(
     Future<Result<T, RecoverBullFailure>> Function() operation,
   ) async {

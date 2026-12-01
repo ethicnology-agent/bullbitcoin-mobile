@@ -9,4 +9,7 @@ final class CheckRecoverBullAvailableUsecase {
   const CheckRecoverBullAvailableUsecase(this._installation);
 
   Future<bool> execute() async => !await _installation.off();
+
+  /// The availability read again after each credential command.
+  Stream<bool> changes() => _installation.changes.map((off) => !off);
 }
