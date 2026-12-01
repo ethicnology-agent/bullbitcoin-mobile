@@ -154,6 +154,12 @@ final class ViewAdministrationRepository {
         _database.views,
       )..where((row) => row.id.equals(source))).getSingleOrNull();
       if (view == null) throw const _NoSuchView();
+      // Like create: only seeds of the view in use are judged, so the
+      // preflight never tells anything about a seed another view holds.
+      final held = await _members(source);
+      if (!secrets.every((secret) => held.contains('secret:${secret.hex}'))) {
+        return null;
+      }
       final protectedNow = view.credentialId != null;
       if (!protectedNow && withPin) {
         return {...await everyViewSecrets(_database), ...secrets};
@@ -161,7 +167,8 @@ final class ViewAdministrationRepository {
       return protectedNow ? secrets : const <Fingerprint>{};
     }, orElse: FetchSecretFailure.new);
     return switch (candidates) {
-      Ok(:final value) => _guard.missing(value),
+      Ok(value: final Set<Fingerprint> value) => _guard.missing(value),
+      Ok() => const Err(secretNotInViewFailure),
       Err(:final failure) => Err(failure),
     };
   }
