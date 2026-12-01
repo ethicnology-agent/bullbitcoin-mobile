@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:access/src/access_l10n.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:access/src/ui/pin_code_unlock_screen.dart';
@@ -26,13 +28,18 @@ class _PinCodeSettingFlowState extends State<PinCodeSettingFlow> {
   /// held by the bloc, reached only through [_commands], and forgotten when
   /// the route closes.
   String? _verified;
-  late final _commands = PinSettingCommands(() => _verified);
+
+  /// The flow owns its bloc, so the commands that carry the PIN can only
+  /// reach it.
+  late final _bloc = accessLocator<PinCodeSettingBloc>();
+  late final _commands = PinSettingCommands(_bloc, () => _verified);
 
   Future<void> Function(BuildContext) get onBackUp => widget.onBackUp;
 
   @override
   void dispose() {
     _verified = null;
+    unawaited(_bloc.close());
     super.dispose();
   }
 
@@ -40,8 +47,8 @@ class _PinCodeSettingFlowState extends State<PinCodeSettingFlow> {
   Widget build(BuildContext context) {
     return PinSettingCommandsScope(
       commands: _commands,
-      child: BlocProvider(
-        create: (_) => accessLocator<PinCodeSettingBloc>(),
+      child: BlocProvider.value(
+        value: _bloc,
         child: BlocListener<PinCodeSettingBloc, PinCodeSettingState>(
           listenWhen: (previous, current) => previous.status != current.status,
           listener: (context, state) {

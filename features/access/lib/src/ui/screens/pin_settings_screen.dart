@@ -96,7 +96,7 @@ class PinSettingsScreen extends StatelessWidget {
                         if (commands == null) {
                           bloc.add(const PinCodeDelete());
                         } else {
-                          commands.remove(bloc);
+                          commands.remove();
                         }
                       },
                     ),

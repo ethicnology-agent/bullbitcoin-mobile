@@ -149,12 +149,13 @@ class _ConfirmButton extends StatelessWidget {
                 ? null
                 : () {
                     if (canConfirm) {
-                      final bloc = context.read<PinCodeSettingBloc>();
                       final commands = PinSettingCommandsScope.of(context);
                       if (commands == null) {
-                        bloc.add(const PinCodeSettingPinCodeConfirmed());
+                        context.read<PinCodeSettingBloc>().add(
+                          const PinCodeSettingPinCodeConfirmed(),
+                        );
                       } else {
-                        commands.confirmChange(bloc);
+                        commands.confirmChange();
                       }
                     }
                   },
