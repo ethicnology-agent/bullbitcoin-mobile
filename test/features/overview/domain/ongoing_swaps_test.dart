@@ -3,8 +3,19 @@ import 'package:primitives/primitives.dart';
 import 'package:overview/overview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/storage.dart';
 
 class _MockSwapStore extends Mock implements SwapStore {}
+
+class _MockInventory extends Mock implements WalletInventory {}
+
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
+}
 
 List<Swap> _valueOf(Result<List<Swap>, OngoingSwapsFailure> result) =>
     switch (result) {
@@ -48,7 +59,11 @@ void main() {
 
   setUp(() {
     swapStore = _MockSwapStore();
-    reader = OngoingSwaps(swapStore);
+    reader = OngoingSwaps(
+      swapStore,
+      inventory: _MockInventory(),
+      installation: const _StoresOn(),
+    );
   });
 
   test('lists the swaps in progress, newest first', () async {

@@ -812,7 +812,11 @@ class AppLocator {
         amountDisplay: OverviewAmountDisplay(
           locator<AmountDisplayPreferencesReader>(),
         ),
-        ongoingSwaps: OngoingSwaps(locator<SwapStore>()),
+        ongoingSwaps: OngoingSwaps(
+          locator<SwapStore>(),
+          inventory: inventory,
+          installation: inventory.installationWideStores,
+        ),
         swapActivity: locator<SwapActivity>(),
         swapServerCheck: SwapHomeServerCheck(locator<BoltzSwaps>()),
         readBackupWarning: () => BackupsFeature.readWarningNeeded(
