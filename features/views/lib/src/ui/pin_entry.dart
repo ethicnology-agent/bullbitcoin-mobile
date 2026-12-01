@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:bull_ui/bull_ui.dart';
+import 'package:screen_privacy/screen_privacy.dart';
 
 import '../../generated/l10n/views_localizations.dart';
 import 'views_chrome.dart';
@@ -7,7 +10,13 @@ const _minPin = 4;
 const _maxPin = 8;
 
 /// One PIN typed on the pad. The digits live in this widget only until
-/// [onSubmit] receives them; the field is then emptied.
+/// [onSubmit] receives them; the field is then emptied, and also when the app
+/// leaves the foreground.
+///
+/// Screen capture is blocked while the screen is mounted, and the pad is drawn
+/// only once that protection is confirmed (`BullScreenPrivacyGate`), so a
+/// revealed PIN never reaches a screenshot or a recording. The dots keep the
+/// digits out of the semantics tree.
 final class PinEntryScreen extends StatefulWidget {
   final String title;
   final String prompt;
@@ -34,13 +43,44 @@ final class PinEntryScreen extends StatefulWidget {
   State<PinEntryScreen> createState() => _PinEntryScreenState();
 }
 
-final class _PinEntryScreenState extends State<PinEntryScreen> {
+final class _PinEntryScreenState extends State<PinEntryScreen>
+    with PrivacyScreen {
   String _value = '';
   bool _obscure = true;
+  late Future<bool> _protection;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _protection = enableScreenPrivacy();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state == AppLifecycleState.resumed) {
+          _retryPrivacy();
+        } else if (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden) {
+          if (mounted) {
+            setState(() {
+              _value = '';
+              _obscure = true;
+            });
+          }
+        }
+      },
+    );
+  }
+
+  void _retryPrivacy() {
+    if (!mounted) return;
+    setState(() => _protection = enableScreenPrivacy());
+  }
 
   @override
   void dispose() {
     _value = '';
+    _lifecycle.dispose();
+    unawaited(disableScreenPrivacy());
     super.dispose();
   }
 
@@ -58,72 +98,98 @@ final class _PinEntryScreenState extends State<PinEntryScreen> {
     return BullScaffold(
       appBar: viewsTopBar(widget.title, onBack: widget.onBack),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    if (widget.top case final top?) ...[const Gap(8), top],
-                    const Gap(24),
-                    Text(
-                      widget.prompt,
-                      style: type.body,
-                      textAlign: TextAlign.center,
-                    ),
-                    const Gap(24),
-                    BullPinDots(
-                      value: _value,
-                      obscure: _obscure,
-                      onToggleObscure: () =>
-                          setState(() => _obscure = !_obscure),
-                      showLabel: l10n.viewsPinShow,
-                      hideLabel: l10n.viewsPinHide,
-                      semanticLabel: widget.prompt,
-                    ),
-                    const Gap(8),
-                    if (error != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error,
-                          textAlign: TextAlign.center,
-                          style: type.caption.copyWith(
-                            color: context.bull.error,
+        child: BullScreenPrivacyGate(
+          protection: _protection,
+          protectionGranted: screenPrivacyPermitted,
+          protectionChanges: screenPrivacyChanges,
+          unavailableMessage: l10n.viewsPrivacyUnavailable,
+          retryLabel: l10n.viewsRetry,
+          onRetry: _retryPrivacy,
+          unavailableBuilder: (context) => Padding(
+            padding: const EdgeInsets.all(BullSpacing.md),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  l10n.viewsPrivacyUnavailable,
+                  textAlign: TextAlign.center,
+                  style: type.body.copyWith(color: context.bull.error),
+                ),
+                const Gap(BullSpacing.md),
+                BullButton.secondary(
+                  label: l10n.viewsRetry,
+                  onPressed: _retryPrivacy,
+                ),
+              ],
+            ),
+          ),
+          builder: (context) => Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      if (widget.top case final top?) ...[const Gap(8), top],
+                      const Gap(24),
+                      Text(
+                        widget.prompt,
+                        style: type.body,
+                        textAlign: TextAlign.center,
+                      ),
+                      const Gap(24),
+                      BullPinDots(
+                        value: _value,
+                        obscure: _obscure,
+                        onToggleObscure: () =>
+                            setState(() => _obscure = !_obscure),
+                        showLabel: l10n.viewsPinShow,
+                        hideLabel: l10n.viewsPinHide,
+                        semanticLabel: widget.prompt,
+                      ),
+                      const Gap(8),
+                      if (error != null)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            textAlign: TextAlign.center,
+                            style: type.caption.copyWith(
+                              color: context.bull.error,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            BullPinPad(
-              scrambleHint: l10n.viewsPinScramble,
-              enabled: !widget.busy,
-              onDigit: (digit) {
-                if (_value.length < _maxPin) {
-                  setState(() => _value = '$_value$digit');
-                }
-              },
-              onBackspace: () {
-                if (_value.isNotEmpty) {
-                  setState(
-                    () => _value = _value.substring(0, _value.length - 1),
-                  );
-                }
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: BullButton.primary(
-                label: widget.button,
-                onPressed: widget.busy || _value.length < _minPin
-                    ? null
-                    : _submit,
+              BullPinPad(
+                scrambleHint: l10n.viewsPinScramble,
+                enabled: !widget.busy,
+                onDigit: (digit) {
+                  if (_value.length < _maxPin) {
+                    setState(() => _value = '$_value$digit');
+                  }
+                },
+                onBackspace: () {
+                  if (_value.isNotEmpty) {
+                    setState(
+                      () => _value = _value.substring(0, _value.length - 1),
+                    );
+                  }
+                },
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: BullButton.primary(
+                  label: widget.button,
+                  onPressed: widget.busy || _value.length < _minPin
+                      ? null
+                      : _submit,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -420,5 +420,13 @@
   "viewsOk": "OK",
   "@viewsOk": {
     "description": "Dismisses a message"
+  },
+  "viewsPrivacyUnavailable": "Screen capture cannot be blocked, so the PIN pad stays hidden.",
+  "@viewsPrivacyUnavailable": {
+    "description": "Shown instead of the PIN pad when screen-capture protection is not confirmed"
+  },
+  "viewsRetry": "Retry",
+  "@viewsRetry": {
+    "description": "Retries screen-capture protection"
   }
 }

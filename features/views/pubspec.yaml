@@ -19,6 +19,7 @@ dependencies:
   material_ui: ^1.11.0
   meta: ^1.17.0
   primitives:
+  screen_privacy:
   secrets:
 
 dev_dependencies:

@@ -1,6 +1,8 @@
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_ui/bull_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:screen_privacy/screen_privacy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
@@ -100,6 +102,13 @@ void main() {
   setUp(() {
     port = FakeViewsPort();
     backups = 0;
+    // The PIN screens draw their pad once screen capture is blocked.
+    ScreenCaptureProtection.instance.enabledByUser = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.flutterplaza.no_screenshot_methods'),
+          (_) async => true,
+        );
   });
 
   testWidgets('Mirage lists the view in use and its wallets grouped per seed, '
