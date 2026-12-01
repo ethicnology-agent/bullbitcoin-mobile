@@ -128,4 +128,21 @@ void main() {
     feature.resume();
     expect(account.teardownInProgress, isTrue);
   });
+
+  test('turning the installation-wide stores off stops the live session '
+      '(R3)', () async {
+    final changes = StreamController<bool>();
+    addTearDown(changes.close);
+    feature.followInstallation(changes.stream);
+
+    changes.add(false);
+    await _settle();
+    expect(account.depth, 0, reason: 'stores still on: nothing stops');
+
+    changes.add(true);
+    await _settle();
+    expect(account.depth, 1);
+    expect(account.disposes, 1);
+    expect((tip.disposes, reconnect.disposes), (1, 1));
+  });
 }
