@@ -156,7 +156,7 @@ class PinCodeSettingBloc
   ) async {
     final revocations = _revocations;
     final result = await _deletePinCodeUsecase.execute(
-      currentPin: event.currentPin,
+      currentPin: event._currentPin,
     );
     if (revocations != _revocations) return;
     switch (result) {
@@ -264,7 +264,7 @@ class PinCodeSettingBloc
     final revocations = _revocations;
     final result = await _setPinCodeUsecase.execute(
       state.pinCode,
-      currentPin: event.currentPin,
+      currentPin: event._currentPin,
     );
     if (revocations != _revocations) return;
     switch (result) {

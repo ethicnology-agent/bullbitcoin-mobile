@@ -1,7 +1,7 @@
 import 'package:access/src/access_l10n.dart';
 import 'package:access/src/presentation/access_failure_l10n.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
-import 'package:access/src/ui/verified_pin_scope.dart';
+import 'package:access/src/ui/pin_setting_commands.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
@@ -91,11 +91,14 @@ class PinSettingsScreen extends StatelessWidget {
                   if (isPinCodeSet)
                     BullButton.primary(
                       label: context.loc.pinCodeRemoveButton,
-                      onPressed: () =>
-                          bloc.add(switch (VerifiedPinScope.of(context)) {
-                            final pin? => PinCodeDelete(currentPin: pin),
-                            null => const PinCodeDelete(),
-                          }),
+                      onPressed: () {
+                        final commands = PinSettingCommandsScope.of(context);
+                        if (commands == null) {
+                          bloc.add(const PinCodeDelete());
+                        } else {
+                          commands.remove(bloc);
+                        }
+                      },
                     ),
                   const Gap(24),
                 ],

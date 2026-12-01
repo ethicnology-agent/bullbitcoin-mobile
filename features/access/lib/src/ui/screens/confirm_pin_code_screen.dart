@@ -1,6 +1,6 @@
 import 'package:access/src/access_l10n.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
-import 'package:access/src/ui/verified_pin_scope.dart';
+import 'package:access/src/ui/pin_setting_commands.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
@@ -149,14 +149,13 @@ class _ConfirmButton extends StatelessWidget {
                 ? null
                 : () {
                     if (canConfirm) {
-                      context.read<PinCodeSettingBloc>().add(
-                        switch (VerifiedPinScope.of(context)) {
-                          final pin? => PinCodeSettingPinCodeConfirmed(
-                            currentPin: pin,
-                          ),
-                          null => const PinCodeSettingPinCodeConfirmed(),
-                        },
-                      );
+                      final bloc = context.read<PinCodeSettingBloc>();
+                      final commands = PinSettingCommandsScope.of(context);
+                      if (commands == null) {
+                        bloc.add(const PinCodeSettingPinCodeConfirmed());
+                      } else {
+                        commands.confirmChange(bloc);
+                      }
                     }
                   },
           );

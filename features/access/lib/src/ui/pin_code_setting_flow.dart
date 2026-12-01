@@ -1,7 +1,7 @@
 import 'package:access/src/access_l10n.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:access/src/ui/pin_code_unlock_screen.dart';
-import 'package:access/src/ui/verified_pin_scope.dart';
+import 'package:access/src/ui/pin_setting_commands.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
 import 'package:access/src/presentation/access_failure_l10n.dart';
 import 'package:access/src/ui/screens/choose_pin_code_screen.dart';
@@ -22,22 +22,24 @@ class PinCodeSettingFlow extends StatefulWidget {
 }
 
 class _PinCodeSettingFlowState extends State<PinCodeSettingFlow> {
-  /// The PIN the unlock step verified: held by this route's widget, never by
-  /// the bloc, and forgotten when the route closes.
-  final _verified = VerifiedPinHolder();
+  /// The PIN the unlock step verified: private to this route's widget, never
+  /// held by the bloc, reached only through [_commands], and forgotten when
+  /// the route closes.
+  String? _verified;
+  late final _commands = PinSettingCommands(() => _verified);
 
   Future<void> Function(BuildContext) get onBackUp => widget.onBackUp;
 
   @override
   void dispose() {
-    _verified.forget();
+    _verified = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return VerifiedPinScope(
-      holder: _verified,
+    return PinSettingCommandsScope(
+      commands: _commands,
       child: BlocProvider(
         create: (_) => accessLocator<PinCodeSettingBloc>(),
         child: BlocListener<PinCodeSettingBloc, PinCodeSettingState>(
@@ -84,7 +86,7 @@ class _PinCodeSettingFlowState extends State<PinCodeSettingFlow> {
                       );
                     case PinCodeSettingStatus.unlock:
                       return PinCodeUnlockScreen(
-                        onVerifiedPin: _verified.keep,
+                        onVerifiedPin: (pin) => _verified = pin,
                         onSuccess: () => context.read<PinCodeSettingBloc>().add(
                           const PinCodeSettingStarted(),
                         ),
