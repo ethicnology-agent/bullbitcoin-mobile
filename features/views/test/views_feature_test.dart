@@ -286,6 +286,8 @@ void main() {
     await typePin(tester, '3333', 'Confirm');
     expect(port.calls.last, 'setPin:cold:3333:1111');
     expectNoPinInState(['1111', '3333']);
+    await tester.tap(find.widgetWithText(BullButton, 'Done'));
+    await tester.pumpAndSettle();
     port.refuseNext = const ViewsHoldsSecretsFailure();
     await tester.tap(find.text('Delete this view'));
     await tester.pumpAndSettle();
@@ -317,6 +319,62 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(port.calls.last, 'background:false');
+  });
+
+  testWidgets('a different PIN restarts at the current PIN when refused and '
+      'confirms that the view stays open until the app locks', (tester) async {
+    port = FakeViewsPort(protected: true)
+      ..views = [FakeViewsPort(protected: true).views.single, _secondView];
+    await pumpMirage(tester);
+    await tester.tap(find.text('Cold storage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use a different PIN'));
+    await tester.pumpAndSettle();
+    await typePin(tester, '9999', 'Continue');
+    port.refuseNext = const ViewsPinRefusedFailure();
+    await typePin(tester, '3333', 'Continue');
+    await typePin(tester, '3333', 'Confirm');
+    expect(find.text('Enter the PIN of the view in use'), findsOneWidget);
+    expect(
+      find.text('This PIN was not accepted. Try again later.'),
+      findsOneWidget,
+    );
+    await typePin(tester, '1111', 'Continue');
+    await typePin(tester, '3333', 'Continue');
+    await typePin(tester, '3333', 'Confirm');
+    expect(port.calls.last, 'setPin:cold:3333:1111');
+    expect(
+      find.text(
+        'Cold storage stays open until you lock the app. Then enter its new '
+        'PIN to open it.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(BullButton, 'Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use this view'), findsOneWidget);
+    expect(
+      find.text('This PIN was not accepted. Try again later.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a refusal shown in a detail is gone when the detail opens '
+      'again', (tester) async {
+    port = FakeViewsPort()..views = [FakeViewsPort().views.single, _secondView];
+    await pumpMirage(tester);
+    await tester.tap(find.text('All wallets'));
+    await tester.pumpAndSettle();
+    port.refuseNext = const ViewsUnexpectedFailure();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Something went wrong.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Something went wrong.'), findsNothing);
+    await tester.tap(find.text('All wallets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Something went wrong.'), findsNothing);
   });
 
   testWidgets('the view in use offers no deletion', (tester) async {
