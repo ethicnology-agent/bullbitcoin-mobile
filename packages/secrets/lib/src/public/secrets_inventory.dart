@@ -20,6 +20,7 @@ import 'package:secrets/src/data/data.dart'
 import '../data/access_repository.dart';
 import '../data/ark_notify_policy.dart';
 import '../data/background_veto.dart';
+import '../data/view_format.dart' show multiViewSupported;
 import '../data/backup_guard.dart';
 import '../data/derivation_repository.dart';
 import '../data/inventory_import.dart';
@@ -91,6 +92,7 @@ final class SecretsInventory implements WalletInventory {
   );
   var _session = 0;
   Future<void>? _pendingDrain;
+  final _backgroundVetoChanges = StreamController<void>.broadcast();
 
   /// The views opened by the authentications of the live session. Empty while
   /// locked. [_epoch] changes at every lock, so an [OpenedViews] kept across a
@@ -402,10 +404,33 @@ final class SecretsInventory implements WalletInventory {
   /// view holds, judged by the verifier bound at composition.
   @useResult
   Future<Result<void, SecretFailure>> setCredential(String candidate) =>
-      _inSession(
-        (_, view) => _access.replaceCredential(candidate, view),
-        preserveCommittedCommand: true,
+      _changingCredential(
+        () => _inSession(
+          (_, view) => _access.replaceCredential(candidate, view),
+          preserveCommittedCommand: true,
+        ),
       );
+
+  /// Fires after a credential may have been created or removed, in a build
+  /// with multiple views: the locked background veto
+  /// ([BackgroundWalletDescriptors.backgroundVetoed]) may have changed, so an
+  /// owner of alarms armed while it did not hold withdraws them now instead of
+  /// at the next background run. A build without multiple views never fires.
+  Stream<void> get backgroundVetoChanges => _backgroundVetoChanges.stream;
+
+  /// Runs a credential command and signals the veto afterwards, whatever its
+  /// result: a command reported failed may still have committed.
+  Future<Result<void, SecretFailure>> _changingCredential(
+    Future<Result<void, SecretFailure>> Function() command,
+  ) async {
+    try {
+      return await command();
+    } finally {
+      if (multiViewSupported && !_backgroundVetoChanges.isClosed) {
+        _backgroundVetoChanges.add(null);
+      }
+    }
+  }
 
   /// Gives the active view a credential of its own with the PIN it already
   /// has, so rotating or removing either no longer moves the other. No effect
@@ -418,9 +443,11 @@ final class SecretsInventory implements WalletInventory {
 
   /// Remove access protection from an authenticated foreground session.
   @useResult
-  Future<Result<void, SecretFailure>> removeCredential() => _inSession(
-    (_, view) => _access.replaceCredential(null, view),
-    preserveCommittedCommand: true,
+  Future<Result<void, SecretFailure>> removeCredential() => _changingCredential(
+    () => _inSession(
+      (_, view) => _access.replaceCredential(null, view),
+      preserveCommittedCommand: true,
+    ),
   );
 
   /// Permit background sync to read the active view's descriptors while locked.
@@ -692,6 +719,7 @@ final class SecretsInventory implements WalletInventory {
 
   Future<void> close() async {
     await lock();
+    await _backgroundVetoChanges.close();
     await walletCatalogue._close();
     await _store.close();
   }
