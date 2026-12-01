@@ -7,8 +7,8 @@ import 'package:secrets/storage.dart' show ViewId;
 import '../domain/entities/wallet_unit.dart';
 import '../domain/usecases/activate_view_usecase.dart';
 import '../domain/usecases/delete_view_usecase.dart';
-import '../domain/usecases/find_unbacked_seeds_usecase.dart';
 import '../domain/usecases/get_views_usecase.dart';
+import '../domain/usecases/list_untested_seeds_usecase.dart';
 import '../domain/usecases/list_wallet_units_usecase.dart';
 import '../domain/usecases/rename_view_usecase.dart';
 import '../domain/usecases/set_view_background_usecase.dart';
@@ -24,7 +24,7 @@ import 'views_state.dart';
 final class ViewsCubit extends Cubit<ViewsState> {
   final GetViewsUsecase _getViews;
   final ListWalletUnitsUsecase _listWalletUnits;
-  final FindUnbackedSeedsUsecase _findUnbackedSeeds;
+  final ListUntestedSeedsUsecase _listUntestedSeeds;
   final ActivateViewUsecase _activateView;
   final RenameViewUsecase _renameView;
   final DeleteViewUsecase _deleteView;
@@ -40,7 +40,7 @@ final class ViewsCubit extends Cubit<ViewsState> {
     required this._getViews,
     required WatchViewsUsecase watchViews,
     required this._listWalletUnits,
-    required this._findUnbackedSeeds,
+    required this._listUntestedSeeds,
     required this._activateView,
     required this._renameView,
     required this._deleteView,
@@ -66,18 +66,12 @@ final class ViewsCubit extends Cubit<ViewsState> {
       Ok(:final value) => value,
       Err() => const <WalletUnit>[],
     };
-    final seeds = {
-      for (final unit in units)
-        if (unit is SeedUnit) unit.secret,
+    final untested = await _listUntestedSeeds.execute(units);
+    if (isClosed || generation != _walletsGeneration) return;
+    final unbacked = switch (untested) {
+      Ok(:final value) => value,
+      Err() => const <Fingerprint>{},
     };
-    var unbacked = <Fingerprint>{};
-    if (seeds.isNotEmpty) {
-      final missing = await _findUnbackedSeeds.execute(seeds, withPin: true);
-      if (isClosed || generation != _walletsGeneration) return;
-      if (missing case Ok(:final value)) {
-        unbacked = value.toSet().intersection(seeds);
-      }
-    }
     emit(
       state.copyWith(
         units: units,

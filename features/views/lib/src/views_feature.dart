@@ -10,6 +10,7 @@ import 'domain/usecases/create_view_usecase.dart';
 import 'domain/usecases/delete_view_usecase.dart';
 import 'domain/usecases/find_unbacked_seeds_usecase.dart';
 import 'domain/usecases/get_views_usecase.dart';
+import 'domain/usecases/list_untested_seeds_usecase.dart';
 import 'domain/usecases/list_wallet_units_usecase.dart';
 import 'domain/usecases/rename_view_usecase.dart';
 import 'domain/usecases/set_view_background_usecase.dart';
@@ -174,7 +175,7 @@ ViewsCubit viewsCubit(ViewsPort port, {bool loadWallets = true}) => ViewsCubit(
   getViews: GetViewsUsecase(port),
   watchViews: WatchViewsUsecase(port),
   listWalletUnits: ListWalletUnitsUsecase(port),
-  findUnbackedSeeds: FindUnbackedSeedsUsecase(port),
+  listUntestedSeeds: ListUntestedSeedsUsecase(port),
   activateView: ActivateViewUsecase(port),
   renameView: RenameViewUsecase(port),
   deleteView: DeleteViewUsecase(port),
