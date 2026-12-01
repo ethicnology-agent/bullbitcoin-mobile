@@ -68,6 +68,38 @@ void main() {
     });
   });
 
+  group('a Payjoin that refuses every role (R3)', () {
+    for (final (failure, off) in [
+      (const PayjoinUnavailableFailure('installation stores off'), true),
+      (const PayjoinStorageFailure('policy unreadable'), false),
+    ]) {
+      test(
+        '${failure.runtimeType} ${off ? 'hides' : 'keeps'} the toggle',
+        () async {
+          final settings = _MockPolicy();
+          when(() => settings.watch())
+              .thenAnswer((_) => Stream.value(Err(failure)));
+
+          final result = await GetReceivePayjoinPolicyUsecase(settings)
+              .execute();
+
+          expect(
+            result,
+            isA<Err<ReceivePayjoinPolicy, ReceiveFailure>>().having(
+              (err) => err.failure,
+              'failure',
+              isA<ReceivePayjoinPolicyUnavailableFailure>().having(
+                (failure) => failure.payjoinOff,
+                'payjoinOff',
+                off,
+              ),
+            ),
+          );
+        },
+      );
+    }
+  });
+
   group('SetReceivePayjoinEnabledUsecase', () {
     test('lifts a SettingsFailure into this feature\'s family, so the receive '
         'UI never translates a foreign failure type', () async {
