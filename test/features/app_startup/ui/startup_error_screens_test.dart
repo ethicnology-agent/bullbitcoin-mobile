@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 
 void main() {
   setUpAll(() async {
@@ -50,6 +51,23 @@ void main() {
     await tester.pumpWidget(screen(() => attempts++));
     await tester.tap(button);
     expect(attempts, 2);
+  });
+
+  testWidgets('startup error offers log sharing only in a build without '
+      'multiple views (R3)', (tester) async {
+    _setDisplay(tester);
+    await tester.pumpWidget(
+      BullSupportScope(
+        onContactSupport: (_, {message}) {},
+        child: AppInitErrorScreen(error: StateError('boom')),
+      ),
+    );
+    final loc = StartupLocalizations.of(tester.element(find.byType(Scaffold)));
+
+    final shown = multiViewSupported ? findsNothing : findsOneWidget;
+    expect(find.text(loc.appInitErrorShareLogsButton), shown);
+    expect(find.text(loc.logsShareOptionExport), shown);
+    expect(find.text(loc.deleteLogsTitle), findsOneWidget);
   });
 
   for (final theme in [AppThemeType.light, AppThemeType.dark]) {
