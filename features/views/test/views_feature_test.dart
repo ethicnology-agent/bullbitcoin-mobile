@@ -122,6 +122,12 @@ void main() {
     expect(find.text('Watch-only wallet'), findsOneWidget);
     expect(find.text('balance-w1'), findsOneWidget);
     expect(find.text('Create view'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Off while views are protected'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Shared by every view'), findsNothing);
   });
 
   testWidgets('selecting a wallet selects every wallet of its seed and the '
