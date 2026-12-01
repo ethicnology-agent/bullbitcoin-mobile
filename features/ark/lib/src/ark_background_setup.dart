@@ -21,7 +21,8 @@ import 'package:ark/ark.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/storage.dart' show ArkBackgroundAccess;
+import 'package:secrets/storage.dart'
+    show ArkBackgroundAccess, multiViewSupported;
 import 'package:notifications/payment_store.dart';
 
 import 'data/ark_exit_notification_setup.dart';
@@ -117,12 +118,19 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
     reminderFailure = true;
   }
   final budget = ArkBackgroundStageBudget(() => resources.mayAdmitNextStage);
-  final exitNotifier = _BackgroundExitObserver(
+  // M5: a locked protected installation posts no exit notice. Without the
+  // inventory a build with multiple views cannot prove otherwise, so it posts
+  // nothing; a build without them keeps posting.
+  final access = backgroundAccess;
+  final exitNotifier = BackgroundExitObserver(
     documents: documents.path,
     directory: directory,
     locale: locale,
     notifications: notification,
     budget: budget,
+    vetoed: access == null
+        ? () async => multiViewSupported
+        : access.backgroundVetoed,
   );
   resources.onClose(exitNotifier.close);
   // The ledger was built with the owner's notify permission, so reapplying
@@ -173,23 +181,28 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
   };
 }
 
-/// Saved claims run before opening the notification ledger.
-final class _BackgroundExitObserver implements native.ArkExitObserverPort {
+/// Saved claims run before opening the notification ledger. While [vetoed]
+/// holds (M5), it opens no notification store and posts nothing, payments and
+/// exit notices alike; it is asked afresh before every observation.
+@visibleForTesting
+final class BackgroundExitObserver implements native.ArkExitObserverPort {
   final String documents;
   final String directory;
   final Locale locale;
   final ScheduledNotificationPort notifications;
   final native.ArkStageBudget budget;
+  final Future<bool> Function() vetoed;
   final List<Future<void> Function()> _cleanup = [];
   Future<native.ArkExitObserverPort>? _opening;
   bool failed = false;
 
-  _BackgroundExitObserver({
+  BackgroundExitObserver({
     required this.documents,
     required this.directory,
     required this.locale,
     required this.notifications,
     required this.budget,
+    required this.vetoed,
   });
 
   Future<native.ArkExitObserverPort> _open() => _opening ??= () async {
@@ -241,6 +254,7 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
 
   @override
   Future<void> observe(ArkPassOutcome outcome) async {
+    if (await vetoed()) return;
     try {
       await (await _open()).observe(outcome);
     } on Exception {
@@ -251,6 +265,7 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
 
   @override
   Future<void> claimAdmitted(ArkAccountId account, ArkOperation claim) async {
+    if (await vetoed()) return;
     try {
       await (await _open()).claimAdmitted(account, claim);
     } on Exception {
