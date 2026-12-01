@@ -7,6 +7,9 @@ import 'package:ark/ark_setup.dart' show ArkUnlimitedStageBudget;
 import 'package:bull_ark/src/ark_background_setup.dart'
     show BackgroundExitObserver, backgroundExitVeto, openBackgroundReminders;
 import 'package:bull_ark/src/ark_foreground_host.dart' show ArkForegroundHost;
+import 'package:bull_ark/src/ark_foreground_runtime.dart'
+    show ArkForegroundRuntime;
+import 'package:bull_ark/src/domain/ark_failure.dart';
 import 'package:bull_ark/src/data/sqlite_ark_reminder_repository.dart';
 import 'package:bull_ark/src/domain/usecases/update_ark_expiry_warning_usecase.dart';
 import 'package:flutter/services.dart';
@@ -497,6 +500,28 @@ void main() {
 
       expect(gateway.actions, ['schedule:$id', 'cancel:$id']);
     });
+
+    test(
+      'a PIN hands no runtime to routes or facades (R3)',
+      () async {
+        final created = host(Gateway(), const Stream<bool>.empty());
+        expect(await inventory.setCredential('1234'), isA<Ok>());
+
+        final runtime = await created.current();
+
+        expect(
+          runtime,
+          isA<Err<ArkForegroundRuntime, ArkFailure>>().having(
+            (err) => err.failure,
+            'failure',
+            isA<ArkInstallationOffFailure>(),
+          ),
+        );
+      },
+      skip: multiViewSupported
+          ? false
+          : 'a release build opens the runtime, which needs a live server',
+    );
 
     test('a signal that the veto does not hold withdraws nothing', () async {
       final gateway = Gateway();
