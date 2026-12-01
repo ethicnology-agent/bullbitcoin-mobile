@@ -1,6 +1,7 @@
 import 'package:bull_logger/bull_logger.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/secrets.dart'
+    show WalletInventory, WalletInventoryReads;
 import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:swaps/swaps.dart';
 
@@ -49,7 +50,7 @@ final class _OngoingSwaps implements OngoingSwaps {
         final shown = await _installation.off()
             ? [
                 for (final swap in funded)
-                  if (await _opened(swap)) swap,
+                  if (await _inventory.readsAnyWallet(swap.walletIds)) swap,
               ]
             : funded.toList();
         return Ok(
@@ -59,14 +60,5 @@ final class _OngoingSwaps implements OngoingSwaps {
         log.warning('Ongoing swaps unavailable (${failure.runtimeType})');
         return const Err(OngoingSwapsUnavailableFailure());
     }
-  }
-
-  /// Whether the swap sends from or receives into a wallet the session reads.
-  Future<bool> _opened(Swap swap) async {
-    if (await _inventory.readWallet(swap.walletId) case Ok()) return true;
-    if (swap case ChainSwap(:final receiveWalletId?)) {
-      if (await _inventory.readWallet(receiveWalletId) case Ok()) return true;
-    }
-    return false;
   }
 }

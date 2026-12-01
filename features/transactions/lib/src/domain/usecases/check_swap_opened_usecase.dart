@@ -1,5 +1,5 @@
-import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/secrets.dart'
+    show WalletInventory, WalletInventoryReads;
 import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:swaps/order_swaps.dart';
 import 'package:swaps/swaps.dart';
@@ -17,11 +17,7 @@ class CheckSwapOpenedUsecase {
 
   Future<bool> execute(Swap swap) async {
     if (!await _installation.off()) return true;
-    if (await _inventory.readWallet(swap.walletId) case Ok()) return true;
-    if (swap case ChainSwap(:final receiveWalletId?)) {
-      if (await _inventory.readWallet(receiveWalletId) case Ok()) return true;
-    }
-    return false;
+    return _inventory.readsAnyWallet(swap.walletIds);
   }
 
   /// The swaps of [swaps] the session may see, in order.
@@ -29,9 +25,7 @@ class CheckSwapOpenedUsecase {
     if (!await _installation.off()) return swaps;
     return [
       for (final swap in swaps)
-        if (await _reads(swap.walletId) ||
-            swap is ChainSwap && await _reads(swap.receiveWalletId))
-          swap,
+        if (await _inventory.readsAnyWallet(swap.walletIds)) swap,
     ];
   }
 
@@ -43,17 +37,11 @@ class CheckSwapOpenedUsecase {
     if (!await _installation.off()) return records;
     return [
       for (final record in records)
-        if (await _reads(record.sourceWalletId) ||
-            await _reads(record.destinationWalletId))
+        if (await _inventory.readsAnyWallet([
+          record.sourceWalletId,
+          record.destinationWalletId,
+        ]))
           record,
     ];
-  }
-
-  Future<bool> _reads(String? walletId) async {
-    if (walletId == null) return false;
-    return switch (await _inventory.readWallet(walletId)) {
-      Ok() => true,
-      Err() => false,
-    };
   }
 }
