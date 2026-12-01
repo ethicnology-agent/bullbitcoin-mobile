@@ -38,7 +38,60 @@ final class ArkExitNotifier implements ArkExitObserverPort {
     required ArkStageBudget budget,
     required String title,
     required String body,
-  }) {
+  }) => ArkExitNotifier._(
+    _openStore(path, foreground: foreground),
+    allocator,
+    notifications,
+    budget,
+    title,
+    body,
+  );
+
+  /// M5: withdraws every exit notice the platform may still show, with no
+  /// allocator and nothing posted. A shown notice returns to `pending`, so a
+  /// later fresh observation outside the veto can show it again; one already
+  /// being cancelled ends `cancelled`. A store never created posted nothing.
+  static Future<void> withdrawAll({
+    required String path,
+    required ScheduledNotificationPort notifications,
+  }) async {
+    if (!File(path).existsSync() && !File('$path.initialized').existsSync()) {
+      return;
+    }
+    final db = _openStore(path, foreground: false);
+    try {
+      final clock = Stopwatch()..start();
+      for (final row in db.select(
+        "SELECT * FROM exit_notices WHERE state IN "
+        "('pending', 'shown', 'cancel_pending')",
+      )) {
+        final account = row['account'] as String;
+        final group = row['group_id'] as String;
+        final remaining = const Duration(seconds: 2) - clock.elapsed;
+        if (remaining <= Duration.zero) {
+          throw TimeoutException('Exit withdrawal timed out');
+        }
+        final cancelled = await notifications
+            .cancelScheduled(row['platform_id'] as int)
+            .timeout(remaining);
+        if (cancelled is Err) {
+          throw const FormatException('Exit withdrawal unavailable');
+        }
+        db.execute(
+          'UPDATE exit_notices SET state=? WHERE account=? AND group_id=?',
+          [
+            row['state'] == 'cancel_pending' ? 'cancelled' : 'pending',
+            account,
+            group,
+          ],
+        );
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  static Database _openStore(String path, {required bool foreground}) {
     final requested = File(path);
     final name = requested.uri.pathSegments.last;
     final canonical = '${requested.parent.resolveSymbolicLinksSync()}/$name';
@@ -121,14 +174,7 @@ final class ArkExitNotifier implements ArkExitObserverPort {
       if (!initialized) {
         marker.writeAsStringSync('ark-exit-notices:1\n', flush: true);
       }
-      return ArkExitNotifier._(
-        db,
-        allocator,
-        notifications,
-        budget,
-        title,
-        body,
-      );
+      return db;
     } catch (_) {
       db.close();
       rethrow;
