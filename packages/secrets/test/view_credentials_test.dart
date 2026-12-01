@@ -1,3 +1,8 @@
+// Each test derives Argon2id once per credential row for every entry and
+// proposal; under load that exceeds the default 30 seconds.
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
@@ -270,19 +275,47 @@ void _suite() {
       expect(await names('3333'), ['Hidden']);
     });
 
-    test('a PIN equal to an opened credential\'s is not compared with it: it '
-        'gets its own row, merged at the next unlock', () async {
+    test('a PIN equal to an opened credential\'s joins it at once, with no '
+        'charge to it and the same derivations', () async {
       final decoy = await credentialOf(
         present(inventory.openedViews).views.single.id.value,
       );
+      final before = await counter('all');
       final derived = AccessVerifier.derivations;
       final twin = await create('Twin', const ViewProtection.own('2222'));
       expect(AccessVerifier.derivations - derived, 3);
-      expect(await credentialOf(twin.id.value), isNot(decoy));
-      expect((await counter('all')).attempts, 1, reason: 'unopened charged');
-      await inventory.lock();
-      expect(await names('2222'), ['Decoy', 'Twin']);
+      expect(await credentialOf(twin.id.value), decoy);
       expect(await fixture.credentialRows(), 2);
+      expect(
+        (await counter('all')).attempts,
+        before.attempts,
+        reason: 'like an unlock, a match charges no other credential',
+      );
+    });
+
+    test('changing the PIN right after a PIN joined an opened credential '
+        'leaves the old PIN opening nothing', () async {
+      await create('Twin', const ViewProtection.own('2222'));
+      ok(await inventory.setCredential('4444'));
+      await inventory.lock();
+      expect(ok(await inventory.authenticate('2222')).views, isNull);
+      expect(await names('4444'), ['Decoy', 'Twin']);
+    });
+
+    test('changing the PIN moves the same views whether the credential was '
+        'joined or written by the session', () async {
+      for (final pin in ['1111', '9999']) {
+        await inventory.lock();
+        expect(await names('2222'), contains('Decoy'));
+        final first = await create('First $pin', ViewProtection.own(pin));
+        ok(await present(inventory.openedViews).activate(first.id));
+        await create('Sibling $pin', const ViewProtection.inherit());
+        ok(await inventory.setCredential('5$pin'));
+        await inventory.lock();
+        expect(await names('5$pin'), ['First $pin', 'Sibling $pin']);
+      }
+      await inventory.lock();
+      expect(await names('1111'), ['All'], reason: 'not opened, not moved');
     });
 
     test('a change of PIN that joins another credential drops what the old '
@@ -304,6 +337,51 @@ void _suite() {
       ok(await inventory.setCredential('1111'));
       expect(await credentialOf(decoy), all);
       expect(await fixture.skips(), isEmpty);
+    });
+
+    test('changing the PIN to another opened credential\'s joins it', () async {
+      await inventory.lock();
+      expect(await names('1111'), ['All']);
+      expect(
+        present(ok(await inventory.authenticate('2222')).views).views
+            .map((v) => v.name),
+        ['All', 'Decoy'],
+      );
+      ok(await present(inventory.openedViews).activate(const ViewId('all')));
+      ok(await inventory.setCredential('2222'));
+      expect(await fixture.credentialRows(), 1);
+      await inventory.lock();
+      expect(ok(await inventory.authenticate('1111')).views, isNull);
+      expect(await names('2222'), ['All', 'Decoy']);
+    });
+
+    test(
+      'a listing recorded while a credential cools survives a merge',
+      () async {
+        await fixture.cool('all');
+        final guess = await create('Guess', const ViewProtection.own('8888'));
+        final listed = await credentialOf(guess.id.value);
+        final all = await credentialOf('all');
+        expect(await fixture.skips(), {(listed, all)});
+        ok(await inventory.setCredential('8888'));
+        final decoy = present(inventory.openedViews).views
+            .singleWhere((v) => v.name == 'Decoy')
+            .id
+            .value;
+        expect(await credentialOf(decoy), listed, reason: 'merged into it');
+        expect(await fixture.skips(), {(listed, all)});
+        expect((await counter('all')).attempts, 4, reason: 'still cooling');
+      },
+    );
+
+    test('a different PIN for a view on a joined credential moves that view '
+        'alone', () async {
+      final hidden = await create('Hidden', const ViewProtection.own('1111'));
+      ok(await administration().setPin(hidden.id, '6666'));
+      await inventory.lock();
+      expect(await names('1111'), ['All']);
+      await inventory.lock();
+      expect(await names('6666'), ['Hidden']);
     });
 
     test('a different PIN for an opened view is a proposal too', () async {
