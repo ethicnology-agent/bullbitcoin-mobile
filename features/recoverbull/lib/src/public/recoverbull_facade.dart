@@ -17,6 +17,7 @@ import '../domain/usecases/read_backup_status_usecase.dart';
 import '../domain/usecases/check_backup_server_usecase.dart';
 import '../domain/usecases/start_backup_monitoring_usecase.dart';
 import '../domain/recoverbull_failure.dart';
+import '../domain/usecases/check_recoverbull_available_usecase.dart';
 import '../domain/usecases/create_vault_usecase.dart';
 import '../domain/usecases/restore_vault_usecase.dart';
 import '../domain/usecases/test_vault_usecase.dart';
@@ -36,6 +37,7 @@ final class RecoverBullFacade {
   )?
   _backupProjection;
   final Future<Result<bool, RecoverBullFailure>> Function()? _backupWarning;
+  final CheckRecoverBullAvailableUsecase? _available;
 
   @internal
   const RecoverBullFacade(
@@ -50,70 +52,105 @@ final class RecoverBullFacade {
     this._recoverServer,
     this._backupProjection,
     this._backupWarning,
+    this._available,
   ]);
+
+  /// Whether RecoverBull may run now: false while a PIN protects a build with
+  /// multiple views (R3). Every operation below decides again and refuses with
+  /// [RecoverBullUnavailableFailure].
+  Future<bool> available() async => await _available?.execute() ?? true;
+
+  Future<Result<T, RecoverBullFailure>> _admitted<T>(
+    Future<Result<T, RecoverBullFailure>> Function() operation,
+  ) async {
+    if (!await available()) return const Err(RecoverBullUnavailableFailure());
+    return operation();
+  }
 
   /// Whether the active foreground defaults need a backup warning.
   @useResult
-  Future<Result<bool, RecoverBullFailure>> backupWarningNeeded() =>
-      _backupWarning?.call() ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  Future<Result<bool, RecoverBullFailure>> backupWarningNeeded() => _admitted(
+    () =>
+        _backupWarning?.call() ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   Future<Result<SecretBackupProjection, RecoverBullFailure>> backupProjection(
     Fingerprint fingerprint,
-  ) =>
-      _backupProjection?.call(fingerprint) ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  ) => _admitted(
+    () =>
+        _backupProjection?.call(fingerprint) ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   Future<Result<BackupStatus, RecoverBullFailure>> status(
     VaultContext context,
-  ) =>
-      _status?.execute(context) ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  ) => _admitted(
+    () =>
+        _status?.execute(context) ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
-  Future<void> checkAtColdStart() async => _coldStart?.execute();
+  /// Starts backup monitoring at a cold start, unless RecoverBull is off.
+  Future<void> checkAtColdStart() async {
+    if (!await available()) return;
+    await _coldStart?.execute();
+  }
 
-  Future<Result<bool, RecoverBullFailure>> checkServer() =>
-      _checkServer?.execute() ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  Future<Result<bool, RecoverBullFailure>> checkServer() => _admitted(
+    () =>
+        _checkServer?.execute() ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   Result<EncryptedVault, RecoverBullFailure> parseVault(String document) =>
       _parse?.execute(document) ?? const Err(VaultInvalidFailure());
 
-  Future<Result<BackupSettings, RecoverBullFailure>> settings() =>
-      _settings?.execute(const ReadBackupSettings()) ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  Future<Result<BackupSettings, RecoverBullFailure>> settings() => _admitted(
+    () =>
+        _settings?.execute(const ReadBackupSettings()) ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   Future<Result<BackupSettings, RecoverBullFailure>> acceptServer(
     Uri displayedServer,
-  ) =>
-      _settings?.execute(AcceptBackupServer(displayedServer)) ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  ) => _admitted(
+    () =>
+        _settings?.execute(AcceptBackupServer(displayedServer)) ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   Future<Result<VaultCompletion, RecoverBullFailure>> recoverFromServer({
     required EncryptedVault vault,
     required String password,
     String passphrase = '',
     bool allowUnverified = false,
-  }) =>
-      _recoverServer?.execute(
-        vault: vault,
-        password: password,
-        passphrase: passphrase,
-        allowUnverified: allowUnverified,
-      ) ??
-      Future.value(const Err(RecoverBullJournalFailure()));
+  }) => _admitted(
+    () =>
+        _recoverServer?.execute(
+          vault: vault,
+          password: password,
+          passphrase: passphrase,
+          allowUnverified: allowUnverified,
+        ) ??
+        Future.value(const Err(RecoverBullJournalFailure())),
+  );
 
   @visibleForTesting
   Future<Result<VaultBackup, RecoverBullFailure>> create({
     bool passphraseWarningAccepted = false,
-  }) => _create.execute(passphraseWarningAccepted: passphraseWarningAccepted);
+  }) => _admitted(
+    () => _create.execute(passphraseWarningAccepted: passphraseWarningAccepted),
+  );
 
   @visibleForTesting
   Future<Result<VaultContext, RecoverBullFailure>> test({
     required EncryptedVault vault,
     required VaultKey key,
     String passphrase = '',
-  }) => _test.execute(vault: vault, key: key, passphrase: passphrase);
+  }) => _admitted(
+    () => _test.execute(vault: vault, key: key, passphrase: passphrase),
+  );
 
   @visibleForTesting
   Future<Result<VaultRecovery, RecoverBullFailure>> restore({
@@ -123,12 +160,14 @@ final class RecoverBullFacade {
     required bool Function() cancelled,
     String passphrase = '',
     bool allowUnverified = false,
-  }) => _restore.execute(
-    vault: vault,
-    key: key,
-    network: network,
-    cancelled: cancelled,
-    passphrase: passphrase,
-    allowUnverified: allowUnverified,
+  }) => _admitted(
+    () => _restore.execute(
+      vault: vault,
+      key: key,
+      network: network,
+      cancelled: cancelled,
+      passphrase: passphrase,
+      allowUnverified: allowUnverified,
+    ),
   );
 }

@@ -203,6 +203,8 @@ class AppLocator {
       regtestBackups: locator<RecoverBullWalletBackups>(
         instanceName: 'regtest',
       ),
+      installationWideStores:
+          locator<SecretsInventory>().installationWideStores,
     );
     locator.registerSingleton<RecoverBullFeature>(
       feature,

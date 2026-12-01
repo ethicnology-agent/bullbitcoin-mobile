@@ -124,3 +124,9 @@ final class RecoverBullStorageDamagedFailure extends RecoverBullFailure {
 final class RecoverBullJournalFailure extends RecoverBullFailure {
   const RecoverBullJournalFailure();
 }
+
+/// RecoverBull is off while a PIN protects a build with multiple views (R3):
+/// its stores serve every view of the installation.
+final class RecoverBullUnavailableFailure extends RecoverBullFailure {
+  const RecoverBullUnavailableFailure();
+}

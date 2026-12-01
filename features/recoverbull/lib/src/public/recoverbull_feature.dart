@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:secrets/secrets.dart';
 import 'package:preferences/preferences.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 
 import 'package:bull_tor/tor.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,8 @@ import '../domain/recoverbull_environment_port.dart';
 import '../domain/recoverbull_permission_port.dart';
 import '../domain/recoverbull_route_port.dart';
 import '../ui/recoverbull_flow_navigator.dart';
+import '../ui/screens/recoverbull_unavailable_page.dart';
+import '../domain/usecases/check_recoverbull_available_usecase.dart';
 import '../ui/widgets/backup_alarm_overlay.dart';
 import '../ui/widgets/recoverbull_widgets.dart' show ViewVaultKeyWarningSheet;
 import 'recoverbull_runtime.dart';
@@ -50,6 +53,7 @@ final class RecoverBullFeature {
     required ActiveEnvironmentReader activeEnvironment,
     required RecoverBullWalletBackups normalBackups,
     required RecoverBullWalletBackups regtestBackups,
+    required InstallationWideStores installationWideStores,
   }) async {
     final runtime = await RecoverBullRuntime.open(
       secrets: secrets,
@@ -82,6 +86,7 @@ final class RecoverBullFeature {
               (regtest ? regtestBackups : normalBackups).read(id),
           status: runtime.readStatus.execute,
         ).execute,
+        CheckRecoverBullAvailableUsecase(installationWideStores),
       ),
       runtime,
     );
@@ -102,21 +107,25 @@ final class RecoverBullFeature {
       final flow = request is RecoverBullFlowRequest
           ? request.flow
           : RecoverBullFlow.settings;
-      return RecoverBullFlowNavigator(
-        flow: flow,
-        presentation: () => runtime.flow(
-          flow,
-          vault: request is RecoverBullFlowRequest ? request.vault : null,
-        ),
-        copiedMessage: copiedMessage(context),
-        onRecovered: () => onRecovered(context),
-        onFinished: () => onTested(context),
-        onOpenTorSettings: onOpenTorSettings == null
-            ? null
-            : () => onOpenTorSettings(context),
-        onTestVault: () => context.pushReplacementNamed(
-          'recoverbullFlows',
-          extra: const RecoverBullFlowRequest(RecoverBullFlow.testVault),
+      // A direct navigation reaches no flow while RecoverBull is off (R3).
+      return _Admitted(
+        available: facade.available,
+        child: RecoverBullFlowNavigator(
+          flow: flow,
+          presentation: () => runtime.flow(
+            flow,
+            vault: request is RecoverBullFlowRequest ? request.vault : null,
+          ),
+          copiedMessage: copiedMessage(context),
+          onRecovered: () => onRecovered(context),
+          onFinished: () => onTested(context),
+          onOpenTorSettings: onOpenTorSettings == null
+              ? null
+              : () => onOpenTorSettings(context),
+          onTestVault: () => context.pushReplacementNamed(
+            'recoverbullFlows',
+            extra: const RecoverBullFlowRequest(RecoverBullFlow.testVault),
+          ),
         ),
       );
     },
@@ -167,4 +176,31 @@ final class RecoverBullFlowRequest {
   final RecoverBullFlow flow;
   final domain.EncryptedVault? vault;
   const RecoverBullFlowRequest(this.flow, [this.vault]);
+}
+
+/// Builds [child] only once RecoverBull is known to be available, and the
+/// unavailable page otherwise.
+class _Admitted extends StatefulWidget {
+  final Future<bool> Function() available;
+  final Widget child;
+
+  const _Admitted({required this.available, required this.child});
+
+  @override
+  State<_Admitted> createState() => _AdmittedState();
+}
+
+class _AdmittedState extends State<_Admitted> {
+  late final Future<bool> _available = widget.available();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _available,
+    builder: (context, available) => switch (available.data) {
+      true => widget.child,
+      false => const RecoverBullUnavailablePage(),
+      null when available.hasError => const RecoverBullUnavailablePage(),
+      null => const SizedBox.shrink(),
+    },
+  );
 }

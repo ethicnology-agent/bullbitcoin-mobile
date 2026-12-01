@@ -8,6 +8,7 @@ extension RecoverBullFailureL10n on RecoverBullFailure {
     RecoverBullStorageFullFailure() => context.loc.recoverbullStorageFull,
     RecoverBullStorageDamagedFailure() => context.loc.recoverbullStorageDamaged,
     RecoverBullJournalFailure() => context.loc.recoverbullJournalUnavailable,
+    RecoverBullUnavailableFailure() => context.loc.recoverbullUnavailable,
     VaultPassphraseRequiredFailure() =>
       context.loc.recoverbullPassphraseRequired,
     VaultPassphraseAcknowledgementFailure() =>

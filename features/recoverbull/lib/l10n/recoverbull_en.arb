@@ -943,5 +943,9 @@
   "recoverbullRecoveryIncompleteDescription": "Your backup was imported, but its wallets could not be created. Retry to finish the recovery.",
   "@recoverbullRecoveryIncompleteDescription": {"description": "Explains that the backup was imported but its wallets could not be created, with a retry"},
   "recoverbullScrambleKeypadHint": "Scramble the digits on every tap",
-  "@recoverbullScrambleKeypadHint": {"description": "Tooltip on the PIN keypad key that shuffles the digit keys after each press so an onlooker cannot follow their positions"}
+  "@recoverbullScrambleKeypadHint": {"description": "Tooltip on the PIN keypad key that shuffles the digit keys after each press so an onlooker cannot follow their positions"},
+  "recoverbullUnavailable": "Recoverbull is turned off while a PIN protects this app.",
+  "@recoverbullUnavailable": {
+    "description": "Shown when RecoverBull is refused because a PIN protects an installation that supports multiple views"
+  }
 }
