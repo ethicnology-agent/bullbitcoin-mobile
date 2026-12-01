@@ -502,6 +502,12 @@ sealed class Swap with _$Swap {
     ChainSwap(:final sendWalletId) => sendWalletId,
   };
 
+  /// The wallets the swap sends from or receives into.
+  List<String> get walletIds => [
+    walletId,
+    if (this case ChainSwap(:final receiveWalletId?)) receiveWalletId,
+  ];
+
   bool get swapInProgress =>
       status == SwapStatus.paid ||
       status == SwapStatus.canCoop ||
