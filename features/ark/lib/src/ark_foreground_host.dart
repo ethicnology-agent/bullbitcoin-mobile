@@ -8,6 +8,7 @@ import '../ark_foreground_maintenance_setup.dart' show withdrawArkUnderVeto;
 import 'ark_foreground_runtime.dart';
 import 'ui/ark_payment_scanner.dart';
 
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:secrets/secrets.dart';
 import 'package:bull_ark/ark_setup.dart' show ArkPreferencesRepository;
 import 'package:bull_ark/ark_ui_setup.dart';
@@ -15,6 +16,7 @@ import 'package:bull_ark/bull_ark.dart'
     show
         ArkAccountsFacade,
         ArkFailure,
+        ArkInstallationOffFailure,
         ArkServiceUnavailableFailure,
         ArkTransferFacade;
 import 'package:bull_logger/bull_logger.dart';
@@ -61,6 +63,13 @@ final class ArkForegroundHost {
   final BackgroundTaskDispatcher? dispatcher;
   final ArkBoardFundingBinding Function() _boardFunding;
   final WalletInventory _inventory;
+
+  /// Whether the installation-wide stores are off (R3): the Ark accounts,
+  /// boards and exits serve the whole installation, so no runtime is handed
+  /// out, to a route or to a facade.
+  final Future<bool> Function() _installationOff;
+
+  static Future<bool> _neverOff() async => false;
   final ScheduledNotificationPort? _reminderNotifications;
   final List<Duration> _withdrawalRetries;
   StreamSubscription<bool>? _vetoChanges;
@@ -101,6 +110,7 @@ final class ArkForegroundHost {
     required bool initializeNew,
     required this._boardFunding,
     required this._inventory,
+    InstallationWideStores? installation,
     this._preferences,
     this._scanner,
     this.dispatcher,
@@ -115,7 +125,8 @@ final class ArkForegroundHost {
       Duration(seconds: 2),
       Duration(seconds: 4),
     ],
-  }) : _ark = arkUrl,
+  }) : _installationOff = installation?.off ?? _neverOff,
+       _ark = arkUrl,
        _esplora = primaryEsploraUrl,
        _initialize = initializeNew {
     _vetoChanges = backgroundVetoChanges?.listen((vetoed) {
@@ -175,6 +186,7 @@ final class ArkForegroundHost {
     required Uri primaryEsploraUrl,
     required bool initializeNew,
     required WalletInventory inventory,
+    required InstallationWideStores installation,
     required ArkBoardFundingBinding Function() boardFunding,
     ArkPreferencesRepository? preferences,
     BackgroundTaskDispatcher? dispatcher,
@@ -192,6 +204,7 @@ final class ArkForegroundHost {
       services: services,
       boardFunding: boardFunding,
       inventory: inventory,
+      installation: installation,
       dispatcher: dispatcher,
       backgroundVetoChanges: backgroundVetoChanges,
     );
@@ -368,6 +381,7 @@ final class ArkForegroundHost {
     if (_closed || _suspended || generation != _generation) {
       return const Err(ArkServiceUnavailableFailure());
     }
+    if (await _installationOff()) return const Err(ArkInstallationOffFailure());
     final existing = _runtime;
     if (existing != null) {
       if (await existing.isCurrent()) return Ok(existing);

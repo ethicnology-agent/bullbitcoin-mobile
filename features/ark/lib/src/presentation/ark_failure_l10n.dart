@@ -9,7 +9,7 @@ extension ArkFailureL10n on ArkFailure {
     final l10n = arkLocalizationsOf(context);
     return switch (this) {
       ArkChildCollisionFailure() || ArkInvalidRequestFailure() => l10n.invalid,
-      ArkDisabledFailure() => l10n.disabled,
+      ArkDisabledFailure() || ArkInstallationOffFailure() => l10n.disabled,
       ArkReviewExpiredFailure() => l10n.expired,
       ArkOperationBusyFailure() => l10n.busy,
       ArkAccountRecoveryFailure() => l10n.recovery,

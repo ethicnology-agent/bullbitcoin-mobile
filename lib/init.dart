@@ -507,6 +507,7 @@ Future<void> _setupArkRegtestProfile() async {
   await ArkForegroundHost.setup(
     locator,
     inventory: locator<SecretsInventory>(),
+    installation: locator<SecretsInventory>().installationWideStores,
     backgroundVetoChanges: locator<SecretsInventory>().backgroundVetoChanges,
     boardFunding: () => arkBoardFundingBinding(
       authority: locator<SqliteArkFundingReservations>(),

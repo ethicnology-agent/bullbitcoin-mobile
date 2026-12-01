@@ -4,6 +4,12 @@ sealed class ArkFailure extends Failure {
   const ArkFailure();
 }
 
+/// Ark is off while a PIN protects a build with multiple views (R3): its
+/// accounts, boards and exits serve every view of the installation.
+final class ArkInstallationOffFailure extends ArkFailure {
+  const ArkInstallationOffFailure();
+}
+
 final class ArkServiceUnavailableFailure extends ArkFailure {
   const ArkServiceUnavailableFailure();
 }

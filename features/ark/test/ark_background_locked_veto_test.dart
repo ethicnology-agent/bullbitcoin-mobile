@@ -424,6 +424,7 @@ void main() {
         initializeNew: false,
         boardFunding: () => throw UnimplementedError(),
         inventory: inventory,
+        installation: inventory.installationWideStores,
         backgroundVetoChanges: changes,
         reminderNotifications: gateway,
         withdrawalRetries: retries,
