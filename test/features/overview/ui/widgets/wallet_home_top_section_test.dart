@@ -218,13 +218,17 @@ void main() {
       );
     });
 
-    testWidgets('an empty title leaves the balance where it was', (
-      tester,
-    ) async {
-      await _pump(tester, padding: status);
-      final historical = tester.getRect(find.byType(BullAmount));
-      await _pump(tester, padding: status, title: const SizedBox.shrink());
-      expect(tester.getRect(find.byType(BullAmount)), historical);
-    });
+    for (final inset in [0.0, 40.0, 59.0]) {
+      testWidgets('an empty title leaves the balance where it was under a '
+          '$inset dp inset', (tester) async {
+        final padding = EdgeInsets.only(top: inset);
+        await _pump(tester, padding: padding);
+        final historical = tester.getRect(find.byType(BullAmount));
+        final background = tester.getRect(find.byType(BullHeaderBackground));
+        await _pump(tester, padding: padding, title: const SizedBox.shrink());
+        expect(tester.getRect(find.byType(BullAmount)), historical);
+        expect(tester.getRect(find.byType(BullHeaderBackground)), background);
+      });
+    }
   });
 }
