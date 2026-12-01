@@ -37,7 +37,11 @@ except ModuleNotFoundError:  # Direct execution: python3 tools/unit_test_matrix.
 
 ROOT_PACKAGE = "bb_mobile"
 ROOT_SHARDS = 3
-MULTI_VIEW_PACKAGES = frozenset({"secrets", "sync", "views"})
+# Members whose gate-open suites `make secrets-multiview-test` runs; keep in
+# step with the impacted-member filter of `make unit-test`.
+MULTI_VIEW_PACKAGES = frozenset(
+    {"secrets", "sync", "views", "access", "settings", "overview", ROOT_PACKAGE}
+)
 
 
 def selected_packages(
