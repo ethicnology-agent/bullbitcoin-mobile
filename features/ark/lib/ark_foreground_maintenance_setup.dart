@@ -12,6 +12,7 @@ import 'package:primitives/primitives.dart';
 
 import 'ark_maintenance_setup.dart';
 import 'ark_notification_setup.dart';
+import 'src/data/ark_exit_notifier.dart';
 import 'src/domain/ark_exit_funding.dart';
 import 'src/domain/ark_failure.dart';
 import 'src/domain/ark_reserve_top_up_port.dart';
@@ -58,13 +59,6 @@ final class ArkForegroundMaintenance {
     }
   }
 
-  /// Cancels at once the alarms the owner's permission now refuses, arming
-  /// nothing; see [SqliteArkReminderRepository.withdrawRefused].
-  Future<Result<void, ArkFailure>> withdrawRefusedReminders() async {
-    if (_closing) return const Err(ArkServiceUnavailableFailure());
-    return await _reminders?.withdrawRefused() ?? const Ok(null);
-  }
-
   Future<void> close() async {
     _closing = true;
     try {
@@ -75,16 +69,19 @@ final class ArkForegroundMaintenance {
   }
 }
 
-/// Withdraws, arming nothing, the alarms [permitsParent] now refuses from a
-/// ledger no runtime holds open. A ledger never created has nothing armed.
-/// [notifications] replaces the platform plugin in tests.
-Future<Result<void, ArkFailure>> withdrawRefusedArkReminders({
-  required String path,
+/// M5 in the foreground: once the locked background veto holds, withdraws at
+/// once the reminder alarms [permitsParent] now refuses and every Ark exit
+/// notice already shown, arming and posting nothing. It opens its own ledger
+/// connections beside an open runtime's; a busy ledger is an error the caller
+/// retries. Initializing the plugin with English copy renames no channel: an
+/// Android channel is created or updated only when a notification is shown or
+/// scheduled, which this never does. [notifications] replaces the plugin in
+/// tests.
+Future<Result<void, ArkFailure>> withdrawArkUnderVeto({
+  required String directory,
   required Future<bool> Function(Fingerprint parent) permitsParent,
   ScheduledNotificationPort? notifications,
 }) async {
-  if (!File(path).existsSync()) return const Ok(null);
-  // Nothing is shown, so the copy and channel name are never displayed.
   const locale = Locale('en');
   final port =
       notifications ??
@@ -92,10 +89,35 @@ Future<Result<void, ArkFailure>> withdrawRefusedArkReminders({
         Ok(:final value) => value,
         Err() => unavailableArkNotifications(),
       };
+  final reminders = await _withdrawRefusedReminders(
+    path: '$directory/reminders.sqlite',
+    permitsParent: permitsParent,
+    notifications: port,
+    locale: locale,
+  );
+  try {
+    await ArkExitNotifier.withdrawAll(
+      path: '$directory/exit-notices.sqlite',
+      notifications: port,
+    );
+  } on Exception {
+    return const Err(ArkFeatureStorageFailure());
+  }
+  return reminders;
+}
+
+/// A ledger never created has nothing armed.
+Future<Result<void, ArkFailure>> _withdrawRefusedReminders({
+  required String path,
+  required Future<bool> Function(Fingerprint parent) permitsParent,
+  required ScheduledNotificationPort notifications,
+  required Locale locale,
+}) async {
+  if (!File(path).existsSync()) return const Ok(null);
   final copy = arkExpiryCopy(locale);
   switch (SqliteArkReminderRepository.open(
     path: path,
-    notifications: port,
+    notifications: notifications,
     title: copy.title,
     body: copy.body,
     foreground: true,

@@ -4,8 +4,7 @@ import 'package:background_tasks/background_tasks.dart';
 import 'package:ark/ark.dart' show ArkSnapshot;
 
 import 'ark_app_services.dart';
-import '../ark_foreground_maintenance_setup.dart'
-    show withdrawRefusedArkReminders;
+import '../ark_foreground_maintenance_setup.dart' show withdrawArkUnderVeto;
 import 'ark_foreground_runtime.dart';
 import 'ui/ark_payment_scanner.dart';
 
@@ -63,7 +62,8 @@ final class ArkForegroundHost {
   final ArkBoardFundingBinding Function() _boardFunding;
   final WalletInventory _inventory;
   final ScheduledNotificationPort? _reminderNotifications;
-  StreamSubscription<void>? _vetoChanges;
+  final List<Duration> _withdrawalRetries;
+  StreamSubscription<bool>? _vetoChanges;
   Future<void>? _withdrawing;
   ArkForegroundRuntime? _runtime;
   Future<Result<ArkForegroundRuntime, ArkFailure>>? _pending;
@@ -105,45 +105,62 @@ final class ArkForegroundHost {
     this._scanner,
     this.dispatcher,
     this._services = const ArkAppServices(),
-    Stream<void>? backgroundVetoChanges,
+    Stream<bool>? backgroundVetoChanges,
     @visibleForTesting this._reminderNotifications,
+    @visibleForTesting
+    this._withdrawalRetries = const [
+      Duration(milliseconds: 250),
+      Duration(milliseconds: 500),
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+    ],
   }) : _ark = arkUrl,
        _esplora = primaryEsploraUrl,
        _initialize = initializeNew {
-    _vetoChanges = backgroundVetoChanges?.listen((_) {
+    _vetoChanges = backgroundVetoChanges?.listen((vetoed) {
+      if (!vetoed) return;
       final previous = _withdrawing;
       _withdrawing = previous == null
-          ? _withdrawRefusedReminders()
-          : previous.then((_) => _withdrawRefusedReminders());
+          ? _withdrawUnderVeto()
+          : previous.then((_) => _withdrawUnderVeto());
     });
   }
 
-  /// Completes once every withdrawal requested so far has run.
+  /// Completes once every withdrawal requested so far has ended.
   @visibleForTesting
   Future<void> get withdrawals => _withdrawing ?? Future.value();
 
-  /// M5: once a PIN exists, the alarms armed while none did are cancelled now,
-  /// not at the next background run. The open runtime owns its ledger;
-  /// otherwise the ledger is opened just for that.
-  Future<void> _withdrawRefusedReminders() async {
+  /// M5: once a PIN exists, the alarms armed and the exit notices shown while
+  /// none did leave the lock screen now, not at the next background run. A
+  /// busy ledger, an open runtime's or one still opening, is retried after
+  /// each of [_withdrawalRetries]; the background veto remains the second line.
+  Future<void> _withdrawUnderVeto() async {
+    for (var attempt = 0; ; attempt++) {
+      if (_closed) return;
+      final failure = await _withdrawOnce();
+      if (failure == null) return;
+      if (attempt >= _withdrawalRetries.length) {
+        log.warning('Ark withdrawal abandoned: ${failure.runtimeType}');
+        return;
+      }
+      await Future<void>.delayed(_withdrawalRetries[attempt]);
+    }
+  }
+
+  Future<Object?> _withdrawOnce() async {
     try {
-      final runtime = _runtime;
-      final Result<void, ArkFailure> result;
-      if (runtime != null) {
-        result = await runtime.withdrawRefusedReminders();
-      } else {
-        final documents = await getApplicationDocumentsDirectory();
-        result = await withdrawRefusedArkReminders(
-          path: '${documents.path}/ark/reminders.sqlite',
-          permitsParent: _inventory.mayNotifyArk,
-          notifications: _reminderNotifications,
-        );
-      }
-      if (result case Err(:final failure)) {
-        log.warning('Ark reminder withdrawal failed: ${failure.runtimeType}');
-      }
-    } on Exception {
-      log.warning('Ark reminder withdrawal failed');
+      final documents = await getApplicationDocumentsDirectory();
+      return switch (await withdrawArkUnderVeto(
+        directory: '${documents.path}/ark',
+        permitsParent: _inventory.mayNotifyArk,
+        notifications: _reminderNotifications,
+      )) {
+        Ok() => null,
+        Err(:final failure) => failure,
+      };
+    } on Exception catch (error) {
+      return error;
     }
   }
 
@@ -163,7 +180,7 @@ final class ArkForegroundHost {
     BackgroundTaskDispatcher? dispatcher,
     ArkScanner? scanner,
     ArkAppServices services = const ArkAppServices(),
-    Stream<void>? backgroundVetoChanges,
+    Stream<bool>? backgroundVetoChanges,
   }) async {
     final host = ArkForegroundHost(
       locator,
