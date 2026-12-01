@@ -33,7 +33,7 @@ final class ViewSwitcher extends StatelessWidget {
           child: InkWell(
             onTap: () => _open(context),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: BullSpacing.sm),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -71,7 +71,7 @@ final class _SwitchSheet extends StatelessWidget {
     final l10n = ViewsLocalizations.of(context);
     return BlocBuilder<ViewsCubit, ViewsState>(
       builder: (context, state) => Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(BullSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -81,10 +81,10 @@ final class _SwitchSheet extends StatelessWidget {
               namesRoute: true,
               child: Text(l10n.viewSwitchTitle, style: context.bullType.title),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: BullSpacing.sm),
             for (final view in state.views)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: BullSpacing.xs),
                 child: Semantics(
                   button: true,
                   selected: view.id == state.active,

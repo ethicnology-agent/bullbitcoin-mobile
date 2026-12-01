@@ -65,37 +65,37 @@ final class _MirageScreenState extends State<MirageScreen> {
             children: [
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(BullSpacing.md),
                   children: [
                     if (state.failure case final failure?) ...[
                       BullAlertCard(title: failure.toTranslated(context)),
-                      const Gap(12),
+                      const Gap(BullSpacing.sm),
                     ],
                     ViewsSectionTitle(
                       state.views.length > 1
                           ? l10n.viewsYourViews
                           : l10n.viewsYourView,
                     ),
-                    const Gap(8),
+                    const Gap(BullSpacing.xs),
                     for (final view in state.views) ...[
                       _ViewTile(
                         view: view,
                         active: view.id == state.active,
                         host: widget.host,
                       ),
-                      const Gap(8),
+                      const Gap(BullSpacing.xs),
                     ],
                     if (active != null) ...[
-                      const Gap(16),
+                      const Gap(BullSpacing.md),
                       ViewsSectionTitle(l10n.viewsNewView),
-                      const Gap(4),
+                      const Gap(BullSpacing.xxs),
                       Text(
                         l10n.viewsNewViewBody(active.name),
                         style: context.bullType.body.copyWith(
                           color: context.bull.textMuted,
                         ),
                       ),
-                      const Gap(12),
+                      const Gap(BullSpacing.sm),
                       for (final unit in state.units) ...[
                         _UnitHeader(
                           unit: unit,
@@ -111,11 +111,11 @@ final class _MirageScreenState extends State<MirageScreen> {
                             checked: _selected.contains(unit.key),
                             onToggle: () => _toggle(unit.key),
                           ),
-                          const Gap(8),
+                          const Gap(BullSpacing.xs),
                         ],
-                        const Gap(4),
+                        const Gap(BullSpacing.xxs),
                       ],
-                      const Gap(8),
+                      const Gap(BullSpacing.xs),
                       BullInfoCard(
                         title: l10n.viewsSharedTitle,
                         description: l10n.viewsSharedBody,
@@ -194,7 +194,10 @@ final class _UnitHeader extends StatelessWidget {
       WatchOnlyUnit() => l10n.viewsWatchOnlyGroup,
     };
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 6),
+      padding: const EdgeInsets.only(
+        top: BullSpacing.xxs,
+        bottom: BullSpacing.xs,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -263,10 +266,10 @@ final class _ViewTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(view.name, style: context.bullType.body),
-                    const Gap(4),
+                    const Gap(BullSpacing.xxs),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      spacing: BullSpacing.xs,
+                      runSpacing: BullSpacing.xxs,
                       children: [
                         BullBadge(
                           label: view.isProtected

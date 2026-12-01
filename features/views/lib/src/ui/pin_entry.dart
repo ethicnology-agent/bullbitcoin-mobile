@@ -127,17 +127,22 @@ final class _PinEntryScreenState extends State<PinEntryScreen>
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BullSpacing.md,
+                  ),
                   child: Column(
                     children: [
-                      if (widget.top case final top?) ...[const Gap(8), top],
-                      const Gap(24),
+                      if (widget.top case final top?) ...[
+                        const Gap(BullSpacing.xs),
+                        top,
+                      ],
+                      const Gap(BullSpacing.lg),
                       Text(
                         widget.prompt,
                         style: type.body,
                         textAlign: TextAlign.center,
                       ),
-                      const Gap(24),
+                      const Gap(BullSpacing.lg),
                       BullPinDots(
                         value: _value,
                         obscure: _obscure,
@@ -147,7 +152,7 @@ final class _PinEntryScreenState extends State<PinEntryScreen>
                         hideLabel: l10n.viewsPinHide,
                         semanticLabel: widget.prompt,
                       ),
-                      const Gap(8),
+                      const Gap(BullSpacing.xs),
                       if (error != null)
                         Semantics(
                           liveRegion: true,
@@ -180,7 +185,7 @@ final class _PinEntryScreenState extends State<PinEntryScreen>
                 },
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(BullSpacing.md),
                 child: BullButton.primary(
                   label: widget.button,
                   onPressed: widget.busy || _value.length < _minPin

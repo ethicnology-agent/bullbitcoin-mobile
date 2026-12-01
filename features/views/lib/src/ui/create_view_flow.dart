@@ -225,11 +225,11 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
     return BullScaffold(
       appBar: viewsTopBar(l10n.viewsNewView, onBack: widget.onBack),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(BullSpacing.md),
         children: [
           if (state.failure case final failure?) ...[
             BullAlertCard(title: failure.toTranslated(context)),
-            const Gap(12),
+            const Gap(BullSpacing.sm),
           ],
           BullLabeledTextInput(
             label: l10n.viewsNameLabel,
@@ -238,7 +238,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
             controller: widget.name,
             onChanged: (_) => setState(() {}),
           ),
-          const Gap(12),
+          const Gap(BullSpacing.sm),
           BullBorderedTile(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,7 +251,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
                   ),
                   style: type.body,
                 ),
-                const Gap(2),
+                const Gap(BullSpacing.xxs),
                 Text(
                   names.join(', '),
                   style: type.caption.copyWith(color: colors.textMuted),
@@ -259,7 +259,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
               ],
             ),
           ),
-          const Gap(20),
+          const Gap(BullSpacing.lg),
           if (!state.protectedNow)
             MergeSemantics(
               child: ConstrainedBox(
@@ -279,7 +279,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
             )
           else
             Text(l10n.viewsPinBadge, style: type.body),
-          const Gap(4),
+          const Gap(BullSpacing.xxs),
           Text(switch (plan) {
             ViewPinPlan.none => l10n.viewsPinNoneBody,
             ViewPinPlan.split || ViewPinPlan.own => l10n.viewsPinDifferentBody,
@@ -289,7 +289,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
             ),
           }, style: type.caption.copyWith(color: colors.textMuted)),
           if (state.pinOn) ...[
-            const Gap(4),
+            const Gap(BullSpacing.xxs),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
@@ -306,7 +306,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
             ),
           ],
           if (state.different) ...[
-            const Gap(4),
+            const Gap(BullSpacing.xxs),
             BullInfoCard(
               title: l10n.viewsDecoyTitle,
               description: l10n.viewsDecoyBody,
@@ -314,7 +314,7 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
               bgColor: colors.surface,
             ),
           ],
-          const Gap(20),
+          const Gap(BullSpacing.lg),
           BullButton.primary(
             label: plan.newPins > 0 || plan.asksCurrentPin
                 ? l10n.viewsContinue

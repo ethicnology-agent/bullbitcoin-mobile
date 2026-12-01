@@ -79,11 +79,11 @@ final class _Detail extends StatelessWidget {
     return BullScaffold(
       appBar: viewsTopBar(view.name, onBack: () => Navigator.of(context).pop()),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(BullSpacing.md),
         children: [
           if (state.failure case final failure?) ...[
             BullAlertCard(title: failure.toTranslated(context)),
-            const Gap(12),
+            const Gap(BullSpacing.sm),
           ],
           if (!inUse) ...[
             BullButton.primary(
@@ -95,14 +95,14 @@ final class _Detail extends StatelessWidget {
                       if (await cubit.activate(view.id)) navigator.pop();
                     },
             ),
-            const Gap(12),
+            const Gap(BullSpacing.sm),
           ],
           BullBorderedTile(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(l10n.viewsPinBadge, style: type.body),
-                const Gap(2),
+                const Gap(BullSpacing.xxs),
                 Text(
                   view.isProtected
                       ? l10n.viewsDetailPinProtected
@@ -140,7 +140,7 @@ final class _Detail extends StatelessWidget {
             ),
             onTap: state.busy ? null : () => _rename(context),
           ),
-          const Gap(8),
+          const Gap(BullSpacing.xs),
           if (inUse)
             MergeSemantics(
               child: BullBorderedTile(
@@ -151,7 +151,7 @@ final class _Detail extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(l10n.viewBackgroundTitle, style: type.body),
-                          const Gap(2),
+                          const Gap(BullSpacing.xxs),
                           Text(
                             l10n.viewsBackgroundWarning,
                             style: type.caption.copyWith(
@@ -171,14 +171,14 @@ final class _Detail extends StatelessWidget {
                 ),
               ),
             ),
-          const Gap(16),
+          const Gap(BullSpacing.md),
           ViewsSectionTitle(l10n.viewsWallets),
-          const Gap(8),
+          const Gap(BullSpacing.xs),
           if (inUse)
             for (final unit in state.units)
               for (final wallet in unit.wallets) ...[
                 WalletRow(wallet: wallet, host: host),
-                const Gap(8),
+                const Gap(BullSpacing.xs),
               ]
           else
             Text(
@@ -187,7 +187,7 @@ final class _Detail extends StatelessWidget {
             ),
           // The view in use cannot be deleted: switch first.
           if (!inUse) ...[
-            const Gap(16),
+            const Gap(BullSpacing.md),
             BullButton.secondary(
               label: l10n.viewsDeleteThisView,
               onPressed: state.busy ? null : () => _delete(context),
@@ -253,7 +253,7 @@ final class _RenameSheetState extends State<_RenameSheet> {
   Widget build(BuildContext context) {
     final l10n = ViewsLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(BullSpacing.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,19 +263,19 @@ final class _RenameSheetState extends State<_RenameSheet> {
             namesRoute: true,
             child: Text(l10n.viewRenameTitle, style: context.bullType.title),
           ),
-          const Gap(12),
+          const Gap(BullSpacing.sm),
           BullLabeledTextInput(
             label: l10n.viewsNameLabel,
             value: _controller.text,
             controller: _controller,
             onChanged: (_) {},
           ),
-          const Gap(12),
+          const Gap(BullSpacing.sm),
           BullButton.primary(
             label: l10n.viewRename,
             onPressed: () => Navigator.of(context).pop(_controller.text),
           ),
-          const Gap(8),
+          const Gap(BullSpacing.xs),
           BullButton.secondary(
             label: l10n.viewsCancel,
             onPressed: () => Navigator.of(context).pop(),
@@ -295,7 +295,7 @@ final class _DeleteSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = ViewsLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(BullSpacing.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,12 +308,12 @@ final class _DeleteSheet extends StatelessWidget {
               style: context.bullType.body,
             ),
           ),
-          const Gap(12),
+          const Gap(BullSpacing.sm),
           BullButton.primary(
             label: l10n.viewDelete,
             onPressed: () => Navigator.of(context).pop(true),
           ),
-          const Gap(8),
+          const Gap(BullSpacing.xs),
           BullButton.secondary(
             label: l10n.viewsCancel,
             onPressed: () => Navigator.of(context).pop(false),
@@ -331,13 +331,13 @@ final class _RefusalSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(BullSpacing.md),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(namesRoute: true, child: BullAlertCard(title: message)),
-        const Gap(12),
+        const Gap(BullSpacing.sm),
         BullButton.primary(
           label: ViewsLocalizations.of(context).viewsOk,
           onPressed: () => Navigator.of(context).pop(),

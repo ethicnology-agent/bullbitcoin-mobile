@@ -33,7 +33,7 @@ final class BackupCheckScreen extends StatelessWidget {
     return BullScaffold(
       appBar: viewsTopBar(l10n.viewsBackupTitle, onBack: onBack),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(BullSpacing.md),
         children: [
           BullAlertCard(
             title: l10n.viewsBackupAlert,
@@ -41,7 +41,7 @@ final class BackupCheckScreen extends StatelessWidget {
                 ? l10n.viewsBackupEveryView
                 : l10n.viewsBackupWayBack,
           ),
-          const Gap(16),
+          const Gap(BullSpacing.md),
           // The host's backup test chooses its seed itself and cannot be
           // pointed at one fingerprint, so one action covers the list, which
           // is read again when it returns.
@@ -52,21 +52,21 @@ final class BackupCheckScreen extends StatelessWidget {
                 style: context.bullType.body,
               ),
             ),
-            const Gap(8),
+            const Gap(BullSpacing.xs),
           ],
           if (missing.isNotEmpty) ...[
-            const Gap(4),
+            const Gap(BullSpacing.xxs),
             BullButton.secondary(
               label: l10n.viewsBackupTestAll,
               onPressed: busy ? null : onTestBackup,
             ),
-            const Gap(8),
+            const Gap(BullSpacing.xs),
           ],
           if (missing.isEmpty) ...[
             Text(l10n.viewsBackupAllTested, style: context.bullType.body),
-            const Gap(8),
+            const Gap(BullSpacing.xs),
           ],
-          const Gap(12),
+          const Gap(BullSpacing.sm),
           BullButton.primary(
             label: l10n.viewsContinue,
             onPressed: busy || missing.isNotEmpty ? null : onContinue,

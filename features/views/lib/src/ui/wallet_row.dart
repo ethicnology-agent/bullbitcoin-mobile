@@ -30,14 +30,17 @@ final class WalletRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            if (leading case final leading?) ...[leading, const Gap(8)],
+            if (leading case final leading?) ...[
+              leading,
+              const Gap(BullSpacing.xs),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(walletName(context, wallet), style: type.body),
-                  const Gap(4),
+                  const Gap(BullSpacing.xxs),
                   Text(
                     walletKind(context, wallet),
                     style: type.caption.copyWith(
@@ -47,7 +50,7 @@ final class WalletRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[const Gap(8), trailing],
+            if (trailing != null) ...[const Gap(BullSpacing.xs), trailing],
           ],
         ),
       ),
