@@ -78,6 +78,25 @@ Future<BackgroundTaskHandler> setupBackgroundWalletTask(
     log.fine('Background wallet task deferred: schema not current');
     return () async => const BackgroundTaskExecutionResult.retry();
   }
+  final support = await getApplicationSupportDirectory();
+  final openedDescriptors = await BackgroundWalletDescriptors.open(
+    file: File(p.join(support.path, 'databases', 'secrets.sqlite')),
+    admission: admission,
+  );
+  final descriptorsStore = switch (openedDescriptors) {
+    Ok(:final value) => value,
+    Err() => null,
+  };
+  if (descriptorsStore == null) {
+    return () async => const BackgroundTaskExecutionResult.retry();
+  }
+  resources.onClose(descriptorsStore.close);
+  // M5: a locked protected installation reads no descriptor and creates no
+  // notification producer, whatever the number of its views.
+  if (await descriptorsStore.backgroundVetoed()) {
+    log.fine('Background wallet task skipped: locked');
+    return () async => const BackgroundTaskExecutionResult.success();
+  }
   final openedPreferences = await Preferences.open(
     file: preferencesFile,
     admission: admission,
@@ -103,7 +122,6 @@ Future<BackgroundTaskHandler> setupBackgroundWalletTask(
   TorLocator.registerUsecases(torLocator);
   final tor = torLocator<Tor>();
   resources.onClose(tor.dispose);
-  final support = await getApplicationSupportDirectory();
   final opened = await Electrum.open(
     file: File(p.join(support.path, 'databases', 'electrum.sqlite')),
     admission: admission,
@@ -115,18 +133,6 @@ Future<BackgroundTaskHandler> setupBackgroundWalletTask(
   }
   final connections =
       (opened as Ok<Electrum, ElectrumFailure>).value.walletConnections;
-  final openedDescriptors = await BackgroundWalletDescriptors.open(
-    file: File(p.join(support.path, 'databases', 'secrets.sqlite')),
-    admission: admission,
-  );
-  final descriptorsStore = switch (openedDescriptors) {
-    Ok(:final value) => value,
-    Err() => null,
-  };
-  if (descriptorsStore == null) {
-    return () async => const BackgroundTaskExecutionResult.retry();
-  }
-  resources.onClose(descriptorsStore.close);
   final catalog = SecretsWalletCatalog.background(descriptorsStore);
   final ExistingStores stores;
   try {
