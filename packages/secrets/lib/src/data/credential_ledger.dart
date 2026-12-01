@@ -112,11 +112,12 @@ final class CredentialLedger {
     return matched;
   }
 
-  /// Verifies [current] exactly as an unlock entry with it would be counted:
-  /// every credential derived, those not cooling compared, a miss charging
-  /// every compared credential, a match forgiving the matching ones and
-  /// charging what they owe. It is accepted only when it matches [id], the
-  /// credential of the view in use. Returns null when accepted, else the
+  /// Verifies [current] like an unlock entry: every credential derived, those
+  /// not cooling compared. It is accepted only when it matches [id], the
+  /// credential of the view in use, which alone is forgiven and settles what
+  /// it owes, as an unlock of it would. Any other outcome, a match on another
+  /// credential included, charges every compared credential once and forgives
+  /// nothing. Returns null when accepted, else the
   /// refusal: its remaining time is the installation-wide value the unlock
   /// status shows, so it tells nothing about any one credential. A missing
   /// [current] is refused with no comparison, no charge and no deadline.
@@ -133,10 +134,26 @@ final class CredentialLedger {
         if (!cooling(row)) row.id,
     };
     final matched = await matches(current, rows, compared);
-    final outcome = unlockOutcome(
+    // Only the credential of the view in use can pass. Anything else,
+    // including a match on another credential, is a miss for every compared
+    // credential, so the two leave the same state and the same answer.
+    if (!matched.contains(id)) {
+      for (final changed in compared) {
+        final row = byId[changed];
+        if (row != null) await write(charged(row));
+      }
+      final after = await this.rows();
+      return (remaining: attempt(after, accepted: false).remaining);
+    }
+    final settled = unlockOutcome(
       compared: compared,
       matched: matched,
-      listings: {for (final m in matched) m: await skips(m)},
+      listings: {id: await skips(id)},
+    );
+    final outcome = (
+      charged: settled.charged,
+      forgiven: {id},
+      unlisted: settled.unlisted,
     );
     for (final (listing, listed) in outcome.unlisted) {
       await unlist(listing, listed);
@@ -153,8 +170,7 @@ final class CredentialLedger {
       final row = byId[changed];
       if (row != null) await write(row);
     }
-    if (matched.contains(id)) return null;
-    return (remaining: attempt([...byId.values], accepted: false).remaining);
+    return null;
   }
 
   /// What an unlock does to the counters: with no match every compared
