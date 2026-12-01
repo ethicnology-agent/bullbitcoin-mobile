@@ -24,6 +24,12 @@ final class SwapsAuthorizationFailure extends SwapsFailure {
   const SwapsAuthorizationFailure([super.logMessage]);
 }
 
+/// Off while a PIN protects a build with multiple views (R3): the auto-swap
+/// target, restore and rescue serve every view of the installation.
+final class SwapsInstallationOffFailure extends SwapsFailure {
+  const SwapsInstallationOffFailure();
+}
+
 final class SwapsUnsupportedNetworkFailure extends SwapsFailure {
   const SwapsUnsupportedNetworkFailure();
 }

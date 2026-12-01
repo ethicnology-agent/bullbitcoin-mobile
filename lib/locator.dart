@@ -380,6 +380,7 @@ class AppLocator {
     final swaps = await SwapEngineSetup.open(
       locator,
       inventory: locator<SecretsInventory>(),
+      installation: locator<SecretsInventory>().installationWideStores,
     );
     if (swaps case Err()) return swaps;
     CoreLocator.registerUsecases(locator);

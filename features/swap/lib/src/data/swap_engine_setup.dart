@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:swaps/swaps.dart';
 import 'package:sync/sync.dart' show WalletConnectionPort;
 
@@ -15,8 +16,10 @@ class SwapEngineSetup {
   static Future<Result<void, SwapsFailure>> open(
     GetIt locator, {
     required WalletInventory inventory,
+    required InstallationWideStores installation,
   }) async {
     final opened = await Swaps.open(
+      installation: installation,
       database: locator<BoltzSwapsDatabase>(),
       regtestDatabase: locator<BoltzSwapsDatabase>(instanceName: 'regtest'),
       secrets: locator<Secrets>(),

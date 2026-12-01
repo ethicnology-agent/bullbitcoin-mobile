@@ -9,6 +9,7 @@ extension SwapsFailureL10n on SwapsFailure {
       context.loc.swapsFailureMasterKeyUnavailable,
     SwapsNotRestorableFailure() => context.loc.swapsFailureNotRestorable,
     SwapsRefundNotFinalFailure() => context.loc.swapsFailureRefundNotFinal,
+    SwapsInstallationOffFailure() => context.loc.swapsFailureInstallationOff,
     SwapsNetworkFailure() ||
     SwapsBoltzUnavailableFailure() => context.loc.swapsFailureNetwork,
     SwapsBoltzCreationUnconfirmedFailure() ||

@@ -22,6 +22,7 @@ extension SwapsFailureToSwapFailure on SwapsFailure {
     SwapsRefundNotFinalFailure() ||
     SwapsUnsupportedNetworkFailure() ||
     SwapsInvalidServerFailure() ||
+    SwapsInstallationOffFailure() ||
     SwapsInvalidAutoSwapSettingsFailure() ||
     SwapsInvalidLockupFailure() ||
     SwapsStorageFailure() ||
