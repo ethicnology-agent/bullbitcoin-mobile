@@ -76,7 +76,8 @@ enum SettingsItemId {
 
 /// Entries of the stores shared by every view (R3), hidden while a PIN
 /// protects a build with multiple views. Label export and log sharing live
-/// inside their screens, which hide them there.
+/// inside their screens, which hide them there. Swap restore stays: a swap
+/// missing from the local store must stay recoverable.
 const installationWideSettingsItems = {
   SettingsItemId.exchange,
   SettingsItemId.exchangeAccountSettings,
@@ -86,7 +87,6 @@ const installationWideSettingsItems = {
   SettingsItemId.ark,
   SettingsItemId.autoswap,
   SettingsItemId.swaps,
-  SettingsItemId.swapRestore,
   SettingsItemId.sp,
 };
 
