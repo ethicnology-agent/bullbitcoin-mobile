@@ -12,6 +12,7 @@ export 'src/domain/wallet_registration.dart' show BitcoinRecoveryWallet;
 export 'src/public/ark_background_access.dart'
     show ArkBackgroundAccess, arkChildBip85Index;
 export 'src/data/view_format.dart' show multiViewSupported;
+export 'src/public/installation_wide_stores.dart';
 export 'src/domain/view_summary.dart';
 export 'src/public/secrets_inventory.dart'
     show
