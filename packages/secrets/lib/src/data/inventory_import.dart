@@ -223,10 +223,13 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
         // A fresh receipt never imported a credential. Any existing PIN
         // there was explicitly set through the live inventory.
         if (state.importReceipt != _fresh || currentView.credentialId == null) {
-          final existing =
-              await (database.select(database.credentials)
-                    ..where((row) => row.id.equals(initialCredentialId)))
-                  .getSingleOrNull();
+          // The legacy PIN replaces the verifier the view uses, so its counter
+          // and the credential's merge, no row is left without a view, and
+          // every view stays protected alike.
+          final target = currentView.credentialId ?? initialCredentialId;
+          final existing = await (database.select(
+            database.credentials,
+          )..where((row) => row.id.equals(target))).getSingleOrNull();
           final deadline = switch ((
             existing?.lockedUntil,
             snapshot.lockedUntil,
@@ -240,19 +243,17 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
           await _writeInitialCredential(
             database,
             pin,
+            id: target,
             failedAttempts: math.max(
               existing?.failedAttempts ?? 0,
               snapshot.failedAttempts,
             ),
             lockedUntil: deadline,
           );
-          await (database.update(
-            database.views,
-          )..where((row) => row.id.equals(defaultViewId))).write(
-            const ViewsCompanion(credentialId: Value(initialCredentialId)),
-          );
-          if ((await view.getSingleOrNull())?.credentialId !=
-              initialCredentialId) {
+          await (database.update(database.views)
+                ..where((row) => row.credentialId.isNull()))
+              .write(ViewsCompanion(credentialId: Value(target)));
+          if ((await view.getSingleOrNull())?.credentialId != target) {
             throw const _VerificationRejected();
           }
         }
@@ -292,6 +293,7 @@ LegacyImportFailure _admittedReadFailure(SqliteException error) =>
 Future<void> _writeInitialCredential(
   SecretsDatabase database,
   String pin, {
+  String id = initialCredentialId,
   required int failedAttempts,
   required int? lockedUntil,
 }) async {
@@ -302,7 +304,7 @@ Future<void> _writeInitialCredential(
         .into(database.credentials)
         .insertOnConflictUpdate(
           CredentialsCompanion.insert(
-            id: initialCredentialId,
+            id: id,
             scheme: AccessVerifier.scheme,
             salt: salt,
             params: AccessVerifier.params,
@@ -313,7 +315,7 @@ Future<void> _writeInitialCredential(
         );
     final written = await (database.select(
       database.credentials,
-    )..where((row) => row.id.equals(initialCredentialId))).getSingleOrNull();
+    )..where((row) => row.id.equals(id))).getSingleOrNull();
     if (written == null ||
         !AccessVerifier.supports(
           storedScheme: written.scheme,
