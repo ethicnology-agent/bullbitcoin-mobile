@@ -9,6 +9,7 @@ import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 import 'package:views/setup.dart';
 import 'package:views/src/domain/views_failure.dart';
 import 'package:views/src/presentation/views_cubit.dart';
+import 'package:views/src/ui/backup_check_screen.dart';
 import 'package:views/src/ui/view_switcher.dart';
 import 'package:views/src/ui/views_host.dart';
 import 'package:views/src/views_feature.dart' show mirageScreen, viewsCubit;
@@ -223,11 +224,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BullButton, 'Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Test your backups'), findsOneWidget);
+    expect(find.byType(BackupCheckScreen), findsOneWidget);
     expect(find.text('Seed 7be0 44d1'), findsOneWidget);
     expect(find.text('Seed a3f2 91c0'), findsNothing);
     port.unbacked = const [];
-    await tester.tap(find.text('Test backup'));
+    await tester.tap(find.widgetWithText(BullButton, 'Test your backups'));
     await tester.pumpAndSettle();
     expect(backups, 1);
     await tester.pageBack();
@@ -236,6 +237,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your view'), findsOneWidget);
     expect(port.calls.where((call) => call.startsWith('create')), isEmpty);
+  });
+
+  testWidgets('the backup check offers one action for every listed seed, '
+      'since the host flow cannot target a seed', (tester) async {
+    port.unbacked = [seedA, seedB];
+    await pumpMirage(tester);
+    await tester.tap(find.text('Secure Bitcoin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create view'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Everyday');
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(BullButton, 'Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seed a3f2 91c0'), findsOneWidget);
+    expect(find.text('Seed 7be0 44d1'), findsOneWidget);
+    expect(
+      find.widgetWithText(BullButton, 'Test your backups'),
+      findsOneWidget,
+    );
+    expect(find.text('Test backup'), findsNothing);
+    port.unbacked = const [];
+    await tester.tap(find.widgetWithText(BullButton, 'Test your backups'));
+    await tester.pumpAndSettle();
+    expect(backups, 1);
+    expect(find.text('Seed a3f2 91c0'), findsNothing);
   });
 
   testWidgets('the detail of a view: use it, a different PIN after the '
