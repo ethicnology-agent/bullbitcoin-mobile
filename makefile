@@ -243,7 +243,7 @@ drift-migrations:
 secrets-multiview-test:
 	@(cd packages/secrets && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/view_*_test.dart test/last_view_test.dart test/supported_view_format_test.dart)
 	@(cd packages/sync && fvm flutter test --enable-vmservice --dart-define=BULL_MULTI_VIEW=true test/secrets_wallet_catalog_test.dart)
-	@(cd features/views && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/secrets_views_port_test.dart)
+	@(cd features/views && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/secrets_views_port_test.dart test/views_route_gate_test.dart)
 
 .PHONY: secrets-drift-migrations
 secrets-drift-migrations:
