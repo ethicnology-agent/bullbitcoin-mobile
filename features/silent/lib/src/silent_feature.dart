@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:secrets/storage.dart' show InstallationWideStores;
@@ -32,6 +34,7 @@ final class SilentFeature {
   bool _stopFailed = false;
   bool _restartWatchers = false;
   Future<void>? _suspending;
+  StreamSubscription<bool>? _installationChanges;
 
   SilentFeature._(
     this._services,
@@ -80,12 +83,23 @@ final class SilentFeature {
         ),
       ]),
     );
+    feature.followInstallation(installation.changes);
     if (startForegroundWatchers) feature.startForegroundWatchers();
     return feature;
   }
 
   @visibleForTesting
   bool get foregroundWatchersStarted => _foregroundWatchers;
+
+  /// Stops a live scan session as soon as [changes] reports the
+  /// installation-wide stores off (R3); the closed gate keeps it from opening
+  /// again.
+  @visibleForTesting
+  void followInstallation(Stream<bool> changes) {
+    _installationChanges ??= changes
+        .where((off) => off)
+        .listen((_) => unawaited(suspend()));
+  }
 
   void startForegroundWatchers() {
     if (_foregroundWatchers) return;
@@ -95,15 +109,24 @@ final class SilentFeature {
 
   Silent get silent => _services<SilentCapability>();
 
-  String? redirect(BuildContext context, String path) {
+  /// Reads the setup through the feature gate on each Silent Payments path,
+  /// so a gate closed during the session (R3) is never answered from a cache.
+  Future<String?> redirect(BuildContext context, String path) async {
     if (!isSpPath(path)) return null;
     final access = _readRouteAccess(context);
+    final setUp = switch (await _services<SilentCapability>().isSetUp()) {
+      Ok(:final value) => value,
+      Err() => false,
+    };
+    if (await _services<InstallationWideStores>().off()) {
+      return _walletHomePath;
+    }
     return spRedirect(
       path,
       environment: access.environment,
       isSuperuser: access.isSuperuser,
       isDevModeEnabled: access.isDevModeEnabled,
-      isSpWalletSetup: _services<SilentCapability>().isSetUpNow,
+      isSpWalletSetup: setUp,
       gateClosedRedirectPath: _walletHomePath,
     );
   }
@@ -153,6 +176,7 @@ final class SilentFeature {
   }
 
   Future<Result<void, SilentFailure>> close() async {
+    await _installationChanges?.cancel();
     if (_foregroundWatchers) {
       await _services<SpTipWatcher>().dispose();
       await _services<SpElectrumReconnectWatcher>().dispose();
