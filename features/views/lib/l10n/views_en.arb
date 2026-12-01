@@ -154,13 +154,13 @@
   "@viewsWalletUnnamed": {
     "description": "Name of a watch-only wallet without a label"
   },
-  "viewsSharedTitle": "Shared by every view for now",
+  "viewsSharedTitle": "Off while views are protected",
   "@viewsSharedTitle": {
-    "description": "Title of the notice listing what views do not split yet"
+    "description": "Title of the notice listing what is turned off while views are protected"
   },
-  "viewsSharedBody": "Exchange account, label export, swaps, Payjoin, RecoverBull and Silent Payments are not split by view yet.",
+  "viewsSharedBody": "While the views have a PIN, the Exchange account, label export, swaps, Payjoin, RecoverBull and Silent Payments are turned off, because they are not split by view yet.",
   "@viewsSharedBody": {
-    "description": "Lists what every view still shares"
+    "description": "Lists the installation-wide features turned off while views have a PIN"
   },
   "viewsSummaryWallets": "{wallets, plural, =1{1 wallet} other{{wallets} wallets}}",
   "@viewsSummaryWallets": {
