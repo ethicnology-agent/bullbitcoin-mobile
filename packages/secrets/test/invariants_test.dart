@@ -329,6 +329,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'Secrets', 'Secret', 'SecretEntry', 'UnreadableSecret', 'RestoredVault',
       // scoped inventory reads expose wallet metadata, not descriptors
       'WalletInventory',
+      'WalletInventoryReads',
       'WalletRegistration',
       'WalletSelection',
       'WalletSigner',
