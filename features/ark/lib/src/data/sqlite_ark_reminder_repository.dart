@@ -573,8 +573,21 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
   /// cannot clear a warning or postpone an expiry from a cached observation.
   Future<Result<void, ArkFailure>> reapplyStored({
     Future<bool> Function(Fingerprint parent)? permitsParent,
+  }) => _reapply(permitsParent ?? _permitsParent, replay: true);
+
+  /// Cancels the OS alarms of every owner the permission now refuses, and
+  /// arms nothing: what a change of the locked background veto needs at once.
+  /// The ledger rows stay, so a later permission schedules them again.
+  Future<Result<void, ArkFailure>> withdrawRefused() async {
+    final permit = _permitsParent;
+    if (permit == null) return const Ok(null);
+    return _reapply(permit, replay: false);
+  }
+
+  Future<Result<void, ArkFailure>> _reapply(
+    Future<bool> Function(Fingerprint parent)? permitsParent, {
+    required bool replay,
   }) async {
-    permitsParent ??= _permitsParent;
     if (_closed) return const Err(ArkFeatureStorageFailure());
     if (_active != null) return const Err(ArkOperationBusyFailure());
     final settled = Completer<void>();
@@ -593,7 +606,9 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
       final filter = permitsParent;
       if (filter == null) return await _replay(desired);
       final split = await _splitByPermission(desired, filter);
-      final replayed = await _replay(split.permitted);
+      final Result<void, ArkFailure> replayed = replay
+          ? await _replay(split.permitted)
+          : const Ok(null);
       // An alarm already programmed for a view that no longer permits it must
       // not fire: cancel it. The ledger row stays, so the foreground can
       // schedule it again once the view permits it.

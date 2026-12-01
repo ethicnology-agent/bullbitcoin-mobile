@@ -82,6 +82,10 @@ final class ArkForegroundRuntime {
   /// The selected account this runtime was opened for.
   ArkAccountId get account => _config.id;
 
+  /// Cancels at once the reminder alarms the owner's permission now refuses.
+  Future<Result<void, ArkFailure>> withdrawRefusedReminders() =>
+      _maintenance.withdrawRefusedReminders();
+
   Future<Result<ArkTransferContext, ArkFailure>> transferContext() async {
     if (!_policy.active) return const Err(ArkServiceUnavailableFailure());
     final selected = await _selection._select();

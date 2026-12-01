@@ -1,10 +1,13 @@
 /// Foreground setup for durable Ark safety reminders and renewal.
 library;
 
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:ark/ark.dart';
 import 'package:ark/ark_setup.dart';
+import 'package:notifications/notifications.dart'
+    show ScheduledNotificationPort;
 import 'package:primitives/primitives.dart';
 
 import 'ark_maintenance_setup.dart';
@@ -55,6 +58,13 @@ final class ArkForegroundMaintenance {
     }
   }
 
+  /// Cancels at once the alarms the owner's permission now refuses, arming
+  /// nothing; see [SqliteArkReminderRepository.withdrawRefused].
+  Future<Result<void, ArkFailure>> withdrawRefusedReminders() async {
+    if (_closing) return const Err(ArkServiceUnavailableFailure());
+    return await _reminders?.withdrawRefused() ?? const Ok(null);
+  }
+
   Future<void> close() async {
     _closing = true;
     try {
@@ -62,6 +72,44 @@ final class ArkForegroundMaintenance {
     } finally {
       await _reminders?.close();
     }
+  }
+}
+
+/// Withdraws, arming nothing, the alarms [permitsParent] now refuses from a
+/// ledger no runtime holds open. A ledger never created has nothing armed.
+/// [notifications] replaces the platform plugin in tests.
+Future<Result<void, ArkFailure>> withdrawRefusedArkReminders({
+  required String path,
+  required Future<bool> Function(Fingerprint parent) permitsParent,
+  ScheduledNotificationPort? notifications,
+}) async {
+  if (!File(path).existsSync()) return const Ok(null);
+  // Nothing is shown, so the copy and channel name are never displayed.
+  const locale = Locale('en');
+  final port =
+      notifications ??
+      switch (await initializeArkNotifications(locale)) {
+        Ok(:final value) => value,
+        Err() => unavailableArkNotifications(),
+      };
+  final copy = arkExpiryCopy(locale);
+  switch (SqliteArkReminderRepository.open(
+    path: path,
+    notifications: port,
+    title: copy.title,
+    body: copy.body,
+    foreground: true,
+    initializeNew: false,
+    permitsParent: permitsParent,
+  )) {
+    case Err(:final failure):
+      return Err(failure);
+    case Ok(:final value):
+      try {
+        return await value.withdrawRefused();
+      } finally {
+        await value.close();
+      }
   }
 }
 
