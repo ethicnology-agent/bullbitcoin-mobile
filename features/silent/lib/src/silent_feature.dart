@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
-import 'package:secrets/storage.dart' show InstallationWideStores;
+import 'package:secrets/storage.dart'
+    show InstallationWideStores, multiViewSupported;
 import 'package:go_router/go_router.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
@@ -35,6 +37,7 @@ final class SilentFeature {
   bool _restartWatchers = false;
   Future<void>? _suspending;
   StreamSubscription<bool>? _installationChanges;
+  bool _installationOff = false;
 
   SilentFeature._(
     this._services,
@@ -44,8 +47,15 @@ final class SilentFeature {
   );
 
   @visibleForTesting
-  SilentFeature.forTesting(GetIt services)
-    : this._(services, '/', (_) => throw UnimplementedError(), const []);
+  SilentFeature.forTesting(
+    GetIt services, {
+    SilentRouteAccess Function(BuildContext)? readRouteAccess,
+  }) : this._(
+         services,
+         '/',
+         readRouteAccess ?? (_) => throw UnimplementedError(),
+         const [],
+       );
 
   static SilentFeature mount({
     required Preferences preferences,
@@ -83,7 +93,7 @@ final class SilentFeature {
         ),
       ]),
     );
-    feature.followInstallation(installation.changes);
+    feature.followInstallation(installation);
     if (startForegroundWatchers) feature.startForegroundWatchers();
     return feature;
   }
@@ -91,36 +101,63 @@ final class SilentFeature {
   @visibleForTesting
   bool get foregroundWatchersStarted => _foregroundWatchers;
 
-  /// Stops a live scan session as soon as [changes] reports the
-  /// installation-wide stores off (R3); the closed gate keeps it from opening
-  /// again.
+  /// Follows the installation-wide stores (R3): when they are off, at mount
+  /// or once [InstallationWideStores.changes] says so, the live scan session
+  /// stops and neither [startForegroundWatchers] nor [resume] restarts it; the
+  /// closed gate keeps the account from opening again.
   @visibleForTesting
-  void followInstallation(Stream<bool> changes) {
-    _installationChanges ??= changes
-        .where((off) => off)
-        .listen((_) => unawaited(suspend()));
+  void followInstallation(InstallationWideStores installation) {
+    _installationChanges ??= installation.changes.listen(_onInstallation);
+    unawaited(
+      installation.off().then((off) {
+        if (off) _onInstallation(true);
+      }),
+    );
+  }
+
+  void _onInstallation(bool off) {
+    if (!off || _installationOff) return;
+    _installationOff = true;
+    unawaited(_stopForInstallation());
+  }
+
+  /// The stop runs unawaited, so its failure is logged here rather than lost.
+  Future<void> _stopForInstallation() async {
+    try {
+      await suspend();
+    } on Object catch (error) {
+      log.warning(
+        'Silent session did not stop when the stores turned off',
+        error: error.runtimeType,
+      );
+    }
   }
 
   void startForegroundWatchers() {
-    if (_foregroundWatchers) return;
+    if (_foregroundWatchers || _installationOff) return;
     SilentGraph.startForegroundWatchers(_services);
     _foregroundWatchers = true;
   }
 
   Silent get silent => _services<SilentCapability>();
 
-  /// Reads the setup through the feature gate on each Silent Payments path,
-  /// so a gate closed during the session (R3) is never answered from a cache.
+  /// Leaves Silent Payments paths while the installation-wide stores are off
+  /// (R3). A build with multiple views then reads the setup through the gate
+  /// on each path, never from a cache; any other build keeps the synchronous
+  /// view it always used.
   Future<String?> redirect(BuildContext context, String path) async {
     if (!isSpPath(path)) return null;
     final access = _readRouteAccess(context);
-    final setUp = switch (await _services<SilentCapability>().isSetUp()) {
-      Ok(:final value) => value,
-      Err() => false,
-    };
     if (await _services<InstallationWideStores>().off()) {
       return _walletHomePath;
     }
+    final silent = _services<SilentCapability>();
+    final setUp = multiViewSupported
+        ? switch (await silent.isSetUp()) {
+            Ok(:final value) => value,
+            Err() => false,
+          }
+        : silent.isSetUpNow;
     return spRedirect(
       path,
       environment: access.environment,
@@ -170,6 +207,7 @@ final class SilentFeature {
   /// Does nothing until the stop is confirmed, or after a failed stop.
   void resume() {
     if (!_suspended || _suspending != null || _stopFailed) return;
+    if (_installationOff) return;
     _suspended = false;
     _services<BwkSpAccountRepository>().endTeardown();
     if (_restartWatchers) startForegroundWatchers();
