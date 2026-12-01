@@ -56,6 +56,9 @@ void main() {
     final wallets = _NoWallet();
     return (
       RecoverBullFacade(
+        CheckRecoverBullAvailableUsecase(
+          opened.inventory.installationWideStores,
+        ),
         CreateVaultUsecase(vaults, wallets),
         TestVaultUsecase(vaults, wallets),
         RestoreVaultUsecase(vaults, wallets),
@@ -66,10 +69,6 @@ void main() {
         null,
         null,
         null,
-        null,
-        CheckRecoverBullAvailableUsecase(
-          opened.inventory.installationWideStores,
-        ),
       ),
       wallets,
     );

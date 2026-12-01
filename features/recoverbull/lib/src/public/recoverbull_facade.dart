@@ -37,10 +37,11 @@ final class RecoverBullFacade {
   )?
   _backupProjection;
   final Future<Result<bool, RecoverBullFailure>> Function()? _backupWarning;
-  final CheckRecoverBullAvailableUsecase? _available;
+  final CheckRecoverBullAvailableUsecase _available;
 
   @internal
   const RecoverBullFacade(
+    this._available,
     this._create,
     this._test,
     this._restore, [
@@ -52,13 +53,12 @@ final class RecoverBullFacade {
     this._recoverServer,
     this._backupProjection,
     this._backupWarning,
-    this._available,
   ]);
 
   /// Whether RecoverBull may run now: false while a PIN protects a build with
   /// multiple views (R3). Every operation below decides again and refuses with
   /// [RecoverBullUnavailableFailure].
-  Future<bool> available() async => await _available?.execute() ?? true;
+  Future<bool> available() => _available.execute();
 
   Future<Result<T, RecoverBullFailure>> _admitted<T>(
     Future<Result<T, RecoverBullFailure>> Function() operation,

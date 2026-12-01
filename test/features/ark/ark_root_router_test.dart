@@ -276,6 +276,7 @@ void main() {
         },
       );
       final recovery = RecoverBullFeature.create(
+        installationWideStores: const FixedInstallationWideStores(),
         secrets: Secrets(
           authority: unlockedSessionAuthority(),
           scratchDirectory: () async => directory.path,

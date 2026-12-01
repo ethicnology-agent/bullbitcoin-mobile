@@ -22,6 +22,7 @@ import 'package:convert/convert.dart' as convert;
 import 'package:recoverbull/recoverbull.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/src/domain/usecases/check_recoverbull_available_usecase.dart';
 
 class _Wallets implements RecoverBullWalletPort {
   VaultContext? current;
@@ -275,6 +276,7 @@ void main() {
   test('facade forwards passphrase to inspection and restoration', () async {
     final wallets = _Wallets(context);
     final facade = RecoverBullFacade(
+      const CheckRecoverBullAvailableUsecase(FixedInstallationWideStores()),
       CreateVaultUsecase(repository, wallets),
       TestVaultUsecase(repository, wallets),
       RestoreVaultUsecase(repository, wallets),

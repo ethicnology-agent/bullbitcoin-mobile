@@ -68,6 +68,7 @@ final class RecoverBullFeature {
     final vaults = SecretsVaultRepository(secrets);
     return RecoverBullFeature._(
       RecoverBullFacade(
+        CheckRecoverBullAvailableUsecase(installationWideStores),
         CreateVaultUsecase(vaults, wallets),
         TestVaultUsecase(vaults, wallets),
         RestoreVaultUsecase(vaults, wallets),
@@ -86,7 +87,6 @@ final class RecoverBullFeature {
               (regtest ? regtestBackups : normalBackups).read(id),
           status: runtime.readStatus.execute,
         ).execute,
-        CheckRecoverBullAvailableUsecase(installationWideStores),
       ),
       runtime,
     );
@@ -160,10 +160,12 @@ final class RecoverBullFeature {
   factory RecoverBullFeature.create({
     required Secrets secrets,
     required RecoverBullWalletPort wallets,
+    required InstallationWideStores installationWideStores,
   }) {
     final vaults = SecretsVaultRepository(secrets);
     return RecoverBullFeature._(
       RecoverBullFacade(
+        CheckRecoverBullAvailableUsecase(installationWideStores),
         CreateVaultUsecase(vaults, wallets),
         TestVaultUsecase(vaults, wallets),
         RestoreVaultUsecase(vaults, wallets),

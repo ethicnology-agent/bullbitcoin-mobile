@@ -31,6 +31,7 @@ void main() {
     repository = SecretsVaultRepository(secrets);
     wallets = _Wallets(context);
     facade = RecoverBullFeature.create(
+      installationWideStores: const FixedInstallationWideStores(),
       secrets: secrets,
       wallets: wallets,
     ).facade;
