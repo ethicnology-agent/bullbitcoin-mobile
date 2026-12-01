@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/export_labels_to_file_usecase.dart';
 import '../label_editor_l10n.dart';
 
-class Bip329LabelsPage extends StatelessWidget {
+class Bip329LabelsPage extends StatefulWidget {
   final ExportLabelsToFileUsecase exportLabels;
   final ImportLabelsFromFileUsecase importLabels;
 
@@ -31,11 +31,19 @@ class Bip329LabelsPage extends StatelessWidget {
   });
 
   @override
+  State<Bip329LabelsPage> createState() => _Bip329LabelsPageState();
+}
+
+class _Bip329LabelsPageState extends State<Bip329LabelsPage> {
+  /// The export entry stays hidden until the answer is known to be yes.
+  late final Future<bool> _exportAvailable = widget.exportLabels.available();
+
+  @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) => Bip329LabelsCubit(
-        exportLabelsUsecase: exportLabels,
-        importLabelsFromFileUsecase: importLabels,
+        exportLabelsUsecase: widget.exportLabels,
+        importLabelsFromFileUsecase: widget.importLabels,
       ),
       child: Scaffold(
         appBar: AppBar(
@@ -134,17 +142,27 @@ class Bip329LabelsPage extends StatelessWidget {
                       iconData: Icons.file_upload,
                       iconFirst: true,
                     ),
-                    const Gap(12),
-                    BullButton.secondary(
-                      label: context.labelLoc.bip329LabelsExportButton,
-                      onPressed: (isLoading)
-                          ? null
-                          : () async {
-                              if (isLoading) return;
-                              await cubit.exportLabels(LabelFormat.bip329);
-                            },
-                      iconData: Icons.file_download,
-                      iconFirst: true,
+                    FutureBuilder<bool>(
+                      future: _exportAvailable,
+                      builder: (context, available) => available.data == true
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: BullButton.secondary(
+                                label:
+                                    context.labelLoc.bip329LabelsExportButton,
+                                onPressed: (isLoading)
+                                    ? null
+                                    : () async {
+                                        if (isLoading) return;
+                                        await cubit.exportLabels(
+                                          LabelFormat.bip329,
+                                        );
+                                      },
+                                iconData: Icons.file_download,
+                                iconFirst: true,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                     const Gap(20),
                   ],

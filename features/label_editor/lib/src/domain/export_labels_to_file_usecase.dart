@@ -13,6 +13,9 @@ class ExportLabelsToFileUsecase {
 
   ExportLabelsToFileUsecase({required this._labels, required this._fileSystem});
 
+  /// Whether the export entry may be offered. [execute] decides again.
+  Future<bool> available() => _labels.exportAvailable();
+
   @useResult
   Future<Result<bool, LabelFailure>> execute(LabelFormat format) async {
     final String content;
