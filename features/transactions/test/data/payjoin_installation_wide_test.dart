@@ -24,14 +24,32 @@ void main() {
   late Directory directory;
   late _MockLifecycle lifecycle;
   late _MockPolicy policy;
+  late _MockSender sender;
+
+  setUpAll(
+    () => registerFallbackValue(
+      StartPayjoinSender(
+        walletId: 'fallback',
+        network: BitcoinNetwork.mainnet,
+        bip21Uri: 'bitcoin:fallback',
+        unsignedOriginalPsbt: 'unused',
+        amount: Sats.fromInt(1),
+        feeRate: FeeRate(1),
+      ),
+    ),
+  );
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('payjoin-r3-');
     lifecycle = _MockLifecycle();
     policy = _MockPolicy();
+    sender = _MockSender();
+    when(() => sender.start(any())).thenAnswer(
+      (_) async => const Err(PayjoinProtocolRejectedFailure('stub')),
+    );
     when(() => lifecycle.payjoin).thenReturn(
       Payjoin(
-        sender: _MockSender(),
+        sender: sender,
         receiver: _MockReceiver(),
         sessions: _MockSessions(),
         policy: policy,
@@ -95,6 +113,7 @@ void main() {
       expect(loaded, isA<Ok<PayjoinPolicy, PayjoinFailure>>());
       expect(resumed, isA<Ok<void, PayjoinFailure>>());
       verify(() => policy.load()).called(1);
+      verify(() => sender.start(any())).called(1);
     }
   });
 
