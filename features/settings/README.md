@@ -9,3 +9,4 @@
 - `swaps` supplies pending transfers and orders. A failed read is not proof that deleting a wallet is safe.
 - `bull_ark` supplies the published Settings UI.
 - `wallet_import` supplies typed import navigation, `send` supplies signed-transaction navigation, and `receive` supplies the Payjoin disclosure widget. The app's route composition is described in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+- `views` supplies the typed Mirage navigation, its title and the one predicate that opens it (a build with views, a superuser, developer mode), shared with the Mirage route gate.

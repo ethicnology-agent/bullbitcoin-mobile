@@ -106,6 +106,7 @@ flowchart TD
   pkg_settings --> pkg_silent
   pkg_settings --> pkg_swap_feature
   pkg_settings --> pkg_transactions
+  pkg_settings --> pkg_views
   pkg_settings --> pkg_wallet_import
   pkg_startup --> pkg_access
   pkg_startup --> pkg_bull_logs

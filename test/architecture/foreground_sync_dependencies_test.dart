@@ -28,6 +28,8 @@ import 'package:path/path.dart' as p;
 // Settings consumes Receive's disclaimer and typed Wallet Import navigation.
 // Wallet details read device associations through Signers' public storage API.
 // Wallet Import owns mnemonic input and scanning.
+// Settings opens Mirage through the views member's typed navigation and the
+// predicate it shares with the Mirage route gate (2026-12-01).
 const _allowedTargets = <String, String>{
   'address_view': 'label_editor scanning silent',
   'ark': 'address_view scanning',
@@ -41,7 +43,7 @@ const _allowedTargets = <String, String>{
   'receive': 'address_view label_editor signers transactions',
   'scanning': 'signers',
   'send': 'address_view ark coins fees label_editor receive scanning signers silent transactions',
-  'settings': 'access address_view all_seed_view ark backups bip85 bitcoin_price bull_exchange fees label_editor network receive recoverbull send signers silent swap transactions wallet_import',
+  'settings': 'access address_view all_seed_view ark backups bip85 bitcoin_price bull_exchange fees label_editor network receive recoverbull send signers silent swap transactions views wallet_import',
   'startup': 'access logs mnemonic_entry recoverbull',
   'swap': 'address_view ark coins fees receive send signers transactions',
   'transactions': 'bitcoin_price label_editor',

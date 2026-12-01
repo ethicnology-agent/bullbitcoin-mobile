@@ -28,6 +28,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:views/views.dart' show ViewsRouteData;
 import 'package:bull_ui/bull_ui.dart' show BullSettingsEntryItem;
 
 import '../settings_menu.dart';
@@ -59,6 +60,7 @@ enum SettingsItemId {
   seedViewer,
   bip85,
   sp,
+  mirage,
   language,
   theme,
   currency,
@@ -654,6 +656,27 @@ List<SettingsItem> buildSettingsItems({
         icon: isSpWalletSetup ? Icons.currency_bitcoin : Icons.science,
         open: (context) =>
             SilentNavigation.openSettings(context, isSetUp: isSpWalletSetup),
+        isSuperuser: true,
+      ),
+    if (ViewsRouteData.isOpenTo((
+      isSuperuser: isSuperuser,
+      isDevModeEnabled: isDevModeEnabled,
+    )))
+      SettingsItem(
+        id: SettingsItemId.mirage,
+        section: SettingsItemSection.wallet,
+        title: ViewsRouteData.title(localization.localeName),
+        path: path(
+          SettingsItemSection.wallet,
+          ViewsRouteData.title(localization.localeName),
+        ),
+        icon: Icons.layers_outlined,
+        open: const ViewsRouteData().push,
+        keywords: _keywords(
+          localization.settingsSearchMirageKeywords,
+          english.settingsSearchMirageKeywords,
+          [ViewsRouteData.title(english.localeName)],
+        ),
         isSuperuser: true,
       ),
     SettingsItem(

@@ -6,6 +6,7 @@ import 'package:settings/generated/l10n/settings_localizations_en.dart';
 import 'package:settings/generated/l10n/settings_localizations_fr.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 
 import 'search_registry.dart';
 
@@ -407,7 +408,11 @@ void main() {
         ids.addAll(unique);
       }
 
-      expect(ids, SettingsItemId.values.toSet());
+      expect(ids, {
+        for (final id in SettingsItemId.values)
+          // Mirage exists only in a build compiled with views.
+          if (id != SettingsItemId.mirage || multiViewSupported) id,
+      });
     });
   });
 }

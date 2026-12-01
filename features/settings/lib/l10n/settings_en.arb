@@ -703,5 +703,9 @@
   "errorReportingConsentTitle": "Send error reports",
   "@errorReportingConsentTitle": {},
   "errorReportingConsentDescription": "Send anonymized error reports and diagnostic logs to help fix issues.",
-  "@errorReportingConsentDescription": {}
+  "@errorReportingConsentDescription": {},
+  "settingsSearchMirageKeywords": "views|multiple views|switch view|decoy",
+  "@settingsSearchMirageKeywords": {
+    "description": "Pipe-separated search aliases for Mirage, the developer screen of the views. Search metadata; not displayed."
+  }
 }

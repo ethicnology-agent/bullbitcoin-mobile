@@ -160,5 +160,6 @@
   "permissionsTitle": "Permissões",
   "settingsSearchPermissionsKeywords": "notificações|tarefas em segundo plano|bateria|alertas",
   "errorReportingConsentTitle": "Enviar relatórios de erros",
-  "errorReportingConsentDescription": "Envie relatórios de erros e registos de diagnóstico anonimizados para ajudar a corrigir problemas."
+  "errorReportingConsentDescription": "Envie relatórios de erros e registos de diagnóstico anonimizados para ajudar a corrigir problemas.",
+  "settingsSearchMirageKeywords": "vistas|várias vistas|mudar de vista|isco"
 }
