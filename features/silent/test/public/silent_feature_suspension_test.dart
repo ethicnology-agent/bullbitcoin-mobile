@@ -158,6 +158,23 @@ void main() {
       expect(feature.foregroundWatchersStarted, isFalse);
     });
 
+    test('turning them back on lets the session resume', () async {
+      final stores = _Stores();
+      addTearDown(stores.controller.close);
+      feature.followInstallation(stores);
+      stores.controller.add(true);
+      await _settle();
+      expect(account.depth, 1);
+
+      account.stop.complete(const Ok(null));
+      stores.controller.add(false);
+      await _settle();
+
+      expect(account.depth, 0, reason: 'the account may open again');
+      expect((tip.starts, reconnect.starts), (2, 2));
+      expect(feature.foregroundWatchersStarted, isTrue);
+    });
+
     test('stores already off at mount stop the session at once', () async {
       final stores = _Stores(off: true);
       addTearDown(stores.controller.close);
