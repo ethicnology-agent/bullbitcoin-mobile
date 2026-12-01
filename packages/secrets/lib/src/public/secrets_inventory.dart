@@ -92,7 +92,7 @@ final class SecretsInventory implements WalletInventory {
   );
   var _session = 0;
   Future<void>? _pendingDrain;
-  final _backgroundVetoChanges = StreamController<void>.broadcast();
+  final _backgroundVetoChanges = StreamController<bool>.broadcast();
 
   /// The views opened by the authentications of the live session. Empty while
   /// locked. [_epoch] changes at every lock, so an [OpenedViews] kept across a
@@ -411,15 +411,16 @@ final class SecretsInventory implements WalletInventory {
         ),
       );
 
-  /// Fires after a credential may have been created or removed, in a build
-  /// with multiple views: the locked background veto
-  /// ([BackgroundWalletDescriptors.backgroundVetoed]) may have changed, so an
-  /// owner of alarms armed while it did not hold withdraws them now instead of
-  /// at the next background run. A build without multiple views never fires.
-  Stream<void> get backgroundVetoChanges => _backgroundVetoChanges.stream;
+  /// The locked background veto ([BackgroundWalletDescriptors.backgroundVetoed])
+  /// read again after every credential command, in a build with multiple
+  /// views: when it holds, an owner of alarms or notices made while it did not
+  /// withdraws them now instead of at the next background run. A build without
+  /// multiple views never fires.
+  Stream<bool> get backgroundVetoChanges => _backgroundVetoChanges.stream;
 
   /// Runs a credential command and signals the veto afterwards, whatever its
-  /// result: a command reported failed may still have committed.
+  /// result: a command reported failed may still have committed, so the veto
+  /// is read again rather than inferred.
   Future<Result<void, SecretFailure>> _changingCredential(
     Future<Result<void, SecretFailure>> Function() command,
   ) async {
@@ -427,7 +428,10 @@ final class SecretsInventory implements WalletInventory {
       return await command();
     } finally {
       if (multiViewSupported && !_backgroundVetoChanges.isClosed) {
-        _backgroundVetoChanges.add(null);
+        final vetoed = await lockedBackgroundVetoed(_store.database);
+        if (!_backgroundVetoChanges.isClosed) {
+          _backgroundVetoChanges.add(vetoed);
+        }
       }
     }
   }
