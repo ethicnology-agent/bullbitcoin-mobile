@@ -47,6 +47,10 @@ import 'package:transactions/src/domain/usecases/read_transaction_payment_animat
 import 'package:transactions/src/domain/usecases/watch_settlement_transaction_usecase.dart';
 import 'package:file_system/file_system.dart';
 import 'package:get_it/get_it.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
+
+import 'domain/usecases/check_swap_opened_usecase.dart';
+
 import 'package:bull_payjoin/bull_payjoin.dart';
 
 class TransactionsLocator {
@@ -99,7 +103,12 @@ class TransactionsLocator {
     );
   }
 
-  static void registerUsecases(GetIt locator) {
+  static void registerUsecases(
+    GetIt locator, {
+    required WalletInventory inventory,
+    required InstallationWideStores installation,
+  }) {
+    final opened = CheckSwapOpenedUsecase(inventory, installation);
     locator.registerFactory<GetPayjoinByIdUsecase>(
       () => GetPayjoinByIdUsecase(locator<PayjoinSessions>()),
     );
@@ -119,10 +128,10 @@ class TransactionsLocator {
       ),
     );
     locator.registerFactory<GetTransactionSwapUsecase>(
-      () => GetTransactionSwapUsecase(locator<GetSwapUsecase>()),
+      () => GetTransactionSwapUsecase(locator<GetSwapUsecase>(), opened),
     );
     locator.registerFactory<WatchTransactionSwapUsecase>(
-      () => WatchTransactionSwapUsecase(locator<WatchSwapUsecase>()),
+      () => WatchTransactionSwapUsecase(locator<WatchSwapUsecase>(), opened),
     );
     locator.registerFactory<GetTransactionOrderUsecase>(
       () => GetTransactionOrderUsecase(

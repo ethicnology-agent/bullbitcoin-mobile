@@ -3,6 +3,8 @@ import 'package:primitives/primitives.dart';
 import 'package:transactions/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/storage.dart';
 
 /// The failure an [Err] carries, typed by the [Result]; an [Ok] fails the test.
 F _failureOf<T, F extends Failure>(Result<T, F> result) => switch (result) {
@@ -19,6 +21,17 @@ T _valueOf<T, F extends Failure>(Result<T, F> result) => switch (result) {
 class _MockGetSwapUsecase extends Mock implements GetSwapUsecase {}
 
 class _MockWatchSwapUsecase extends Mock implements WatchSwapUsecase {}
+
+class _MockInventory extends Mock implements WalletInventory {}
+
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
+}
+
+final _shown = CheckSwapOpenedUsecase(_MockInventory(), const _StoresOn());
 
 Swap _swap() => Swap.lnReceive(
   id: 'swap-1',
@@ -38,7 +51,7 @@ void main() {
 
     setUp(() {
       getSwap = _MockGetSwapUsecase();
-      usecase = GetTransactionSwapUsecase(getSwap);
+      usecase = GetTransactionSwapUsecase(getSwap, _shown);
     });
 
     test('forwards the swap on success', () async {
@@ -72,7 +85,7 @@ void main() {
 
     setUp(() {
       watchSwap = _MockWatchSwapUsecase();
-      usecase = WatchTransactionSwapUsecase(watchSwap);
+      usecase = WatchTransactionSwapUsecase(watchSwap, _shown);
     });
 
     test('wraps each event in Ok', () async {

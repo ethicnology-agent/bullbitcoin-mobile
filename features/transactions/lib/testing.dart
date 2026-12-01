@@ -31,6 +31,7 @@ export 'src/domain/usecases/get_transaction_order_swap_usecase.dart';
 export 'src/domain/usecases/get_transaction_order_swaps_usecase.dart';
 export 'src/domain/usecases/get_transaction_order_usecase.dart';
 export 'src/domain/usecases/get_transaction_swap_usecase.dart';
+export 'src/domain/usecases/check_swap_opened_usecase.dart';
 export 'src/domain/usecases/get_transaction_wallet_usecase.dart';
 export 'src/domain/usecases/get_transactions_by_tx_id_usecase.dart';
 export 'src/domain/usecases/get_transactions_usecase.dart';

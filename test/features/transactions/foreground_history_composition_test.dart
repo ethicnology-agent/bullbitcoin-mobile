@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:get_it/get_it.dart';
 import 'package:labels/labels.dart';
 import 'package:mocktail/mocktail.dart';
@@ -83,6 +84,7 @@ void main() {
     TransactionsFeature.mount(
       services,
       inventory: inventory,
+      installation: const _StoresOn(),
       loadWallet: (requested) async {
         reads.add('history');
         expect(requested, key);
@@ -169,4 +171,11 @@ void main() {
       expect(rows.join('\n'), isNot(contains('Wallet read failed')));
     });
   }
+}
+
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
 }

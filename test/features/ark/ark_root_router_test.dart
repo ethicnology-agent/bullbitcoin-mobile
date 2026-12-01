@@ -474,6 +474,7 @@ void main() {
         TransactionsFeature.mount(
           transactionServices,
           inventory: inventoryFixture.inventory,
+          installation: inventoryFixture.inventory.installationWideStores,
           loadWallet: (_) =>
               throw StateError('Unexpected transaction history read'),
           findDescriptor: (_) => throw StateError('Unexpected descriptor read'),

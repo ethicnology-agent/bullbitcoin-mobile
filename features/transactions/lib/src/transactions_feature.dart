@@ -2,6 +2,7 @@ import 'package:exchange/exchange.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:go_router/go_router.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
@@ -36,6 +37,7 @@ final class TransactionsFeature {
   static TransactionsFeature mount(
     GetIt services, {
     required WalletInventory inventory,
+    required InstallationWideStores installation,
     required Future<Result<Wallet, SyncFailure>> Function(WalletKey) loadWallet,
     required Future<Result<PublicWalletDescriptor, SyncFailure>> Function(
       WalletKey,
@@ -61,7 +63,11 @@ final class TransactionsFeature {
       events: events,
     );
     TransactionsLocator.registerAdapters(services);
-    TransactionsLocator.registerUsecases(services);
+    TransactionsLocator.registerUsecases(
+      services,
+      inventory: inventory,
+      installation: installation,
+    );
     TransactionsLocator.registerBlocs(
       services,
       events,

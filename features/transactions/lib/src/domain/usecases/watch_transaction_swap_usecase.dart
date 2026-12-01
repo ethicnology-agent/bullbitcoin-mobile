@@ -3,6 +3,8 @@ import 'package:primitives/primitives.dart';
 import 'package:transactions/src/domain/transaction_failure.dart';
 import 'package:bull_logger/bull_logger.dart';
 
+import 'check_swap_opened_usecase.dart';
+
 /// Watches the swap behind a transaction.
 ///
 /// Emits a `Result` per event rather than throwing, so a watcher failure is a
@@ -10,12 +12,19 @@ import 'package:bull_logger/bull_logger.dart';
 /// can throw on subscribe and into the stream; the `await for` covers both.
 class WatchTransactionSwapUsecase {
   final WatchSwapUsecase _watchSwapUsecase;
+  final CheckSwapOpenedUsecase _opened;
 
-  const WatchTransactionSwapUsecase(this._watchSwapUsecase);
+  const WatchTransactionSwapUsecase(this._watchSwapUsecase, this._opened);
 
   Stream<Result<Swap, TransactionFailure>> execute(String swapId) async* {
     try {
       await for (final swap in _watchSwapUsecase.execute(swapId)) {
+        if (!await _opened.execute(swap)) {
+          yield const Err(
+            TransactionSwapUnavailableFailure('swap outside the opened views'),
+          );
+          return;
+        }
         yield Ok(swap);
       }
     } catch (e, st) {
