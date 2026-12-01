@@ -12,7 +12,8 @@ import 'package:views/src/presentation/views_cubit.dart';
 import 'package:views/src/ui/backup_check_screen.dart';
 import 'package:views/src/ui/view_switcher.dart';
 import 'package:views/src/ui/views_host.dart';
-import 'package:views/src/views_feature.dart' show mirageScreen, viewsCubit;
+import 'package:views/src/views_feature.dart'
+    show mirageScreen, viewsCubit, viewsRedirect;
 import 'package:views/views.dart';
 
 import 'support/fake_views_port.dart';
@@ -470,6 +471,57 @@ void main() {
     );
     expect(header.flagsCollection.isHeader, isTrue);
     semantics.dispose();
+  });
+
+  test('Mirage opens only with the gate, to a superuser in developer mode', () {
+    for (final gate in [false, true]) {
+      for (final superuser in [false, true]) {
+        for (final devMode in [false, true]) {
+          final access = (isSuperuser: superuser, isDevModeEnabled: devMode);
+          expect(
+            ViewsRouteData.isOpenTo(access, gate: gate),
+            gate && superuser && devMode,
+            reason: 'gate $gate, superuser $superuser, dev mode $devMode',
+          );
+          expect(
+            viewsRedirect(access, gate: gate, gateClosedRedirectPath: '/'),
+            gate && superuser && devMode ? isNull : '/',
+          );
+        }
+      }
+    }
+    expect(ViewsRouteData.title('en'), 'Mirage');
+    expect(ViewsRouteData.title('pt_BR'), 'Mirage');
+  });
+
+  testWidgets('the switcher draws its label and icon in the given colour', (
+    tester,
+  ) async {
+    port.views = [...port.views, _secondView];
+    final feature = ViewsFeature.forPort(
+      port,
+      enabled: true,
+      readRouteAccess: _open,
+    );
+    late Color onHeader;
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: Builder(
+            builder: (context) {
+              onHeader = context.appColors.onPrimary;
+              return feature.switcher(color: onHeader);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('All wallets')).style?.color,
+      onHeader,
+    );
+    expect(tester.widget<Icon>(find.byIcon(Icons.expand_more)).color, onHeader);
   });
 
   test('a closed gate contributes no route and no widget', () {

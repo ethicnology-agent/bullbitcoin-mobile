@@ -12,7 +12,9 @@ Layers: `ui → presentation (cubits) → domain/usecases → ViewsPort ← data
 
 The backup test flow (`BackupsNavigation.open`) chooses the seed it tests and cannot be pointed at a fingerprint, so the backup check lists the seeds the inventory reports and offers one "Test your backups" action, then reads the list again.
 
-Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them), and the entries in Settings and on the home screen. They arrive with the activation.
+Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them).
+
+Consumers reach Mirage through `package:views/views.dart`: `ViewsRouteData` pushes the route, names it and holds `isOpenTo`, the predicate the route gate and the Settings entry share. The shell puts `ViewsFeature.switcher` in the title row of the home header, and only in a build with views.
 
 Run the gate-open suite with `make secrets-multiview-test`: it covers the route gate and `SecretsViewsPort` over a real inventory file.
 

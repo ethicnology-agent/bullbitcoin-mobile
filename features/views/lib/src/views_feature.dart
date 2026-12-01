@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
-import 'package:secrets/storage.dart' show SecretsInventory;
+import 'package:secrets/storage.dart' show SecretsInventory, multiViewSupported;
 
 import 'data/secrets_views_port.dart';
 import 'domain/usecases/activate_view_usecase.dart';
@@ -23,6 +23,7 @@ import 'ui/create_view_flow.dart';
 import 'ui/mirage_screen.dart';
 import 'ui/view_switcher.dart';
 import 'ui/views_host.dart';
+import 'views_l10n.dart';
 
 /// The typed route of Mirage, the list of views.
 final class ViewsRouteData {
@@ -32,6 +33,18 @@ final class ViewsRouteData {
   static const path = '/views';
 
   Future<void> push(BuildContext context) => context.pushNamed<void>(name);
+
+  /// Whether Mirage opens for [access]: only in a build compiled with views
+  /// ([gate], `BULL_MULTI_VIEW`), to a superuser with developer mode on. The
+  /// route and every entry to it read this one predicate.
+  static bool isOpenTo(
+    ViewsRouteAccess access, {
+    bool gate = multiViewSupported,
+  }) => gate && access.isSuperuser && access.isDevModeEnabled;
+
+  /// The name of Mirage in [localeName], for an entry that opens it.
+  static String title(String localeName) =>
+      viewsCopy(localeName).viewsMirageTitle;
 }
 
 /// What the route gate reads at each navigation: Mirage is a developer tool,
@@ -101,6 +114,7 @@ final class ViewsFeature {
               path: ViewsRouteData.path,
               redirect: (context, state) => viewsRedirect(
                 readRouteAccess(context),
+                gate: enabled,
                 gateClosedRedirectPath: gateClosedRedirectPath,
               ),
               builder: (context, state) => BlocProvider(
@@ -117,13 +131,15 @@ final class ViewsFeature {
     return ViewsFeature._(enabled, port, routes);
   }
 
-  /// The switcher of the view in use; empty while the gate is closed.
-  Widget switcher() {
+  /// The switcher of the view in use, its label and icon drawn in [color],
+  /// the theme token of the surface it sits on; empty while the gate is
+  /// closed.
+  Widget switcher({Color? color}) {
     final port = _port;
     if (!enabled || port == null) return const SizedBox.shrink();
     return BlocProvider(
       create: (_) => viewsCubit(port, loadWallets: false),
-      child: const ViewSwitcher(),
+      child: ViewSwitcher(color: color),
     );
   }
 }
@@ -135,10 +151,10 @@ Future<void> _noBackUp(BuildContext context) async {}
 @visibleForTesting
 String? viewsRedirect(
   ViewsRouteAccess access, {
+  required bool gate,
   required String gateClosedRedirectPath,
-}) => access.isSuperuser && access.isDevModeEnabled
-    ? null
-    : gateClosedRedirectPath;
+}) =>
+    ViewsRouteData.isOpenTo(access, gate: gate) ? null : gateClosedRedirectPath;
 
 /// The Mirage screen over [port], opening the creation flow on its own
 /// route. Its [ViewsCubit] comes from the enclosing provider.

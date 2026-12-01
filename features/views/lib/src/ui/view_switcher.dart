@@ -11,7 +11,10 @@ import 'views_chrome.dart';
 /// The view in use, as a button that opens the list of the views this session
 /// opened. It draws nothing when only one view is open.
 final class ViewSwitcher extends StatelessWidget {
-  const ViewSwitcher({super.key});
+  /// The colour of the label and icon; the text colour of the theme if null.
+  final Color? color;
+
+  const ViewSwitcher({super.key, this.color});
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ViewsCubit, ViewsState>(
@@ -41,10 +44,10 @@ final class ViewSwitcher extends StatelessWidget {
                     child: Text(
                       current ?? l10n.viewSwitchTitle,
                       overflow: TextOverflow.ellipsis,
-                      style: context.bullType.body,
+                      style: context.bullType.body.copyWith(color: color),
                     ),
                   ),
-                  const Icon(Icons.expand_more),
+                  Icon(Icons.expand_more, color: color),
                 ],
               ),
             ),

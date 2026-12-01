@@ -2,3 +2,4 @@
 library;
 
 export 'generated/l10n/views_localizations.dart' show ViewsLocalizations;
+export 'src/views_feature.dart' show ViewsRouteAccess, ViewsRouteData;
