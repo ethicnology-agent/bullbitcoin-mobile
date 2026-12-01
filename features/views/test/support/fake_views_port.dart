@@ -21,6 +21,9 @@ final class FakeViewsPort implements ViewsPort {
   /// Answers the next command with this failure, then forgets it.
   ViewsFailure? refuseNext;
 
+  /// While set, [activate] waits for it before answering.
+  Completer<void>? holdActivation;
+
   /// What [unbackedFor] answers.
   List<Fingerprint> unbacked = const [];
 
@@ -95,6 +98,7 @@ final class FakeViewsPort implements ViewsPort {
   @override
   Future<Result<void, ViewsFailure>> activate(ViewId id) async {
     final result = _answer('activate:${id.value}', null);
+    await holdActivation?.future;
     if (result is Ok) active = id;
     return result;
   }

@@ -458,6 +458,8 @@ void main() {
         isButton: true,
         hasTapAction: true,
         hasSelectedState: true,
+        hasEnabledState: true,
+        isEnabled: true,
       ),
     );
     await tester.pumpWidget(const SizedBox.shrink());
