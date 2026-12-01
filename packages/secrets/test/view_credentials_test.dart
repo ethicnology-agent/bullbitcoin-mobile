@@ -96,6 +96,21 @@ void _suite() {
       expect(ok(await inventory.isProtected()), isFalse);
     }
 
+    test('the preflight judges only seeds of the view in use', () async {
+      final work = present(inventory.openedViews).views
+          .singleWhere((v) => v.name == 'Work');
+      ok(await present(inventory.openedViews).activate(work.id));
+      final refused = await administration().unbackedFor(
+        secrets: {seed},
+        withPin: true,
+      );
+      expect(
+        (refused as Err).failure,
+        isA<SecretNotFoundFailure>(),
+        reason: 'a seed of another view is reported as absent',
+      );
+    });
+
     test('the preflight names every seed a first PIN would protect, and none '
         'without a PIN', () async {
       expect(ok(await administration().unbackedFor(withPin: true)), [seed]);
