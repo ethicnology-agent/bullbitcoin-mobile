@@ -349,6 +349,66 @@ void main() {
     },
   );
 
+  test('a legacy PIN replaces the verifier of the credential the view uses, '
+      'keeping the greater counter and leaving no other row', () async {
+    _createSource(source);
+    await admitBeforeCatalog(OwnerOrigin.legacy);
+    final runtimeAdmission = await runtime();
+    try {
+      final opened = await InventoryStore.open(
+        destination,
+        runtimeAdmission,
+        existing: true,
+      );
+      final store = (opened as Ok<InventoryStore, DatabaseOpenFailure>).value;
+      await store.database.customStatement(
+        'INSERT INTO credentials (id, scheme, salt, params, verifier, '
+        "failed_attempts) VALUES ('credential-live', 'argon2id-v19', "
+        "zeroblob(16), 'm=65536,t=3,p=4', zeroblob(32), 3)",
+      );
+      await store.database.customStatement(
+        "UPDATE views SET credential_id = 'credential-live'",
+      );
+      await store.close();
+
+      final pin = Random.secure().nextInt(100000000).toString().padLeft(8, '0');
+      final keychain = OwnerKeychain();
+      _expectOk(await keychain.write(OwnerKey.pin, pin));
+      _expectOk(await keychain.write(OwnerKey.attempts, '2'));
+      final inventory = (await SecretsInventory.open(
+        authority: SessionAuthority(),
+        file: destination,
+        admission: runtimeAdmission,
+      ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
+      expect(
+        (await inventory.accessStatus()).fold(
+          (v) => v.failedAttempts,
+          (_) => -1,
+        ),
+        3,
+      );
+      expect(
+        (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
+        isTrue,
+      );
+      await inventory.close();
+
+      final reread = await InventoryStore.open(
+        destination,
+        runtimeAdmission,
+        existing: true,
+      );
+      final check = (reread as Ok<InventoryStore, DatabaseOpenFailure>).value;
+      final rows = await check.database
+          .customSelect('SELECT id FROM credentials')
+          .get();
+      await check.close();
+      expect(rows.map((row) => row.read<String>('id')), ['credential-live']);
+    } finally {
+      await runtimeAdmission.close();
+    }
+  });
+
   test('a prior fresh admission picks up a PIN and a later cooldown', () async {
     await admitBeforeCatalog(OwnerOrigin.fresh);
     final keychain = OwnerKeychain();
