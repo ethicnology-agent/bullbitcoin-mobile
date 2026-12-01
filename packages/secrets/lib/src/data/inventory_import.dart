@@ -250,6 +250,10 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
             ),
             lockedUntil: deadline,
           );
+          // The comparisons the replaced PIN owed are not the legacy PIN's.
+          await (database.delete(
+            database.credentialSkips,
+          )..where((row) => row.credentialId.equals(target))).go();
           await (database.update(database.views)
                 ..where((row) => row.credentialId.isNull()))
               .write(ViewsCompanion(credentialId: Value(target)));
