@@ -64,7 +64,7 @@ final class ArkForegroundHost {
   final WalletInventory _inventory;
   final ScheduledNotificationPort? _reminderNotifications;
   StreamSubscription<void>? _vetoChanges;
-  Future<void> _withdrawing = Future.value();
+  Future<void>? _withdrawing;
   ArkForegroundRuntime? _runtime;
   Future<Result<ArkForegroundRuntime, ArkFailure>>? _pending;
   int _pendingGeneration = 0;
@@ -111,13 +111,16 @@ final class ArkForegroundHost {
        _esplora = primaryEsploraUrl,
        _initialize = initializeNew {
     _vetoChanges = backgroundVetoChanges?.listen((_) {
-      _withdrawing = _withdrawing.then((_) => _withdrawRefusedReminders());
+      final previous = _withdrawing;
+      _withdrawing = previous == null
+          ? _withdrawRefusedReminders()
+          : previous.then((_) => _withdrawRefusedReminders());
     });
   }
 
   /// Completes once every withdrawal requested so far has run.
   @visibleForTesting
-  Future<void> get withdrawals => _withdrawing;
+  Future<void> get withdrawals => _withdrawing ?? Future.value();
 
   /// M5: once a PIN exists, the alarms armed while none did are cancelled now,
   /// not at the next background run. The open runtime owns its ledger;
@@ -434,7 +437,8 @@ final class ArkForegroundHost {
     _watching = null;
     await _vetoChanges?.cancel();
     _vetoChanges = null;
-    await _withdrawing;
+    final withdrawing = _withdrawing;
+    if (withdrawing != null) await withdrawing;
     await _homeChanges.close();
     if (runtime != null) _retire(runtime);
     final failure = await _drain();
