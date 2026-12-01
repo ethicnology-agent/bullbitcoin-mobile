@@ -422,6 +422,56 @@ void main() {
     expect(port.calls, ['activate:cold']);
   });
 
+  testWidgets('excluded semantics still carry their action, view tiles are '
+      'named and the delete sheet is a header', (tester) async {
+    final semantics = tester.ensureSemantics();
+    port = FakeViewsPort()..views = [FakeViewsPort().views.single, _secondView];
+    final switcher = viewsCubit(port, loadWallets: false);
+    addTearDown(switcher.close);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: BlocProvider.value(
+            value: switcher,
+            child: const ViewSwitcher(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Switch view')),
+      matchesSemantics(
+        label: 'Switch view',
+        value: 'All wallets',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+    await tester.tap(find.text('All wallets'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Switch to Cold storage')),
+      matchesSemantics(
+        label: 'Switch to Cold storage',
+        isButton: true,
+        hasTapAction: true,
+        hasSelectedState: true,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpMirage(tester);
+    expect(find.bySemanticsLabel('Cold storage, PIN'), findsOneWidget);
+    await tester.tap(find.text('Cold storage'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Delete this view');
+    final header = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('^Delete “Cold storage”')),
+    );
+    expect(header.flagsCollection.isHeader, isTrue);
+    semantics.dispose();
+  });
+
   test('a closed gate contributes no route and no widget', () {
     final feature = ViewsFeature.forPort(
       port,
