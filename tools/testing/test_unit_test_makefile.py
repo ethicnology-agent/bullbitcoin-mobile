@@ -6,6 +6,8 @@ from pathlib import Path
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
+# One gate-open invocation per member suite of `make secrets-multiview-test`.
+GATE_OPEN_RUNS = (REPOSITORY / "makefile").read_text().split("secrets-multiview-test:\n", 1)[1].split("\n\n", 1)[0].count("--dart-define=BULL_MULTI_VIEW=true")
 
 
 class UnitTestMakefileTest(unittest.TestCase):
@@ -46,21 +48,31 @@ class UnitTestMakefileTest(unittest.TestCase):
     def test_full_suite_keeps_melos_unscoped(self):
         lines = self.run_make(total=1)
         self.assertFalse(any(line.startswith("--scope=") for line in lines))
-        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 3)
+        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), GATE_OPEN_RUNS)
 
     def test_unrelated_selection_skips_multiple_view_suites(self):
-        lines = self.run_make(packages="bull_exchange,settings,wizard,bb_mobile")
+        lines = self.run_make(packages="bull_exchange,wizard")
         self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 0)
-        self.assertIn("Skipping multiple-view tests: none of secrets, sync and views is impacted.", lines)
+        self.assertIn(
+            "Skipping multiple-view tests: none of secrets, sync, views, access, settings, overview and the app is impacted.",
+            lines,
+        )
+
+    def test_each_shell_entry_member_runs_multiple_view_suites(self):
+        for package in ("access", "settings", "overview", "bb_mobile"):
+            lines = self.run_make(packages=package)
+            self.assertEqual(
+                lines.count("--dart-define=BULL_MULTI_VIEW=true"), GATE_OPEN_RUNS, package
+            )
 
     def test_views_selection_runs_multiple_view_suites(self):
         lines = self.run_make(packages="views", index=0)
-        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 3)
+        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), GATE_OPEN_RUNS)
 
     def test_multiple_view_suites_run_once_in_shard_zero(self):
         zero = self.run_make(packages="secrets,sync,bb_mobile", index=0)
         one = self.run_make(packages="secrets,sync,bb_mobile", index=1)
-        self.assertEqual(zero.count("--dart-define=BULL_MULTI_VIEW=true"), 3)
+        self.assertEqual(zero.count("--dart-define=BULL_MULTI_VIEW=true"), GATE_OPEN_RUNS)
         self.assertEqual(one.count("--dart-define=BULL_MULTI_VIEW=true"), 0)
         self.assertIn("Skipping multiple-view tests: they run only in shard 0.", one)
 

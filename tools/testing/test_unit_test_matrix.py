@@ -93,6 +93,23 @@ class MatrixWorkspace(unittest.TestCase):
         _, multi_view = self.jobs(packages="views")
         self.assertTrue(multi_view)
 
+    def test_every_member_with_gate_open_suites_requires_the_multi_view_gate(self):
+        members = dict(MEMBERS, access="features/access", settings="features/settings", overview="features/overview")
+        for package in ("access", "settings", "overview", "bb_mobile"):
+            _, multi_view = tool.build_jobs(
+                mode=tool.IMPACTED,
+                packages=package,
+                members=members,
+                workspace=self.workspace,
+            )
+            self.assertTrue(multi_view, package)
+
+    def test_multi_view_selection_matches_the_make_target_filter(self):
+        makefile = (REPOSITORY / "makefile").read_text()
+        match = re.search(r"grep -Eq ',\(([a-z_|]+)\),'", makefile)
+        self.assertIsNotNone(match)
+        self.assertEqual(set(match.group(1).split("|")), set(tool.MULTI_VIEW_PACKAGES))
+
     def test_invalid_input_never_becomes_an_empty_or_silent_full_run(self):
         cases = (
             (tool.FULL, "exchange", "full mode"),
