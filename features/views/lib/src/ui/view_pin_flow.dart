@@ -6,7 +6,7 @@ import '../../generated/l10n/views_localizations.dart';
 import '../domain/views_failure.dart';
 import '../presentation/views_cubit.dart';
 import 'pin_entry.dart';
-import 'views_failure_l10n.dart';
+import '../presentation/views_failure_l10n.dart';
 
 /// The command that proves the current PIN and gives a view a different one.
 /// It closes over the cubit and the flow's private PIN fields: a screen can

@@ -14,7 +14,7 @@ import '../presentation/create_view_state.dart';
 import 'backup_check_screen.dart';
 import 'pin_entry.dart';
 import 'views_chrome.dart';
-import 'views_failure_l10n.dart';
+import '../presentation/views_failure_l10n.dart';
 import 'views_host.dart';
 
 /// The command that proves and sets the PINs of a new view. It closes over

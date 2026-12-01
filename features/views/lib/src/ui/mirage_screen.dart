@@ -10,7 +10,7 @@ import '../presentation/views_cubit.dart';
 import '../presentation/views_state.dart';
 import 'view_detail_screen.dart';
 import 'views_chrome.dart';
-import 'views_failure_l10n.dart';
+import '../presentation/views_failure_l10n.dart';
 import 'views_host.dart';
 import 'wallet_row.dart';
 
