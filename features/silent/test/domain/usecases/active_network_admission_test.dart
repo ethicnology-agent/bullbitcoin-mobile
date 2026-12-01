@@ -17,7 +17,8 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
 import '../../sp_fakes.dart';
-import '../../support/installation_wide_stores.dart';
+
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 
 class _Settings extends Mock implements Preferences {}
 

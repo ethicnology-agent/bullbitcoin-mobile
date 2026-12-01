@@ -13,8 +13,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:secrets/storage.dart' show multiViewSupported;
 import 'package:secrets/testing.dart';
 
-import '../../support/installation_wide_stores.dart';
-
 class _MockSettingsRepository extends Mock implements Preferences {}
 
 SettingsEntity _settings({bool? isSuperuser, bool? isDevModeEnabled}) =>

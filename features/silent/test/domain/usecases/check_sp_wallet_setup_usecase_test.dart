@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../sp_fakes.dart';
-import '../../support/installation_wide_stores.dart';
+
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 
 class MockSettingsRepository extends Mock implements Preferences {}
 

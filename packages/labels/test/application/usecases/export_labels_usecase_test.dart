@@ -39,6 +39,9 @@ final class _StoresOn implements InstallationWideStores {
 
   @override
   Future<bool> off() async => false;
+
+  @override
+  Stream<bool> get changes => const Stream.empty();
 }
 
 void main() {

@@ -4,7 +4,8 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:primitives/primitives.dart';
 
 import 'package:secrets/migration.dart' show SecretsImport;
-import 'package:secrets/storage.dart' show SecretsInventory, SessionAuthority;
+import 'package:secrets/storage.dart'
+    show InstallationWideStores, SecretsInventory, SessionAuthority;
 
 import 'fake_secure_storage_platform.dart';
 
@@ -61,4 +62,18 @@ openInventoryForTesting(Directory directory, {bool protected = false}) async {
       await admission.close();
     },
   );
+}
+
+/// Installation-wide stores answering [off] and never changing, for a consumer
+/// test that does not exercise the predicate itself.
+final class FixedInstallationWideStores implements InstallationWideStores {
+  final bool _off;
+
+  const FixedInstallationWideStores({this._off = false});
+
+  @override
+  Future<bool> off() async => _off;
+
+  @override
+  Stream<bool> get changes => const Stream.empty();
 }

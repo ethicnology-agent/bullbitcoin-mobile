@@ -16,4 +16,9 @@ abstract interface class InstallationWideStores {
   /// Whether the installation-wide stores are off now. Read again at every
   /// decision: a PIN created during the session turns them off.
   Future<bool> off();
+
+  /// The answer read again after each credential command, in a build with
+  /// multiple views; a build without them never emits. An owner holding a
+  /// live session (a socket, a scan) closes it when this emits true.
+  Stream<bool> get changes;
 }
