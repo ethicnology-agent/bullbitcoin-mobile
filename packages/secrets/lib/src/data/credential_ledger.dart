@@ -103,11 +103,44 @@ final class CredentialLedger {
     final matched = <String>{};
     for (final row in rows) {
       final output = await AccessVerifier.derive(candidate, row.salt);
-      final equal = AccessVerifier.equals(output, row.verifier);
+      if (comparable.contains(row.id) &&
+          AccessVerifier.equals(output, row.verifier)) {
+        matched.add(row.id);
+      }
       output.fillRange(0, output.length, 0);
-      if (equal && comparable.contains(row.id)) matched.add(row.id);
     }
     return matched;
+  }
+
+  /// What an unlock does to the counters: with no match every compared
+  /// credential is charged. With a match the matching credentials are
+  /// forgiven, and each credential that a matching row lists, that was
+  /// compared and did not match, is charged once (C2); a listed credential
+  /// that matched is unlisted and never charged (C1). Listed credentials that
+  /// were not compared, because they cool, stay listed.
+  static ({
+    Set<String> charged,
+    Set<String> forgiven,
+    Set<(String, String)> unlisted,
+  })
+  unlockOutcome({
+    required Set<String> compared,
+    required Set<String> matched,
+    required Map<String, Set<String>> listings,
+  }) {
+    if (matched.isEmpty) {
+      return (charged: {...compared}, forgiven: {}, unlisted: {});
+    }
+    final charged = <String>{};
+    final unlisted = <(String, String)>{};
+    for (final id in matched) {
+      for (final listed in listings[id] ?? const <String>{}) {
+        if (!compared.contains(listed)) continue;
+        unlisted.add((id, listed));
+        if (!matched.contains(listed)) charged.add(listed);
+      }
+    }
+    return (charged: charged, forgiven: {...matched}, unlisted: unlisted);
   }
 
   /// [row] after one more refused entry.
@@ -144,8 +177,13 @@ final class CredentialLedger {
 
   /// Compares [pin] like an unlock entry against the credentials outside
   /// [opened]: a credential in its cooldown is skipped, never waited for; the
-  /// others are charged if none matches, or the match is forgiven. A match
-  /// among [opened] costs nothing and is preferred to join.
+  /// others are charged if none matches, or the match is forgiven.
+  ///
+  /// The credentials of [opened] are derived like every row but never
+  /// compared or charged. A PIN equal to one of them is written as a row of
+  /// its own, and the next unlock with that PIN matches both and merges them,
+  /// so the views share it from then on without a proposal ever comparing a
+  /// credential the session already holds.
   ///
   /// The fresh verifier is always derived, so a match and a non-match cost the
   /// same number of derivations.
@@ -159,8 +197,7 @@ final class CredentialLedger {
       if (opened.contains(row.id)) continue;
       (cooling(row) ? skipped : compared).add(row.id);
     }
-    final matched = await matches(pin, rows, {...opened, ...compared});
-    final unopened = matched.intersection(compared);
+    final unopened = await matches(pin, rows, compared);
     for (final row in rows) {
       if (!compared.contains(row.id)) continue;
       await write(
@@ -171,13 +208,7 @@ final class CredentialLedger {
             : row,
       );
     }
-    final ownMatch = [
-      for (final row in rows)
-        if (opened.contains(row.id) && matched.contains(row.id)) row.id,
-    ];
-    final join = ownMatch.isNotEmpty
-        ? ownMatch.first
-        : ([...unopened]..sort()).firstOrNull;
+    final join = ([...unopened]..sort()).firstOrNull;
     return CredentialProposal._(join, skipped, salt, verifier);
   }
 
@@ -211,9 +242,7 @@ final class CredentialLedger {
         );
         // The skipped set of the previous PIN described comparisons that PIN
         // owed; it no longer exists.
-        await (_database.delete(
-          _database.credentialSkips,
-        )..where((s) => s.credentialId.equals(rewrite))).go();
+        await clearSkips(rewrite);
       } else {
         target = newCredentialId();
         await _database
@@ -245,6 +274,11 @@ final class CredentialLedger {
       proposal._verifier.fillRange(0, proposal._verifier.length, 0);
     }
   }
+
+  /// Forgets every comparison [id] owes.
+  Future<void> clearSkips(String id) => (_database.delete(
+    _database.credentialSkips,
+  )..where((s) => s.credentialId.equals(id))).go();
 
   /// The credentials [id] lists as skipped.
   Future<Set<String>> skips(String id) async => {
@@ -315,7 +349,13 @@ final class CredentialLedger {
         least = left;
       }
     }
-    final epoch = shortest?.lockedUntil;
+    // The deadline shown is the bounded one (M0). With several views, a
+    // deadline whose cooldown is over says only that some credential once
+    // cooled: it is not shown.
+    final epoch =
+        shortest == null || (multiViewSupported && least <= Duration.zero)
+        ? null
+        : _bounded(shortest).lockedUntil;
     return AccessAttempt(
       accepted: accepted,
       failedAttempts: shortest == null || multiViewSupported

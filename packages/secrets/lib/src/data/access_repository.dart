@@ -141,22 +141,24 @@ final class AccessRepository {
               credentials: const <String>{},
             );
           }
-          final owed = <String>{};
-          for (final id in matched) {
-            for (final skipped in await _ledger.skips(id)) {
-              // Still cooling: the comparison stays owed.
-              if (!compared.contains(skipped)) continue;
-              if (!matched.contains(skipped)) owed.add(skipped);
-              await _ledger.unlist(id, skipped);
-            }
+          final listings = {
+            for (final id in matched) id: await _ledger.skips(id),
+          };
+          final outcome = CredentialLedger.unlockOutcome(
+            compared: compared,
+            matched: matched,
+            listings: listings,
+          );
+          for (final (id, listed) in outcome.unlisted) {
+            await _ledger.unlist(id, listed);
           }
-          for (final id in owed) {
+          for (final id in outcome.charged) {
             byId[id] = _ledger.charged(byId[id] ?? _missing());
           }
-          for (final id in matched) {
+          for (final id in outcome.forgiven) {
             byId[id] = _ledger.forgiven(byId[id] ?? _missing());
           }
-          for (final id in {...owed, ...matched}) {
+          for (final id in {...outcome.charged, ...outcome.forgiven}) {
             await _ledger.write(byId[id] ?? _missing());
           }
           final opened = _summaries([
@@ -242,8 +244,20 @@ final class AccessRepository {
         return {written.id};
       }
       final proposal = await _ledger.propose(pin, opened);
+      if (!opened.contains(current)) {
+        // The view joined a credential this session never opened: its other
+        // views are not the session's to move. The view alone takes the PIN.
+        final written = await _ledger.settle(proposal);
+        await (_database.update(_database.views)
+              ..where((v) => v.id.equals(view.id)))
+            .write(ViewsCompanion(credentialId: Value(written.id)));
+        await _ledger.deleteIfUnused(current);
+        return {if (written.granted) written.id};
+      }
       final written = await _ledger.settle(proposal, rewrite: current);
       if (written.id != current) {
+        // The PIN is another credential's: what the old PIN owed goes with it.
+        await _ledger.clearSkips(current);
         await _ledger.merge(from: current, into: written.id);
       }
       return {if (written.granted) written.id};
