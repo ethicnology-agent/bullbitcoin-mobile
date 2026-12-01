@@ -30,6 +30,21 @@ final class ViewsInvalidNameFailure extends ViewsFailure {
   const ViewsInvalidNameFailure() : super('invalid name');
 }
 
+/// The PIN of the view in use was wrong, missing, or could not be compared
+/// during a cooldown. A wrong one was counted like an unlock entry.
+final class ViewsPinRefusedFailure extends ViewsFailure {
+  const ViewsPinRefusedFailure() : super('pin refused');
+}
+
+/// A seed the PIN would protect lacks a tested backup. Nothing changed.
+final class ViewsBackupRequiredFailure extends ViewsFailure {
+  final List<Fingerprint> missing;
+
+  ViewsBackupRequiredFailure(Iterable<Fingerprint> missing)
+    : missing = List.unmodifiable(missing),
+      super('backup required');
+}
+
 /// Anything else. The user sees a generic message, never the cause.
 final class ViewsUnexpectedFailure extends ViewsFailure {
   const ViewsUnexpectedFailure() : super('unexpected');

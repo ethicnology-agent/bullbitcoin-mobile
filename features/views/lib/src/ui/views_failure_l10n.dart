@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../generated/l10n/views_localizations.dart';
 import '../domain/views_failure.dart';
 
-/// The message a failure shows. The unexpected case is generic on purpose.
+/// The message a failure shows. The unexpected case is generic on purpose,
+/// and a refused PIN never says how many attempts remain.
 extension ViewsFailureL10n on ViewsFailure {
   String toTranslated(BuildContext context) {
     final l10n = ViewsLocalizations.of(context);
@@ -13,6 +14,8 @@ extension ViewsFailureL10n on ViewsFailure {
       ViewsHoldsSecretsFailure() => l10n.viewHoldsSecretsCannotDelete,
       ViewsInUseFailure() => l10n.viewInUseCannotDelete,
       ViewsInvalidNameFailure() => l10n.viewNameInvalid,
+      ViewsPinRefusedFailure() => l10n.viewsPinRefused,
+      ViewsBackupRequiredFailure() => l10n.viewsBackupRequired,
       ViewsUnexpectedFailure() => l10n.viewsSomethingWentWrong,
     };
   }

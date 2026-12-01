@@ -1,6 +1,9 @@
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 
+import 'entities/view_pin_plan.dart';
+import 'entities/view_selection.dart';
+import 'entities/view_wallet.dart';
 import 'views_failure.dart';
 
 /// What the screens need of the views. The implementation answers for the live
@@ -15,9 +18,36 @@ abstract interface class ViewsPort {
   /// Emits whenever the views, the view in use or the lock change.
   Stream<void> get changes;
 
+  /// The wallets of the view in use.
+  Future<Result<List<ViewWallet>, ViewsFailure>> wallets();
+
   Future<Result<void, ViewsFailure>> activate(ViewId id);
 
-  Future<Result<ViewSummary, ViewsFailure>> create(String name);
+  /// Makes a view holding [selection], protected as [plan] says with the new
+  /// [pins] in its order, in one step. [currentPin] proves the PIN of the
+  /// view in use when [plan] asks for it. Nothing keeps the PINs.
+  Future<Result<ViewSummary, ViewsFailure>> create(
+    String name, {
+    required ViewSelection selection,
+    required ViewPinPlan plan,
+    List<String> pins = const [],
+    String? currentPin,
+  });
+
+  /// The seeds a new view holding [secrets] would have to prove, with a new
+  /// PIN or not. Writes nothing and takes no PIN.
+  Future<Result<List<Fingerprint>, ViewsFailure>> unbackedFor(
+    Set<Fingerprint> secrets, {
+    required bool withPin,
+  });
+
+  /// Gives the opened view [id] a different PIN, proving [currentPin], the
+  /// PIN of the view in use, first.
+  Future<Result<void, ViewsFailure>> setPin(
+    ViewId id, {
+    required String pin,
+    required String currentPin,
+  });
 
   Future<Result<void, ViewsFailure>> rename(ViewId id, String name);
 

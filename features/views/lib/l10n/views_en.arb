@@ -96,5 +96,13 @@
   "viewsSomethingWentWrong": "Something went wrong.",
   "@viewsSomethingWentWrong": {
     "description": "Generic message for an unexpected failure"
+  },
+  "viewsBackupRequired": "Test the backup of every seed this PIN protects first.",
+  "@viewsBackupRequired": {
+    "description": "Refusal when a seed lacks a tested backup"
+  },
+  "viewsPinRefused": "This PIN was not accepted. Try again later.",
+  "@viewsPinRefused": {
+    "description": "Refusal of the PIN of the view in use; never shows a count"
   }
 }

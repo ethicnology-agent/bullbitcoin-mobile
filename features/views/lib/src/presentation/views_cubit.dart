@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show ViewId;
 
+import '../domain/entities/view_pin_plan.dart';
+import '../domain/entities/view_selection.dart';
 import '../domain/usecases/activate_view_usecase.dart';
 import '../domain/usecases/create_view_usecase.dart';
 import '../domain/usecases/delete_view_usecase.dart';
@@ -46,7 +48,13 @@ final class ViewsCubit extends Cubit<ViewsState> {
 
   Future<void> activate(ViewId id) => _command(() => _activateView.execute(id));
 
-  Future<void> create(String name) => _command(() => _createView.execute(name));
+  Future<void> create(String name) => _command(
+    () => _createView.execute(
+      name: name,
+      selection: ViewSelection(const []),
+      plan: ViewPinPlan.inherit,
+    ),
+  );
 
   Future<void> rename(ViewId id, String name) =>
       _command(() => _renameView.execute(id, name));

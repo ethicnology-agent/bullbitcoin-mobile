@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 import 'package:views/setup.dart';
+import 'package:views/src/domain/entities/view_pin_plan.dart';
+import 'package:views/src/domain/entities/view_selection.dart';
+import 'package:views/src/domain/entities/view_wallet.dart';
 import 'package:views/src/domain/usecases/activate_view_usecase.dart';
 import 'package:views/src/domain/usecases/create_view_usecase.dart';
 import 'package:views/src/domain/usecases/delete_view_usecase.dart';
@@ -63,7 +66,30 @@ final class _FakePort implements ViewsPort {
   }
 
   @override
-  Future<Result<ViewSummary, ViewsFailure>> create(String name) => _do(
+  Future<Result<List<ViewWallet>, ViewsFailure>> wallets() async =>
+      const Ok([]);
+
+  @override
+  Future<Result<List<Fingerprint>, ViewsFailure>> unbackedFor(
+    Set<Fingerprint> secrets, {
+    required bool withPin,
+  }) async => const Ok([]);
+
+  @override
+  Future<Result<void, ViewsFailure>> setPin(
+    ViewId id, {
+    required String pin,
+    required String currentPin,
+  }) => _do('setPin:${id.value}', null);
+
+  @override
+  Future<Result<ViewSummary, ViewsFailure>> create(
+    String name, {
+    required ViewSelection selection,
+    required ViewPinPlan plan,
+    List<String> pins = const [],
+    String? currentPin,
+  }) => _do(
     'create:$name',
     ViewSummary(
       id: const ViewId('c'),
