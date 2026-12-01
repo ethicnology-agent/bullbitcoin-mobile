@@ -88,6 +88,20 @@ void main() {
     },
   );
 
+  test('the Payjoin toggle is hidden while the policy cannot be read, as '
+      'while installation-wide stores are off (R3)', () {
+    const unavailable = ReceiveAdvancedOptions(
+      network: ReceiveNetworkType.bitcoin,
+      walletCount: 1,
+      payjoinEnabled: true,
+      hasMessage: false,
+      hasLocalSigner: true,
+      payjoinAvailable: false,
+    );
+    expect(unavailable.showPayjoin, isFalse);
+    expect(unavailable.summary, isEmpty);
+  });
+
   test('advanced actions follow the rail and signing capabilities', () {
     for (final network in ReceiveNetworkType.values) {
       final options = ReceiveAdvancedOptions(
