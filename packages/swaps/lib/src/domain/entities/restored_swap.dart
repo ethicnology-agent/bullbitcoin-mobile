@@ -79,10 +79,15 @@ class RestorableSwap {
   /// alone must not hide the rescue.
   final bool locallyUnresolved;
 
+  /// The local row of this swap, when one exists: it names the wallets the
+  /// swap sends from and receives into.
+  final Swap? stored;
+
   const RestorableSwap({
     required this.swap,
     required this.existsLocally,
     this.locallyUnresolved = false,
+    this.stored,
   });
 
   /// Actionable here: on-chain funds locked & unresolved

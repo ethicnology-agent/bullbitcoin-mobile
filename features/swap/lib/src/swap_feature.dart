@@ -69,6 +69,10 @@ import 'swap_l10n.dart';
 import 'swap_watchers.dart';
 import 'ui/swap_settings_page.dart';
 
+import 'package:secrets/storage.dart' show InstallationWideStores;
+
+import 'domain/usecases/list_restorable_swaps_usecase.dart';
+
 const _settingsRoute = 'swapSettings';
 
 const _autoswapRoute = 'autoswapSettings';
@@ -107,6 +111,7 @@ abstract interface class SwapFeature implements SwapActivity {
     required Swaps swaps,
     required OrderSwaps orders,
     required WalletInventory inventory,
+    required InstallationWideStores installation,
     required WalletNativeRuntime sync,
     required Future<Result<void, SyncFailure>> Function(WalletKey) synchronize,
     required Stream<WalletKey> finished,
@@ -218,7 +223,11 @@ abstract interface class SwapFeature implements SwapActivity {
       List.unmodifiable(routes),
       swapRecoveryRoutes(
         createRestore: () => SwapRestoreCubit(
-          restoreSwapsUsecase: RestoreSwapsUsecase(swaps.resolver, swaps.store),
+          restoreSwapsUsecase: ListRestorableSwapsUsecase(
+            RestoreSwapsUsecase(swaps.resolver, swaps.store),
+            inventory,
+            installation,
+          ),
         )..restore(),
         createRescue: (restorable) => SwapRescueCubit(
           rescueSwapUsecase: RescueSwapUsecase(

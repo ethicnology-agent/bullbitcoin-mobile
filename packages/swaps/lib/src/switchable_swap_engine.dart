@@ -28,12 +28,7 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   final Set<Future<void>> _creations = {};
   final Set<Future<void>> _effects = {};
 
-  /// Whether the installation-wide stores are off (R3): restoring and
-  /// rescuing from the provider list every swap of the installation's rescue
-  /// key, so both refuse. Claims and refunds of stored swaps never ask.
-  final Future<bool> Function() _installationOff;
-
-  SwitchableSwapEngine(this._parts, {required this._installationOff}) {
+  SwitchableSwapEngine(this._parts) {
     _forward();
   }
 
@@ -211,23 +206,14 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   );
 
   @override
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() async {
-    if (await _installationOff()) {
-      return const Err(SwapsInstallationOffFailure());
-    }
-    return _boltz.restore();
-  }
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
+      _boltz.restore();
 
   @override
   Future<Result<Swap, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
-  }) async {
-    if (await _installationOff()) {
-      return const Err(SwapsInstallationOffFailure());
-    }
-    return _effect(() => _boltz.rescue(restored, walletId: walletId));
-  }
+  }) => _effect(() => _boltz.rescue(restored, walletId: walletId));
 
   // BoltzSwaps
 

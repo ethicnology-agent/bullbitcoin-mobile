@@ -52,10 +52,7 @@ void main() {
         );
         final mainnet = parts(NetworkEnv.mainnet);
         final testnet = parts(NetworkEnv.testnet);
-        final engine = SwitchableSwapEngine(
-          mainnet,
-          installationOff: () async => false,
-        );
+        final engine = SwitchableSwapEngine(mainnet);
         final watcher = SwapWatcher(
           store: engine,
           resolvers: {SwapProvider.boltz: engine},

@@ -790,8 +790,8 @@
   "@swapHomeBitcoinToLightning": {
     "description": "Swap type on the home notice for a swap in progress, naming what is swapped into what"
   },
-  "swapsFailureInstallationOff": "Swap recovery and auto-swap are turned off while a PIN protects this app.",
+  "swapsFailureInstallationOff": "Auto-swap and the swap server setting are turned off while a PIN protects this app.",
   "@swapsFailureInstallationOff": {
-    "description": "Shown when swap recovery or auto-swap settings are refused because a PIN protects an installation that supports multiple views"
+    "description": "Shown when auto-swap or swap server settings are refused because a PIN protects an installation that supports multiple views"
   }
 }

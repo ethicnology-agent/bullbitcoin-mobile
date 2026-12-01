@@ -195,7 +195,7 @@ void main() {
             environment: NetworkEnv.testnet,
           ),
           boltz: first,
-        ), installationOff: () async => false);
+        ));
         keychain.enabled = replaceEngine;
 
         final oldCreation = engine.createLiquidToBitcoinSwap(

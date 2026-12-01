@@ -49,10 +49,7 @@ void main() {
           return (store: _Store(), boltz: provider);
         }
 
-        final engine = SwitchableSwapEngine(
-          parts(origin),
-          installationOff: () async => false,
-        );
+        final engine = SwitchableSwapEngine(parts(origin));
         final builds = <NetworkEnv>[];
         Future<SwapEngineParts> concrete({
           required NetworkEnv environment,

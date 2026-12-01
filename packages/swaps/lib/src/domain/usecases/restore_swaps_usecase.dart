@@ -34,6 +34,7 @@ class RestoreSwapsUsecase {
         RestorableSwap(
           swap: swap,
           existsLocally: localSwaps.containsKey(swap.id),
+          stored: localSwaps[swap.id],
           locallyUnresolved: switch (localSwaps[swap.id]) {
             null => false,
             final stored => !stored.isLocallySettled(

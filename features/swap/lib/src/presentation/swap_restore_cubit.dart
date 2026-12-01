@@ -2,6 +2,8 @@ import 'package:swaps/swaps.dart';
 import 'package:primitives/primitives.dart' show Ok, Err;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../domain/usecases/list_restorable_swaps_usecase.dart';
+
 enum SwapRestoreStatus { initial, loading, success, error }
 
 class SwapRestoreState {
@@ -44,7 +46,7 @@ class SwapRestoreState {
 }
 
 class SwapRestoreCubit extends Cubit<SwapRestoreState> {
-  final RestoreSwapsUsecase _restoreSwapsUsecase;
+  final ListRestorableSwapsUsecase _restoreSwapsUsecase;
 
   SwapRestoreCubit({required this._restoreSwapsUsecase})
     : super(const SwapRestoreState());

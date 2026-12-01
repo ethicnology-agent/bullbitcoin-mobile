@@ -106,10 +106,7 @@ void main() {
     when(() => watcher.drained).thenAnswer((_) => Future.value());
     when(() => watcher.start()).thenAnswer((_) async {});
     when(() => watcher.isRunning).thenReturn(true);
-    final engine = SwitchableSwapEngine((
-      store: swaps,
-      boltz: provider,
-    ), installationOff: () async => false);
+    final engine = SwitchableSwapEngine((store: swaps, boltz: provider));
     final entered = Completer<void>();
     final release = Completer<void>();
     final realSwitcher = SwapEngineSwitcher(

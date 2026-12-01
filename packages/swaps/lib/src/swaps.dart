@@ -172,7 +172,6 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     try {
       final engine = SwitchableSwapEngine(
         await build(environment: await readSwapEnvironment(preferences)),
-        installationOff: installationOff,
       );
       final watcher = SwapWatcher(
         store: engine,
