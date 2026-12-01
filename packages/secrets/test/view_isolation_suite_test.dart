@@ -143,7 +143,11 @@ void _suite() {
           isFalse,
           reason: 'a protected view never lets its seed notify',
         );
-        expect(await catalog.mayNotify(inA), isTrue);
+        expect(
+          await catalog.mayNotify(inA),
+          isFalse,
+          reason: 'any credential silences the locked worker (M5)',
+        );
       } finally {
         await catalog.close();
       }
