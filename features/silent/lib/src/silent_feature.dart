@@ -104,7 +104,8 @@ final class SilentFeature {
   /// Follows the installation-wide stores (R3): when they are off, at mount
   /// or once [InstallationWideStores.changes] says so, the live scan session
   /// stops and neither [startForegroundWatchers] nor [resume] restarts it; the
-  /// closed gate keeps the account from opening again.
+  /// closed gate keeps the account from opening again. When they turn back
+  /// on, the session resumes as after any suspension.
   @visibleForTesting
   void followInstallation(InstallationWideStores installation) {
     _installationChanges ??= installation.changes.listen(_onInstallation);
@@ -116,9 +117,20 @@ final class SilentFeature {
   }
 
   void _onInstallation(bool off) {
-    if (!off || _installationOff) return;
-    _installationOff = true;
-    unawaited(_stopForInstallation());
+    if (off == _installationOff) return;
+    _installationOff = off;
+    if (off) {
+      unawaited(_stopForInstallation());
+      return;
+    }
+    // No credential is left: the session may run again once its stop is
+    // confirmed.
+    final stopping = _suspending;
+    if (stopping == null) {
+      resume();
+    } else {
+      unawaited(stopping.then((_) => resume(), onError: (_) {}));
+    }
   }
 
   /// The stop runs unawaited, so its failure is logged here rather than lost.
