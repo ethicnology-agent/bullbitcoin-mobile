@@ -20,18 +20,44 @@ import 'wallet_row.dart';
 /// The inventory tells this session which views it opened and the wallets of
 /// the view in use only; the wallets of another view and the views that share
 /// its PIN are not published, so the screen says so instead of guessing.
-final class ViewDetailScreen extends StatelessWidget {
+final class ViewDetailScreen extends StatefulWidget {
   final ViewId viewId;
   final ViewsHost host;
 
   const ViewDetailScreen({super.key, required this.viewId, required this.host});
 
   @override
+  State<ViewDetailScreen> createState() => _ViewDetailScreenState();
+}
+
+/// A refusal belongs to the visit that caused it: the detail starts and
+/// leaves without one, so returning never shows a stale message.
+final class _ViewDetailScreenState extends State<ViewDetailScreen> {
+  late final ViewsCubit _cubit = context.read<ViewsCubit>();
+
+  @override
+  void initState() {
+    super.initState();
+    scheduleMicrotask(_clear);
+  }
+
+  @override
+  void dispose() {
+    scheduleMicrotask(_clear);
+    super.dispose();
+  }
+
+  /// Outside the build and teardown phases, which may not change state.
+  void _clear() {
+    if (!_cubit.isClosed) _cubit.dismissFailure();
+  }
+
+  @override
   Widget build(BuildContext context) => BlocBuilder<ViewsCubit, ViewsState>(
     builder: (context, state) {
-      final view = state.view(viewId);
+      final view = state.view(widget.viewId);
       if (view == null) return const SizedBox.shrink();
-      return _Detail(view: view, state: state, host: host);
+      return _Detail(view: view, state: state, host: widget.host);
     },
   );
 }

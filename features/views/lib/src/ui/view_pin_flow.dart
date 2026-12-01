@@ -1,5 +1,5 @@
+import 'package:bull_ui/bull_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ViewId;
 
 import '../../generated/l10n/views_localizations.dart';
@@ -27,8 +27,14 @@ final class _ViewPinCommands {
   }
 }
 
-/// "Use a different PIN": the PIN of the view in use first, counted like an
-/// unlock, then the new PIN twice. The PINs live only in this route's state.
+/// "Use a different PIN": the PIN of the view in use first, then the new PIN
+/// twice. The PINs live only in this route's state.
+///
+/// The inventory verifies the current PIN, counted like an unlock, only with
+/// the command itself: a verification on its own would be `authenticate`,
+/// which counts a second time and can open the views of another credential.
+/// So a refused current PIN is known only after the new PIN, and the flow
+/// then starts again cleanly at the current-PIN step.
 final class ViewPinFlow extends StatefulWidget {
   final ViewId viewId;
   final String viewName;
@@ -50,6 +56,7 @@ final class _ViewPinFlowState extends State<ViewPinFlow> {
   String? _pin;
   String? _error;
   bool _busy = false;
+  bool _done = false;
 
   @override
   void dispose() {
@@ -69,15 +76,20 @@ final class _ViewPinFlowState extends State<ViewPinFlow> {
     _forget();
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop();
+      setState(() => _done = true);
       return;
     }
-    final failure = context.read<ViewsCubit>().state.failure;
+    final cubit = context.read<ViewsCubit>();
+    final failure = cubit.state.failure;
+    // The refusal belongs to this flow; the detail behind it stays clean.
+    cubit.dismissFailure();
+    final l10n = ViewsLocalizations.of(context);
     setState(() {
       _busy = false;
+      // No failure means another command was still running.
       _error = switch (failure) {
         final ViewsFailure failure => failure.toTranslated(context),
-        null => null,
+        null => l10n.viewsBusy,
       };
     });
   }
@@ -85,6 +97,19 @@ final class _ViewPinFlowState extends State<ViewPinFlow> {
   @override
   Widget build(BuildContext context) {
     final l10n = ViewsLocalizations.of(context);
+    if (_done) {
+      void close() => Navigator.of(context).pop();
+      return BullSuccessScreen(
+        title: l10n.viewsUseDifferentPin,
+        headline: l10n.viewsPinChangedHeadline,
+        message: Text(
+          l10n.viewsPinChangedBody(widget.viewName),
+          textAlign: TextAlign.center,
+        ),
+        onClose: close,
+        actions: [BullButton.primary(label: l10n.viewsDone, onPressed: close)],
+      );
+    }
     if (_currentPin == null) {
       return PinEntryScreen(
         key: const ValueKey('current-pin'),

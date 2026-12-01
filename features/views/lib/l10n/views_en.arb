@@ -428,5 +428,22 @@
   "viewsBackupTestAll": "Test your backups",
   "@viewsBackupTestAll": {
     "description": "Opens the backup test, which chooses the seed itself; the list is read again afterwards"
+  },
+  "viewsPinChangedHeadline": "New PIN set",
+  "@viewsPinChangedHeadline": {
+    "description": "Headline once a view has a different PIN"
+  },
+  "viewsPinChangedBody": "{name} stays open until you lock the app. Then enter its new PIN to open it.",
+  "@viewsPinChangedBody": {
+    "description": "Explains when a new PIN takes effect",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsBusy": "Another change is still running. Try again in a moment.",
+  "@viewsBusy": {
+    "description": "Shown when a command is refused because another one is running"
   }
 }
