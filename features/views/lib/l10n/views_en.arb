@@ -445,5 +445,17 @@
   "viewsBusy": "Another change is still running. Try again in a moment.",
   "@viewsBusy": {
     "description": "Shown when a command is refused because another one is running"
+  },
+  "viewsTileLabel": "{name}, {protection}",
+  "@viewsTileLabel": {
+    "description": "Accessible name of a view in the list: its name and whether it has a PIN",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "protection": {
+        "type": "String"
+      }
+    }
   }
 }

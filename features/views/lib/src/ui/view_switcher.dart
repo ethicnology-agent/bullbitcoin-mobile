@@ -1,6 +1,7 @@
 import 'package:bull_ui/bull_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:secrets/storage.dart' show ViewId;
 
 import '../../generated/l10n/views_localizations.dart';
 import '../presentation/views_cubit.dart';
@@ -26,6 +27,7 @@ final class ViewSwitcher extends StatelessWidget {
         label: l10n.viewSwitchTitle,
         value: current,
         excludeSemantics: true,
+        onTap: () => _open(context),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           child: InkWell(
@@ -88,12 +90,9 @@ final class _SwitchSheet extends StatelessWidget {
                   selected: view.id == state.active,
                   label: l10n.viewSwitchTo(view.name),
                   excludeSemantics: true,
+                  onTap: () => _activate(context, view.id),
                   child: BullBorderedTile(
-                    onTap: () async {
-                      final navigator = Navigator.of(context);
-                      await context.read<ViewsCubit>().activate(view.id);
-                      navigator.pop();
-                    },
+                    onTap: () => _activate(context, view.id),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
                       child: Row(
@@ -115,5 +114,11 @@ final class _SwitchSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _activate(BuildContext context, ViewId id) async {
+    final navigator = Navigator.of(context);
+    await context.read<ViewsCubit>().activate(id);
+    navigator.pop();
   }
 }

@@ -301,6 +301,7 @@ final class _DeleteSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
+            header: true,
             namesRoute: true,
             child: Text(
               l10n.viewsDeleteConfirm(name),

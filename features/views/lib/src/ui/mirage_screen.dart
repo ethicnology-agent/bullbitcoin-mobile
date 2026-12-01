@@ -233,19 +233,26 @@ final class _ViewTile extends StatelessWidget {
     final l10n = ViewsLocalizations.of(context);
     final colors = context.bull;
     final cubit = context.read<ViewsCubit>();
+    void open() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider.value(
+          value: cubit,
+          child: ViewDetailScreen(viewId: view.id, host: host),
+        ),
+      ),
+    );
     return Semantics(
       container: true,
       button: true,
       selected: active,
+      label: l10n.viewsTileLabel(
+        view.name,
+        view.isProtected ? l10n.viewsPinBadge : l10n.viewUnprotected,
+      ),
+      excludeSemantics: true,
+      onTap: open,
       child: BullBorderedTile(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => BlocProvider.value(
-              value: cubit,
-              child: ViewDetailScreen(viewId: view.id, host: host),
-            ),
-          ),
-        ),
+        onTap: open,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
