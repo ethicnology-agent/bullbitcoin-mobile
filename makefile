@@ -251,8 +251,8 @@ secrets-multiview-test:
 	@(cd features/recoverbull && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/recoverbull_installation_wide_test.dart)
 	@(cd features/bull_exchange && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/bull_exchange_services_test.dart)
 	@(cd features/silent && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/domain/usecases/get_sp_feature_gate_usecase_test.dart)
-	@(cd packages/swaps && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/installation_wide_swaps_test.dart)
-	@fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/background_tasks/wallet_task_locked_veto_test.dart test/features/overview/domain/ongoing_swaps_test.dart test/features/transactions/application/usecases/get_transaction_swap_usecase_test.dart
+	@(cd features/swap && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/list_restorable_swaps_usecase_test.dart)
+	@fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/background_tasks/wallet_task_locked_veto_test.dart test/features/overview/domain/ongoing_swaps_test.dart test/features/transactions/application/usecases/get_transaction_swap_usecase_test.dart test/features/transactions/application/usecases/get_transactions_usecase_test.dart test/features/app_startup/ui/startup_error_screens_test.dart
 
 .PHONY: secrets-drift-migrations
 secrets-drift-migrations:
@@ -539,7 +539,7 @@ unit-test:
 		echo "Skipping multiple-view tests: disabled for this per-member job."; \
 	elif [ "$(TEST_SHARD_INDEX)" != 0 ]; then \
 		echo "Skipping multiple-view tests: they run only in shard 0."; \
-	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync|bull_ark|background_tasks|labels|bull_logs|settings|transactions|bull_recoverbull|bull_exchange|exchange|silent|swaps|swap_feature|overview|bb_mobile),'; then \
+	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync|bull_ark|background_tasks|labels|bull_logs|settings|transactions|bull_recoverbull|bull_exchange|exchange|silent|swaps|swap_feature|overview|bb_mobile|startup|backups|receive),'; then \
 		echo "Skipping multiple-view tests: no member they cover is impacted."; \
 	else \
 		$(MAKE) secrets-multiview-test; \

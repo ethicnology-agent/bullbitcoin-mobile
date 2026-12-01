@@ -108,6 +108,9 @@ class MatrixWorkspace(unittest.TestCase):
                 "swap_feature",
                 "overview",
                 "bb_mobile",
+                "startup",
+                "backups",
+                "receive",
             },
         )
 

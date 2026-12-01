@@ -55,6 +55,9 @@ MULTI_VIEW_PACKAGES = frozenset(
         "swap_feature",
         "overview",
         "bb_mobile",
+        "startup",
+        "backups",
+        "receive",
     }
 )
 
