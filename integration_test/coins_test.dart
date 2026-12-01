@@ -12,7 +12,8 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart' show SecretsInventory;
+import 'package:secrets/storage.dart'
+    show InstallationWideStores, SecretsInventory;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spend/spend.dart';
 import 'package:sync/sync.dart' as sync;
@@ -126,6 +127,7 @@ Future<void> main({bool isInitialized = false}) async {
             openWallet: (_) async => fail('no wallet needed for freezes'),
             readInSession: (_) async =>
                 fail('no ownership read needed for freezes'),
+            installationWideStores: const _StoresOn(),
           );
           final labels = switch (opened) {
             Ok(:final value) => value,
@@ -449,4 +451,11 @@ final class _NoInputReservations implements sync.InputReservationPort {
   @override
   Future<Result<List<sync.InputReservation>, sync.SyncFailure>>
   reservations() async => const Ok([]);
+}
+
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
 }

@@ -7,17 +7,24 @@ import 'package:labels/src/domain/labels_repository_port.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 
 class ExportLabelsUsecase {
   final LabelsRepositoryPort _labelRepository;
   final LabelsConverterPortRegistry _converterRegistry;
   final WalletFreezePort _walletFreeze;
+  final InstallationWideStores _installation;
 
   ExportLabelsUsecase({
     required this._labelRepository,
     required this._converterRegistry,
     required this._walletFreeze,
+    required this._installation,
   });
+
+  /// Whether an export may run now. The label store holds every view's labels,
+  /// so it is refused while the installation-wide stores are off (R3).
+  Future<bool> available() async => !await _installation.off();
 
   /// The serialized labels, ready to write to a file.
   ///
@@ -25,6 +32,7 @@ class ExportLabelsUsecase {
   /// longer catches on its behalf.
   @useResult
   Future<Result<String, LabelFailure>> call(LabelFormat format) async {
+    if (!await available()) return const Err(LabelsExportUnavailableFailure());
     try {
       final labels = await _labelRepository.fetchAll();
       // Freeze state is projected onto BIP329 `spendable` at the boundary — it is

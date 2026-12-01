@@ -7,7 +7,9 @@ import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_failure.dart';
 import 'package:labels/src/domain/label_format.dart';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockRepository extends Mock implements LabelsRepositoryPort {}
@@ -29,6 +31,13 @@ class _StubConverter implements LabelsConverterPort {
   int maxImportBytes(format) => throw UnimplementedError();
 }
 
+final class _StoresOn implements InstallationWideStores {
+  const _StoresOn();
+
+  @override
+  Future<bool> off() async => false;
+}
+
 void main() {
   late _MockRepository repository;
   late _MockWalletFreeze walletFreeze;
@@ -43,6 +52,7 @@ void main() {
         LabelFormat.bip329: _StubConverter(),
       }),
       walletFreeze: walletFreeze,
+      installation: const _StoresOn(),
     );
     when(() => walletFreeze.getAllFrozen()).thenAnswer((_) async => []);
   });

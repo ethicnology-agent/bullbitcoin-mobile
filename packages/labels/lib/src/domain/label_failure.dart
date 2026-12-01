@@ -65,6 +65,12 @@ final class LabelsExportFailure extends LabelFailure {
   const LabelsExportFailure([super.logMessage]);
 }
 
+/// Export is off for this installation: the label store holds the labels of
+/// every view, and a PIN protects it in a build with multiple views (R3).
+final class LabelsExportUnavailableFailure extends LabelFailure {
+  const LabelsExportUnavailableFailure();
+}
+
 /// Owner storage is not prepared yet or the device keystore is locked.
 final class LabelsStorageNotReadyFailure extends LabelFailure {
   const LabelsStorageNotReadyFailure();

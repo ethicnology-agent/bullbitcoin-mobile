@@ -136,5 +136,9 @@
   "labelsErrorFileInvalidEntry": "Some entries in that file could not be read. Check the file and try again.",
   "@labelsErrorFileInvalidEntry": {
     "description": "Shown when an imported labels file is structurally valid BIP-329 but an entry carries an invalid reference (txid, outpoint or xpub)."
+  },
+  "labelsErrorExportUnavailable": "Label export is turned off while a PIN protects this app.",
+  "@labelsErrorExportUnavailable": {
+    "description": "Shown when label export is refused because a PIN protects an installation that supports multiple views"
   }
 }

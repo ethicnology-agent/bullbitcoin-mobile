@@ -355,6 +355,7 @@ class Bull {
           freezeAttributedOutpoints: freeze,
           openWallet: openWallet,
           readInSession: (read) => inventory.readInSession(read),
+          installationWideStores: inventory.installationWideStores,
         ),
         openElectrum: (readPreferences, tor) => Electrum.open(
           file: electrumFile,
