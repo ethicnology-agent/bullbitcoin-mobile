@@ -243,6 +243,8 @@ drift-migrations:
 secrets-multiview-test:
 	@(cd packages/secrets && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/view_*_test.dart test/last_view_test.dart test/supported_view_format_test.dart)
 	@(cd packages/sync && fvm flutter test --enable-vmservice --dart-define=BULL_MULTI_VIEW=true test/secrets_wallet_catalog_test.dart)
+	@(cd features/ark && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/ark_background_locked_veto_test.dart)
+	@fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/background_tasks/wallet_task_locked_veto_test.dart
 
 .PHONY: secrets-drift-migrations
 secrets-drift-migrations:
@@ -529,8 +531,8 @@ unit-test:
 		echo "Skipping multiple-view tests: disabled for this per-member job."; \
 	elif [ "$(TEST_SHARD_INDEX)" != 0 ]; then \
 		echo "Skipping multiple-view tests: they run only in shard 0."; \
-	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync),'; then \
-		echo "Skipping multiple-view tests: neither secrets nor sync is impacted."; \
+	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync|bull_ark|background_tasks),'; then \
+		echo "Skipping multiple-view tests: no member they cover is impacted."; \
 	else \
 		$(MAKE) secrets-multiview-test; \
 	fi

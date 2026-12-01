@@ -88,6 +88,12 @@ class MatrixWorkspace(unittest.TestCase):
         _, multi_view = self.jobs(packages="secrets,sync")
         self.assertTrue(multi_view)
 
+    def test_background_veto_members_select_the_multi_view_gate(self):
+        self.assertEqual(
+            tool.MULTI_VIEW_PACKAGES,
+            {"secrets", "sync", "bull_ark", "background_tasks"},
+        )
+
     def test_invalid_input_never_becomes_an_empty_or_silent_full_run(self):
         cases = (
             (tool.FULL, "exchange", "full mode"),
