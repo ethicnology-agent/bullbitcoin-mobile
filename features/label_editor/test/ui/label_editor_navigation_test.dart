@@ -164,6 +164,7 @@ void main() {
   ) async {
     var lookups = 0;
     final labels = _Labels();
+    when(labels.exportAvailable).thenAnswer((_) async => true);
     final editor = LabelEditorFeature.mount(
       labels: () {
         lookups++;
