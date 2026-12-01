@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart' show ViewId, ViewsUnsupportedFailure;
 import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
 
@@ -88,4 +89,13 @@ void main() {
     await inventory.lock();
     expect(await inventory.resumeUnprotected(), isA<Ok>());
   }, skip: multiViewSupported ? 'a build with views refuses removal' : false);
+
+  test('a build with one view has no different PIN per view', () async {
+    await unlock('1111');
+    final refused = await present(inventory.openedViews).administration
+        .setPin(const ViewId('all'), '2222');
+    expect((refused as Err).failure, isA<ViewsUnsupportedFailure>());
+    await inventory.lock();
+    expect((await unlock('1111')).accepted, isTrue);
+  }, skip: multiViewSupported ? 'a build with views has one' : false);
 }
