@@ -61,11 +61,12 @@ void _suite() {
 
   Future<Result<ViewSummary, SecretFailure>> attempt(
     String name,
-    ViewProtection protection,
-  ) => administration().create(
+    ViewProtection protection, {
+    String? currentPin,
+  }) => administration().create(
     name: name,
     protection: protection,
-    currentPin: activePin,
+    currentPin: currentPin ?? activePin,
   );
 
   Future<ViewSummary> create(String name, ViewProtection protection) async =>
@@ -332,6 +333,50 @@ void _suite() {
         );
       },
     );
+
+    test('a current PIN matching another credential leaves the same state '
+        'and answer as a total miss', () async {
+      final decoy = present(inventory.openedViews).views.single.id.value;
+      final mine = await credentialOf(decoy);
+      final all = await credentialOf('all');
+      await fixture.sqlWhileOpen(inventory, [
+        'INSERT INTO credential_skips (credential_id, skipped_id) '
+            "VALUES ('$all', '$mine')",
+      ]);
+      Future<
+        ({Object? remaining, Object counters, Object skips, Object status})
+      >
+      enter(String pin) async {
+        final refused = await attempt(
+          'Guess',
+          ViewProtection.own('7777'),
+          currentPin: pin,
+        );
+        final failure = (refused as Err).failure as AccessRefusedFailure;
+        return (
+          remaining: failure.remaining,
+          counters: await fixture.credentials(),
+          skips: await fixture.skips(),
+          status: ok(await inventory.accessStatus()).remaining,
+        );
+      }
+
+      final miss = await enter('0000');
+      expect(miss.counters, {
+        'all': (id: all, attempts: 1, until: null as int?),
+        decoy: (id: mine, attempts: 1, until: null as int?),
+      });
+      expect(miss.skips, {(all, mine)});
+      final other = await enter('1111');
+      expect(other.counters, {
+        'all': (id: all, attempts: 2, until: null as int?),
+        decoy: (id: mine, attempts: 2, until: null as int?),
+      }, reason: 'charged like the miss, nothing forgiven');
+      expect(other.skips, {(all, mine)}, reason: 'nothing settled');
+      expect(other.remaining, miss.remaining);
+      expect(other.status, miss.status);
+      expect(other.remaining, other.status);
+    });
 
     test('a joined credential stays unopened: a later proposal is charged '
         'against it', () async {
