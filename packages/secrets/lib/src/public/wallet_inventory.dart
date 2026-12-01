@@ -29,3 +29,16 @@ abstract interface class WalletInventory {
     Network network,
   );
 }
+
+/// Reads over the authorized view shared by the owners that scope
+/// installation-wide records to it (R3).
+extension WalletInventoryReads on WalletInventory {
+  /// Whether the session reads any wallet of [ids]; a null id reads nothing.
+  Future<bool> readsAnyWallet(Iterable<String?> ids) async {
+    for (final id in ids) {
+      if (id == null) continue;
+      if (await readWallet(id) case Ok()) return true;
+    }
+    return false;
+  }
+}

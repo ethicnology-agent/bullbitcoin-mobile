@@ -30,5 +30,6 @@ export 'src/public/seed_reference_port.dart'
     show SeedReferencePort, SeedReferencesUnavailable;
 export 'src/public/parent_custody_admission.dart';
 export 'src/public/types.dart';
-export 'src/public/wallet_inventory.dart' show WalletInventory;
+export 'src/public/wallet_inventory.dart'
+    show WalletInventory, WalletInventoryReads;
 export 'src/public/widgets.dart';
