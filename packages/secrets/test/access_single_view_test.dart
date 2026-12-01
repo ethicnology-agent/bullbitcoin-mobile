@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show ViewId, ViewsUnsupportedFailure;
+import 'package:secrets/secrets.dart'
+    show AccessRefusedFailure, ViewId, ViewsUnsupportedFailure;
 import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
 
@@ -113,5 +114,43 @@ void main() {
     expect((counters.attempts, counters.until), (0, null));
     await inventory.lock();
     expect((await unlock('1111')).accepted, isTrue);
+  });
+
+  group('a change of PIN proves the current one like an unlock', () {
+    setUp(() async => unlock('1111'));
+
+    Future<int> stored() async =>
+        present((await fixture.credentials())['all']).attempts;
+
+    test('a wrong current PIN is counted and refuses the change', () async {
+      final refused = await inventory.setCredential('2222', currentPin: '0000');
+      expect((refused as Err).failure, isA<AccessRefusedFailure>());
+      expect(await stored(), 1);
+      final missing = await inventory.setCredential('2222');
+      expect((missing as Err).failure, isA<AccessRefusedFailure>());
+      expect(await stored(), 1, reason: 'nothing compared, nothing counted');
+      await inventory.lock();
+      expect((await unlock('2222')).accepted, isFalse);
+      expect((await unlock('1111')).accepted, isTrue);
+    });
+
+    test('a cooldown refuses the change without comparing', () async {
+      await fixture.cool('all');
+      final refused = await inventory.setCredential('2222', currentPin: '1111');
+      final failure = (refused as Err).failure;
+      expect(failure, isA<AccessRefusedFailure>());
+      expect(
+        (failure as AccessRefusedFailure).remaining,
+        greaterThan(Duration.zero),
+      );
+      expect(await stored(), 4);
+    });
+
+    test('a wrong current PIN refuses the removal', () async {
+      final refused = await inventory.removeCredential(currentPin: '0000');
+      expect((refused as Err).failure, isA<AccessRefusedFailure>());
+      expect(ok(await inventory.isProtected()), isTrue);
+      expect(await stored(), 1);
+    }, skip: multiViewSupported ? 'a build with views refuses removal' : false);
   });
 }

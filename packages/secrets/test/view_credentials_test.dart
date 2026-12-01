@@ -276,6 +276,46 @@ void _suite() {
       );
     });
 
+    test('a PIN of its own needs the current PIN first: a wrong one is '
+        'counted and nothing is compared', () async {
+      final before = await counter('all');
+      final derived = AccessVerifier.derivations;
+      final refused = await administration().create(
+        name: 'Guess',
+        protection: const ViewProtection.own('1111'),
+        currentPin: '0000',
+      );
+      expect((refused as Err).failure, isA<AccessRefusedFailure>());
+      expect(AccessVerifier.derivations - derived, 1, reason: 'only its own');
+      expect(await counter('all'), before, reason: 'no proposal was compared');
+      final decoy = present(inventory.openedViews).views.single.id.value;
+      expect((await counter(decoy)).attempts, 1);
+      expect(await fixture.viewRows(), 2);
+      final setPin = await administration().setPin(
+        present(inventory.openedViews).views.single.id,
+        '1111',
+        currentPin: '0000',
+      );
+      expect((setPin as Err).failure, isA<AccessRefusedFailure>());
+      expect((await counter(decoy)).attempts, 2);
+      expect(await fixture.credentialRows(), 2);
+    });
+
+    test(
+      'during a cooldown of the view in use, proposals are refused',
+      () async {
+        final decoy = present(inventory.openedViews).views.single.id.value;
+        await fixture.cool(decoy);
+        final refused = await attempt(
+          'Guess',
+          const ViewProtection.own('1111'),
+        );
+        expect((refused as Err).failure, isA<AccessRefusedFailure>());
+        expect((await counter(decoy)).attempts, 4);
+        expect(await fixture.viewRows(), 2);
+      },
+    );
+
     test('a joined credential stays unopened: a later proposal is charged '
         'against it', () async {
       await create('Hidden', const ViewProtection.own('1111'));
