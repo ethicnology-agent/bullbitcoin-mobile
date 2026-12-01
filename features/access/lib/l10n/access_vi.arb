@@ -30,5 +30,6 @@
   "appUnlockAttemptPlural": "lần thử thất bại",
   "appUnlockButton": "Mở khóa",
   "backupSettingsStartBackup": "Bắt đầu sao lưu",
-  "pinCodeLengthHint": "Nhập từ {min} đến {max} chữ số"
+  "pinCodeLengthHint": "Nhập từ {min} đến {max} chữ số",
+  "appUnlockIncorrectPinNoCountError": "PIN không đúng. Vui lòng thử lại."
 }

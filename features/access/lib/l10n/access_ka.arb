@@ -30,5 +30,6 @@
   "appUnlockAttemptPlural": "წარუმატებელი მცდელობა",
   "appUnlockButton": "განბლოკვა",
   "backupSettingsStartBackup": "სარეზერვო ასლის დაწყება",
-  "pinCodeLengthHint": "შეიყვანეთ {min}-დან {max}-მდე ციფრი"
+  "pinCodeLengthHint": "შეიყვანეთ {min}-დან {max}-მდე ციფრი",
+  "appUnlockIncorrectPinNoCountError": "არასწორი PIN. გთხოვთ, სცადოთ ხელახლა."
 }

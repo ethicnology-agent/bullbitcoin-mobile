@@ -30,5 +30,6 @@
   "appUnlockAttemptPlural": "majaribio yaliyoshindwa",
   "appUnlockButton": "Fungua",
   "backupSettingsStartBackup": "Anza Nakala Rudufu",
-  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}"
+  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}",
+  "appUnlockIncorrectPinNoCountError": "PIN si sahihi. Tafadhali jaribu tena."
 }

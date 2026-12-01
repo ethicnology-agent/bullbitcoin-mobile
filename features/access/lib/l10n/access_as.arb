@@ -62,5 +62,6 @@
   "pinCodeSaveError": "আপোনাৰ PIN সংৰক্ষণ কৰিব পৰা নগ'ল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।",
   "pinCodeDeleteError": "আপোনাৰ PIN মচিব পৰা নগ'ল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min}ৰ পৰা {max}টা অংক লিখক"
+  "pinCodeLengthHint": "{min}ৰ পৰা {max}টা অংক লিখক",
+  "appUnlockIncorrectPinNoCountError": "ভুল PIN। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।"
 }

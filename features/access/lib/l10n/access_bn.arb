@@ -113,5 +113,6 @@
   "pinCodeSaveError": "আপনার পিন সেভ করা যায়নি। আবার চেষ্টা করুন।",
   "pinCodeDeleteError": "আপনার পিন মুছে ফেলা যায়নি। আবার চেষ্টা করুন।",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min} থেকে {max}টি সংখ্যা লিখুন"
+  "pinCodeLengthHint": "{min} থেকে {max}টি সংখ্যা লিখুন",
+  "appUnlockIncorrectPinNoCountError": "ভুল পিন। অনুগ্রহ করে পুনরায় চেষ্টা করুন।"
 }

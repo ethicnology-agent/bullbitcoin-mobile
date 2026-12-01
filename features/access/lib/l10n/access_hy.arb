@@ -30,5 +30,6 @@
   "appUnlockAttemptPlural": "ձախողված փորձեր",
   "appUnlockButton": "Ապակողպել",
   "backupSettingsStartBackup": "Սկսել պահուստավորումը",
-  "pinCodeLengthHint": "Մուտքագրեք {min}-ից {max} թվանշան"
+  "pinCodeLengthHint": "Մուտքագրեք {min}-ից {max} թվանշան",
+  "appUnlockIncorrectPinNoCountError": "Սխալ PIN։ Խնդրում ենք կրկին փորձել։"
 }

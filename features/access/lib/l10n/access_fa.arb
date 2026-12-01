@@ -113,5 +113,6 @@
   "pinCodeSaveError": "ذخیره پین شما ممکن نبود. لطفاً دوباره تلاش کنید.",
   "pinCodeDeleteError": "حذف پین شما ممکن نبود. لطفاً دوباره تلاش کنید.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min} تا {max} رقم وارد کنید"
+  "pinCodeLengthHint": "{min} تا {max} رقم وارد کنید",
+  "appUnlockIncorrectPinNoCountError": "PIN اشتباه است. لطفاً دوباره تلاش کنید."
 }

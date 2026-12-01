@@ -113,5 +113,6 @@
   "pinCodeSaveError": "PIN nelze uložit. Zkuste to prosím znovu.",
   "pinCodeDeleteError": "PIN nelze smazat. Zkuste to prosím znovu.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Zadejte {min} až {max} číslic"
+  "pinCodeLengthHint": "Zadejte {min} až {max} číslic",
+  "appUnlockIncorrectPinNoCountError": "Nesprávný PIN. Zkuste to prosím znovu."
 }

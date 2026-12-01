@@ -10,10 +10,78 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 
 class _UnlockBloc extends Mock implements AppUnlockBloc {}
 
+Future<void> _pumpUnlock(WidgetTester tester, AppUnlockState state) async {
+  final bloc = _UnlockBloc();
+  when(() => bloc.state).thenReturn(state);
+  when(() => bloc.stream).thenAnswer((_) => const Stream.empty());
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: accessTestTheme(Brightness.light),
+      localizationsDelegates: const [
+        bullUiLocalizationsDelegate,
+        AccessLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AccessLocalizations.supportedLocales,
+      home: BlocProvider<AppUnlockBloc>.value(
+        value: bloc,
+        child: const PinCodeUnlockInputScreen(),
+      ),
+    ),
+  );
+}
+
 void main() {
+  // Runs in both builds: the ordinary one keeps today's count, the one
+  // compiled with `--dart-define=BULL_MULTI_VIEW=true` shows none.
+  for (final (failures, word) in [
+    (1, 'failed attempt'),
+    (3, 'failed attempts'),
+  ]) {
+    testWidgets('an incorrect PIN after $failures failures '
+        '${multiViewSupported ? 'shows no count' : 'shows the count'}', (
+      tester,
+    ) async {
+      await _pumpUnlock(
+        tester,
+        AppUnlockState(
+          keyboardNumbers: List.generate(10, (i) => i),
+          failedAttempts: multiViewSupported ? 0 : failures,
+          showError: true,
+        ),
+      );
+      final text = multiViewSupported
+          ? 'Incorrect PIN. Please try again.'
+          : 'Incorrect PIN. Please try again. ($failures $word)';
+      expect(find.text(text), findsOneWidget);
+      expect(
+        find.textContaining('attempt'),
+        findsNWidgets(multiViewSupported ? 0 : 1),
+      );
+    });
+  }
+
+  testWidgets('a cooldown shows its countdown in both builds', (tester) async {
+    await _pumpUnlock(
+      tester,
+      AppUnlockState(
+        keyboardNumbers: List.generate(10, (i) => i),
+        failedAttempts: multiViewSupported ? 0 : 5,
+        timeoutSeconds: 30,
+        showError: true,
+      ),
+    );
+    expect(
+      find.text('Too many failed attempts. Try again in 30 s.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Incorrect PIN'), findsNothing);
+  });
+
   for (final theme in [Brightness.light, Brightness.dark]) {
     for (final (name, length, busy, cooldown, eligible) in [
       ('empty', 0, false, 0, false),

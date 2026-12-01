@@ -110,5 +110,6 @@
   "pinCodeSaveError": "Неуспешно запазване на вашия ПИН. Моля, опитайте отново.",
   "pinCodeDeleteError": "Неуспешно изтриване на вашия ПИН. Моля, опитайте отново.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Въведете от {min} до {max} цифри"
+  "pinCodeLengthHint": "Въведете от {min} до {max} цифри",
+  "appUnlockIncorrectPinNoCountError": "Грешен PIN. Моля, опитайте отново."
 }

@@ -40,5 +40,6 @@
   "pinCodeSaveError": "无法保存您的PIN码，请重试。",
   "pinCodeDeleteError": "无法删除您的PIN码，请重试。",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "请输入 {min} 到 {max} 位数字"
+  "pinCodeLengthHint": "请输入 {min} 到 {max} 位数字",
+  "appUnlockIncorrectPinNoCountError": "PIN 错误，请重试。"
 }

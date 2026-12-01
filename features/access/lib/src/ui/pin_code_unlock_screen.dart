@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:secrets/storage.dart' show multiViewSupported;
 
 class PinCodeUnlockScreen extends StatelessWidget {
   const PinCodeUnlockScreen({
@@ -155,6 +156,22 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
                                   color: context.bull.error,
                                 ),
                               );
+                            }
+                            // With several views a count would describe one
+                            // credential to the holder of another: none is
+                            // shown.
+                            if (multiViewSupported) {
+                              return showError
+                                  ? Text(
+                                      context
+                                          .loc
+                                          .appUnlockIncorrectPinNoCountError,
+                                      textAlign: .start,
+                                      style: context.bullType.caption.copyWith(
+                                        color: context.bull.error,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink();
                             }
                             return showError && failedAttempts > 0
                                 ? Text(

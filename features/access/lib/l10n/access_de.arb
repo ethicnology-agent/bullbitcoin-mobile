@@ -44,5 +44,6 @@
   "pinCodeScrambleKeypadHint": "Ziffern bei jedem Tippen neu anordnen",
   "pinCodeLengthHint": "Gib {min} bis {max} Ziffern ein",
   "pinCodeShowPin": "PIN anzeigen",
-  "pinCodeHidePin": "PIN verbergen"
+  "pinCodeHidePin": "PIN verbergen",
+  "appUnlockIncorrectPinNoCountError": "Falsche PIN. Bitte versuchen Sie es erneut."
 }

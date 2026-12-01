@@ -40,5 +40,6 @@
   "pinCodeSaveError": "Não foi possível guardar o seu PIN. Por favor, tente novamente.",
   "pinCodeDeleteError": "Não foi possível eliminar o seu PIN. Por favor, tente novamente.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Introduza {min} a {max} dígitos"
+  "pinCodeLengthHint": "Introduza {min} a {max} dígitos",
+  "appUnlockIncorrectPinNoCountError": "PIN incorreto. Por favor, tente novamente."
 }

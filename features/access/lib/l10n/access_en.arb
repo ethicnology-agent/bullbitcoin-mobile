@@ -173,5 +173,9 @@
   "pinCodeHidePin": "Hide PIN",
   "@pinCodeHidePin": {
     "description": "Button that hides the typed PIN digits again"
+  },
+  "appUnlockIncorrectPinNoCountError": "Incorrect PIN. Please try again.",
+  "@appUnlockIncorrectPinNoCountError": {
+    "description": "Error shown when the user enters an incorrect PIN in a build with several views, where no attempt count is shown"
   }
 }

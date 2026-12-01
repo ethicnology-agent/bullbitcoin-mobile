@@ -40,5 +40,6 @@
   "pinCodeSaveError": "PIN-koodia ei voitu tallentaa. Yritä uudelleen.",
   "pinCodeDeleteError": "PIN-koodia ei voitu poistaa. Yritä uudelleen.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Syötä {min}–{max} numeroa"
+  "pinCodeLengthHint": "Syötä {min}–{max} numeroa",
+  "appUnlockIncorrectPinNoCountError": "Väärä PIN-koodi. Yritä uudelleen."
 }

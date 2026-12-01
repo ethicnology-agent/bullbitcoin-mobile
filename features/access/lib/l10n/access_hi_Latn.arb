@@ -113,5 +113,6 @@
   "pinCodeSaveError": "Aapka PIN save nahi ho saka. Kripya dobara koshish karein.",
   "pinCodeDeleteError": "Aapka PIN delete nahi ho saka. Kripya dobara koshish karein.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min} se {max} ank daalein"
+  "pinCodeLengthHint": "{min} se {max} ank daalein",
+  "appUnlockIncorrectPinNoCountError": "PIN galat hai. Phir try karo."
 }

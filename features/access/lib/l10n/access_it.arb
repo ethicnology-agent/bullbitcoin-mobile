@@ -42,5 +42,6 @@
   "pinCodeNotSetError": "Nessun codice PIN impostato.",
   "appUnlockTryAgainIn": "Troppi tentativi non riusciti. Riprova tra {seconds} s.",
   "pinCodeScrambleKeypadHint": "Mescola le cifre a ogni tocco",
-  "pinCodeLengthHint": "Inserisci da {min} a {max} cifre"
+  "pinCodeLengthHint": "Inserisci da {min} a {max} cifre",
+  "appUnlockIncorrectPinNoCountError": "PIN non corretto. Riprova."
 }
