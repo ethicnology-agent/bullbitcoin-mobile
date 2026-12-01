@@ -24,6 +24,9 @@ import 'package:mocktail/mocktail.dart';
 import 'sp_fakes.dart';
 
 import 'package:secrets/testing.dart' show unlockedSessionAuthority;
+import 'package:secrets/storage.dart' show InstallationWideStores;
+
+import 'support/installation_wide_stores.dart';
 
 // The pure policy itself is covered in domain/sp_scan_policy_test.dart; this
 // file checks that the Silent graph obeys it.
@@ -82,6 +85,9 @@ void main() {
       ),
     );
     locator.registerSingleton<Preferences>(settingsRepo);
+    locator.registerSingleton<InstallationWideStores>(
+      const FixedInstallationWideStores(),
+    );
 
     // Real SP wiring: registers the whole use case + presentation graph.
     // A coordinator registration must not implicitly opt this isolated graph

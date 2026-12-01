@@ -17,6 +17,7 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
 import '../../sp_fakes.dart';
+import '../../support/installation_wide_stores.dart';
 
 class _Settings extends Mock implements Preferences {}
 
@@ -106,6 +107,7 @@ void main() {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
         #settingsRepository: settings,
         #configRepository: config,
+        #installation: const FixedInstallationWideStores(),
       });
     } on NoSuchMethodError {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
