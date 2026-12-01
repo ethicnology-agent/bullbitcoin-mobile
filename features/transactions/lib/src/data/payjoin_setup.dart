@@ -34,7 +34,11 @@ Future<bool> Function() payjoinCurrent(
 ) =>
     () async => !await installation.off() && await environment();
 
-void mountPayjoin(GetIt locator, {bool startRecovery = true}) {
+void mountPayjoin(
+  GetIt locator, {
+  required InstallationWideStores installation,
+  bool startRecovery = true,
+}) {
   bool? capturedRegtest;
   Future<bool> environmentCurrent() async {
     try {
@@ -52,12 +56,7 @@ void mountPayjoin(GetIt locator, {bool startRecovery = true}) {
     }
   }
 
-  // Resolved at each check, after composition: without an inventory a build
-  // with multiple views fails closed and any other build never asks.
-  final isCurrent = payjoinCurrent(
-    _ComposedInstallationWideStores(locator),
-    environmentCurrent,
-  );
+  final isCurrent = payjoinCurrent(installation, environmentCurrent);
 
   Future<RegtestHostProfile?>? capturedProfile;
   Future<RegtestHostProfile?> captureProfile() => capturedProfile ??= () async {
@@ -206,17 +205,4 @@ void _registerRoles(GetIt locator, Payjoin payjoin) {
   locator.registerSingleton<InputReservationPort>(
     PayjoinInputReservationAdapter(payjoin.sessions),
   );
-}
-
-final class _ComposedInstallationWideStores implements InstallationWideStores {
-  final GetIt _locator;
-
-  const _ComposedInstallationWideStores(this._locator);
-
-  @override
-  Future<bool> off() async {
-    if (!multiViewSupported) return false;
-    if (!_locator.isRegistered<SecretsInventory>()) return true;
-    return _locator<SecretsInventory>().installationWideStores.off();
-  }
 }

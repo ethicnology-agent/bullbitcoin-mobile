@@ -384,7 +384,11 @@ class AppLocator {
     );
     if (swaps case Err()) return swaps;
     CoreLocator.registerUsecases(locator);
-    mountPayjoin(locator, startRecovery: false);
+    mountPayjoin(
+      locator,
+      installation: locator<SecretsInventory>().installationWideStores,
+      startRecovery: false,
+    );
 
     // Register feature-specific dependencies
     final inventory = locator<SecretsInventory>();

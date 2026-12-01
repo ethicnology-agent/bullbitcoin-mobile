@@ -7,6 +7,7 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:sync/sync.dart'
     show InputReservation, InputReservationPort, SyncFailure;
 
@@ -46,7 +47,11 @@ void main() {
         () => throw StateError('storage unavailable'),
       );
       addTearDown(locator.reset);
-      mountPayjoin(locator, startRecovery: false);
+      mountPayjoin(
+        locator,
+        installation: const FixedInstallationWideStores(),
+        startRecovery: false,
+      );
       final lifecycle = locator<PayjoinLifecycle>();
       expect(await lifecycle.resume(), isA<Err<void, PayjoinFailure>>());
       environment = Environment.mainnet;
@@ -78,7 +83,11 @@ void main() {
           openAttempts++;
           throw StateError('storage unavailable');
         });
-        mountPayjoin(locator, startRecovery: startRecovery);
+        mountPayjoin(
+          locator,
+          installation: const FixedInstallationWideStores(),
+          startRecovery: startRecovery,
+        );
         expect(openAttempts, 0);
         final payjoin = locator<Payjoin>();
         expect(locator<PayjoinSender>(), same(payjoin.sender));
@@ -100,7 +109,11 @@ void main() {
     locator.registerLazySingleton<Secrets>(
       () => throw StateError('storage unavailable'),
     );
-    mountPayjoin(locator, startRecovery: false);
+    mountPayjoin(
+      locator,
+      installation: const FixedInstallationWideStores(),
+      startRecovery: false,
+    );
 
     final result = await locator<InputReservationPort>().reservations();
 

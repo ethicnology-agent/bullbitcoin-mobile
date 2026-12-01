@@ -179,7 +179,11 @@ void main() {
           ),
         );
         // Wallet's native runtime requires the Payjoin owner's reservation port.
-        mountPayjoin(services, startRecovery: false);
+        mountPayjoin(
+          services,
+          installation: const FixedInstallationWideStores(),
+          startRecovery: false,
+        );
         registerNativeRuntime(
           services,
           overview: () => services<OverviewSynchronization>(),
