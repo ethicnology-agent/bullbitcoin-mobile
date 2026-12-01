@@ -8,8 +8,11 @@ import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_failure.dart';
 import 'package:labels/src/domain/label_format.dart';
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secrets/storage.dart';
+import 'package:secrets/testing.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockRepository extends Mock implements LabelsRepositoryPort {}
@@ -89,5 +92,67 @@ void main() {
     final result = await usecase.call(LabelFormat.bip329);
 
     expect(result, isA<Err<String, LabelFailure>>());
+  });
+
+  group('installation-wide stores (R3)', () {
+    late Directory directory;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('labels-export-');
+      when(() => repository.fetchAll()).thenAnswer((_) async => []);
+    });
+
+    tearDown(() => directory.delete(recursive: true));
+
+    Future<ExportLabelsUsecase> exportFor({required bool protected}) async {
+      final opened = await openInventoryForTesting(
+        directory,
+        protected: protected,
+      );
+      addTearDown(opened.close);
+      return ExportLabelsUsecase(
+        labelRepository: repository,
+        converterRegistry: LabelsConverterPortRegistry({
+          LabelFormat.bip329: _StubConverter(),
+        }),
+        walletFreeze: walletFreeze,
+        installation: opened.inventory.installationWideStores,
+      );
+    }
+
+    test('without a PIN the export runs in every build', () async {
+      final export = await exportFor(protected: false);
+
+      expect(await export.available(), isTrue);
+      expect(
+        await export.call(LabelFormat.bip329),
+        isA<Ok<String, LabelFailure>>(),
+      );
+    });
+
+    test('a PIN refuses the export, before reading any label, only in a build '
+        'with multiple views', () async {
+      final export = await exportFor(protected: true);
+
+      expect(await export.available(), !multiViewSupported);
+      final result = await export.call(LabelFormat.bip329);
+      if (multiViewSupported) {
+        expect(
+          result,
+          isA<Err<String, LabelFailure>>().having(
+            (err) => err.failure,
+            'failure',
+            isA<LabelsExportUnavailableFailure>(),
+          ),
+        );
+        verifyNever(() => repository.fetchAll());
+      } else {
+        expect(
+          result,
+          isA<Ok<String, LabelFailure>>(),
+          reason: 'a release build keeps the export',
+        );
+      }
+    });
   });
 }
