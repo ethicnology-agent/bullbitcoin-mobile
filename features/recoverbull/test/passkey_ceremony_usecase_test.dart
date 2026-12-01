@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:bull_recoverbull/src/domain/entities/encrypted_vault.dart';
 import 'package:bull_recoverbull/src/domain/entities/passkey_backup_policy.dart';
 import 'package:bull_recoverbull/src/domain/entities/passkey_ceremony.dart';
@@ -260,6 +262,45 @@ void main() {
     },
   );
 
+  test('invalid registration credential returns a typed failure', () async {
+    for (final invalid in <List<int>>[
+      [],
+      [-1],
+      [256],
+      List.filled(1024, 0),
+    ]) {
+      final bytes = List<int>.of(prfOutput);
+      final port = _FakePort()
+        ..registration = Ok(
+          PasskeyRegistration(credentialId: invalid, prfOutput: bytes),
+        );
+      expect(
+        await PasskeyCeremonyUsecase(
+          enabledPolicy,
+          port,
+        ).register(backupId: backupId),
+        isErr<PasskeyBackupRegistration>(),
+      );
+      expect(bytes, List<int>.filled(32, 0));
+    }
+  });
+
+  test('registration propagates programmer errors', () async {
+    final bytes = List<int>.of(prfOutput);
+    final port = _FakePort()
+      ..registration = Ok(
+        PasskeyRegistration(
+          credentialId: _BrokenCredential(),
+          prfOutput: bytes,
+        ),
+      );
+    await expectLater(
+      PasskeyCeremonyUsecase(enabledPolicy, port).register(backupId: backupId),
+      throwsArgumentError,
+    );
+    expect(bytes, List<int>.filled(32, 0));
+  });
+
   test('a ceremony error is returned as the typed failure', () async {
     const failure = VaultCancelledFailure();
     final port = _FakePort()..assertion = const Err(failure);
@@ -272,6 +313,21 @@ void main() {
       isErr<PasskeyServerKeys>(failure: same(failure)),
     );
   });
+}
+
+final class _BrokenCredential extends ListBase<int> {
+  @override
+  int get length => 1;
+
+  @override
+  set length(int value) => throw UnsupportedError('Not mutable');
+
+  @override
+  int operator [](int index) => throw ArgumentError('Broken credential source');
+
+  @override
+  void operator []=(int index, int value) =>
+      throw UnsupportedError('Not mutable');
 }
 
 Matcher isErr<T>({Matcher? failure}) {

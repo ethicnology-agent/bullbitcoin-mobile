@@ -101,6 +101,7 @@ void main() {
     test(
       'returns the raw credential bytes and the direct PRF output',
       () async {
+        final original = List<int>.of(prfOutput);
         final result = await register(
           registrationAuthenticator(_FakeAuthenticator()),
         );
@@ -109,6 +110,9 @@ void main() {
           case Ok(:final value):
             expect(value.credentialId, credentialId);
             expect(value.prfOutput, prfOutput);
+            value.prfOutput.fillRange(0, value.prfOutput.length, 0);
+            expect(value.prfOutput, List<int>.filled(original.length, 0));
+            expect(prfOutput, original);
           case Err():
             fail('Expected a registration');
         }

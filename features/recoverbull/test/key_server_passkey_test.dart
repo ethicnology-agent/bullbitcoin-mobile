@@ -22,6 +22,8 @@ void main() {
   late KeyServerRepositoryImpl repository;
   late List<({String path, Map<String, dynamic> body})> requests;
   String? storedEnvelope;
+  Object? responseOverride;
+  var overrideResponse = false;
   var closed = 0;
 
   final backupId = List<int>.generate(32, (i) => i + 1);
@@ -48,6 +50,8 @@ void main() {
   setUp(() async {
     requests = [];
     storedEnvelope = null;
+    responseOverride = null;
+    overrideResponse = false;
     closed = 0;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -61,18 +65,22 @@ void main() {
           request.response.statusCode = 201;
         case '/fetch':
           request.response.write(
-            jsonEncode({
-              'encrypted_secret': storedEnvelope,
-              'attempt_status': {
-                'version': 1,
-                'total_attempts': 1,
-                'total_requests': 2,
-                'failed_attempts': 0,
-                'remaining_attempts': 4,
-                'window_started_at': '2026-11-09T00:01:02Z',
-                'resets_at': '2026-11-09T12:01:02Z',
-              },
-            }),
+            jsonEncode(
+              overrideResponse
+                  ? responseOverride
+                  : {
+                      'encrypted_secret': storedEnvelope,
+                      'attempt_status': {
+                        'version': 1,
+                        'total_attempts': 1,
+                        'total_requests': 2,
+                        'failed_attempts': 0,
+                        'remaining_attempts': 4,
+                        'window_started_at': '2026-11-09T00:01:02Z',
+                        'resets_at': '2026-11-09T12:01:02Z',
+                      },
+                    },
+            ),
           );
         case '/trash':
           request.response.statusCode = 202;
@@ -167,5 +175,55 @@ void main() {
       isA<Err<VaultKeyFetch, RecoverBullFailure>>(),
     );
     expect(requests, isEmpty);
+  });
+
+  test('a missing server envelope is a recoverable bad response', () async {
+    final result = await repository.fetchWithKeys(passkeyVault(), serverKeys);
+    switch (result) {
+      case Err(:final failure):
+        expect(failure, isA<KeyServerFailure>());
+        expect(
+          (failure as KeyServerFailure).kind,
+          KeyServerFailureKind.badResponse,
+        );
+      case Ok():
+        fail('Expected a bad-response failure');
+    }
+  });
+
+  test('malformed payloads are recoverable bad responses', () async {
+    expect(
+      await repository.storeWithKeys(
+        passkeyVault(),
+        serverKeys,
+        _generatedVaultKey1,
+      ),
+      isA<Ok>(),
+    );
+    overrideResponse = true;
+    for (final response in <Object?>[
+      null,
+      [],
+      <String, Object?>{},
+      {'encrypted_secret': 1},
+      {'encrypted_secret': storedEnvelope, 'attempt_status': []},
+      {
+        'encrypted_secret': storedEnvelope,
+        'attempt_status': <String, Object?>{},
+      },
+    ]) {
+      responseOverride = response;
+      final result = await repository.fetchWithKeys(passkeyVault(), serverKeys);
+      switch (result) {
+        case Err(:final failure):
+          expect(failure, isA<KeyServerFailure>());
+          expect(
+            (failure as KeyServerFailure).kind,
+            KeyServerFailureKind.badResponse,
+          );
+        case Ok():
+          fail('Expected a recoverable failure');
+      }
+    }
   });
 }
