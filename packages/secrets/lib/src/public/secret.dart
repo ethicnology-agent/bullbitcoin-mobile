@@ -10,6 +10,15 @@ import 'package:secrets/src/domain/domain.dart';
 import 'package:secrets/src/crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' show nfkd;
 
+/// Seals an assembled vault plaintext under a BIP85 backup key.
+typedef _SealRecoverbull = String Function({
+  required List<String> words,
+  required Language language,
+  required Map<String, dynamic> metadata,
+  required String backupKey,
+  required String derivationPath,
+});
+
 /// An entry found in the keystore, either usable or individually unreadable.
 sealed class SecretEntry {
   const SecretEntry._();
@@ -284,6 +293,54 @@ final class Secret extends SecretEntry {
   backupRecoverbull({
     required String path,
     Map<String, dynamic> metadata = const {},
+  }) => _backupRecoverbull(
+    path: path,
+    metadata: metadata,
+    seal: Backup.recoverbull.seal,
+  );
+
+  /// Seals this secret into a version 2 RecoverBull vault bound to [backupId], [rpId] and [credentialId], returning the same shapes as [backupRecoverbull].
+  ///
+  /// The passkey protects only the server copy of [VaultKey]; the file keeps the ordinary BIP85 key, so restoration still verifies the passphrase and requires it separately. The three binding values are validated and canonicalized by the backup format library. [backupId] and [credentialId] are copied before sealing so later mutation cannot change what the file binds. No network.
+  @internal
+  Future<Result<({EncryptedVault vault, VaultKey key}), SecretFailure>>
+  backupRecoverbullPasskey({
+    required String path,
+    required List<int> backupId,
+    required String rpId,
+    required List<int> credentialId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final id = List<int>.of(backupId);
+    final credential = List<int>.of(credentialId);
+    return _backupRecoverbull(
+      path: path,
+      metadata: metadata,
+      seal:
+          ({
+            required List<String> words,
+            required Language language,
+            required Map<String, dynamic> metadata,
+            required String backupKey,
+            required String derivationPath,
+          }) => Backup.recoverbull.sealPasskey(
+            words: words,
+            language: language,
+            metadata: metadata,
+            backupKey: backupKey,
+            derivationPath: derivationPath,
+            backupId: id,
+            rpId: rpId,
+            credentialId: credential,
+          ),
+    );
+  }
+
+  Future<Result<({EncryptedVault vault, VaultKey key}), SecretFailure>>
+  _backupRecoverbull({
+    required String path,
+    required Map<String, dynamic> metadata,
+    required _SealRecoverbull seal,
   }) async {
     final match = RegExp(r"^1608'/0'/(0|[1-9][0-9]{0,9})'$").firstMatch(path);
     final index = match == null ? null : int.tryParse(match[1] ?? '');
@@ -304,7 +361,7 @@ final class Secret extends SecretEntry {
       log.fine('secret.backup.sealed');
       return (
         vault: EncryptedVault(
-          json: Backup.recoverbull.seal(
+          json: seal(
             words: m.words,
             language: m.language,
             metadata: snapshot,

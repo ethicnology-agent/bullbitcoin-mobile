@@ -34,11 +34,16 @@ final class VaultFlowState {
   final DateTime? keyServerDeadline;
   final TorConnectionState tor;
   final bool hasPendingProviderSave;
+  final bool hasPendingPasskeySave;
   final BackupSettings? settings;
   final EncryptedVault? vault;
   final List<DriveFileMetadata>? files;
   final VaultCompletion? completion;
   final RecoverBullFailure? failure;
+
+  /// Whether this flow may offer the passkey creation path. It carries no key,
+  /// PRF or server-key state.
+  final bool passkeyAvailable;
 
   const VaultFlowState({
     this.busy = false,
@@ -47,11 +52,13 @@ final class VaultFlowState {
     this.keyServerDeadline,
     this.tor = const TorUninitialized(),
     this.hasPendingProviderSave = false,
+    this.hasPendingPasskeySave = false,
     this.settings,
     this.vault,
     this.files,
     this.completion,
     this.failure,
+    this.passkeyAvailable = false,
   });
 }
 
@@ -88,8 +95,9 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
     EncryptedVault? vault,
     Stream<TorConnectionState>? tor,
     bool Function()? snowflakeAvailable,
+    bool passkeyAvailable = false,
   }) : _snowflakeAvailable = snowflakeAvailable ?? (() => false),
-       super(VaultFlowState(vault: vault)) {
+       super(VaultFlowState(vault: vault, passkeyAvailable: passkeyAvailable)) {
     _torSubscription = tor?.listen((value) {
       if (_closing || isClosed) return;
       // A ready route stays ready through Tor's own directory refreshes, which
@@ -108,6 +116,7 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
     int? keyServerFailures,
     TorConnectionState? tor,
     bool? hasPendingProviderSave,
+    bool? hasPendingPasskeySave,
     RecoverBullFailure? Function()? failure,
     DateTime? Function()? keyServerDeadline,
   }) => VaultFlowState(
@@ -120,11 +129,13 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
     tor: tor ?? state.tor,
     hasPendingProviderSave:
         hasPendingProviderSave ?? state.hasPendingProviderSave,
+    hasPendingPasskeySave: hasPendingPasskeySave ?? state.hasPendingPasskeySave,
     settings: state.settings,
     vault: state.vault,
     files: state.files,
     completion: state.completion,
     failure: failure == null ? state.failure : failure(),
+    passkeyAvailable: state.passkeyAvailable,
   );
 
   void _publish({
@@ -144,11 +155,13 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
         keyServerDeadline: state.keyServerDeadline,
         tor: state.tor,
         hasPendingProviderSave: _session?.hasPendingProviderSave ?? false,
+        hasPendingPasskeySave: _session?.hasPendingPasskeySave ?? false,
         settings: settings ?? state.settings,
         vault: vault ?? state.vault,
         files: files,
         completion: completion,
         failure: failure,
+        passkeyAvailable: state.passkeyAvailable,
       ),
     );
   }
@@ -232,6 +245,10 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
   /// Whether the user's Tor settings let this flow restart through Snowflake.
   bool get snowflakeAvailable => _snowflakeAvailable();
 
+  /// Whether this flow may offer the passkey creation path. It carries no key,
+  /// PRF or server-key state.
+  bool get passkeyAvailable => state.passkeyAvailable;
+
   /// Probes the key server through this flow's route; the connection screen
   /// calls it once consent is granted, and again on Retry or New route.
   Future<void> connect({
@@ -303,6 +320,24 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
     if (value != null) _publish(vault: value.vault, completion: value);
   }
 
+  /// Creates a version 2 vault through a passkey. The passkey replaces the
+  /// server password, so this operation takes none; the cubit keeps only the
+  /// resulting public vault and completion.
+  Future<void> createWithPasskey(
+    VaultProvider provider, {
+    bool passphraseWarningAccepted = false,
+  }) async {
+    final value = await _run(
+      () =>
+          _session?.createWithPasskey(
+            provider: provider,
+            passphraseWarningAccepted: passphraseWarningAccepted,
+          ) ??
+          Future.value(Err<VaultCompletion, RecoverBullFailure>(unavailable)),
+    );
+    if (value != null) _publish(vault: value.vault, completion: value);
+  }
+
   /// Without [provider], the vault goes where the user first chose.
   Future<void> retryProviderSave([VaultProvider? provider]) async {
     final value = await _run(
@@ -327,7 +362,7 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
   void abandonPendingProviderSave() {
     if (state.busy || _closing || isClosed) return;
     if (_session?.abandonPendingProviderSave() ?? false) {
-      emit(_copy(hasPendingProviderSave: false));
+      emit(_copy(hasPendingProviderSave: false, hasPendingPasskeySave: false));
     }
   }
 
@@ -391,6 +426,42 @@ final class VaultFlowCubit extends Cubit<VaultFlowState> {
     return _run(
       () =>
           _session?.reveal(vault: vault, password: password) ??
+          Future.value(Err<VaultKey, RecoverBullFailure>(unavailable)),
+    );
+  }
+
+  Future<void> verifyWithPasskey(BitcoinNetwork? network) async {
+    final vault = state.vault;
+    if (vault == null) return;
+    final value = await _run(
+      () =>
+          _session?.verifyWithPasskey(vault: vault, recoveryNetwork: network) ??
+          Future.value(Err<VaultCompletion, RecoverBullFailure>(unavailable)),
+    );
+    if (value != null) _publish(completion: value);
+  }
+
+  Future<({VaultKey key, BackupSettings settings})?>
+  verificationKeyWithPasskey() async {
+    final vault = state.vault;
+    if (vault == null) return null;
+    return _run(
+      () =>
+          _session?.verificationKeyWithPasskey(vault: vault) ??
+          Future.value(
+            Err<({VaultKey key, BackupSettings settings}), RecoverBullFailure>(
+              unavailable,
+            ),
+          ),
+    );
+  }
+
+  Future<VaultKey?> revealWithPasskey() async {
+    final vault = state.vault;
+    if (vault == null) return null;
+    return _run(
+      () =>
+          _session?.revealWithPasskey(vault: vault) ??
           Future.value(Err<VaultKey, RecoverBullFailure>(unavailable)),
     );
   }

@@ -12,6 +12,7 @@ import '../../presentation/vault_flow_cubit.dart';
 import '../recoverbull_flow_navigator.dart';
 import '../widgets/recoverbull_widgets.dart';
 import 'fetch_vault_key_page.dart';
+import 'v2_create_passkey_page.dart';
 import 'vault_provider_selection_page.dart';
 
 enum InputType { pin, password, vaultKey }
@@ -121,6 +122,22 @@ class _PasswordInputPageState extends State<PasswordInputPage>
     });
   }
 
+  /// Leaves for the password-less passkey screen: neither the typed secret nor
+  /// a staged one may outlive this page.
+  void _openPasskey() {
+    _inputController.clear();
+    setState(() => _validatedPassword = '');
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => V2CreatePasskeyPage(
+            passphraseWarningAccepted: _passphraseAccepted,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _continue(RecoverBullFlow flow, bool needsPassphraseAck) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (flow == RecoverBullFlow.secureVault) {
@@ -204,7 +221,10 @@ class _PasswordInputPageState extends State<PasswordInputPage>
         // with: resume it or discard it before choosing another one.
         builder: (context, state) =>
             flow == RecoverBullFlow.secureVault && state.hasPendingProviderSave
-            ? _PendingBackup(busy: state.busy)
+            ? _PendingBackup(
+                busy: state.busy,
+                passkey: state.hasPendingPasskeySave,
+              )
             : Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Form(
@@ -360,6 +380,20 @@ class _PasswordInputPageState extends State<PasswordInputPage>
                                             _switchTo(InputType.vaultKey),
                                       ),
                                     ],
+                                    if (flow == RecoverBullFlow.secureVault &&
+                                        state.passkeyAvailable) ...[
+                                      const Gap(8),
+                                      BullButton.secondary(
+                                        label: context
+                                            .loc
+                                            .recoverbullUsePasskeyInstead,
+                                        onPressed:
+                                            (needsPassphraseAck &&
+                                                !_passphraseAccepted)
+                                            ? null
+                                            : _openPasskey,
+                                      ),
+                                    ],
                                   ],
                                 ),
                               if (needsPassphraseAck) ...[
@@ -487,7 +521,11 @@ class _PasswordInputPageState extends State<PasswordInputPage>
 class _PendingBackup extends StatelessWidget {
   final bool busy;
 
-  const _PendingBackup({required this.busy});
+  /// The backup waiting for its save is a version 2 one: the retry needs no
+  /// password, so it must not claim one was confirmed.
+  final bool passkey;
+
+  const _PendingBackup({required this.busy, this.passkey = false});
 
   @override
   Widget build(BuildContext context) {
@@ -497,7 +535,9 @@ class _PendingBackup extends StatelessWidget {
         crossAxisAlignment: .stretch,
         children: [
           BullText(
-            context.loc.recoverbullPendingProviderSave,
+            passkey
+                ? context.loc.recoverbullPendingPasskeyProviderSave
+                : context.loc.recoverbullPendingProviderSave,
             style: context.bullType.body,
             maxLines: 6,
           ),
