@@ -95,39 +95,49 @@ final class _SwitchSheetState extends State<_SwitchSheet> {
               child: Text(l10n.viewSwitchTitle, style: context.bullType.title),
             ),
             const SizedBox(height: BullSpacing.sm),
-            if (state.failure case final failure?) ...[
-              BullAlertCard(title: failure.toTranslated(context)),
-              const SizedBox(height: BullSpacing.sm),
-            ],
-            for (final view in state.views)
-              Padding(
-                padding: const EdgeInsets.only(bottom: BullSpacing.xs),
-                child: Semantics(
-                  button: true,
-                  enabled: !_pending,
-                  selected: view.id == state.active,
-                  label: l10n.viewSwitchTo(view.name),
-                  excludeSemantics: true,
-                  onTap: _pending ? null : () => _activate(view.id),
-                  child: BullBorderedTile(
-                    onTap: _pending ? null : () => _activate(view.id),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              view.name,
-                              style: context.bullType.body,
+            // Bounded and scrollable: many views, large text or landscape
+            // never push a row out of reach.
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (state.failure case final failure?) ...[
+                    BullAlertCard(title: failure.toTranslated(context)),
+                    const SizedBox(height: BullSpacing.sm),
+                  ],
+                  for (final view in state.views)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: BullSpacing.xs),
+                      child: Semantics(
+                        button: true,
+                        enabled: !_pending,
+                        selected: view.id == state.active,
+                        label: l10n.viewSwitchTo(view.name),
+                        excludeSemantics: true,
+                        onTap: _pending ? null : () => _activate(view.id),
+                        child: BullBorderedTile(
+                          onTap: _pending ? null : () => _activate(view.id),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    view.name,
+                                    style: context.bullType.body,
+                                  ),
+                                ),
+                                if (view.id == state.active)
+                                  const ViewInUseBadge(),
+                              ],
                             ),
                           ),
-                          if (view.id == state.active) const ViewInUseBadge(),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                ],
               ),
+            ),
           ],
         ),
       ),
