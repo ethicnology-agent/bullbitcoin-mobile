@@ -1,7 +1,15 @@
 # views
 
-The screens of the multiple views of one installation: the list of the views a session opened, creation, renaming, deletion, the background-sync switch of the view in use, and the switcher.
+Mirage: the views of one installation. The member lists the views a session opened, selects wallets of the view in use per seed (a watch-only wallet is its own unit) to create a view, protects it (one PIN for every view, the PIN of the view in use, or a different one), checks the backups a PIN needs, and shows the detail of a view: use it, give it a different PIN, rename it, its background sync, its wallets and its deletion. It also builds the switcher of the view in use.
 
-The member sits behind a build gate. `ViewsFeature.mount(enabled: false)` contributes no route and builds empty widgets, which is the production state: `BULL_MULTI_VIEW` is not defined for release and reproducible builds. Nothing here decides access. The inventory in `secrets` decides which views a session opened, which view is in use and what each may reach; this member only asks it through the published capability and shows the answer.
+The member sits behind a build gate. `ViewsFeature.mount(enabled: false)` contributes no route and builds empty widgets, which is the production state: `BULL_MULTI_VIEW` is not defined for release and reproducible builds. Nothing here decides access. The inventory in `secrets` decides which views a session opened, which view is in use, what each may reach and whether a PIN is accepted; this member only asks it through the published capability and shows the answer.
 
-Not in this member yet: setting or removing a PIN on a view, moving a seed between views, and the entries in Settings and on the home screen. They arrive with the activation.
+The host lends two things through `ViewsFeature.mount`: `onBackUp`, the existing backup test flow, and optionally `walletTrailing`, the balance of a wallet row, so this member depends on neither backups nor balances.
+
+PINs are secrets here too. A PIN-sensitive command (a new view with a PIN of its own, "Use a different PIN") asks the PIN of the view in use first and hands it, with the new PIN, straight to the inventory, which counts it like an unlock. The PINs live in a private field of the flow widget that asked them and reach the command through a closed, argument-free command object; no cubit state, log or getter holds them, and no screen shows an attempt count.
+
+Layers: `ui → presentation (cubits) → domain/usecases → ViewsPort ← data/SecretsViewsPort`.
+
+Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them), and the entries in Settings and on the home screen. They arrive with the activation.
+
+Run the gate-open suite with `make secrets-multiview-test`.

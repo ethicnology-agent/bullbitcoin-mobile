@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../generated/l10n/views_localizations.dart';
 import '../presentation/views_cubit.dart';
 import '../presentation/views_state.dart';
+import 'views_chrome.dart';
 
 /// The view in use, as a button that opens the list of the views this session
 /// opened. It draws nothing when only one view is open.
@@ -93,7 +94,20 @@ final class _SwitchSheet extends StatelessWidget {
                       await context.read<ViewsCubit>().activate(view.id);
                       navigator.pop();
                     },
-                    child: Text(view.name, style: context.bullType.body),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              view.name,
+                              style: context.bullType.body,
+                            ),
+                          ),
+                          if (view.id == state.active) const ViewInUseBadge(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

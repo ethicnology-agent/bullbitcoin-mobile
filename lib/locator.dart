@@ -423,7 +423,11 @@ class AppLocator {
       ),
     );
     locator.registerSingleton<ViewsFeature>(
-      ViewsFeature.mount(inventory: inventory, enabled: multiViewSupported),
+      ViewsFeature.mount(
+        inventory: inventory,
+        enabled: multiViewSupported,
+        onBackUp: BackupsNavigation.open,
+      ),
     );
     locator.registerLazySingleton(
       () => StartupFeature.mount(
