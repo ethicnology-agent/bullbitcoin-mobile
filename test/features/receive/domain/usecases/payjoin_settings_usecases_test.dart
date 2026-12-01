@@ -1,6 +1,7 @@
 import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:receive/receive.dart';
 import 'package:receive/testing.dart';
+import 'package:secrets/testing.dart' show FixedInstallationWideStores;
 import 'package:settings/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -22,7 +23,10 @@ void main() {
         ),
       );
 
-      final result = await GetReceivePayjoinPolicyUsecase(settings).execute();
+      final result = await GetReceivePayjoinPolicyUsecase(
+        settings,
+        const FixedInstallationWideStores(),
+      ).execute();
 
       expect(result, isA<Ok<ReceivePayjoinPolicy, ReceiveFailure>>());
       expect(
@@ -36,7 +40,10 @@ void main() {
       final settings = _MockPolicy();
       when(() => settings.watch()).thenAnswer((_) => const Stream.empty());
 
-      final result = await GetReceivePayjoinPolicyUsecase(settings).execute();
+      final result = await GetReceivePayjoinPolicyUsecase(
+        settings,
+        const FixedInstallationWideStores(),
+      ).execute();
 
       switch (result) {
         case Ok():
@@ -56,7 +63,10 @@ void main() {
       when(() => settings.watch())
           .thenAnswer((_) => Stream.error(StateError(_rawReason)));
 
-      final result = await GetReceivePayjoinPolicyUsecase(settings).execute();
+      final result = await GetReceivePayjoinPolicyUsecase(
+        settings,
+        const FixedInstallationWideStores(),
+      ).execute();
 
       switch (result) {
         case Ok():
@@ -68,20 +78,24 @@ void main() {
     });
   });
 
-  group('a Payjoin that refuses every role (R3)', () {
-    for (final (failure, off) in [
-      (const PayjoinUnavailableFailure('installation stores off'), true),
-      (const PayjoinStorageFailure('policy unreadable'), false),
+  group('only installation-wide stores turned off hide the toggle (R3)', () {
+    for (final (failure, storesOff, hidden) in [
+      (const PayjoinUnavailableFailure('Payjoin is suspended'), false, false),
+      (const PayjoinUnavailableFailure('runtime family changed'), true, true),
+      (const PayjoinStorageFailure('policy unreadable'), false, false),
     ]) {
       test(
-        '${failure.runtimeType} ${off ? 'hides' : 'keeps'} the toggle',
+        '${failure.runtimeType} (${failure.logMessage}) with the stores '
+        '${storesOff ? 'off' : 'on'} ${hidden ? 'hides' : 'keeps'} the toggle',
         () async {
           final settings = _MockPolicy();
           when(() => settings.watch())
               .thenAnswer((_) => Stream.value(Err(failure)));
 
-          final result = await GetReceivePayjoinPolicyUsecase(settings)
-              .execute();
+          final result = await GetReceivePayjoinPolicyUsecase(
+            settings,
+            FixedInstallationWideStores(off: storesOff),
+          ).execute();
 
           expect(
             result,
@@ -91,7 +105,7 @@ void main() {
               isA<ReceivePayjoinPolicyUnavailableFailure>().having(
                 (failure) => failure.payjoinOff,
                 'payjoinOff',
-                off,
+                hidden,
               ),
             ),
           );
