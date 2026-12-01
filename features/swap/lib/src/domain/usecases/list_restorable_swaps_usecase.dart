@@ -1,5 +1,6 @@
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show WalletInventory;
+import 'package:secrets/secrets.dart'
+    show WalletInventory, WalletInventoryReads;
 import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:swaps/swaps.dart';
 
@@ -11,8 +12,10 @@ import 'package:swaps/swaps.dart';
 /// with multiple views. While the installation-wide stores are off (R3), a
 /// swap whose local row belongs to wallets the session cannot read is left
 /// out; the swap watcher keeps driving that row's claim or refund. A swap with
-/// no local row names no wallet, so it is listed as it would be in an
-/// installation with a single view.
+/// no local row names no wallet: it is listed only while its funds are still
+/// locked, so it can be rescued into a wallet of this session, and resolved
+/// history is not listed. Every view shares one rescue key, so such a swap may
+/// belong to another view; see the README.
 class ListRestorableSwapsUsecase {
   final RestoreSwapsUsecase _restore;
   final WalletInventory _inventory;
@@ -25,9 +28,13 @@ class ListRestorableSwapsUsecase {
   );
 
   Future<Result<List<RestorableSwap>, SwapsFailure>> execute() async {
-    final restored = await _restore.execute();
-    if (restored case Err()) return restored;
-    final swaps = (restored as Ok<List<RestorableSwap>, SwapsFailure>).value;
+    final List<RestorableSwap> swaps;
+    switch (await _restore.execute()) {
+      case Ok(:final value):
+        swaps = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
     if (!await _installation.off()) return Ok(swaps);
     return Ok([
       for (final restorable in swaps)
@@ -35,18 +42,9 @@ class ListRestorableSwapsUsecase {
     ]);
   }
 
-  Future<bool> _visible(RestorableSwap restorable) async {
-    final stored = restorable.stored;
-    if (stored == null) return true;
-    if (await _reads(stored.walletId)) return true;
-    return stored is ChainSwap && await _reads(stored.receiveWalletId);
-  }
-
-  Future<bool> _reads(String? walletId) async {
-    if (walletId == null) return false;
-    return switch (await _inventory.readWallet(walletId)) {
-      Ok() => true,
-      Err() => false,
-    };
-  }
+  Future<bool> _visible(RestorableSwap restorable) async =>
+      switch (restorable.stored) {
+        null => restorable.isRescuable,
+        final stored => await _inventory.readsAnyWallet(stored.walletIds),
+      };
 }

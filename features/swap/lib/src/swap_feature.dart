@@ -1,5 +1,6 @@
 import 'package:send/send.dart';
 
+import 'domain/usecases/list_restorable_swaps_usecase.dart';
 import 'domain/usecases/refresh_pending_order_swaps_usecase.dart';
 
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:receive/receive.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show InstallationWideStores;
 import 'package:signers/storage.dart';
 import 'package:spend/spend.dart';
 import 'package:swaps/order_swaps.dart';
@@ -68,10 +70,6 @@ import 'ui/swap_rescue_details_screen.dart';
 import 'swap_l10n.dart';
 import 'swap_watchers.dart';
 import 'ui/swap_settings_page.dart';
-
-import 'package:secrets/storage.dart' show InstallationWideStores;
-
-import 'domain/usecases/list_restorable_swaps_usecase.dart';
 
 const _settingsRoute = 'swapSettings';
 
