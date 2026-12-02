@@ -25,6 +25,11 @@ class CheckSpWalletSetupUsecase {
     return result;
   }
 
+  /// The same answer as [execute] without refreshing the synchronous
+  /// `isSetUpNow` cache the route redirects read: for a caller that only
+  /// observes, such as a listing, and must not change route state.
+  Future<Result<bool, SilentFailure>> read() => _read();
+
   Future<Result<bool, SilentFailure>> _read() async {
     switch (await _configRepository.fetchOrNull()) {
       case Err(:final failure):

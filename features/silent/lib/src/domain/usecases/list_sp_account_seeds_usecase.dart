@@ -24,7 +24,8 @@ class ListSpAccountSeedsUsecase {
   });
 
   /// The active network is read once and decides both the admission and the
-  /// seed lookup, so a network switch meanwhile cannot pair them wrongly.
+  /// seed lookup, so a network switch meanwhile cannot pair them wrongly. The
+  /// setup state is read without refreshing the route redirects' cache.
   @useResult
   Future<Result<List<Fingerprint>, SilentFailure>> execute() async {
     final BitcoinNetwork network;
@@ -44,7 +45,7 @@ class ListSpAccountSeedsUsecase {
       case Ok():
         break;
     }
-    switch (await _setup.execute()) {
+    switch (await _setup.read()) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: false):
