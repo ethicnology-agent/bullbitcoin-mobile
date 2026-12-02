@@ -20,6 +20,9 @@ import 'package:get_it/get_it.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart' show SyncStorageFailure;
+
+import 'domain/usecases/list_enabled_ark_accounts_usecase.dart';
+
 import 'package:secrets/secrets.dart';
 import 'package:legacy_storage/coordination.dart'
     show LifecycleHandle, RuntimeAdmission;
@@ -497,6 +500,46 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
     }
   } on _SelectionFailure catch (failure) {
     return Err(failure.failure);
+  } on Exception {
+    return const Err(ArkFeatureStorageFailure());
+  }
+}
+
+/// The parent seeds of the enabled Ark accounts on the active network, from
+/// the custody registry and [preferences] only: it never opens a runtime. The
+/// registry is opened existing-only when startup has not opened it yet.
+Future<Result<List<Fingerprint>, ArkFailure>> listEnabledArkParents(
+  GetIt locator,
+  ArkPreferencesRepository preferences,
+) async {
+  try {
+    final environment = await locator<ActiveEnvironmentReader>()
+        .readActiveEnvironment();
+    final BitcoinNetwork network;
+    switch (environment) {
+      case Ok(:final value):
+        network = BitcoinNetwork.values.firstWhere(
+          (network) => network.env == value.networkEnv,
+        );
+      case Err():
+        return const Err(ArkFeatureStorageFailure());
+    }
+    if (!NetworkCapabilities.supports(network, NetworkCapability.ark)) {
+      return const Err(ArkNetworkUnavailableFailure());
+    }
+    final owner = _referenceOwnerFor(locator);
+    if (await owner.ensureOpen(false) case Err(:final failure)) {
+      return Err(failure);
+    }
+    final registry = owner.registry;
+    if (registry == null) return const Ok([]);
+    final listed = await ListEnabledArkAccountsUsecase(
+      registry,
+      preferences,
+    ).execute(network);
+    return listed.map(
+      (accounts) => [for (final account in accounts) account.parent],
+    );
   } on Exception {
     return const Err(ArkFeatureStorageFailure());
   }
