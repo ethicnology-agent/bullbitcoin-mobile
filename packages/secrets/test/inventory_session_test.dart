@@ -567,7 +567,7 @@ void main() {
         ),
       );
       final status = _value(await reopened.accessStatus());
-      expect(status.remaining.inSeconds, inInclusiveRange(59, 60));
+      expect(status.remaining.inSeconds, inInclusiveRange(119, 120));
       final attempt = _value(await reopened.unlock(pin));
       expect(attempt.accepted, isFalse);
       expect(attempt.failedAttempts, 5);
