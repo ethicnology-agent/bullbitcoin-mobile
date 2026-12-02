@@ -130,4 +130,22 @@ void main() {
       isTrue,
     );
   });
+
+  test('a clock moved forward past the deadline and a restart do not '
+      'shorten the cooldown', () async {
+    // Five failures earn two minutes; the clock then jumps a day ahead, so
+    // the persisted deadline lies in the past when the app starts again.
+    final passed = DateTime.now()
+        .subtract(const Duration(seconds: 1))
+        .millisecondsSinceEpoch;
+    await fixture.sql([
+      'UPDATE access_state SET failed_attempts = 5, '
+          'locked_until = $passed WHERE singleton = 1',
+    ]);
+    inventory = await open();
+    final status = ok(await inventory.accessStatus());
+    expect(status.remaining, greaterThan(const Duration(seconds: 119)));
+    final refused = ok(await inventory.authenticate('111111'));
+    expect(refused.attempt.accepted, isFalse);
+  });
 }
