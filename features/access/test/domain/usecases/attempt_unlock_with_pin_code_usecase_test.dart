@@ -26,7 +26,7 @@ void main() {
       expect(wrong.failedAttempts, 1);
       final correct = (await usecase.execute('123456') as Ok).value;
       expect(correct.success, isTrue);
-      expect(correct.failedAttempts, 0);
+      expect(correct.failedAttempts, 1, reason: 'an unlock forgives nothing');
       expect(await fixture.inventory.listWallets(), isA<Ok>());
     },
   );

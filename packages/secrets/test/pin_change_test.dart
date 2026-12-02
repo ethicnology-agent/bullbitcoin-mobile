@@ -5,7 +5,7 @@ import 'package:secrets/storage.dart';
 import 'support/view_fixture.dart';
 
 /// Changing the PIN of a one-view installation is a proposal like any other:
-/// it costs one attempt, which only an unlock gives back.
+/// it costs one attempt, which only time gives back.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,16 +36,18 @@ void main() {
     expect(await failedAttempts(), 0);
   });
 
-  test('a change costs one attempt and an unlock with the new PIN gives it '
-      'back', () async {
-    ok(await inventory.setCredential('654321'));
-    expect(await failedAttempts(), 1);
-    expect(await fixture.credentialRows(), 1);
-    await inventory.lock();
-    expect(ok(await inventory.unlock('123456')).accepted, isFalse);
-    expect(ok(await inventory.unlock('654321')).accepted, isTrue);
-    expect(await failedAttempts(), 0);
-  });
+  test(
+    'a change costs one attempt, which an unlock does not give back',
+    () async {
+      ok(await inventory.setCredential('654321'));
+      expect(await failedAttempts(), 1);
+      expect(await fixture.credentialRows(), 1);
+      await inventory.lock();
+      expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+      expect(ok(await inventory.unlock('654321')).accepted, isTrue);
+      expect(await failedAttempts(), 2);
+    },
+  );
 
   test('proposing the PIN in force still costs one attempt', () async {
     ok(await inventory.setCredential('123456'));

@@ -7,11 +7,13 @@ import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import '../crypto/access_verifier.dart';
 import '../domain/access_attempt.dart';
+import '../domain/boot_clock.dart';
 import '../domain/domain.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
 import 'encrypted_database.dart' show databaseFileProblemOf;
 import 'secrets_database.dart';
+import 'system_boot_clock.dart';
 import 'secrets_database.drift.dart';
 
 /// Access authority over every view. Comparison and rate limiting commit together.
@@ -35,11 +37,18 @@ final class AccessRepository {
 
   final SecretsDatabase _database;
   final BackupGuard _guard;
+  final BootClock _clock;
   final Stopwatch _cooldown = Stopwatch();
-  ({int attempts, int? until})? _cooldownState;
+  ({int? until})? _cooldownState;
 
   @internal
-  AccessRepository(this._database, this._guard);
+  AccessRepository(
+    this._database,
+    this._guard, [
+    this._clock = const SystemBootClock(),
+  ]);
+
+  static const _hourMs = 3600000;
 
   /// Whether any view requires a credential.
   Future<Result<bool, SecretFailure>> isProtected() =>
@@ -61,10 +70,15 @@ final class AccessRepository {
     }
   }
 
-  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(() async {
-    final state = await _state();
-    return _attempt(state, accepted: false);
-  }, orElse: FetchSecretFailure.new);
+  /// The attempt count and cooldown, after forgetting the failures the boot
+  /// clock has earned back, under the write lock.
+  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(
+    () => _database.transaction(() async {
+      final state = await _stateForUpdate();
+      return _attempt(state, accepted: false);
+    }),
+    orElse: FetchSecretFailure.new,
+  );
 
   /// The view opened last, or null. Callers use it only among opened views.
   /// A failed read is a failure: it is not hidden as "no memory".
@@ -111,9 +125,9 @@ final class AccessRepository {
   /// matches. The views opened are those protected by a credential that
   /// matched, plus views with no credential. Presenting a view that needs no
   /// credential is not a success: a protected installation opens nothing unless
-  /// a credential matches. The counter returns to zero only when every
-  /// credential matched, so a known PIN cannot reset the attempts spent
-  /// guessing another.
+  /// a credential matches. A match never resets the counter, whoever enters
+  /// it and however many credentials exist: failures are forgotten only with
+  /// time ([_decayed]), so the counter tells nothing about other PINs.
   Future<
     Result<({AccessAttempt attempt, List<ViewSummary> opened}), SecretFailure>
   >
@@ -146,18 +160,7 @@ final class AccessRepository {
         output.fillRange(0, output.length, 0);
       }
       final accepted = matched.isNotEmpty;
-      final everyCredential = matched.length == credentialIds.length;
-      final AccessStateRow next;
-      if (!accepted) {
-        next = _charged(state);
-      } else if (everyCredential) {
-        next = state.copyWith(
-          failedAttempts: 0,
-          lockedUntil: const Value(null),
-        );
-      } else {
-        next = state;
-      }
+      final next = accepted ? state : _charged(state);
       if (!identical(next, state)) {
         await _database.update(_database.accessState).replace(next);
       }
@@ -333,7 +336,7 @@ final class AccessRepository {
   @internal
   Future<SecretFailure?> admitProposal() async {
     if (!await _anyCredential()) return const FirstPinRequiredFailure();
-    return _cooling(await _state());
+    return _cooling(await _decayedState());
   }
 
   /// The cooldown refusal of [stored], or null when a guess may be taken. A
@@ -386,7 +389,12 @@ final class AccessRepository {
             -_maxEpoch,
             _maxEpoch,
           );
-    return state.copyWith(failedAttempts: attempts, lockedUntil: Value(until));
+    return state.copyWith(
+      failedAttempts: attempts,
+      lockedUntil: Value(until),
+      // The first failure starts the hour after which one is forgotten.
+      decayBootMs: Value(state.decayBootMs ?? _clock.now()?.inMilliseconds),
+    );
   }
 
   Future<String> _insertCredential(String pin) async {
@@ -441,6 +449,7 @@ final class AccessRepository {
       final reset = state.copyWith(
         failedAttempts: 0,
         lockedUntil: const Value(null),
+        decayBootMs: const Value(null),
       );
       await _database.update(_database.accessState).replace(reset);
       _remaining(reset);
@@ -476,6 +485,7 @@ final class AccessRepository {
     final next = state.copyWith(
       failedAttempts: 0,
       lockedUntil: const Value(null),
+      decayBootMs: const Value(null),
       mirageActive: state.mirageActive || views.length >= 2,
     );
     await _database.update(_database.accessState).replace(next);
@@ -535,9 +545,53 @@ final class AccessRepository {
     return state;
   }
 
+  /// The state under the write lock, with the failures the boot clock has
+  /// earned back already forgotten and persisted.
   Future<AccessStateRow> _stateForUpdate() async {
     await serializeInventoryWrites(_database);
-    return _state();
+    return _decayedState();
+  }
+
+  /// [_state] after [_decayed], persisted when it changed. The caller holds
+  /// the write lock.
+  Future<AccessStateRow> _decayedState() async {
+    final stored = await _state();
+    final state = _decayed(stored);
+    if (!identical(state, stored)) {
+      await _database.update(_database.accessState).replace(state);
+    }
+    return state;
+  }
+
+  /// [state] with one failed attempt forgotten per full hour of boot-clock
+  /// time since its anchor, the leftover part of an hour kept. After a reboot
+  /// the clock restarts below the anchor, and only the time since boot
+  /// counts, which never overstates the time that passed. The wall clock is
+  /// never read, so changing it speeds nothing up; an unreadable clock
+  /// forgets nothing.
+  AccessStateRow _decayed(AccessStateRow state) {
+    if (state.failedAttempts <= 0) {
+      return state.decayBootMs == null
+          ? state
+          : state.copyWith(decayBootMs: const Value(null));
+    }
+    final now = _clock.now()?.inMilliseconds;
+    if (now == null) return state;
+    final anchor = state.decayBootMs;
+    if (anchor == null) return state.copyWith(decayBootMs: Value(now));
+    final elapsed = now >= anchor ? now - anchor : now;
+    final hours = elapsed ~/ _hourMs;
+    final rebased = now - elapsed % _hourMs;
+    if (hours == 0) {
+      return rebased == anchor
+          ? state
+          : state.copyWith(decayBootMs: Value(rebased));
+    }
+    final left = math.max(0, state.failedAttempts - hours);
+    return state.copyWith(
+      failedAttempts: left,
+      decayBootMs: Value(left == 0 ? null : rebased),
+    );
   }
 
   Future<AccessViewRow> _view(String id) async {
@@ -594,7 +648,9 @@ final class AccessRepository {
   }
 
   Duration _remaining(AccessStateRow state) {
-    final snapshot = (attempts: state.failedAttempts, until: state.lockedUntil);
+    // Keyed on the deadline alone: a failure always writes a new one, while
+    // forgetting failures with time must not start the delay over.
+    final snapshot = (until: state.lockedUntil);
     if (snapshot != _cooldownState) {
       _cooldownState = snapshot;
       _cooldown
@@ -603,7 +659,7 @@ final class AccessRepository {
     }
     // A new process or a write from another connection has no trusted elapsed
     // time for this state. Apply its full delay from the first observation.
-    final cooldown = _cooldownMilliseconds(snapshot.attempts);
+    final cooldown = _cooldownMilliseconds(state.failedAttempts);
     final monotonic = cooldown - _cooldown.elapsedMilliseconds;
     final now = DateTime.now().millisecondsSinceEpoch;
     // A deadline written while the clock ran ahead never outlasts the delay

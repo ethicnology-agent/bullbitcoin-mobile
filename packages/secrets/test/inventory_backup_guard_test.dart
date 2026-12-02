@@ -437,9 +437,7 @@ void main() {
       expect(_value(await inventory.unlock('0000')).accepted, isFalse);
       expect(_value(await inventory.unlock('0001')).accepted, isFalse);
       expect(_value(await inventory.unlock('123456')).accepted, isTrue);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 0);
-      expect(_value(await inventory.unlock('0000')).accepted, isFalse);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 1);
+      expect(_value(await inventory.accessStatus()).failedAttempts, 2);
 
       final store = _value(
         await InventoryStore.open(file, admission, existing: true),
@@ -452,7 +450,7 @@ void main() {
 
       expect(await inventory.setCredential('567890'), isA<Err>());
       expect(_value(await inventory.isProtected()), isTrue);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 1);
+      expect(_value(await inventory.accessStatus()).failedAttempts, 2);
       await inventory.lock();
       expect(_value(await inventory.unlock('567890')).accepted, isFalse);
       expect(_value(await inventory.unlock('123456')).accepted, isTrue);

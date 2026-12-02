@@ -26,6 +26,8 @@ import '../data/inventory_repository.dart';
 import '../data/inventory_session.dart';
 import '../data/inventory_store.dart';
 import '../data/ready_inventory_store.dart';
+import '../data/system_boot_clock.dart';
+import '../domain/boot_clock.dart';
 import '../data/view_administration_repository.dart';
 export '../data/ready_inventory_store.dart' show inventoryReadinessFailure;
 import '../data/secrets_database.drift.dart' show DerivationsCompanion;
@@ -139,12 +141,16 @@ final class SecretsInventory implements WalletInventory {
   ///
   /// [authority] is the session shared with `Secrets`. The inventory is the only
   /// writer: an authentication grants a token, locking revokes it.
+  ///
+  /// [bootClock] measures the time after which failed attempts are forgotten,
+  /// one per full hour; the default reads the platform's boot clock.
   @useResult
   static Future<Result<SecretsInventory, DatabaseOpenFailure>> open({
     required File file,
     required RuntimeAdmission admission,
     InventoryBackupVerification? backupVerification,
     required SessionAuthority authority,
+    BootClock bootClock = const SystemBootClock(),
   }) async {
     final opened = await openReadyInventoryStore(
       file,
@@ -162,7 +168,7 @@ final class SecretsInventory implements WalletInventory {
           return Err(inventoryReadinessFailure(failure));
         }
         final guard = BackupGuard(backupVerification, value.database);
-        final access = AccessRepository(value.database, guard);
+        final access = AccessRepository(value.database, guard, bootClock);
         switch (await access.protectionAtOpen()) {
           case Err(:final failure):
             await value.close();
