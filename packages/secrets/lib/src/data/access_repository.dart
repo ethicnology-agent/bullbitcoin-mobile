@@ -39,10 +39,9 @@ final class AccessRepository {
   final BackupGuard _guard;
   final BootClock _clock;
 
-  /// The process time at which this process first observed the wait its
-  /// state describes.
-  int _cooldownStart = 0;
-  ({int? until, int? earned, int? anchor, String? anchorBoot})? _cooldownState;
+  /// The last remainder this process computed for a wait, and when: the
+  /// stopwatch fallback resumes from it rather than from the full wait.
+  ({Object wait, int remaining, int at})? _lastSeen;
 
   @internal
   AccessRepository(
@@ -786,29 +785,36 @@ final class AccessRepository {
     if (earned == 0) return Duration.zero;
     final anchor = state.cooldownBootMs;
     final anchorBoot = state.cooldownBootId;
+    final wait = (
+      until: state.lockedUntil,
+      earned: state.cooldownMs,
+      anchor: anchor,
+      anchorBoot: anchorBoot,
+    );
+    final process = _clock.processElapsed().inMilliseconds;
     final now = _clock.now()?.inMilliseconds;
     final boot = _clock.bootId();
     // A boot reading counts only when both boots are named: a reading from an
     // unnamed boot may come from before a restart.
     if (anchor != null && anchorBoot != null && now != null && boot != null) {
       final elapsed = anchorBoot == boot && now >= anchor ? now - anchor : now;
-      return Duration(milliseconds: (earned - elapsed).clamp(0, earned));
-    }
-    final snapshot = (
-      until: state.lockedUntil,
-      earned: state.cooldownMs,
-      anchor: anchor,
-      anchorBoot: anchorBoot,
-    );
-    if (snapshot != _cooldownState) {
-      _cooldownState = snapshot;
-      _cooldownStart = _clock.processElapsed().inMilliseconds;
+      final remaining = (earned - elapsed).clamp(0, earned);
+      _lastSeen = (wait: wait, remaining: remaining, at: process);
+      return Duration(milliseconds: remaining);
     }
     // Only the time this process measured counts: the wall clock can be set
-    // back or forward, so it never decides how much of the wait is left.
-    final monotonic =
-        earned - (_clock.processElapsed().inMilliseconds - _cooldownStart);
-    return Duration(milliseconds: monotonic.clamp(0, earned));
+    // back or forward, so it never decides how much of the wait is left. The
+    // wait resumes from what this process last saw of it, so a boot clock
+    // failing for a moment does not start it over; a wait this process never
+    // saw runs in full from now.
+    final seen = _lastSeen;
+    if (seen == null || seen.wait != wait) {
+      _lastSeen = (wait: wait, remaining: earned, at: process);
+      return Duration(milliseconds: earned);
+    }
+    return Duration(
+      milliseconds: (seen.remaining - (process - seen.at)).clamp(0, earned),
+    );
   }
 
   /// [state] as the write paths keep it: a wait without a boot reading gets
