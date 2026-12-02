@@ -113,6 +113,15 @@ final class _MirageScreenState extends State<MirageScreen> {
                           ),
                           const Gap(BullSpacing.xs),
                         ],
+                        if (unit is SeedUnit)
+                          for (final account in unit.linked) ...[
+                            LinkedAccountRow(
+                              account: account,
+                              checked: _selected.contains(unit.key),
+                              onToggle: () => _toggle(unit.key),
+                            ),
+                            const Gap(BullSpacing.xs),
+                          ],
                         const Gap(BullSpacing.xxs),
                       ],
                       const Gap(BullSpacing.xs),

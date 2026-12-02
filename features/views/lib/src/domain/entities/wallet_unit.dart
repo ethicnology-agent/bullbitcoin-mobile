@@ -1,5 +1,6 @@
 import 'package:primitives/primitives.dart';
 
+import 'linked_account.dart';
 import 'view_wallet.dart';
 
 /// What is selected together for a new view: every wallet of one seed, or
@@ -44,7 +45,13 @@ final class SeedUnit extends WalletUnit {
   @override
   final List<ViewWallet> wallets;
 
-  const SeedUnit(this.secret, this.wallets);
+  /// Accounts derived from this seed outside the inventory, which go with it.
+  final List<LinkedAccount> linked;
+
+  const SeedUnit(this.secret, this.wallets, {this.linked = const []});
+
+  SeedUnit withLinked(List<LinkedAccount> linked) =>
+      SeedUnit(secret, wallets, linked: List.unmodifiable(linked));
 
   @override
   String get key => 'secret:${secret.hex}';

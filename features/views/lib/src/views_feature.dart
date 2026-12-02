@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:secrets/storage.dart' show SecretsInventory;
 
 import 'data/secrets_views_port.dart';
+import 'domain/entities/linked_account.dart';
 import 'domain/usecases/activate_view_usecase.dart';
 import 'domain/usecases/create_view_usecase.dart';
 import 'domain/usecases/delete_view_usecase.dart';
@@ -56,6 +57,8 @@ final class ViewsFeature {
   /// [gateClosedRedirectPath]. [onBackUp] opens the existing backup test
   /// flow, needed before a PIN protects a seed. [walletTrailing] builds the
   /// trailing part of a wallet row, its balance, when the host has one.
+  /// [readLinkedAccounts] lists the accounts other features derive from a
+  /// seed outside the inventory (Silent Payments, Ark), shown with that seed.
   factory ViewsFeature.mount({
     required SecretsInventory inventory,
     required bool enabled,
@@ -63,9 +66,11 @@ final class ViewsFeature {
     required String gateClosedRedirectPath,
     required Future<void> Function(BuildContext context) onBackUp,
     Widget Function(BuildContext context, String walletId)? walletTrailing,
+    LinkedAccountsReader? readLinkedAccounts,
   }) => ViewsFeature._forPort(
     enabled ? SecretsViewsPort(inventory) : null,
     enabled: enabled,
+    readLinkedAccounts: readLinkedAccounts,
     readRouteAccess: readRouteAccess,
     gateClosedRedirectPath: gateClosedRedirectPath,
     host: ViewsHost(onBackUp: onBackUp, walletTrailing: walletTrailing),
@@ -79,9 +84,11 @@ final class ViewsFeature {
     required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
     String gateClosedRedirectPath = '/',
     ViewsHost host = const ViewsHost(onBackUp: _noBackUp),
+    LinkedAccountsReader? readLinkedAccounts,
   }) => ViewsFeature._forPort(
     port,
     enabled: enabled,
+    readLinkedAccounts: readLinkedAccounts,
     readRouteAccess: readRouteAccess,
     gateClosedRedirectPath: gateClosedRedirectPath,
     host: host,
@@ -93,6 +100,7 @@ final class ViewsFeature {
     required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
     required String gateClosedRedirectPath,
     required ViewsHost host,
+    LinkedAccountsReader? readLinkedAccounts,
   }) {
     final routes = enabled && port != null
         ? <RouteBase>[
@@ -104,7 +112,8 @@ final class ViewsFeature {
                 gateClosedRedirectPath: gateClosedRedirectPath,
               ),
               builder: (context, state) => BlocProvider(
-                create: (_) => viewsCubit(port),
+                create: (_) =>
+                    viewsCubit(port, readLinkedAccounts: readLinkedAccounts),
                 child: mirageScreen(
                   port,
                   host: host,
@@ -171,10 +180,14 @@ Widget mirageScreen(
 
 /// The cubit of the views over [port].
 @visibleForTesting
-ViewsCubit viewsCubit(ViewsPort port, {bool loadWallets = true}) => ViewsCubit(
+ViewsCubit viewsCubit(
+  ViewsPort port, {
+  bool loadWallets = true,
+  LinkedAccountsReader? readLinkedAccounts,
+}) => ViewsCubit(
   getViews: GetViewsUsecase(port),
   watchViews: WatchViewsUsecase(port),
-  listWalletUnits: ListWalletUnitsUsecase(port),
+  listWalletUnits: ListWalletUnitsUsecase(port, readLinkedAccounts),
   listUntestedSeeds: ListUntestedSeedsUsecase(port),
   activateView: ActivateViewUsecase(port),
   renameView: RenameViewUsecase(port),

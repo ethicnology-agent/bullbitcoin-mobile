@@ -457,5 +457,29 @@
         "type": "String"
       }
     }
+  },
+  "viewsLinkedSilentPayments": "Silent Payments",
+  "@viewsLinkedSilentPayments": {
+    "description": "Name of the Silent Payments account shown under its seed"
+  },
+  "viewsLinkedArk": "Ark",
+  "@viewsLinkedArk": {
+    "description": "Name of an Ark account shown under its seed"
+  },
+  "viewsLinkedCaption": "Goes with its seed. Shared by every view, turned off once views have a PIN.",
+  "@viewsLinkedCaption": {
+    "description": "Caption of an account derived from a seed outside the wallet list"
+  },
+  "viewsLinkedLabel": "{name}. {caption}",
+  "@viewsLinkedLabel": {
+    "description": "Accessible name of a linked account row",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "caption": {
+        "type": "String"
+      }
+    }
   }
 }
