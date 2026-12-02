@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
@@ -42,7 +43,7 @@ final class AccessRepository {
   /// The process time at which this process first observed the wait its
   /// state describes.
   int _cooldownStart = 0;
-  ({int? until, int? earned, int? anchor})? _cooldownState;
+  ({int? until, int? earned, int? anchor, String? anchorBoot})? _cooldownState;
 
   @internal
   AccessRepository(
@@ -81,10 +82,17 @@ final class AccessRepository {
   /// clock has earned back. A read: the decay is computed for display and
   /// persisted only by an unlock or a proposal, under the write lock, so a
   /// concurrent writer never holds the unlock screen up.
-  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(
-    () async => _attempt(_decayed(_captured(await _state())), accepted: false),
-    orElse: FetchSecretFailure.new,
-  );
+  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(() async {
+    final stored = await _state();
+    final attempt = _attempt(_decayed(_captured(stored)), accepted: false);
+    // A wait seen served is recorded in the background, through the write
+    // queue, so a relaunch does not owe it again; the read itself never
+    // waits for a writer.
+    if (attempt.remaining == Duration.zero && stored.cooldownMs != 0) {
+      unawaited(settleAtOpen());
+    }
+    return attempt;
+  }, orElse: FetchSecretFailure.new);
 
   /// Records the state as the write paths keep it, when the foreground opens
   /// the inventory: a wait that elapsed while the app was closed is cleared
@@ -784,20 +792,20 @@ final class AccessRepository {
     final earned = _earned(state);
     if (earned == 0) return Duration.zero;
     final anchor = state.cooldownBootMs;
+    final anchorBoot = state.cooldownBootId;
     final now = _clock.now()?.inMilliseconds;
-    if (anchor != null && now != null) {
-      final elapsed = _elapsedSince(
-        anchor,
-        state.cooldownBootId,
-        now,
-        _clock.bootId(),
-      );
+    final boot = _clock.bootId();
+    // A boot reading counts only when both boots are named: a reading from an
+    // unnamed boot may come from before a restart.
+    if (anchor != null && anchorBoot != null && now != null && boot != null) {
+      final elapsed = anchorBoot == boot && now >= anchor ? now - anchor : now;
       return Duration(milliseconds: (earned - elapsed).clamp(0, earned));
     }
     final snapshot = (
       until: state.lockedUntil,
       earned: state.cooldownMs,
       anchor: anchor,
+      anchorBoot: anchorBoot,
     );
     if (snapshot != _cooldownState) {
       _cooldownState = snapshot;
@@ -814,28 +822,29 @@ final class AccessRepository {
   /// one now and runs in full from here, and a wait that has elapsed is
   /// cleared, so it can never come back after a relaunch.
   AccessStateRow _settled(AccessStateRow state) {
-    final earned = _earned(state);
-    if (earned == 0) return _withoutWait(state);
-    var settled = state;
-    if (state.cooldownBootMs == null) {
-      final boot = _clock.now()?.inMilliseconds;
-      if (boot == null) return state;
-      final remaining = _remaining(state).inMilliseconds;
-      settled = state.copyWith(
-        cooldownMs: Value(remaining),
-        cooldownBootMs: Value(boot),
-        cooldownBootId: Value(_clock.bootId()),
-        lockedUntil: Value(
-          (DateTime.now().millisecondsSinceEpoch + remaining).clamp(
-            -_maxEpoch,
-            _maxEpoch,
-          ),
-        ),
-      );
+    if (_earned(state) == 0) return _withoutWait(state);
+    // Served, by whichever clock this state is timed on: recorded at once.
+    final remaining = _remaining(state).inMilliseconds;
+    if (remaining == 0) return _withoutWait(state);
+    if (state.cooldownBootMs != null && state.cooldownBootId != null) {
+      return state;
     }
-    return _remaining(settled) == Duration.zero
-        ? _withoutWait(settled)
-        : settled;
+    // Not anchored in a named boot: anchor what is left now, when this boot
+    // can be named, so later processes of this boot continue it.
+    final now = _clock.now()?.inMilliseconds;
+    final boot = _clock.bootId();
+    if (now == null || boot == null) return state;
+    return state.copyWith(
+      cooldownMs: Value(remaining),
+      cooldownBootMs: Value(now),
+      cooldownBootId: Value(boot),
+      lockedUntil: Value(
+        (DateTime.now().millisecondsSinceEpoch + remaining).clamp(
+          -_maxEpoch,
+          _maxEpoch,
+        ),
+      ),
+    );
   }
 
   /// Boot-clock time since [anchor], read in boot [anchorBoot], never more
