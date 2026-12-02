@@ -795,9 +795,12 @@ final class AccessRepository {
       anchor: anchor,
       anchorBoot: anchorBoot,
     );
-    final process = _clock.processElapsed().inMilliseconds;
     final now = _clock.now()?.inMilliseconds;
     final boot = _clock.bootId();
+    // Sampled after the boot reading: the remainder stored below is never
+    // dated earlier than the reading it comes from, so a pause between the two
+    // reads is not credited again by the stopwatch.
+    final process = _clock.processElapsed().inMilliseconds;
     // A boot reading counts only when both boots are named: a reading from an
     // unnamed boot may come from before a restart.
     if (anchor != null && anchorBoot != null && now != null && boot != null) {
