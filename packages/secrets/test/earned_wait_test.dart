@@ -1,0 +1,144 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart';
+
+import 'support/view_fixture.dart';
+
+final class _BootClock implements BootClock {
+  Duration? reading = const Duration(hours: 10);
+
+  @override
+  Duration? now() => reading;
+
+  void advance(Duration by) => reading = (reading ?? Duration.zero) + by;
+}
+
+/// A failure earns a wait that runs on the boot clock: it is owed once, in
+/// full, across restarts and wall-clock changes, and never again once it has
+/// elapsed or an unlock has followed it.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late ViewFixture fixture;
+  late _BootClock clock;
+  late SecretsInventory inventory;
+
+  Future<SecretsInventory> open() async => ok(
+    await SecretsInventory.open(
+      file: fixture.file,
+      admission: fixture.admission,
+      authority: SessionAuthority(),
+      bootClock: clock,
+    ),
+  );
+
+  Future<void> relaunch() async {
+    await inventory.close();
+    inventory = await open();
+  }
+
+  setUp(() async {
+    fixture = await ViewFixture.create();
+    clock = _BootClock();
+    inventory = await open();
+    ok(await inventory.setCredential('123456'));
+    await inventory.lock();
+  });
+
+  tearDown(() async {
+    await inventory.close();
+    await fixture.close();
+  });
+
+  Future<AccessAttempt> status() async => ok(await inventory.accessStatus());
+
+  Future<void> miss(int times) async {
+    for (var i = 0; i < times; i++) {
+      ok(await inventory.authenticate('000000'));
+    }
+  }
+
+  /// Four misses, then a fifth once the first wait is over: five failures
+  /// and two minutes earned.
+  Future<void> fiveFailures() async {
+    await miss(4);
+    clock.advance(const Duration(seconds: 61));
+    await miss(1);
+    final earned = await status();
+    expect(earned.failedAttempts, 5);
+    expect(earned.remaining, const Duration(minutes: 2));
+  }
+
+  test('a wait that elapsed does not come back on relaunch', () async {
+    await fiveFailures();
+    clock.advance(const Duration(seconds: 121));
+    expect((await status()).remaining, Duration.zero);
+    await relaunch();
+    final after = await status();
+    expect(after.remaining, Duration.zero);
+    expect(after.lockedUntil, isNull);
+    expect(after.failedAttempts, 5, reason: 'no new failure');
+    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+  });
+
+  test('an unlock after the wait leaves none on relaunch', () async {
+    await miss(4);
+    clock.advance(const Duration(seconds: 61));
+    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+    await relaunch();
+    expect((await status()).remaining, Duration.zero);
+  });
+
+  test('a forward wall-clock jump and a relaunch still wait the full earned '
+      'time', () async {
+    await fiveFailures();
+    final past = DateTime.now()
+        .subtract(const Duration(days: 1))
+        .millisecondsSinceEpoch;
+    await fixture.sql([
+      'UPDATE access_state SET locked_until = $past WHERE singleton = 1',
+    ]);
+    clock.advance(const Duration(seconds: 20));
+    await relaunch();
+    expect((await status()).remaining, const Duration(seconds: 100));
+    expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+  });
+
+  group('forgetting a failure during a wait', () {
+    // One minute earned by a fourth failure, the hour that forgets one
+    // failure ending ten seconds later.
+    setUp(() async {
+      await fixture.sql([
+        'UPDATE access_state SET failed_attempts = 3, '
+            'decay_boot_ms = ${(clock.reading ?? Duration.zero).inMilliseconds - 3590000} '
+            'WHERE singleton = 1',
+      ]);
+      await relaunch();
+      await miss(1);
+      expect((await status()).remaining, const Duration(minutes: 1));
+      clock.advance(const Duration(seconds: 10));
+    });
+
+    test('never shortens the earned wait', () async {
+      final live = await status();
+      expect(live.failedAttempts, 3);
+      expect(live.remaining, const Duration(seconds: 50));
+      expect(live.lockedUntil, isNotNull);
+      expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+    });
+
+    test('never shortens it after a relaunch either', () async {
+      await relaunch();
+      expect((await status()).remaining, const Duration(seconds: 50));
+    });
+
+    test('never brings it back once it has elapsed', () async {
+      clock.advance(const Duration(minutes: 1));
+      expect((await status()).remaining, Duration.zero);
+      clock.advance(const Duration(hours: 1));
+      await relaunch();
+      final after = await status();
+      expect(after.remaining, Duration.zero);
+      expect(after.lockedUntil, isNull);
+    });
+  });
+}
