@@ -233,18 +233,30 @@ void main() {
     });
   });
 
-  test('with an unreadable clock, a wait served in this process is recorded '
-      'and stays served after a relaunch', () async {
+  test(
+    'with an unreadable clock, reading the status records nothing: a '
+    'wait served in a process that ends before any write is owed again',
+    () async {
+      clock.reading = null;
+      await miss(4);
+      expect((await status()).remaining, const Duration(minutes: 1));
+      clock.advance(const Duration(seconds: 61));
+      expect((await status()).remaining, Duration.zero);
+      await inventory.lock();
+      await relaunch();
+      // The conservative residual: never shorter, never an extra guess.
+      expect((await status()).remaining, const Duration(minutes: 1));
+    },
+  );
+
+  test('with an unreadable clock, an unlock after the wait records it as '
+      'served', () async {
     clock.reading = null;
     await miss(4);
-    expect((await status()).remaining, const Duration(minutes: 1));
     clock.advance(const Duration(seconds: 61));
-    // Seeing the wait served records it, in the background.
-    expect((await status()).remaining, Duration.zero);
-    await inventory.lock();
+    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
     await relaunch();
     expect((await status()).remaining, Duration.zero);
-    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
   });
 
   test('with no boot name, a reboot past the earlier uptime never makes the '
