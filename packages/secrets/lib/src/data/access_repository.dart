@@ -89,11 +89,15 @@ final class AccessRepository {
   /// Records the state as the write paths keep it, when the foreground opens
   /// the inventory: a wait that elapsed while the app was closed is cleared
   /// then, so a later reboot cannot bring it back.
+  ///
+  /// Best effort and recoverable: a failure is returned for the caller to log
+  /// as a warning, never reported, and the next write settles again.
   Future<Result<void, SecretFailure>> settleAtOpen() => boundary(
     () => inventoryWriteTransaction(_database, () async {
       await _stateForUpdate();
     }),
     orElse: StoreSecretFailure.new,
+    reportFailure: false,
   );
 
   /// The view opened last, or null. Callers use it only among opened views.
