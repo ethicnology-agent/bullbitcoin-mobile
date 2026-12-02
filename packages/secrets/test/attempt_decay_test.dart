@@ -12,6 +12,11 @@ final class _BootClock implements BootClock {
   @override
   Duration? now() => reading;
 
+  String? boot = 'boot-a';
+
+  @override
+  String? bootId() => boot;
+
   void advance(Duration by) => reading = (reading ?? Duration.zero) + by;
 }
 
