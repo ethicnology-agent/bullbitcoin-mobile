@@ -2,6 +2,8 @@
 library;
 
 export 'src/domain/access_attempt.dart';
+export 'src/domain/boot_clock.dart';
+export 'src/data/system_boot_clock.dart' show SystemBootClock;
 export 'src/domain/inventory_backup_verification.dart';
 export 'src/domain/pin_length.dart';
 export 'src/domain/recorded_derivation.dart';
