@@ -331,7 +331,17 @@ final class AccessRepository {
   @internal
   Future<SecretFailure?> admitProposal() async {
     if (!await _anyCredential()) return const FirstPinRequiredFailure();
-    final state = _boundedLock(await _state());
+    return _cooling(await _state());
+  }
+
+  /// The cooldown refusal of [stored], or null when a guess may be taken. A
+  /// deadline left by a clock that ran ahead is bounded and persisted, under
+  /// the caller's write lock, whatever the outcome.
+  Future<PinCooldownFailure?> _cooling(AccessStateRow stored) async {
+    final state = _boundedLock(stored);
+    if (!identical(state, stored)) {
+      await _database.update(_database.accessState).replace(state);
+    }
     final blocked = _attempt(state, accepted: false);
     if (blocked.remaining > Duration.zero) {
       return PinCooldownFailure(blocked.remaining);
