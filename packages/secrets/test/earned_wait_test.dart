@@ -141,4 +141,31 @@ void main() {
       expect(after.lockedUntil, isNull);
     });
   });
+
+  test('without a boot clock, a wall clock set back neither prolongs nor '
+      're-arms the wait', () async {
+    clock.reading = null;
+    // Four failures recorded before the earned wait was stored, and a wall
+    // clock since set back a day, so the deadline looks a day away.
+    final ahead = DateTime.now()
+        .add(const Duration(days: 1))
+        .millisecondsSinceEpoch;
+    await fixture.sql([
+      'UPDATE access_state SET failed_attempts = 4, locked_until = $ahead, '
+          'cooldown_ms = NULL, cooldown_boot_ms = NULL WHERE singleton = 1',
+    ]);
+    await relaunch();
+    expect((await status()).remaining, const Duration(minutes: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    expect(
+      (await status()).remaining,
+      lessThan(const Duration(seconds: 59)),
+      reason: 'only the time this process measured counts',
+    );
+    ok(await inventory.authenticate('000000'));
+    expect(
+      (await status()).remaining,
+      lessThanOrEqualTo(const Duration(minutes: 1)),
+    );
+  });
 }
