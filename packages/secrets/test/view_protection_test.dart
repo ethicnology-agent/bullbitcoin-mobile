@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
-    show BackupRequiredFailure, PinCooldownFailure, PinRemovalRefusedFailure;
+    show
+        BackupRequiredFailure,
+        PinCooldownFailure,
+        PinRemovalRefusedFailure,
+        StoreSecretFailure;
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -74,6 +78,23 @@ void _suite() {
       expect(
         (refused as Err<void, Failure>).failure,
         isA<BackupRequiredFailure>(),
+      );
+      expect(ok(await inventory.isProtected()), isFalse);
+      expect(await fixture.credentialRows(), 0);
+      expect(await fixture.mirageActive(), isFalse);
+    });
+
+    test('protects nothing unless it reaches every view', () async {
+      // A view row the write cannot change, as an unreadable or locked row
+      // would leave it.
+      await fixture.sql([
+        "CREATE TRIGGER keep_c BEFORE UPDATE ON views WHEN old.id = 'c' "
+            'BEGIN SELECT RAISE(IGNORE); END',
+      ]);
+      final refused = await inventory.setCredential('123456');
+      expect(
+        (refused as Err<void, Failure>).failure,
+        isA<StoreSecretFailure>(),
       );
       expect(ok(await inventory.isProtected()), isFalse);
       expect(await fixture.credentialRows(), 0);
