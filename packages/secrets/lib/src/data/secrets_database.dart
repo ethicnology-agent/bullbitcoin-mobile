@@ -94,6 +94,10 @@ class AccessState extends Table {
   /// that authentication opened.
   TextColumn get lastViewId => text().nullable()();
 
+  /// The boot-clock reading, in milliseconds, from which failed attempts are
+  /// forgotten, one per full hour. Null while no attempt is counted.
+  IntColumn get decayBootMs => integer().nullable()();
+
   /// Set in the transaction where a second view becomes protected, and never
   /// cleared: from then on a PIN can be changed but not removed.
   BoolColumn get mirageActive => boolean().withDefault(const Constant(false))();

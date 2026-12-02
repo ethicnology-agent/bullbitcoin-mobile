@@ -4,7 +4,8 @@ import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'secrets_database.dart';
 
 /// Schema v1 is unpublished, and files written by earlier development builds
-/// keep `user_version` 1 without `last_view_id` (D102) or `mirage_active`.
+/// keep `user_version` 1 without `last_view_id` (D102), `mirage_active` or
+/// `decay_boot_ms`.
 ///
 /// Only the foreground app adapts such a file: a WorkManager task that opened
 /// it first would migrate alongside the app, which the storage rules forbid.
@@ -51,6 +52,9 @@ const List<_Column> _columns = [
         'UPDATE access_state SET mirage_active = 1 WHERE '
         '(SELECT COUNT(*) FROM views WHERE credential_id IS NOT NULL) >= 2',
   ),
+  // Failures counted before the column existed start to be forgotten from
+  // the first reading after it.
+  (name: 'decay_boot_ms', definition: 'decay_boot_ms INTEGER', backfill: null),
 ];
 
 Future<bool> _hasColumn(SecretsDatabase database, String name) async =>
