@@ -372,9 +372,11 @@ void main() {
           (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;
       final status = await inventory.accessStatus();
       expect(status.fold((v) => v.failedAttempts, (_) => -1), 4);
+      // The deadline is reported from the wait still owed, the imported
+      // minute.
       expect(
         status.fold((v) => v.lockedUntil?.millisecondsSinceEpoch, (_) => null),
-        deadline.millisecondsSinceEpoch,
+        closeTo(deadline.millisecondsSinceEpoch, 2000),
       );
       expect(
         (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),

@@ -148,7 +148,7 @@ void _suite() {
           .millisecondsSinceEpoch;
       await fixture.sql([
         'UPDATE access_state SET failed_attempts = 4, '
-            'locked_until = $later WHERE singleton = 1',
+            'locked_until = $later, cooldown_ms = NULL WHERE singleton = 1',
       ]);
       final refused = await inventory.setCredential('333333');
       expect(
@@ -161,8 +161,8 @@ void _suite() {
       );
       expect(await failedAttempts(), 4, reason: 'a refusal spends nothing');
       await fixture.sql([
-        'UPDATE access_state SET failed_attempts = 0, '
-            'locked_until = NULL WHERE singleton = 1',
+        'UPDATE access_state SET failed_attempts = 0, locked_until = NULL, '
+            'cooldown_ms = 0, cooldown_boot_ms = NULL WHERE singleton = 1',
       ]);
       expect(await unlock('333333'), isEmpty);
       expect(await unlock('111111'), ['All', 'Bravo']);

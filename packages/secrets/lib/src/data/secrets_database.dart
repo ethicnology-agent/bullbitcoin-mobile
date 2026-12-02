@@ -99,8 +99,9 @@ class AccessState extends Table {
   IntColumn get decayBootMs => integer().nullable()();
 
   /// The wait the last failure earned, in milliseconds, while it is still
-  /// owed. Cleared by an unlock and once the wait has elapsed; forgetting
-  /// failures with time never shortens it.
+  /// owed, and 0 once an unlock followed it or it elapsed. Null only in a
+  /// state written before it existed. Forgetting failures with time never
+  /// shortens it.
   IntColumn get cooldownMs => integer().nullable()();
 
   /// The boot-clock reading, in milliseconds, from which [cooldownMs] runs.

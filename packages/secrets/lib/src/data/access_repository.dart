@@ -39,7 +39,7 @@ final class AccessRepository {
   final BackupGuard _guard;
   final BootClock _clock;
   final Stopwatch _cooldown = Stopwatch();
-  ({int? until})? _cooldownState;
+  ({int? until, int? earned, int? anchor})? _cooldownState;
 
   @internal
   AccessRepository(
@@ -134,11 +134,7 @@ final class AccessRepository {
     () => _database.transaction(() async {
       // Take the write lock before reading. Two SQLite connections must never
       // evaluate a guess against the same attempt count.
-      final stored = await _stateForUpdate();
-      final state = _boundedLock(stored);
-      if (!identical(state, stored)) {
-        await _database.update(_database.accessState).replace(state);
-      }
+      final state = await _stateForUpdate();
       final blocked = _attempt(state, accepted: false);
       if (blocked.remaining > Duration.zero) {
         return (attempt: blocked, opened: const <ViewSummary>[]);
@@ -159,7 +155,8 @@ final class AccessRepository {
         output.fillRange(0, output.length, 0);
       }
       final accepted = matched.isNotEmpty;
-      final next = accepted ? state : _charged(state);
+      // A match owes nothing more: no wait remained to be served.
+      final next = accepted ? _withoutWait(state) : _charged(state);
       if (!identical(next, state)) {
         await _database.update(_database.accessState).replace(next);
       }
@@ -248,7 +245,7 @@ final class AccessRepository {
       return _protectEveryView(pin, state, views);
     }
     // A cooldown refuses before anything else is judged, as for a new view.
-    if (await _cooling(state) case final cooling?) return cooling;
+    if (_cooling(state) case final cooling?) return cooling;
     final current = view.credentialId;
     final targets = [
       for (final row in views)
@@ -290,15 +287,8 @@ final class AccessRepository {
     AccessStateRow stored,
     Set<String> views,
   ) async {
-    final state = _boundedLock(stored);
-    final blocked = _attempt(state, accepted: false);
-    if (blocked.remaining > Duration.zero) {
-      if (!identical(state, stored)) {
-        await _database.update(_database.accessState).replace(state);
-      }
-      return PinCooldownFailure(blocked.remaining);
-    }
-    final charged = _charged(state);
+    if (_cooling(stored) case final cooling?) return cooling;
+    final charged = _charged(stored);
     await _database.update(_database.accessState).replace(charged);
     final credentialIds = {for (final row in await _views()) ?row.credentialId};
     // The verifier a new row would get is derived before any comparison, on
@@ -338,19 +328,10 @@ final class AccessRepository {
     return _cooling(await _decayedState());
   }
 
-  /// The cooldown refusal of [stored], or null when a guess may be taken. A
-  /// deadline left by a clock that ran ahead is bounded and persisted, under
-  /// the caller's write lock, whatever the outcome.
-  Future<PinCooldownFailure?> _cooling(AccessStateRow stored) async {
-    final state = _boundedLock(stored);
-    if (!identical(state, stored)) {
-      await _database.update(_database.accessState).replace(state);
-    }
-    final blocked = _attempt(state, accepted: false);
-    if (blocked.remaining > Duration.zero) {
-      return PinCooldownFailure(blocked.remaining);
-    }
-    return null;
+  /// The cooldown refusal of [state], or null when a guess may be taken.
+  PinCooldownFailure? _cooling(AccessStateRow state) {
+    final remaining = _remaining(state);
+    return remaining > Duration.zero ? PinCooldownFailure(remaining) : null;
   }
 
   /// Gives the new view [viewId] the PIN [pin] as a proposal, inside the
@@ -378,23 +359,42 @@ final class AccessRepository {
   Future<bool> isViewProtected(String view) async =>
       (await _view(view)).credentialId != null;
 
-  /// [state] after one more failed attempt, with the deadline it earns.
+  /// [state] after one more failed attempt, with the wait it earns: its
+  /// duration and the boot-clock reading it runs from, kept apart from the
+  /// count so that forgetting failures later never shortens it.
   AccessStateRow _charged(AccessStateRow state) {
     final attempts = state.failedAttempts.clamp(0, _maxEpoch) + 1;
-    final cooldown = _cooldownMilliseconds(attempts);
-    final until = cooldown == 0
+    final earned = _cooldownMilliseconds(attempts);
+    final boot = _clock.now()?.inMilliseconds;
+    final until = earned == 0
         ? null
-        : (DateTime.now().millisecondsSinceEpoch + cooldown).clamp(
+        : (DateTime.now().millisecondsSinceEpoch + earned).clamp(
             -_maxEpoch,
             _maxEpoch,
           );
     return state.copyWith(
       failedAttempts: attempts,
       lockedUntil: Value(until),
+      cooldownMs: Value(earned),
+      cooldownBootMs: Value(earned == 0 ? null : boot),
       // The first failure starts the hour after which one is forgotten.
-      decayBootMs: Value(state.decayBootMs ?? _clock.now()?.inMilliseconds),
+      decayBootMs: Value(state.decayBootMs ?? boot),
     );
   }
+
+  /// [state] owing no wait. A zero duration records that no wait is owed,
+  /// whatever the count; a missing one is an earlier state, read from its
+  /// count.
+  AccessStateRow _withoutWait(AccessStateRow state) =>
+      state.lockedUntil == null &&
+          state.cooldownMs == 0 &&
+          state.cooldownBootMs == null
+      ? state
+      : state.copyWith(
+          lockedUntil: const Value(null),
+          cooldownMs: const Value(0),
+          cooldownBootMs: const Value(null),
+        );
 
   Future<String> _insertCredential(String pin) async {
     final salt = AccessVerifier.newSalt();
@@ -448,6 +448,8 @@ final class AccessRepository {
       final reset = state.copyWith(
         failedAttempts: 0,
         lockedUntil: const Value(null),
+        cooldownMs: const Value(null),
+        cooldownBootMs: const Value(null),
         decayBootMs: const Value(null),
       );
       await _database.update(_database.accessState).replace(reset);
@@ -484,6 +486,8 @@ final class AccessRepository {
     final next = state.copyWith(
       failedAttempts: 0,
       lockedUntil: const Value(null),
+      cooldownMs: const Value(null),
+      cooldownBootMs: const Value(null),
       decayBootMs: const Value(null),
       mirageActive: state.mirageActive || views.length >= 2,
     );
@@ -555,7 +559,7 @@ final class AccessRepository {
   /// the write lock.
   Future<AccessStateRow> _decayedState() async {
     final stored = await _state();
-    final state = _decayed(stored);
+    final state = _settled(_decayed(stored));
     if (!identical(state, stored)) {
       await _database.update(_database.accessState).replace(state);
     }
@@ -635,55 +639,88 @@ final class AccessRepository {
   }
 
   AccessAttempt _attempt(AccessStateRow state, {required bool accepted}) {
-    final epoch = state.lockedUntil;
+    final remaining = _remaining(state);
     return AccessAttempt(
       accepted: accepted,
       failedAttempts: state.failedAttempts,
-      lockedUntil: epoch == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(epoch),
-      remaining: _remaining(state),
+      // Derived from the wait still owed, so a deadline is reported exactly
+      // while one applies.
+      lockedUntil: remaining > Duration.zero
+          ? DateTime.now().add(remaining)
+          : null,
+      remaining: remaining,
     );
   }
 
+  /// The wait the last failure earned, in milliseconds, or 0 when none is
+  /// owed. A state recorded without that duration (imported, or written
+  /// before it existed) earns what its attempt count earns.
+  int _earned(AccessStateRow state) {
+    final earned = state.cooldownMs;
+    if (earned != null) return earned.clamp(0, _maxCooldownMs);
+    return _cooldownMilliseconds(state.failedAttempts);
+  }
+
+  /// The wait still owed. It runs on the boot clock from the reading taken
+  /// when it was earned, so a restart neither restarts nor skips it and the
+  /// wall clock cannot shorten it. After a reboot only the time since boot
+  /// counts, which never overstates what passed.
+  ///
+  /// A wait without a boot reading (an imported state, or a clock that could
+  /// not be read) has no trusted elapsed time in a new process: it runs in
+  /// full from this process's first observation, as before.
   Duration _remaining(AccessStateRow state) {
-    // Keyed on the deadline alone: a failure always writes a new one, while
-    // forgetting failures with time must not start the delay over.
-    final snapshot = (until: state.lockedUntil);
+    final earned = _earned(state);
+    if (earned == 0) return Duration.zero;
+    final anchor = state.cooldownBootMs;
+    final boot = _clock.now()?.inMilliseconds;
+    if (anchor != null && boot != null) {
+      final elapsed = boot >= anchor ? boot - anchor : boot;
+      return Duration(milliseconds: (earned - elapsed).clamp(0, earned));
+    }
+    final snapshot = (
+      until: state.lockedUntil,
+      earned: state.cooldownMs,
+      anchor: anchor,
+    );
     if (snapshot != _cooldownState) {
       _cooldownState = snapshot;
       _cooldown
         ..reset()
         ..start();
     }
-    // A new process or a write from another connection has no trusted elapsed
-    // time for this state. Apply its full delay from the first observation.
-    final cooldown = _cooldownMilliseconds(state.failedAttempts);
-    final monotonic = cooldown - _cooldown.elapsedMilliseconds;
+    final monotonic = earned - _cooldown.elapsedMilliseconds;
     final now = DateTime.now().millisecondsSinceEpoch;
-    // A deadline written while the clock ran ahead never outlasts the delay
-    // its attempt count earns.
-    final wall = math.min((snapshot.until ?? now) - now, cooldown);
-    return Duration(
-      milliseconds: math.max(wall, monotonic).clamp(0, _maxEpoch),
-    );
+    // A deadline written while the clock ran ahead never outlasts the wait.
+    final wall = math.min((state.lockedUntil ?? now) - now, earned);
+    return Duration(milliseconds: math.max(wall, monotonic).clamp(0, earned));
   }
 
-  /// [state] with a deadline no later than the cooldown its attempts earn from
-  /// now. A deadline set while the device clock ran ahead would otherwise lock
-  /// the PIN until that date once the clock is restored. Callers persist the
-  /// result under the write lock, so the bounded deadline then elapses.
-  AccessStateRow _boundedLock(AccessStateRow state) {
-    final until = state.lockedUntil;
-    if (until == null) return state;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final cooldown = _cooldownMilliseconds(state.failedAttempts);
-    if (until - now <= cooldown) return state;
-    return state.copyWith(
-      lockedUntil: Value(
-        cooldown == 0 ? null : (now + cooldown).clamp(-_maxEpoch, _maxEpoch),
-      ),
-    );
+  /// [state] as the write paths keep it: a wait without a boot reading gets
+  /// one now and runs in full from here, and a wait that has elapsed is
+  /// cleared, so it can never come back after a relaunch.
+  AccessStateRow _settled(AccessStateRow state) {
+    final earned = _earned(state);
+    if (earned == 0) return _withoutWait(state);
+    var settled = state;
+    if (state.cooldownBootMs == null) {
+      final boot = _clock.now()?.inMilliseconds;
+      if (boot == null) return state;
+      final remaining = _remaining(state).inMilliseconds;
+      settled = state.copyWith(
+        cooldownMs: Value(remaining),
+        cooldownBootMs: Value(boot),
+        lockedUntil: Value(
+          (DateTime.now().millisecondsSinceEpoch + remaining).clamp(
+            -_maxEpoch,
+            _maxEpoch,
+          ),
+        ),
+      );
+    }
+    return _remaining(settled) == Duration.zero
+        ? _withoutWait(settled)
+        : settled;
   }
 
   /// One minute more per failure after the third, at most one hour.

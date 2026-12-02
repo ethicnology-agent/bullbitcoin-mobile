@@ -93,7 +93,8 @@ void main() {
     );
   });
 
-  test('a deadline within the earned cooldown is left as written', () async {
+  test('a deadline recorded without its wait runs the full wait from the '
+      'first unlock attempt', () async {
     final soon = DateTime.now()
         .add(const Duration(seconds: 20))
         .millisecondsSinceEpoch;
@@ -104,8 +105,14 @@ void main() {
     inventory = await open();
     final refused = ok(await inventory.authenticate('111111'));
     expect(refused.attempt.accepted, isFalse);
-    final until = ok(await inventory.accessStatus()).lockedUntil;
-    expect(until?.millisecondsSinceEpoch, soon);
+    final status = ok(await inventory.accessStatus());
+    expect(status.remaining, greaterThan(const Duration(seconds: 50)));
+    expect(
+      status.lockedUntil?.isAfter(
+        DateTime.now().add(const Duration(seconds: 50)),
+      ),
+      isTrue,
+    );
   });
 
   test(
