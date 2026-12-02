@@ -98,6 +98,9 @@ class AccessState extends Table {
   /// forgotten, one per full hour. Null while no attempt is counted.
   IntColumn get decayBootMs => integer().nullable()();
 
+  /// The boot [decayBootMs] was read in.
+  TextColumn get decayBootId => text().nullable()();
+
   /// The wait the last failure earned, in milliseconds, while it is still
   /// owed, and 0 once an unlock followed it or it elapsed. Null only in a
   /// state written before it existed. Forgetting failures with time never
@@ -106,6 +109,9 @@ class AccessState extends Table {
 
   /// The boot-clock reading, in milliseconds, from which [cooldownMs] runs.
   IntColumn get cooldownBootMs => integer().nullable()();
+
+  /// The boot [cooldownBootMs] was read in.
+  TextColumn get cooldownBootId => text().nullable()();
 
   /// Set in the transaction where a second view becomes protected, and never
   /// cleared: from then on a PIN can be changed but not removed.

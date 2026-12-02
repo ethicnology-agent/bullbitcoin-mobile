@@ -5,7 +5,7 @@ import 'secrets_database.dart';
 
 /// Schema v1 is unpublished, and files written by earlier development builds
 /// keep `user_version` 1 without `last_view_id` (D102), `mirage_active`,
-/// `decay_boot_ms`, `cooldown_ms` or `cooldown_boot_ms`.
+/// `decay_boot_ms`, `cooldown_ms`, `cooldown_boot_ms` or the boot identifiers.
 ///
 /// Only the foreground app adapts such a file: a WorkManager task that opened
 /// it first would migrate alongside the app, which the storage rules forbid.
@@ -61,6 +61,13 @@ const List<_Column> _columns = [
   (
     name: 'cooldown_boot_ms',
     definition: 'cooldown_boot_ms INTEGER',
+    backfill: null,
+  ),
+  // A reading without its boot is compared as from an unknown boot.
+  (name: 'decay_boot_id', definition: 'decay_boot_id TEXT', backfill: null),
+  (
+    name: 'cooldown_boot_id',
+    definition: 'cooldown_boot_id TEXT',
     backfill: null,
   ),
 ];
