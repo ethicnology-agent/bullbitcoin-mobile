@@ -88,6 +88,13 @@ final class PinTooLongFailure extends SecretFailure {
   const PinTooLongFailure() : super('pin too long');
 }
 
+/// The installation already holds as many distinct PINs as it can, so a new
+/// PIN must be one already in use. The attempt was spent; nothing else
+/// changed.
+final class PinLimitFailure extends SecretFailure {
+  const PinLimitFailure() : super('pin limit');
+}
+
 sealed class SecretFailure extends Failure {
   const SecretFailure([super.logMessage]);
 }

@@ -50,6 +50,10 @@ final class AccessRepository {
 
   static const _hourMs = 3600000;
 
+  /// The most distinct PINs an installation holds, and the derivations every
+  /// unlock and proposal costs, whatever the number stored.
+  static const maxCredentials = 3;
+
   /// Whether any view requires a credential.
   Future<Result<bool, SecretFailure>> isProtected() =>
       boundary(_anyCredential, orElse: FetchSecretFailure.new);
@@ -147,11 +151,14 @@ final class AccessRepository {
           opened: _summaries(views),
         );
       }
-      final matched = <String>{};
-      for (final id in credentialIds) {
-        final credential = await _credentialRow(id);
-        final output = await AccessVerifier.derive(candidate, credential.salt);
-        if (AccessVerifier.equals(output, credential.verifier)) matched.add(id);
+      final rows = [for (final id in credentialIds) await _credentialRow(id)];
+      final derived = await _deriveAgainst(candidate, rows);
+      final matched = <String>{
+        for (final (index, row) in rows.indexed)
+          if (AccessVerifier.equals(derived.outputs[index], row.verifier))
+            row.id,
+      };
+      for (final output in derived.outputs) {
         output.fillRange(0, output.length, 0);
       }
       final accepted = matched.isNotEmpty;
@@ -266,77 +273,167 @@ final class AccessRepository {
       final refusal = await _guard.require(secrets);
       if (refusal != null) return refusal;
     }
-    return _propose(pin, await _state(), {for (final row in targets) row.id});
+    final moving = {for (final row in targets) row.id};
+    final decided = await _decide(
+      pin,
+      await _state(),
+      releasing: {
+        for (final row in views)
+          if (row.credentialId case final id?)
+            if (views.every(
+              (other) => other.credentialId != id || moving.contains(other.id),
+            ))
+              id,
+      },
+    );
+    return switch (decided) {
+      ProposalRefused(:final failure) => failure,
+      final ProposalAdmitted admitted => await _assign(admitted, moving),
+    };
   }
 
-  /// A PIN proposed while a PIN exists: setting or changing one. Under the
-  /// same write lock as an unlock, it waits for the same cooldown, spends one
-  /// attempt whatever its outcome, and is compared with every credential, so
-  /// proposing PINs is never a cheaper way to guess one than unlocking.
+  /// A PIN proposed while a PIN exists: setting or changing one, or giving a
+  /// new view a PIN of its own. Under the same write lock as an unlock, it
+  /// waits for the same cooldown, spends one attempt whatever its outcome, and
+  /// costs the same [maxCredentials] derivations as an unlock, so proposing
+  /// PINs is never a cheaper way to guess one than unlocking, and its duration
+  /// does not tell how many PINs exist.
   ///
-  /// A proposal that matches an existing credential moves [views] to it
-  /// instead of writing a second row with the same PIN; otherwise [views] get
-  /// a new row. Either way it opens nothing: the views of the matched
-  /// credential open only at the next unlock with that PIN. A credential no
-  /// view uses any more is deleted.
-  Future<SecretFailure?> _propose(
+  /// A proposal that matches an existing credential joins it instead of
+  /// writing a second row with the same PIN. Otherwise it gets a new row, the
+  /// verifier derived in a slot an unlock would spend on a placeholder; with
+  /// [maxCredentials] rows already, there is no slot and it is refused with
+  /// [PinLimitFailure]. Either way it opens nothing: the views of a matched
+  /// credential open only at the next unlock with that PIN.
+  ///
+  /// [releasing] names the credentials the proposal leaves without a view.
+  /// At the limit, a new PIN rewrites the first of them in place, with the
+  /// verifier already derived against its salt, so no extra derivation shows.
+  Future<ProposalDecision> _decide(
     String pin,
-    AccessStateRow stored,
+    AccessStateRow state, {
+    Set<String> releasing = const {},
+  }) async {
+    if (_cooling(state) case final cooling?) return ProposalRefused(cooling);
+    final charged = _charged(state);
+    await _database.update(_database.accessState).replace(charged);
+    final rows = await _credentialRows();
+    final derived = await _deriveAgainst(pin, rows);
+    try {
+      for (final (index, row) in rows.indexed) {
+        if (AccessVerifier.equals(derived.outputs[index], row.verifier)) {
+          return ProposalAdmitted._(matched: row.id);
+        }
+      }
+      // A slot an unlock spends on a placeholder: a new row.
+      if (derived.placeholders.isNotEmpty) {
+        return ProposalAdmitted._(
+          salt: derived.placeholders.first,
+          verifier: Uint8List.fromList(derived.outputs[rows.length]),
+        );
+      }
+      // At the limit: rewrite a credential this proposal leaves unused.
+      for (final (index, row) in rows.indexed) {
+        if (releasing.contains(row.id)) {
+          return ProposalAdmitted._(
+            rewrite: row.id,
+            verifier: Uint8List.fromList(derived.outputs[index]),
+          );
+        }
+      }
+      return const ProposalRefused(PinLimitFailure());
+    } finally {
+      for (final output in derived.outputs) {
+        output.fillRange(0, output.length, 0);
+      }
+    }
+  }
+
+  /// Gives [views] the credential [admitted] decided, writing its new row if
+  /// it has one, and deletes the rows no view uses any more.
+  Future<SecretFailure?> _assign(
+    ProposalAdmitted admitted,
     Set<String> views,
   ) async {
-    if (_cooling(stored) case final cooling?) return cooling;
-    final charged = _charged(stored);
-    await _database.update(_database.accessState).replace(charged);
-    final credentialIds = {for (final row in await _views()) ?row.credentialId};
-    // The verifier a new row would get is derived before any comparison, on
-    // both paths, so a match costs the same work as a miss.
-    final salt = AccessVerifier.newSalt();
-    final verifier = await AccessVerifier.derive(pin, salt);
-    String? matched;
-    for (final id in credentialIds) {
-      final credential = await _credentialRow(id);
-      final output = await AccessVerifier.derive(pin, credential.salt);
-      // Every credential is derived, matched or not.
-      if (AccessVerifier.equals(output, credential.verifier)) matched ??= id;
-      output.fillRange(0, output.length, 0);
-    }
+    final matched = admitted.matched;
+    final rewrite = admitted.rewrite;
+    final salt = admitted.salt;
+    final verifier = admitted.verifier;
     final String target;
     if (matched != null) {
       target = matched;
+    } else if (rewrite != null && verifier != null) {
+      await (_database.update(_database.credentials)
+            ..where((row) => row.id.equals(rewrite)))
+          .write(CredentialsCompanion(verifier: Value(verifier)));
+      verifier.fillRange(0, verifier.length, 0);
+      target = rewrite;
+    } else if (salt != null && verifier != null) {
+      target = await _insertVerifier(salt, verifier);
       verifier.fillRange(0, verifier.length, 0);
     } else {
-      target = await _insertVerifier(salt, verifier);
+      throw const _InvalidAccessState();
     }
+    final before = {for (final row in await _views()) ?row.credentialId};
     await (_database.update(_database.views)..where((v) => v.id.isIn(views)))
         .write(ViewsCompanion(credentialId: Value(target)));
-    for (final id in credentialIds) {
+    for (final id in before) {
       await _deleteCredentialIfUnused(id);
     }
-    await _recordMirage(charged);
+    await _recordMirage(await _state());
     return null;
   }
 
+  /// Derives [candidate] against [rows] and placeholders up to
+  /// [maxCredentials], all at once, each in its own isolate, so the work and
+  /// its duration do not depend on how many credentials exist. Placeholders
+  /// use fresh random salts and never decide a match. The caller zeroes
+  /// [outputs]: one per row, then one per placeholder.
+  Future<({List<Uint8List> outputs, List<Uint8List> placeholders})>
+  _deriveAgainst(String candidate, List<Credential> rows) async {
+    final placeholders = [
+      for (var i = rows.length; i < maxCredentials; i++)
+        AccessVerifier.newSalt(),
+    ];
+    final outputs = await AccessVerifier.deriveAll(candidate, [
+      for (final row in rows) row.salt,
+      ...placeholders,
+    ]);
+    return (outputs: outputs, placeholders: placeholders);
+  }
+
+  /// Every stored credential, each checked as [_credentialRow] does.
+  Future<List<Credential>> _credentialRows() async {
+    final ids = {for (final row in await _views()) ?row.credentialId};
+    return [for (final id in ids) await _credentialRow(id)];
+  }
+
   /// Whether a PIN may be proposed for a new view now, inside the caller's
-  /// write transaction: refused before the first PIN, and during a cooldown.
-  /// Checked before the view is written, so a refusal writes nothing.
+  /// write transaction, before anything is judged or written: refused before
+  /// the first PIN and during a cooldown. Spends nothing.
   @internal
   Future<SecretFailure?> admitProposal() async {
     if (!await _anyCredential()) return const FirstPinRequiredFailure();
     return _cooling(await _decayedState());
   }
 
+  /// Spends the attempt of a new view's PIN and decides its credential, once
+  /// [admitProposal] admitted it and the backup is proved, before the view is
+  /// written. A refusal at the credential limit keeps the attempt spent.
+  @internal
+  Future<ProposalDecision> decideForNewView(String pin) async =>
+      _decide(pin, await _decayedState());
+
+  /// Gives the new view [viewId] the credential [decideForNewView] decided,
+  /// inside the same write transaction.
+  @internal
+  Future<void> proposeForNewView(ProposalAdmitted admitted, String viewId) =>
+      _assign(admitted, {viewId});
+
   /// The cooldown refusal of [state], or null when a guess may be taken.
   PinCooldownFailure? _cooling(AccessStateRow state) {
     final remaining = _remaining(state);
     return remaining > Duration.zero ? PinCooldownFailure(remaining) : null;
-  }
-
-  /// Gives the new view [viewId] the PIN [pin] as a proposal, inside the
-  /// caller's write transaction, after [admitProposal] admitted it.
-  @internal
-  Future<void> proposeForNewView(String pin, String viewId) async {
-    final refusal = await _propose(pin, await _state(), {viewId});
-    if (refusal != null) throw const _InvalidAccessState();
   }
 
   /// Gives the new view [viewId] the credential of [source], inside the
@@ -698,6 +795,38 @@ Future<List<Fingerprint>> everyViewSecrets(SecretsDatabase database) async {
     all.addAll(await viewSecrets(database, view.id));
   }
   return List.unmodifiable(all);
+}
+
+/// What a proposal decided, before the views it is for are written.
+@internal
+sealed class ProposalDecision {
+  @internal
+  const ProposalDecision();
+}
+
+@internal
+final class ProposalRefused extends ProposalDecision {
+  final SecretFailure failure;
+
+  @internal
+  const ProposalRefused(this.failure);
+}
+
+/// A proposal admitted: it joins [matched], rewrites [rewrite] with
+/// [verifier], or writes a new row from [salt] and [verifier].
+@internal
+final class ProposalAdmitted extends ProposalDecision {
+  final String? matched;
+  final String? rewrite;
+  final Uint8List? salt;
+  final Uint8List? verifier;
+
+  const ProposalAdmitted._({
+    this.matched,
+    this.rewrite,
+    this.salt,
+    this.verifier,
+  });
 }
 
 final class _InvalidAccessState implements Exception {

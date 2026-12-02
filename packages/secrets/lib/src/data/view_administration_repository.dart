@@ -80,6 +80,17 @@ final class ViewAdministrationRepository {
           refused = await _guard.require(secrets);
           if (refused != null) return false;
         }
+        ProposalAdmitted? admitted;
+        if (protection case ProposedViewPin(:final pin)) {
+          switch (await _access.decideForNewView(pin)) {
+            case ProposalRefused(:final failure):
+              // The attempt it spent commits; the view is never written.
+              refused = failure;
+              return false;
+            case final ProposalAdmitted decided:
+              admitted = decided;
+          }
+        }
         await _database
             .into(_database.views)
             .insert(ViewsCompanion.insert(id: id, name: clean));
@@ -91,8 +102,9 @@ final class ViewAdministrationRepository {
         switch (protection) {
           case InheritedViewPin():
             await _access.inheritProtection(id, source);
-          case ProposedViewPin(:final pin):
-            await _access.proposeForNewView(pin, id);
+          case ProposedViewPin():
+            if (admitted == null) throw const _NoSuchView();
+            await _access.proposeForNewView(admitted, id);
         }
         return wanted.isNotEmpty;
       }, catalogueChanged: (changed) => changed),
