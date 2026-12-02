@@ -168,4 +168,22 @@ void main() {
       lessThanOrEqualTo(const Duration(minutes: 1)),
     );
   });
+
+  test('a wait recorded without its duration is captured before failures '
+      'are forgotten', () async {
+    final boot = (clock.reading ?? Duration.zero).inMilliseconds;
+    // Four failures, recorded before the earned wait was stored, whose decay
+    // hour ended long ago: two of them are about to be forgotten.
+    await fixture.sql([
+      'UPDATE access_state SET failed_attempts = 4, locked_until = NULL, '
+          'cooldown_ms = NULL, cooldown_boot_ms = NULL, '
+          'decay_boot_ms = ${boot - 2 * 3600000} WHERE singleton = 1',
+    ]);
+    await relaunch();
+    final shown = await status();
+    expect(shown.failedAttempts, 2);
+    expect(shown.remaining, const Duration(minutes: 1));
+    expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+    expect((await status()).remaining, const Duration(minutes: 1));
+  });
 }
