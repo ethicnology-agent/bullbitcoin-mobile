@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show PinTooShortFailure;
+import 'package:secrets/secrets.dart'
+    show PinTooLongFailure, PinTooShortFailure;
 import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/src/data/inventory_store.dart';
 import 'package:secrets/storage.dart';
@@ -52,7 +53,7 @@ void main() {
     expect(ok(await inventory.isProtected()), isFalse);
   });
 
-  test('six digits and more are accepted', () async {
+  test('six to eight digits are accepted', () async {
     ok(await inventory.setCredential('123456'));
     ok(await inventory.setCredential('12345678'));
     await inventory.lock();
@@ -95,5 +96,15 @@ void main() {
     }
     inventory = await open();
     expect(ok(await inventory.unlock('1234')).accepted, isTrue);
+  });
+
+  test('more than eight digits, which the unlock screen cannot take, are '
+      'refused', () async {
+    expect(PinLength.maximum, 8);
+    expect(
+      failureOf(await inventory.setCredential('123456789')),
+      isA<PinTooLongFailure>(),
+    );
+    expect(ok(await inventory.isProtected()), isFalse);
   });
 }
