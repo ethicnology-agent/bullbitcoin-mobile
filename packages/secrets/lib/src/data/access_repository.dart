@@ -83,6 +83,18 @@ final class AccessRepository {
         return _summaries(views);
       }, orElse: FetchSecretFailure.new);
 
+  /// The current summaries of [ids], for a session that already opened them.
+  /// A view that no longer exists is left out; no other view is added.
+  Future<Result<List<ViewSummary>, SecretFailure>> summariesOf(
+    Iterable<ViewId> ids,
+  ) => boundary(() async {
+    final wanted = {for (final id in ids) id.value};
+    return _summaries([
+      for (final view in await _views())
+        if (wanted.contains(view.id)) view,
+    ]);
+  }, orElse: FetchSecretFailure.new);
+
   /// One authentication against every credential at once.
   ///
   /// One guess counts as one attempt however many credentials exist: every
@@ -179,23 +191,26 @@ final class AccessRepository {
     orElse: StoreSecretFailure.new,
   );
 
-  /// The secrets of the active view that still lack a tested backup. Read only:
+  /// The secrets a PIN set now would have to prove: those of every view for a
+  /// first PIN, which protects them all, otherwise those of [view]. Read only:
   /// a decision to protect is taken again under the write lock.
   Future<Result<List<Fingerprint>, SecretFailure>> unbackedSecrets(
     String view,
   ) async {
-    final secrets = await boundary(
-      () => viewSecrets(_database, view),
-      orElse: FetchSecretFailure.new,
-    );
+    final secrets = await boundary(() async {
+      // A first PIN protects every view, so it owes a proof for all of them.
+      if (!await _anyCredential()) return everyViewSecrets(_database);
+      return viewSecrets(_database, view);
+    }, orElse: FetchSecretFailure.new);
     return switch (secrets) {
       Ok(:final value) => _guard.missing(value),
       Err(:final failure) => Err(failure),
     };
   }
 
-  /// Protects the view or replaces its PIN. Either every write commits or none
-  /// does, so a refusal keeps the old verifier, counter and protection.
+  /// Protects the view or replaces its PIN; with no PIN anywhere, protects
+  /// every view. Either every write commits or none does, so a refusal keeps
+  /// the old verifier, counter and protection.
   Future<Result<void, SecretFailure>> replaceCredential(
     String? next,
     String view,
@@ -217,6 +232,10 @@ final class AccessRepository {
   Future<SecretFailure?> _replace(String? next, String viewId) async {
     final state = await _stateForUpdate();
     final view = await _view(viewId);
+    final views = await _views();
+    if (next != null && views.every((row) => row.credentialId == null)) {
+      return _protectEveryView(next, state, views);
+    }
     final existing = await _credentialOf(view);
     var credentialId = view.credentialId;
     if (next != null) {
@@ -283,6 +302,44 @@ final class AccessRepository {
       await _database.update(_database.accessState).replace(reset);
       _remaining(reset);
     }
+    return null;
+  }
+
+  /// The first PIN of the installation protects every view in this one
+  /// transaction, or none: a refusal writes nothing. Its proof covers the
+  /// secrets of every view. When it protects two views or more, Mirage starts
+  /// and stays on.
+  Future<SecretFailure?> _protectEveryView(
+    String pin,
+    AccessStateRow state,
+    List<AccessViewRow> views,
+  ) async {
+    final refusal = await _guard.require(await everyViewSecrets(_database));
+    if (refusal != null) return refusal;
+    final id = _newCredentialId();
+    final salt = AccessVerifier.newSalt();
+    final verifier = await AccessVerifier.derive(pin, salt);
+    await _database
+        .into(_database.credentials)
+        .insert(
+          CredentialsCompanion.insert(
+            id: id,
+            scheme: AccessVerifier.scheme,
+            salt: salt,
+            params: AccessVerifier.params,
+            verifier: verifier,
+          ),
+        );
+    await _database
+        .update(_database.views)
+        .write(ViewsCompanion(credentialId: Value(id)));
+    final next = state.copyWith(
+      failedAttempts: 0,
+      lockedUntil: const Value(null),
+      mirageActive: state.mirageActive || views.length >= 2,
+    );
+    await _database.update(_database.accessState).replace(next);
+    _remaining(next);
     return null;
   }
 
@@ -469,6 +526,15 @@ final class AccessRepository {
   static int _cooldownMilliseconds(int attempts) =>
       (attempts - 3).clamp(0, _maxCooldownMs ~/ _attemptIncrementMs) *
       _attemptIncrementMs;
+}
+
+/// The secrets of every view, for a first PIN that protects them all.
+Future<List<Fingerprint>> everyViewSecrets(SecretsDatabase database) async {
+  final all = <Fingerprint>{};
+  for (final view in await database.select(database.views).get()) {
+    all.addAll(await viewSecrets(database, view.id));
+  }
+  return List.unmodifiable(all);
 }
 
 final class _InvalidAccessState implements Exception {

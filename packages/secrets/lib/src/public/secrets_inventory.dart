@@ -399,12 +399,18 @@ final class SecretsInventory implements WalletInventory {
   /// Protect the active view, or replace its PIN, from an authenticated
   /// foreground session. Protecting needs a tested backup of every secret the
   /// view holds, judged by the verifier bound at composition.
+  ///
+  /// With no PIN anywhere, the first PIN protects every view at once, and its
+  /// proof covers the secrets of every view.
   @useResult
-  Future<Result<void, SecretFailure>> setCredential(String candidate) =>
-      _inSession(
-        (_, view) => _access.replaceCredential(candidate, view),
-        preserveCommittedCommand: true,
-      );
+  Future<Result<void, SecretFailure>> setCredential(String candidate) async {
+    final result = await _inSession(
+      (_, view) => _access.replaceCredential(candidate, view),
+      preserveCommittedCommand: true,
+    );
+    if (result is Ok) await _refreshOpened();
+    return result;
+  }
 
   /// Gives the active view a credential of its own with the PIN it already
   /// has, so rotating or removing either no longer moves the other. No effect
@@ -417,10 +423,31 @@ final class SecretsInventory implements WalletInventory {
 
   /// Remove access protection from an authenticated foreground session.
   @useResult
-  Future<Result<void, SecretFailure>> removeCredential() => _inSession(
-    (_, view) => _access.replaceCredential(null, view),
-    preserveCommittedCommand: true,
-  );
+  Future<Result<void, SecretFailure>> removeCredential() async {
+    final result = await _inSession(
+      (_, view) => _access.replaceCredential(null, view),
+      preserveCommittedCommand: true,
+    );
+    if (result is Ok) await _refreshOpened();
+    return result;
+  }
+
+  /// Re-reads what the session knows of its opened views after a change of
+  /// protection, without opening any other view. A failed read keeps the
+  /// previous summaries: the change itself already committed.
+  Future<void> _refreshOpened() async {
+    final epoch = _epoch;
+    final opened = _openedViews;
+    if (opened.isEmpty) return;
+    final fresh = await _access.summariesOf([for (final v in opened) v.id]);
+    if (epoch != _epoch) return;
+    if (fresh case Ok(:final value)) {
+      final byId = {for (final view in value) view.id: view};
+      _openedViews = List.unmodifiable([
+        for (final view in _openedViews) byId[view.id] ?? view,
+      ]);
+    }
+  }
 
   /// Permit background sync to read the active view's descriptors while locked.
   @useResult

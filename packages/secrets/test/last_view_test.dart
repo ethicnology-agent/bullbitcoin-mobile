@@ -57,10 +57,8 @@ void _suite() {
   });
 
   test('a PIN starts on the remembered view only when it opened it', () async {
-    authority.grant('b');
-    ok(await inventory.setCredential('111111'));
-    authority.grant('c');
-    ok(await inventory.setCredential('222222'));
+    await fixture.protect('b', '111111');
+    await fixture.protect('c', '222222');
     await inventory.lock();
     final first = present(ok(await inventory.authenticate('222222')).views);
     ok(await first.activate(const ViewId('c')));

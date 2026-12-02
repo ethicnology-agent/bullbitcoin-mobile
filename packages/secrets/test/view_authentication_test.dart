@@ -36,10 +36,8 @@ void _suite() {
     await fixture.close();
   });
 
-  Future<void> protect(String view, String pin) async {
-    authority.grant(view);
-    ok(await inventory.setCredential(pin));
-  }
+  // Several credentials, as views made with different PINs leave them.
+  Future<void> protect(String view, String pin) => fixture.protect(view, pin);
 
   Future<int> failedAttempts() async =>
       ok(await inventory.accessStatus()).failedAttempts;

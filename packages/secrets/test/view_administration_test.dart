@@ -136,9 +136,7 @@ void _suite() {
   test('attaching to a protected view needs the backup the guard asks '
       'for', () async {
     final work = ok(await opened.administration.create(name: 'Work'));
-    ok(await opened.activate(work.id));
-    ok(await inventory.setCredential('123456'));
-    ok(await opened.activate(const ViewId('all')));
+    await fixture.protect(work.id.value, '123456');
     final refused = await opened.administration.attach(seed, to: work.id);
     expect((refused as Err).failure, isA<BackupVerifierUnboundFailure>());
   });
