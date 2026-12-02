@@ -463,6 +463,16 @@ final class AccessRepository {
     await _database
         .update(_database.views)
         .write(ViewsCompanion(credentialId: Value(id)));
+    // All or none: a view the write did not reach, whatever kept it, rolls
+    // the whole protection back.
+    final missed = await _database
+        .customSelect(
+          'SELECT COUNT(*) AS n FROM views '
+          'WHERE credential_id IS NULL OR credential_id != ?',
+          variables: [Variable(id)],
+        )
+        .getSingle();
+    if (missed.read<int>('n') != 0) throw const _InvalidAccessState();
     final next = state.copyWith(
       failedAttempts: 0,
       lockedUntil: const Value(null),
