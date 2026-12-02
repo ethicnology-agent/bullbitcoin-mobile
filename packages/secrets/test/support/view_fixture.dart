@@ -126,6 +126,20 @@ final class ViewFixture {
     }
   }
 
+  /// The persisted lock deadline, in milliseconds since the epoch.
+  Future<int?> lockedUntil() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      final row = await store.database
+          .customSelect('SELECT locked_until AS u FROM access_state')
+          .getSingle();
+      return row.read<int?>('u');
+    } finally {
+      await store.close();
+    }
+  }
+
   /// How many credential rows the file holds.
   Future<int> credentialRows() async {
     final opened = await InventoryStore.open(file, admission, existing: true);

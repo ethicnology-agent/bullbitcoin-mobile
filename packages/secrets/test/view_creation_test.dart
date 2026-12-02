@@ -171,6 +171,35 @@ void _suite() {
       expect(await fixture.credentialRows(), 1);
     });
 
+    test('a deadline left by a clock that ran ahead is bounded and kept '
+        'when a new view is refused', () async {
+      final years = DateTime.now()
+          .add(const Duration(days: 3650))
+          .millisecondsSinceEpoch;
+      await fixture.sql([
+        'UPDATE access_state SET failed_attempts = 4, '
+            'locked_until = $years WHERE singleton = 1',
+      ]);
+      expect(
+        refusal(
+          await administration().create(
+            name: 'Work',
+            protection: const ViewProtection.pin('222222'),
+          ),
+        ),
+        isA<PinCooldownFailure>(),
+      );
+      final until = present(await fixture.lockedUntil());
+      expect(
+        until,
+        lessThanOrEqualTo(
+          DateTime.now()
+              .add(const Duration(seconds: 61))
+              .millisecondsSinceEpoch,
+        ),
+      );
+    });
+
     test(
       'a seed without a backup keeps the new view from being created',
       () async {
