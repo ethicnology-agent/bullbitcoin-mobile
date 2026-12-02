@@ -48,6 +48,10 @@ final class AccessInventory {
     BackupRequiredFailure(:final missing) => AccessBackupRequiredFailure(
       missing.length,
     ),
+    PinTooShortFailure() => const AccessPinTooShortFailure(),
+    PinCooldownFailure(:final remaining) => AccessPinCooldownFailure(
+      _seconds(remaining),
+    ),
     BackupStateUnavailableFailure() ||
     BackupVerifierUnboundFailure() => const AccessBackupUnavailableFailure(),
     _ => const AccessPinSaveFailure(),
@@ -55,7 +59,10 @@ final class AccessInventory {
 
   Future<Result<void, AccessFailure>> removeCredential() async =>
       (await _inventory.removeCredential()).mapErr(
-        (_) => const AccessPinDeleteFailure(),
+        (failure) => switch (failure) {
+          PinRemovalRefusedFailure() => const AccessPinRemovalRefusedFailure(),
+          _ => const AccessPinDeleteFailure(),
+        },
       );
 
   Future<Result<UnlockAttempt, AccessFailure>> status() async =>
@@ -68,12 +75,13 @@ final class AccessInventory {
           .map(_convert)
           .mapErr((_) => const AccessPinVerifyFailure());
 
-  UnlockAttempt _convert(AccessAttempt attempt) {
-    final milliseconds = attempt.remaining.inMilliseconds;
-    return UnlockAttempt(
-      success: attempt.accepted,
-      failedAttempts: attempt.failedAttempts,
-      timeout: (milliseconds + 999) ~/ 1000,
-    );
-  }
+  UnlockAttempt _convert(AccessAttempt attempt) => UnlockAttempt(
+    success: attempt.accepted,
+    failedAttempts: attempt.failedAttempts,
+    timeout: _seconds(attempt.remaining),
+  );
+
+  /// Whole seconds, rounded up so a wait is never shown as over too early.
+  static int _seconds(Duration remaining) =>
+      (remaining.inMilliseconds + 999) ~/ 1000;
 }

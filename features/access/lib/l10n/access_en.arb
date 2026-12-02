@@ -173,5 +173,13 @@
   "pinCodeHidePin": "Hide PIN",
   "@pinCodeHidePin": {
     "description": "Button that hides the typed PIN digits again"
+  },
+  "pinCodeTooShortError": "Your new PIN needs at least 6 digits.",
+  "@pinCodeTooShortError": {
+    "description": "Error shown when a new PIN has fewer than six digits"
+  },
+  "pinCodeRemovalRefused": "The PIN cannot be removed on this installation. You can still change it.",
+  "@pinCodeRemovalRefused": {
+    "description": "Error shown when PIN removal is refused because protection must stay on every view"
   }
 }
