@@ -157,5 +157,9 @@
   "pinCodeRemovalExplanation": "A PIN can be changed but not removed. Removing it would have to unlock everything on this phone, including anything protected by another PIN, so the app never offers it. To stop using a PIN, reinstall the app and restore your wallets from your backup.",
   "@pinCodeRemovalExplanation": {
     "description": "Shown on the Security PIN screen in place of a remove option, on every installation"
+  },
+  "pinCodeLimitError": "Choose a PIN you already use for another view.",
+  "@pinCodeLimitError": {
+    "description": "Error shown when a new PIN cannot be added and one already in use must be chosen"
   }
 }

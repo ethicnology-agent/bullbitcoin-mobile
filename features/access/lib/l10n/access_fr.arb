@@ -34,5 +34,6 @@
   "pinCodeBackupUnavailable": "Impossible de vérifier l’état de vos sauvegardes. Vous ne pouvez pas encore définir de code PIN. Réessayez.",
   "pinCodeTooShortError": "Votre nouveau code PIN doit comporter au moins 6 chiffres.",
   "appUnlockIncorrectPin": "Code PIN incorrect. Veuillez réessayer.",
-  "pinCodeRemovalExplanation": "Un code PIN peut être modifié, mais pas supprimé. Le supprimer devrait déverrouiller tout ce que contient ce téléphone, y compris ce qu’un autre code PIN protège : l’application ne le propose donc jamais. Pour ne plus utiliser de code PIN, réinstallez l’application et restaurez vos portefeuilles depuis votre sauvegarde."
+  "pinCodeRemovalExplanation": "Un code PIN peut être modifié, mais pas supprimé. Le supprimer devrait déverrouiller tout ce que contient ce téléphone, y compris ce qu’un autre code PIN protège : l’application ne le propose donc jamais. Pour ne plus utiliser de code PIN, réinstallez l’application et restaurez vos portefeuilles depuis votre sauvegarde.",
+  "pinCodeLimitError": "Choisissez un code PIN que vous utilisez déjà pour une autre vue."
 }
