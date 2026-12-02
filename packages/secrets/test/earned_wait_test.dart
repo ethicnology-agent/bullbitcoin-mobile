@@ -259,6 +259,17 @@ void main() {
     expect((await status()).remaining, Duration.zero);
   });
 
+  test('a boot clock that fails for a moment resumes the wait where this '
+      'process left it', () async {
+    await miss(4);
+    clock.advance(const Duration(seconds: 50));
+    expect((await status()).remaining, const Duration(seconds: 10));
+    clock.reading = null;
+    expect((await status()).remaining, const Duration(seconds: 10));
+    clock.process += const Duration(seconds: 4);
+    expect((await status()).remaining, const Duration(seconds: 6));
+  });
+
   test('with no boot name, a reboot past the earlier uptime never makes the '
       'wait grow', () async {
     clock
