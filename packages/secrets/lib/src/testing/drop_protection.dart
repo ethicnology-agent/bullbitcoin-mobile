@@ -26,7 +26,8 @@ Future<void> dropProtection({
           await store.database.customStatement('DELETE FROM credentials');
           await store.database.customStatement(
             'UPDATE access_state SET failed_attempts = 0, locked_until = NULL, '
-            'cooldown_ms = 0, cooldown_boot_ms = NULL, decay_boot_ms = NULL',
+            'cooldown_ms = 0, cooldown_boot_ms = NULL, cooldown_boot_id = NULL, '
+            'decay_boot_ms = NULL, decay_boot_id = NULL',
           );
         });
       } finally {

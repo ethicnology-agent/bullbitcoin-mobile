@@ -217,7 +217,7 @@ void _suite() {
           .millisecondsSinceEpoch;
       await fixture.sql([
         'UPDATE access_state SET failed_attempts = 4, '
-            'locked_until = $later WHERE singleton = 1',
+            'locked_until = $later, cooldown_ms = NULL WHERE singleton = 1',
       ]);
       authority.grant('all');
       final refused = await inventory.setCredential('333333');

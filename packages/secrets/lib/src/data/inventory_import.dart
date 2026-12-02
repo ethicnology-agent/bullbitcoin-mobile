@@ -251,7 +251,9 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
             lockedUntil: Value(deadline),
             cooldownMs: const Value(null),
             cooldownBootMs: const Value(null),
+            cooldownBootId: const Value(null),
             decayBootMs: const Value(null),
+            decayBootId: const Value(null),
           );
         }
       }

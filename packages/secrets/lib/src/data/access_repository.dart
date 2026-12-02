@@ -83,6 +83,16 @@ final class AccessRepository {
     orElse: FetchSecretFailure.new,
   );
 
+  /// Records the state as the write paths keep it, when the foreground opens
+  /// the inventory: a wait that elapsed while the app was closed is cleared
+  /// then, so a later reboot cannot bring it back.
+  Future<Result<void, SecretFailure>> settleAtOpen() => boundary(
+    () => inventoryWriteTransaction(_database, () async {
+      await _stateForUpdate();
+    }),
+    orElse: StoreSecretFailure.new,
+  );
+
   /// The view opened last, or null. Callers use it only among opened views.
   /// A failed read is a failure: it is not hidden as "no memory".
   Future<Result<String?, SecretFailure>> lastView() => boundary(
@@ -474,8 +484,12 @@ final class AccessRepository {
       lockedUntil: Value(until),
       cooldownMs: Value(earned),
       cooldownBootMs: Value(earned == 0 ? null : boot),
+      cooldownBootId: Value(earned == 0 ? null : _clock.bootId()),
       // The first failure starts the hour after which one is forgotten.
       decayBootMs: Value(state.decayBootMs ?? boot),
+      decayBootId: Value(
+        state.decayBootMs == null ? _clock.bootId() : state.decayBootId,
+      ),
     );
   }
 
@@ -485,12 +499,14 @@ final class AccessRepository {
   AccessStateRow _withoutWait(AccessStateRow state) =>
       state.lockedUntil == null &&
           state.cooldownMs == 0 &&
-          state.cooldownBootMs == null
+          state.cooldownBootMs == null &&
+          state.cooldownBootId == null
       ? state
       : state.copyWith(
           lockedUntil: const Value(null),
           cooldownMs: const Value(0),
           cooldownBootMs: const Value(null),
+          cooldownBootId: const Value(null),
         );
 
   Future<String> _insertCredential(String pin) async {
@@ -557,7 +573,9 @@ final class AccessRepository {
       lockedUntil: const Value(null),
       cooldownMs: const Value(null),
       cooldownBootMs: const Value(null),
+      cooldownBootId: const Value(null),
       decayBootMs: const Value(null),
+      decayBootId: const Value(null),
       mirageActive: state.mirageActive || views.length >= 2,
     );
     await _database.update(_database.accessState).replace(next);
@@ -643,26 +661,37 @@ final class AccessRepository {
   /// forgets nothing.
   AccessStateRow _decayed(AccessStateRow state) {
     if (state.failedAttempts <= 0) {
-      return state.decayBootMs == null
+      return state.decayBootMs == null && state.decayBootId == null
           ? state
-          : state.copyWith(decayBootMs: const Value(null));
+          : state.copyWith(
+              decayBootMs: const Value(null),
+              decayBootId: const Value(null),
+            );
     }
     final now = _clock.now()?.inMilliseconds;
     if (now == null) return state;
+    final boot = _clock.bootId();
     final anchor = state.decayBootMs;
-    if (anchor == null) return state.copyWith(decayBootMs: Value(now));
-    final elapsed = now >= anchor ? now - anchor : now;
+    if (anchor == null) {
+      return state.copyWith(decayBootMs: Value(now), decayBootId: Value(boot));
+    }
+    final elapsed = _elapsedSince(anchor, state.decayBootId, now, boot);
     final hours = elapsed ~/ _hourMs;
+    // The anchor moves into this boot, keeping the leftover part of an hour.
     final rebased = now - elapsed % _hourMs;
     if (hours == 0) {
-      return rebased == anchor
+      return rebased == anchor && boot == state.decayBootId
           ? state
-          : state.copyWith(decayBootMs: Value(rebased));
+          : state.copyWith(
+              decayBootMs: Value(rebased),
+              decayBootId: Value(boot),
+            );
     }
     final left = math.max(0, state.failedAttempts - hours);
     return state.copyWith(
       failedAttempts: left,
       decayBootMs: Value(left == 0 ? null : rebased),
+      decayBootId: Value(left == 0 ? null : boot),
     );
   }
 
@@ -743,9 +772,14 @@ final class AccessRepository {
     final earned = _earned(state);
     if (earned == 0) return Duration.zero;
     final anchor = state.cooldownBootMs;
-    final boot = _clock.now()?.inMilliseconds;
-    if (anchor != null && boot != null) {
-      final elapsed = boot >= anchor ? boot - anchor : boot;
+    final now = _clock.now()?.inMilliseconds;
+    if (anchor != null && now != null) {
+      final elapsed = _elapsedSince(
+        anchor,
+        state.cooldownBootId,
+        now,
+        _clock.bootId(),
+      );
       return Duration(milliseconds: (earned - elapsed).clamp(0, earned));
     }
     final snapshot = (
@@ -779,6 +813,7 @@ final class AccessRepository {
       settled = state.copyWith(
         cooldownMs: Value(remaining),
         cooldownBootMs: Value(boot),
+        cooldownBootId: Value(_clock.bootId()),
         lockedUntil: Value(
           (DateTime.now().millisecondsSinceEpoch + remaining).clamp(
             -_maxEpoch,
@@ -790,6 +825,23 @@ final class AccessRepository {
     return _remaining(settled) == Duration.zero
         ? _withoutWait(settled)
         : settled;
+  }
+
+  /// Boot-clock time since [anchor], read in boot [anchorBoot], never more
+  /// than really passed: within the same boot, the difference of the
+  /// readings; in another boot, only the time since this boot, since what
+  /// passed before the restart is unknown. When a boot cannot be named, a
+  /// reading below the anchor is taken for another boot.
+  static int _elapsedSince(
+    int anchor,
+    String? anchorBoot,
+    int now,
+    String? boot,
+  ) {
+    final sameBoot = anchorBoot != null && boot != null
+        ? anchorBoot == boot
+        : now >= anchor;
+    return sameBoot && now >= anchor ? now - anchor : now;
   }
 
   /// One minute more per failure after the third, at most one hour.

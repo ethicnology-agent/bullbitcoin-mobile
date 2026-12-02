@@ -169,6 +169,10 @@ final class SecretsInventory implements WalletInventory {
         }
         final guard = BackupGuard(backupVerification, value.database);
         final access = AccessRepository(value.database, guard, bootClock);
+        // Best effort: an unrecorded settlement is redone at the next write.
+        if (await access.settleAtOpen() case Err(:final failure)) {
+          log.warning('secrets.access.settle_failed ${failure.runtimeType}');
+        }
         switch (await access.protectionAtOpen()) {
           case Err(:final failure):
             await value.close();
