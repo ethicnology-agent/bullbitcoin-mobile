@@ -94,6 +94,10 @@ class AccessState extends Table {
   /// that authentication opened.
   TextColumn get lastViewId => text().nullable()();
 
+  /// Set in the transaction where a second view becomes protected, and never
+  /// cleared: from then on a PIN can be changed but not removed.
+  BoolColumn get mirageActive => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {singleton};
 

@@ -1,15 +1,16 @@
+import 'package:drift/drift.dart' show Variable;
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import 'secrets_database.dart';
 
-/// Schema v1 is unpublished, and the files written before `last_view_id`
-/// (D102) keep `user_version` 1 without the column.
+/// Schema v1 is unpublished, and files written by earlier development builds
+/// keep `user_version` 1 without `last_view_id` (D102) or `mirage_active`.
 ///
 /// Only the foreground app adapts such a file: a WorkManager task that opened
 /// it first would migrate alongside the app, which the storage rules forbid.
-/// A background opener therefore asks [hasLastViewColumn] and refuses a file
+/// A background opener therefore asks [hasCurrentV1Shape] and refuses a file
 /// that has not been adapted yet.
-Future<bool> hasLastViewColumn(SecretsDatabase database) async {
+Future<bool> hasCurrentV1Shape(SecretsDatabase database) async {
   final table = await database
       .customSelect(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' "
@@ -17,26 +18,61 @@ Future<bool> hasLastViewColumn(SecretsDatabase database) async {
       )
       .get();
   if (table.isEmpty) return true;
-  final column = await database
-      .customSelect(
-        "SELECT 1 FROM pragma_table_info('access_state') "
-        "WHERE name = 'last_view_id'",
-      )
-      .get();
-  return column.isNotEmpty;
+  for (final column in _columns) {
+    if (!await _hasColumn(database, column.name)) return false;
+  }
+  return true;
 }
 
-/// Adds `last_view_id` once, only when missing, under the admission the
-/// foreground opener already holds. Nothing is reset. Another foreground
-/// connection may add it first: that leaves the guard satisfied, and a busy
-/// file is retried a few times before the contention is reported.
+/// Adds each missing column once, under the admission the foreground opener
+/// already holds. Nothing is reset. A column and the data change it brings
+/// commit together, so a step interrupted half-way is redone in full and a
+/// step already done is skipped. Another foreground connection may add a
+/// column first: that leaves the guard satisfied, and a busy file is retried
+/// a few times before the contention is reported.
 Future<void> adaptEarlyV1Shape(SecretsDatabase database) async {
+  for (final column in _columns) {
+    await _addOnce(database, column);
+  }
+}
+
+typedef _Column = ({String name, String definition, String? backfill});
+
+const List<_Column> _columns = [
+  (name: 'last_view_id', definition: 'last_view_id TEXT', backfill: null),
+  (
+    name: 'mirage_active',
+    definition:
+        'mirage_active INTEGER NOT NULL DEFAULT 0 '
+        'CHECK ("mirage_active" IN (0, 1))',
+    // A file whose views already hold two protections was in Mirage before
+    // the flag existed.
+    backfill:
+        'UPDATE access_state SET mirage_active = 1 WHERE '
+        '(SELECT COUNT(*) FROM views WHERE credential_id IS NOT NULL) >= 2',
+  ),
+];
+
+Future<bool> _hasColumn(SecretsDatabase database, String name) async =>
+    (await database
+            .customSelect(
+              "SELECT 1 FROM pragma_table_info('access_state') WHERE name = ?",
+              variables: [Variable(name)],
+            )
+            .get())
+        .isNotEmpty;
+
+Future<void> _addOnce(SecretsDatabase database, _Column column) async {
   for (var attempt = 0; ; attempt++) {
-    if (await hasLastViewColumn(database)) return;
     try {
-      await database.customStatement(
-        'ALTER TABLE access_state ADD COLUMN last_view_id TEXT',
-      );
+      await database.transaction(() async {
+        if (await _hasColumn(database, column.name)) return;
+        await database.customStatement(
+          'ALTER TABLE access_state ADD COLUMN ${column.definition}',
+        );
+        final backfill = column.backfill;
+        if (backfill != null) await database.customStatement(backfill);
+      });
       return;
     } on SqliteException catch (error) {
       if (error.message.contains('duplicate column')) return;
