@@ -108,6 +108,19 @@ void main() {
       .where((l) => !l.trimLeft().startsWith('//'))
       .join('\n');
 
+  test('only test support can wipe every credential', () {
+    // No operation removes a PIN: a wipe of every credential is a test
+    // fixture, never reachable from the production surface.
+    final offenders = [
+      for (final file in sources)
+        if (!file.path.startsWith('lib/src/testing/') &&
+            !file.path.endsWith('.drift.dart') &&
+            read(file.path).contains('DELETE FROM credentials'))
+          file.path,
+    ];
+    expect(offenders, isEmpty);
+  });
+
   test('every SecretFailure is constructed in the data layer', () {
     // The boundary carries the two rules that matter — a sealed keystore is never an absence, and no foreign message travels — so a failure built anywhere else bypasses both. `public/` in particular constructs none: it forwards `Result`s (AGENTS.md, rule 11).
     final failures = RegExp(r'final class (\w+Failure) extends SecretFailure')
