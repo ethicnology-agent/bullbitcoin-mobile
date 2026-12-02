@@ -142,33 +142,14 @@ final class _Detail extends StatelessWidget {
           ),
           const Gap(BullSpacing.xs),
           if (inUse)
-            MergeSemantics(
-              child: BullBorderedTile(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(l10n.viewBackgroundTitle, style: type.body),
-                          const Gap(BullSpacing.xxs),
-                          Text(
-                            l10n.viewsBackgroundWarning,
-                            style: type.caption.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    BullSwitch(
-                      value: view.backgroundEnabled,
-                      onChanged: state.busy
-                          ? null
-                          : (value) => unawaited(cubit.setBackground(value)),
-                    ),
-                  ],
-                ),
+            BullBorderedTile(
+              child: ViewsSwitchRow(
+                title: l10n.viewBackgroundTitle,
+                subtitle: l10n.viewsBackgroundWarning,
+                value: view.backgroundEnabled,
+                onChanged: state.busy
+                    ? null
+                    : (value) => unawaited(cubit.setBackground(value)),
               ),
             ),
           const Gap(BullSpacing.md),

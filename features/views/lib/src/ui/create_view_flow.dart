@@ -261,21 +261,10 @@ final class _CreateViewFormState extends State<_CreateViewForm> {
           ),
           const Gap(BullSpacing.lg),
           if (!state.protectedNow)
-            MergeSemantics(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(l10n.viewsProtectWithPin, style: type.body),
-                    ),
-                    BullSwitch(
-                      value: state.protect,
-                      onChanged: state.busy ? null : cubit.setProtect,
-                    ),
-                  ],
-                ),
-              ),
+            ViewsSwitchRow(
+              title: l10n.viewsProtectWithPin,
+              value: state.protect,
+              onChanged: state.busy ? null : cubit.setProtect,
             )
           else
             Text(l10n.viewsPinBadge, style: type.body),

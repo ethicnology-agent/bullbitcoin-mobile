@@ -114,3 +114,67 @@ String selectionSummary(BuildContext context, int wallets, int seeds) {
       ? l10n.viewsSummaryWallets(wallets)
       : l10n.viewsSummaryWalletsSeeds(wallets, seeds);
 }
+
+/// A labelled switch whose whole row is one toggle: tapping the label flips it
+/// as the switch does, and the row exposes its toggled state and action.
+final class ViewsSwitchRow extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final bool value;
+
+  /// Null disables the row.
+  final ValueChanged<bool>? onChanged;
+
+  const ViewsSwitchRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final changed = onChanged;
+    final toggle = changed == null ? null : () => changed(!value);
+    final subtitle = this.subtitle;
+    return Semantics(
+      container: true,
+      toggled: value,
+      enabled: changed != null,
+      label: subtitle == null ? title : '$title\n$subtitle',
+      onTap: toggle,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: toggle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title, style: context.bullType.body),
+                    if (subtitle != null) ...[
+                      const Gap(BullSpacing.xxs),
+                      Text(
+                        subtitle,
+                        style: context.bullType.caption.copyWith(
+                          color: context.bull.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Gap(BullSpacing.sm),
+              BullSwitch(value: value, onChanged: changed),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
