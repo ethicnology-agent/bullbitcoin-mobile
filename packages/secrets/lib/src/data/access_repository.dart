@@ -730,7 +730,8 @@ final class AccessRepository {
   ///
   /// A wait without a boot reading (an imported state, or a clock that could
   /// not be read) has no trusted elapsed time in a new process: it runs in
-  /// full from this process's first observation, as before.
+  /// full from this process's first observation, on its monotonic stopwatch
+  /// alone.
   Duration _remaining(AccessStateRow state) {
     final earned = _earned(state);
     if (earned == 0) return Duration.zero;
@@ -751,11 +752,10 @@ final class AccessRepository {
         ..reset()
         ..start();
     }
+    // Only the time this process measured counts: the wall clock can be set
+    // back or forward, so it never decides how much of the wait is left.
     final monotonic = earned - _cooldown.elapsedMilliseconds;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    // A deadline written while the clock ran ahead never outlasts the wait.
-    final wall = math.min((state.lockedUntil ?? now) - now, earned);
-    return Duration(milliseconds: math.max(wall, monotonic).clamp(0, earned));
+    return Duration(milliseconds: monotonic.clamp(0, earned));
   }
 
   /// [state] as the write paths keep it: a wait without a boot reading gets
