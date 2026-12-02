@@ -237,4 +237,30 @@ void main() {
     await (background as Ok<BackgroundWalletDescriptors, Failure>).value
         .close();
   });
+
+  test('a v1 file without the earned-wait columns gains them from the '
+      'foreground only', () async {
+    final inventory = await open();
+    ok(await inventory.setCredential('123456'));
+    await inventory.close();
+    await fixture.sql([
+      'ALTER TABLE access_state DROP COLUMN cooldown_ms',
+      'ALTER TABLE access_state DROP COLUMN cooldown_boot_ms',
+    ]);
+    final refused = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect((refused as Err).failure, isA<DatabaseNotReady>());
+    final reopened = await open();
+    expect(ok(await reopened.unlock('123456')).accepted, isTrue);
+    await reopened.close();
+    final background = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect(background, isA<Ok>());
+    await (background as Ok<BackgroundWalletDescriptors, Failure>).value
+        .close();
+  });
 }
