@@ -436,7 +436,8 @@ class AppLocator {
           );
         },
         gateClosedRedirectPath: WalletRoute.walletHome.path,
-        onBackUp: BackupsNavigation.open,
+        onBackUp: (context) =>
+            AppRouter.backupReturn.open(context, BackupsNavigation.open),
         readLinkedAccounts: () => readViewLinkedAccounts(
           silent: locator.isRegistered<Silent>() ? locator<Silent>() : null,
           readSilentSeed: readSilentDefaultFromInventory(inventory),

@@ -4,6 +4,7 @@ import 'package:address_view/address_view.dart' show AddressView;
 import 'package:address_view/routes.dart';
 import 'package:all_seed_view/setup.dart' show AllSeedViewFeature;
 import 'package:bull_ark/bull_ark.dart' show ArkAccountsFacade;
+import 'package:bb_mobile/backup_return.dart';
 import 'package:receive/receive.dart' show Receive;
 import 'package:secrets/custody.dart' show SeedReferences;
 import 'package:signers/storage.dart' show SignerDevices;
@@ -366,8 +367,12 @@ class AppRouter {
     ),
   );
 
+  /// A flow that opened the backup test as one of its steps.
+  static final backupReturn = BackupReturn();
+
   static void _onBackupTestSucceeded(BuildContext context) {
     unawaited(locator<OverviewHomeController>().verifyBackup());
+    if (backupReturn.returnToOrigin()) return;
     router.goNamed(WalletRoute.walletHome.name);
   }
 
