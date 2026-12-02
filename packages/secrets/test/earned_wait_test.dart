@@ -6,8 +6,20 @@ import 'support/view_fixture.dart';
 final class _BootClock implements BootClock {
   Duration? reading = const Duration(hours: 10);
 
+  /// Pauses of the process just before the next boot-clock reads, in order:
+  /// both clocks move on by each before its reading is taken.
+  final List<Duration> pausesBeforeReads = [];
+
   @override
-  Duration? now() => reading;
+  Duration? now() {
+    if (pausesBeforeReads.isNotEmpty) {
+      final pause = pausesBeforeReads.removeAt(0);
+      process += pause;
+      final current = reading;
+      if (current != null) reading = current + pause;
+    }
+    return reading;
+  }
 
   String? boot = 'boot-a';
 
@@ -285,5 +297,23 @@ void main() {
     expect(second, lessThanOrEqualTo(first));
     expect(second, first - const Duration(seconds: 2));
     expect(first, lessThanOrEqualTo(const Duration(minutes: 1)));
+  });
+
+  test('a pause just before a boot-clock read is not credited twice when the '
+      'next read fails', () async {
+    await miss(4);
+    // A status read reads the boot clock for the decay, then for the wait;
+    // the process pauses just before the second.
+    clock.pausesBeforeReads.addAll([
+      Duration.zero,
+      const Duration(seconds: 20),
+    ]);
+    expect((await status()).remaining, const Duration(seconds: 40));
+    clock.reading = null;
+    expect(
+      (await status()).remaining,
+      const Duration(seconds: 40),
+      reason: 'the stopwatch resumes from the time of the reading',
+    );
   });
 }
