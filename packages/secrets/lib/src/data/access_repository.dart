@@ -71,12 +71,11 @@ final class AccessRepository {
   }
 
   /// The attempt count and cooldown, after forgetting the failures the boot
-  /// clock has earned back, under the write lock.
+  /// clock has earned back. A read: the decay is computed for display and
+  /// persisted only by an unlock or a proposal, under the write lock, so a
+  /// concurrent writer never holds the unlock screen up.
   Future<Result<AccessAttempt, SecretFailure>> status() => boundary(
-    () => _database.transaction(() async {
-      final state = await _stateForUpdate();
-      return _attempt(state, accepted: false);
-    }),
+    () async => _attempt(_decayed(await _state()), accepted: false),
     orElse: FetchSecretFailure.new,
   );
 
