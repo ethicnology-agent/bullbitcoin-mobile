@@ -232,4 +232,35 @@ void main() {
       expect(ok(await inventory.unlock('123456')).accepted, isTrue);
     });
   });
+
+  test('with an unreadable clock, a wait served in this process is recorded '
+      'and stays served after a relaunch', () async {
+    clock.reading = null;
+    await miss(4);
+    expect((await status()).remaining, const Duration(minutes: 1));
+    clock.advance(const Duration(seconds: 61));
+    // Seeing the wait served records it, in the background.
+    expect((await status()).remaining, Duration.zero);
+    await inventory.lock();
+    await relaunch();
+    expect((await status()).remaining, Duration.zero);
+    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+  });
+
+  test('with no boot name, a reboot past the earlier uptime never makes the '
+      'wait grow', () async {
+    clock
+      ..boot = null
+      ..reading = const Duration(seconds: 30);
+    await miss(4);
+    // Rebooted below the earlier uptime, then running past it.
+    clock.reading = const Duration(seconds: 29);
+    await relaunch();
+    final first = (await status()).remaining;
+    clock.advance(const Duration(seconds: 2));
+    final second = (await status()).remaining;
+    expect(second, lessThanOrEqualTo(first));
+    expect(second, first - const Duration(seconds: 2));
+    expect(first, lessThanOrEqualTo(const Duration(minutes: 1)));
+  });
 }
