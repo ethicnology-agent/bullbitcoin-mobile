@@ -36,9 +36,16 @@ abstract final class AccessVerifier {
     List<Uint8List> salts,
   ) => Future.wait([for (final salt in salts) derive(candidate, salt)]);
 
-  static Future<Uint8List> derive(String candidate, Uint8List salt) {
+  /// Every buffer derived while set, so tests can check that each one is
+  /// zeroed once used. Null outside tests.
+  @visibleForTesting
+  static List<Uint8List>? derived;
+
+  static Future<Uint8List> derive(String candidate, Uint8List salt) async {
     derivations++;
-    return Isolate.run(() => _derive(candidate, salt));
+    final output = await Isolate.run(() => _derive(candidate, salt));
+    derived?.add(output);
+    return output;
   }
 
   static bool supports({

@@ -6,6 +6,7 @@ import 'package:secrets/secrets.dart'
         FirstPinRequiredFailure,
         PinCooldownFailure,
         PinTooShortFailure;
+import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -121,6 +122,27 @@ void _suite() {
       expect(await fixture.mirageActive(), isTrue);
       expect(await unlock('222222'), ['Work']);
       expect(await unlock('123456'), ['All']);
+    });
+
+    test('a view PIN whose write fails leaves no verifier behind', () async {
+      await fixture.sql([
+        'CREATE TRIGGER refuse_insert BEFORE INSERT ON credentials '
+            "BEGIN SELECT RAISE(ABORT, 'refused'); END",
+      ]);
+      final derived = AccessVerifier.derived = [];
+      addTearDown(() => AccessVerifier.derived = null);
+      expect(
+        await administration().create(
+          name: 'Work',
+          protection: const ViewProtection.pin('222222'),
+        ),
+        isA<Err>(),
+      );
+      expect(derived, isNotEmpty);
+      for (final buffer in derived) {
+        expect(buffer.every((byte) => byte == 0), isTrue);
+      }
+      expect(await viewCount(), 1);
     });
 
     test('a PIN already in use joins its credential', () async {
