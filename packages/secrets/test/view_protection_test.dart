@@ -192,4 +192,29 @@ void _suite() {
       expect(ok(await inventory.authenticate('654321')).views, isNotNull);
     });
   });
+
+  test(
+    'a cooldown is reported before a missing backup, as for a new view',
+    () async {
+      await fixture.protect('b', '111111');
+      await inventory.insertWalletInViewForTesting(
+        view: 'all',
+        wallet: viewWallet('hot', fingerprint: 'fedcba98', signer: 'local'),
+      );
+      proofs.missing.add('fedcba98');
+      final later = DateTime.now()
+          .add(const Duration(minutes: 1))
+          .millisecondsSinceEpoch;
+      await fixture.sql([
+        'UPDATE access_state SET failed_attempts = 4, '
+            'locked_until = $later WHERE singleton = 1',
+      ]);
+      authority.grant('all');
+      final refused = await inventory.setCredential('333333');
+      expect(
+        (refused as Err<void, Failure>).failure,
+        isA<PinCooldownFailure>(),
+      );
+    },
+  );
 }
