@@ -421,7 +421,9 @@ void main() {
         reason: 'round $round left a protected view with $unbacked',
       );
       await back(walletId, seed);
-      if (protected) await inventory.dropProtectionForTesting();
+      if (protected) {
+        await dropProtection(file: secretsFile, admission: admission);
+      }
       await other.close();
     }
   });

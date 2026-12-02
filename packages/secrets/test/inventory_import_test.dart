@@ -328,7 +328,7 @@ void main() {
           (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
           isTrue,
         );
-        await inventory.dropProtectionForTesting();
+        await dropProtection(file: destination, admission: admission);
         await inventory.close();
 
         final reopened = await open();

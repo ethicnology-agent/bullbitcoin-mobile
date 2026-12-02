@@ -13,4 +13,5 @@ export 'legacy_exchange_keychain_fixture.dart'
 
 export 'package:secrets/src/widgets/widgets.dart' show paintedTextOf;
 
+export 'drop_protection.dart' show dropProtection;
 export 'unlocked_session_authority.dart' show unlockedSessionAuthority;

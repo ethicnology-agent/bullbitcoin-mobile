@@ -659,22 +659,6 @@ final class SecretsInventory implements WalletInventory {
     );
   }
 
-  /// Test seam: drops every PIN and the attempt state, as a reinstall restored
-  /// from backup would leave them. No operation removes a PIN.
-  @visibleForTesting
-  Future<void> dropProtectionForTesting() async {
-    final database = _store.database;
-    await database.transaction(() async {
-      await database.customStatement('UPDATE views SET credential_id = NULL');
-      await database.customStatement('DELETE FROM credentials');
-      await database.customStatement(
-        'UPDATE access_state SET failed_attempts = 0, locked_until = NULL, '
-        'cooldown_ms = 0, cooldown_boot_ms = NULL, decay_boot_ms = NULL',
-      );
-    });
-    await _refreshOpened();
-  }
-
   /// Test seam: a wallet row visible to [view] only, as a second view would
   /// hold one. No public operation can create a view yet.
   @visibleForTesting
