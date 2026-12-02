@@ -4,8 +4,8 @@ import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'secrets_database.dart';
 
 /// Schema v1 is unpublished, and files written by earlier development builds
-/// keep `user_version` 1 without `last_view_id` (D102), `mirage_active` or
-/// `decay_boot_ms`.
+/// keep `user_version` 1 without `last_view_id` (D102), `mirage_active`,
+/// `decay_boot_ms`, `cooldown_ms` or `cooldown_boot_ms`.
 ///
 /// Only the foreground app adapts such a file: a WorkManager task that opened
 /// it first would migrate alongside the app, which the storage rules forbid.
@@ -55,6 +55,14 @@ const List<_Column> _columns = [
   // Failures counted before the column existed start to be forgotten from
   // the first reading after it.
   (name: 'decay_boot_ms', definition: 'decay_boot_ms INTEGER', backfill: null),
+  // An earned wait recorded before these columns existed is read from its
+  // deadline and attempt count, as before.
+  (name: 'cooldown_ms', definition: 'cooldown_ms INTEGER', backfill: null),
+  (
+    name: 'cooldown_boot_ms',
+    definition: 'cooldown_boot_ms INTEGER',
+    backfill: null,
+  ),
 ];
 
 Future<bool> _hasColumn(SecretsDatabase database, String name) async =>

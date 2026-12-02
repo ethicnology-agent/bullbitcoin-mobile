@@ -98,6 +98,14 @@ class AccessState extends Table {
   /// forgotten, one per full hour. Null while no attempt is counted.
   IntColumn get decayBootMs => integer().nullable()();
 
+  /// The wait the last failure earned, in milliseconds, while it is still
+  /// owed. Cleared by an unlock and once the wait has elapsed; forgetting
+  /// failures with time never shortens it.
+  IntColumn get cooldownMs => integer().nullable()();
+
+  /// The boot-clock reading, in milliseconds, from which [cooldownMs] runs.
+  IntColumn get cooldownBootMs => integer().nullable()();
+
   /// Set in the transaction where a second view becomes protected, and never
   /// cleared: from then on a PIN can be changed but not removed.
   BoolColumn get mirageActive => boolean().withDefault(const Constant(false))();
