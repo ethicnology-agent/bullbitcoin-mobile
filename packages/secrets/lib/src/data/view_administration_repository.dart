@@ -91,20 +91,27 @@ final class ViewAdministrationRepository {
               admitted = decided;
           }
         }
-        await _database
-            .into(_database.views)
-            .insert(ViewsCompanion.insert(id: id, name: clean));
-        for (final member in wanted) {
+        try {
           await _database
-              .into(_database.viewMembers)
-              .insert(ViewMembersCompanion.insert(viewId: id, member: member));
-        }
-        switch (protection) {
-          case InheritedViewPin():
-            await _access.inheritProtection(id, source);
-          case ProposedViewPin():
-            if (admitted == null) throw const _NoSuchView();
-            await _access.proposeForNewView(admitted, id);
+              .into(_database.views)
+              .insert(ViewsCompanion.insert(id: id, name: clean));
+          for (final member in wanted) {
+            await _database
+                .into(_database.viewMembers)
+                .insert(
+                  ViewMembersCompanion.insert(viewId: id, member: member),
+                );
+          }
+          switch (protection) {
+            case InheritedViewPin():
+              await _access.inheritProtection(id, source);
+            case ProposedViewPin():
+              if (admitted == null) throw const _NoSuchView();
+              await _access.proposeForNewView(admitted, id);
+          }
+        } finally {
+          // A decided verifier is wiped even if writing the view failed.
+          admitted?.discard();
         }
         return wanted.isNotEmpty;
       }, catalogueChanged: (changed) => changed),

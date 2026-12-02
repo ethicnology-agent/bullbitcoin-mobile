@@ -360,19 +360,22 @@ final class AccessRepository {
     final salt = admitted.salt;
     final verifier = admitted.verifier;
     final String target;
-    if (matched != null) {
-      target = matched;
-    } else if (rewrite != null && verifier != null) {
-      await (_database.update(_database.credentials)
-            ..where((row) => row.id.equals(rewrite)))
-          .write(CredentialsCompanion(verifier: Value(verifier)));
-      verifier.fillRange(0, verifier.length, 0);
-      target = rewrite;
-    } else if (salt != null && verifier != null) {
-      target = await _insertVerifier(salt, verifier);
-      verifier.fillRange(0, verifier.length, 0);
-    } else {
-      throw const _InvalidAccessState();
+    try {
+      if (matched != null) {
+        target = matched;
+      } else if (rewrite != null && verifier != null) {
+        await (_database.update(_database.credentials)
+              ..where((row) => row.id.equals(rewrite)))
+            .write(CredentialsCompanion(verifier: Value(verifier)));
+        target = rewrite;
+      } else if (salt != null && verifier != null) {
+        target = await _insertVerifier(salt, verifier);
+      } else {
+        throw const _InvalidAccessState();
+      }
+    } finally {
+      // Wiped whether the write committed or failed.
+      admitted.discard();
     }
     final before = {for (final row in await _views()) ?row.credentialId};
     await (_database.update(_database.views)..where((v) => v.id.isIn(views)))
@@ -827,6 +830,12 @@ final class ProposalAdmitted extends ProposalDecision {
     this.salt,
     this.verifier,
   });
+
+  /// Zeroes the verifier this decision carries, if any.
+  void discard() {
+    final bytes = verifier;
+    if (bytes != null) bytes.fillRange(0, bytes.length, 0);
+  }
 }
 
 final class _InvalidAccessState implements Exception {
