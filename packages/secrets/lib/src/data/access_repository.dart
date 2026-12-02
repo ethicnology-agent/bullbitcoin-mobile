@@ -329,6 +329,9 @@ final class AccessRepository {
     await _database.update(_database.accessState).replace(charged);
     final rows = await _credentialRows();
     final derived = await _deriveAgainst(pin, rows);
+    // The output a new or rewritten row takes is handed over, not copied;
+    // every other one is zeroed here.
+    Uint8List? handedOver;
     try {
       for (final (index, row) in rows.indexed) {
         if (AccessVerifier.equals(derived.outputs[index], row.verifier)) {
@@ -337,23 +340,23 @@ final class AccessRepository {
       }
       // A slot an unlock spends on a placeholder: a new row.
       if (derived.placeholders.isNotEmpty) {
+        handedOver = derived.outputs[rows.length];
         return ProposalAdmitted._(
           salt: derived.placeholders.first,
-          verifier: Uint8List.fromList(derived.outputs[rows.length]),
+          verifier: handedOver,
         );
       }
       // At the limit: rewrite a credential this proposal leaves unused.
       for (final (index, row) in rows.indexed) {
         if (releasing.contains(row.id)) {
-          return ProposalAdmitted._(
-            rewrite: row.id,
-            verifier: Uint8List.fromList(derived.outputs[index]),
-          );
+          handedOver = derived.outputs[index];
+          return ProposalAdmitted._(rewrite: row.id, verifier: handedOver);
         }
       }
       return const ProposalRefused(PinLimitFailure());
     } finally {
       for (final output in derived.outputs) {
+        if (identical(output, handedOver)) continue;
         output.fillRange(0, output.length, 0);
       }
     }
@@ -511,7 +514,13 @@ final class AccessRepository {
 
   Future<String> _insertCredential(String pin) async {
     final salt = AccessVerifier.newSalt();
-    return _insertVerifier(salt, await AccessVerifier.derive(pin, salt));
+    final verifier = await AccessVerifier.derive(pin, salt);
+    try {
+      return await _insertVerifier(salt, verifier);
+    } finally {
+      // Wiped whether the write committed or failed.
+      verifier.fillRange(0, verifier.length, 0);
+    }
   }
 
   Future<String> _insertVerifier(Uint8List salt, Uint8List verifier) async {
