@@ -13,6 +13,9 @@ final class _Setup implements CheckSpWalletSetupUsecase {
 
   @override
   Future<Result<bool, SilentFailure>> execute() async => answer;
+
+  @override
+  Future<Result<bool, SilentFailure>> read() async => answer;
 }
 
 final class _Network implements GetSpActiveNetworkUsecase {
@@ -109,5 +112,22 @@ void main() {
     expect(network.reads, 1);
     expect(gate.asked, [BitcoinNetwork.mainnet]);
     expect(looked, [BitcoinNetwork.mainnet]);
+  });
+
+  test('listing leaves the redirect cache of the setup state alone', () async {
+    final config = FakeSpBackendConfigRepository();
+    await config.save(spBackendConfig(network: BitcoinNetwork.mainnet));
+    expect(config.isSetUpNow, isFalse);
+    final result = await ListSpAccountSeedsUsecase(
+      gate: gate,
+      setup: CheckSpWalletSetupUsecase(
+        configRepository: config,
+        files: FakeSpAccountRepository(),
+      ),
+      network: network,
+      readDefaultFingerprint: (_) async => defaultSeed,
+    ).execute();
+    expect((result as Ok).value, [seed]);
+    expect(config.isSetUpNow, isFalse);
   });
 }
