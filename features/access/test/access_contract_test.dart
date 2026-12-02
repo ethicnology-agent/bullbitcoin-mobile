@@ -7,7 +7,8 @@ import 'package:access/src/presentation/access_failure_l10n.dart';
 import 'package:access/src/presentation/bloc/app_unlock_bloc.dart';
 import 'package:access/src/ui/pin_code_unlock_screen.dart';
 import 'package:access/src/ui/pin_code_setting_flow.dart';
-import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
+import 'package:bull_ui/bull_ui.dart'
+    show BullPinDots, bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secrets/storage.dart' show PinLength;
@@ -287,7 +288,10 @@ void main() {
         await tester.tap(find.bySemanticsLabel(digit));
         await tester.pumpAndSettle();
       }
-      expect(unlockBloc(tester).state.pinCode, hasLength(PinLength.maximum));
+      expect(
+        tester.widget<BullPinDots>(find.byType(BullPinDots)).value,
+        hasLength(PinLength.maximum),
+      );
       await tester.tap(find.text(loc.appUnlockButton));
       await waitFor(tester, () => grants.isNotEmpty);
       expect(grants, hasLength(1));
@@ -336,11 +340,7 @@ void main() {
         tester,
         () => bloc.state.status == AppUnlockStatus.inProgress,
       );
-      for (final digit in (scenario == 'wrong' ? '0000' : '123456').split('')) {
-        bloc.add(AppUnlockPinCodeNumberAdded(int.parse(digit)));
-      }
-      await tester.pump();
-      bloc.add(const AppUnlockSubmitted());
+      bloc.add(AppUnlockSubmitted(scenario == 'wrong' ? '0000' : '123456'));
       await tester.pump();
       if (scenario == 'correct') {
         await waitFor(tester, () => grants.isNotEmpty);

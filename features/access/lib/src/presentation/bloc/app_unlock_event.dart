@@ -8,21 +8,21 @@ class AppUnlockStarted extends AppUnlockEvent {
   const AppUnlockStarted();
 }
 
-class AppUnlockPinCodeNumberAdded extends AppUnlockEvent {
-  const AppUnlockPinCodeNumberAdded(this.number);
-  final int number;
+/// The user changed the PIN being typed, which the screen keeps to itself.
+class AppUnlockEntryEdited extends AppUnlockEvent {
+  const AppUnlockEntryEdited();
 }
 
-class AppUnlockPinCodeNumberRemoved extends AppUnlockEvent {
-  const AppUnlockPinCodeNumberRemoved();
-}
-
+/// Verifies [pin], the one moment the PIN reaches the bloc. It is not kept.
 class AppUnlockSubmitted extends AppUnlockEvent {
-  const AppUnlockSubmitted();
+  final String pin;
+
+  const AppUnlockSubmitted(this.pin);
+
+  @override
+  String toString() => 'AppUnlockSubmitted(<redacted>)';
 }
 
 class AppUnlockCountdownTick extends AppUnlockEvent {
   const AppUnlockCountdownTick();
 }
-
-class AppUnlockPinCodeObscureToggled extends AppUnlockEvent {}

@@ -468,11 +468,11 @@ void main() {
           .element(find.byType(PinCodeUnlockInputScreen))
           .read<AppUnlockBloc>();
       await until(() => bloc.state.status == AppUnlockStatus.inProgress);
-      for (final digit in digits.split('')) {
-        bloc.add(AppUnlockPinCodeNumberAdded(int.parse(digit)));
-      }
-      await until(() => bloc.state.pinCode.length == digits.length);
-      bloc.add(const AppUnlockSubmitted());
+      // Typing clears the previous error, as the pad does.
+      bloc
+        ..add(const AppUnlockEntryEdited())
+        ..add(AppUnlockSubmitted(digits));
+      await until(() => !bloc.state.showError);
       await until(
         () =>
             bloc.state.status == AppUnlockStatus.success ||

@@ -37,19 +37,9 @@ class PinCodeSettingBloc
     });
     on<PinCodeSettingInitialized>(_onInitialized);
     on<PinCodeSettingStarted>(_onStarted);
-    on<PinCodeSettingPinCodeNumberAdded>(_onPinCodeNumberAdded);
-    on<PinCodeSettingPinCodeNumberRemoved>(_onPinCodeNumberRemoved);
-    on<PinCodeSettingPinCodeConfirmationNumberAdded>(
-      _onPinCodeConfirmationNumberAdded,
-    );
-    on<PinCodeSettingPinCodeConfirmationNumberRemoved>(
-      _onPinCodeConfirmationNumberRemoved,
-    );
+    on<PinCodeSettingConfirmationEdited>(_onConfirmationEdited);
     on<PinCodeSettingPinCodeChosen>(_onPinCodeChosen);
     on<PinCodeSettingPinCodeConfirmed>(_onConfirmed);
-    on<PinCodeSettingPinCodeObscureToggled>(
-      _onPinCodeSettingPinCodeObscureToggled,
-    );
     on<PinCodeCreate>(_onCreatePin);
     on<PinCodeDelete>(_onDeletePin);
 
@@ -175,32 +165,6 @@ class PinCodeSettingBloc
     }
   }
 
-  Future<void> _onPinCodeNumberAdded(
-    PinCodeSettingPinCodeNumberAdded event,
-    Emitter<PinCodeSettingState> emit,
-  ) async {
-    if (state.pinCode.length >= state.maxPinCodeLength) {
-      return;
-    }
-
-    emit(state.copyWith(pinCode: state.pinCode + event.number.toString()));
-  }
-
-  Future<void> _onPinCodeNumberRemoved(
-    PinCodeSettingPinCodeNumberRemoved event,
-    Emitter<PinCodeSettingState> emit,
-  ) async {
-    if (state.pinCode.isEmpty) {
-      return;
-    }
-
-    emit(
-      state.copyWith(
-        pinCode: state.pinCode.substring(0, state.pinCode.length - 1),
-      ),
-    );
-  }
-
   Future<void> _onPinCodeChosen(
     PinCodeSettingPinCodeChosen event,
     Emitter<PinCodeSettingState> emit,
@@ -213,65 +177,35 @@ class PinCodeSettingBloc
     );
   }
 
-  Future<void> _onPinCodeConfirmationNumberAdded(
-    PinCodeSettingPinCodeConfirmationNumberAdded event,
+  void _onConfirmationEdited(
+    PinCodeSettingConfirmationEdited event,
     Emitter<PinCodeSettingState> emit,
-  ) async {
-    if (state.pinCodeConfirmation.length >= state.maxPinCodeLength) {
-      return;
+  ) {
+    if (state.showConfirmationError) {
+      emit(state.copyWith(showConfirmationError: false));
     }
-
-    emit(
-      state.copyWith(
-        pinCodeConfirmation:
-            state.pinCodeConfirmation + event.number.toString(),
-        showConfirmationError: false,
-      ),
-    );
-  }
-
-  Future<void> _onPinCodeConfirmationNumberRemoved(
-    PinCodeSettingPinCodeConfirmationNumberRemoved event,
-    Emitter<PinCodeSettingState> emit,
-  ) async {
-    if (state.pinCodeConfirmation.isEmpty) {
-      return;
-    }
-
-    emit(
-      state.copyWith(
-        pinCodeConfirmation: state.pinCodeConfirmation.substring(
-          0,
-          state.pinCodeConfirmation.length - 1,
-        ),
-        showConfirmationError: false,
-      ),
-    );
   }
 
   Future<void> _onConfirmed(
     PinCodeSettingPinCodeConfirmed event,
     Emitter<PinCodeSettingState> emit,
   ) async {
-    if (state.pinCode != state.pinCodeConfirmation) {
+    if (event.pin != event.confirmation) {
       emit(state.copyWith(showConfirmationError: true));
+      return;
+    }
+    if (!state.isValidPinLength(event.pin.length) ||
+        !state.canConfirm(event.confirmation.length)) {
       return;
     }
 
     emit(state.copyWith(isConfirming: true));
     final revocations = _revocations;
-    final result = await _setPinCodeUsecase.execute(state.pinCode);
+    final result = await _setPinCodeUsecase.execute(event.pin);
     if (revocations != _revocations) return;
     switch (result) {
       case Ok():
-        // The saved PIN is not kept once it is no longer needed.
-        emit(
-          state.copyWith(
-            status: PinCodeSettingStatus.success,
-            pinCode: '',
-            pinCodeConfirmation: '',
-          ),
-        );
+        emit(state.copyWith(status: PinCodeSettingStatus.success));
       case Err(:final failure):
         emit(
           state.copyWith(
@@ -281,12 +215,5 @@ class PinCodeSettingBloc
           ),
         );
     }
-  }
-
-  void _onPinCodeSettingPinCodeObscureToggled(
-    PinCodeSettingPinCodeObscureToggled event,
-    Emitter<PinCodeSettingState> emit,
-  ) {
-    emit(state.copyWith(obscurePinCode: !state.obscurePinCode));
   }
 }

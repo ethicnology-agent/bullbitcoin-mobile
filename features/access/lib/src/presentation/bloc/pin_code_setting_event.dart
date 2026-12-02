@@ -12,37 +12,28 @@ class PinCodeSettingStarted extends PinCodeSettingEvent {
   const PinCodeSettingStarted();
 }
 
-class PinCodeSettingPinCodeNumberAdded extends PinCodeSettingEvent {
-  final int number;
-
-  const PinCodeSettingPinCodeNumberAdded(this.number);
-}
-
-class PinCodeSettingPinCodeNumberRemoved extends PinCodeSettingEvent {
-  const PinCodeSettingPinCodeNumberRemoved();
-}
-
 class PinCodeSettingPinCodeChosen extends PinCodeSettingEvent {
   const PinCodeSettingPinCodeChosen();
 }
 
-class PinCodeSettingPinCodeConfirmationNumberAdded extends PinCodeSettingEvent {
-  final int number;
-
-  const PinCodeSettingPinCodeConfirmationNumberAdded(this.number);
+/// The user changed the confirmation being typed, which the screen keeps.
+class PinCodeSettingConfirmationEdited extends PinCodeSettingEvent {
+  const PinCodeSettingConfirmationEdited();
 }
 
-class PinCodeSettingPinCodeConfirmationNumberRemoved
-    extends PinCodeSettingEvent {
-  const PinCodeSettingPinCodeConfirmationNumberRemoved();
-}
-
+/// Saves [pin] when [confirmation] repeats it: the one moment the PIN reaches
+/// the bloc. Neither is kept.
 class PinCodeSettingPinCodeConfirmed extends PinCodeSettingEvent {
-  const PinCodeSettingPinCodeConfirmed();
-}
+  final String pin;
+  final String confirmation;
 
-class PinCodeSettingPinCodeObscureToggled extends PinCodeSettingEvent {
-  const PinCodeSettingPinCodeObscureToggled();
+  const PinCodeSettingPinCodeConfirmed({
+    required this.pin,
+    required this.confirmation,
+  });
+
+  @override
+  String toString() => 'PinCodeSettingPinCodeConfirmed(<redacted>)';
 }
 
 class PinCodeCreate extends PinCodeSettingEvent {

@@ -31,14 +31,8 @@ void main() {
     );
     addTearDown(bloc.close);
     expect(bloc.state.minPinCodeLength, 6);
-    for (final digit in [1, 2, 3, 4, 5]) {
-      bloc.add(PinCodeSettingPinCodeNumberAdded(digit));
-    }
-    await bloc.stream.firstWhere((s) => s.pinCode.length == 5);
-    expect(bloc.state.isValidPinCode, isFalse);
-    bloc.add(const PinCodeSettingPinCodeNumberAdded(6));
-    await bloc.stream.firstWhere((s) => s.pinCode.length == 6);
-    expect(bloc.state.isValidPinCode, isTrue);
+    expect(bloc.state.isValidPinLength(5), isFalse);
+    expect(bloc.state.isValidPinLength(6), isTrue);
   });
 
   test(
