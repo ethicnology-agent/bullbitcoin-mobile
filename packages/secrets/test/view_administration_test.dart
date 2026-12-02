@@ -137,7 +137,7 @@ void _suite() {
       'for', () async {
     final work = ok(await opened.administration.create(name: 'Work'));
     ok(await opened.activate(work.id));
-    ok(await inventory.setCredential('1234'));
+    ok(await inventory.setCredential('123456'));
     ok(await opened.activate(const ViewId('all')));
     final refused = await opened.administration.attach(seed, to: work.id);
     expect((refused as Err).failure, isA<BackupVerifierUnboundFailure>());

@@ -28,7 +28,7 @@ void main() {
   test('a v1 file without the column opens, keeps its PIN, counter and '
       'receipt, and adapts once', () async {
     var inventory = await open();
-    ok(await inventory.setCredential('1234'));
+    ok(await inventory.setCredential('123456'));
     expect(ok(await inventory.authenticate('0000')).views, isNull);
     expect(ok(await inventory.authenticate('0000')).views, isNull);
     await inventory.close();
@@ -40,7 +40,7 @@ void main() {
     final refused = ok(await inventory.authenticate('0000'));
     expect(refused.views, isNull);
     expect(refused.attempt.failedAttempts, 3);
-    final accepted = ok(await inventory.authenticate('1234'));
+    final accepted = ok(await inventory.authenticate('123456'));
     expect(accepted.views, isNotNull);
     await inventory.close();
 

@@ -73,14 +73,14 @@ void _suite() {
 
   group('with two credentials', () {
     setUp(() async {
-      await protect('b', '1111');
-      await protect('c', '2222');
+      await protect('b', '111111');
+      await protect('c', '222222');
       await inventory.lock();
     });
 
     test('a PIN opens its own views and the views without a PIN, never '
         'another credential\'s', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('111111');
       expect(views.views.map((v) => v.name), ['All', 'Bravo']);
       expect(views.views.every((v) => v.name != 'Charlie'), isTrue);
       expect(
@@ -90,7 +90,7 @@ void _suite() {
     });
 
     test('an id this session did not open is not a right to it', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('111111');
       for (final id in [const ViewId('c'), const ViewId('unknown')]) {
         final result = await views.activate(id);
         expect(
@@ -116,12 +116,12 @@ void _suite() {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
       expect(await failedAttempts(), 2);
-      await authenticate('1111');
+      await authenticate('111111');
       expect(await failedAttempts(), 2);
     });
 
     test('activating another view revokes the first one\'s session', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('111111');
       final first = present(authority.current);
       ok(await views.activate(const ViewId('b')));
       expect(authority.isCurrent(first), isFalse);
@@ -130,11 +130,11 @@ void _suite() {
 
     test('views opened before a lock cannot be used after the next '
         'unlock', () async {
-      final stale = await authenticate('1111');
+      final stale = await authenticate('111111');
       await inventory.lock();
       expect(await stale.activate(const ViewId('b')), isA<Err>());
       expect(stale.views, isEmpty);
-      await authenticate('1111');
+      await authenticate('111111');
       final result = await stale.activate(const ViewId('b'));
       expect(
         (result as Err).failure,
@@ -147,17 +147,17 @@ void _suite() {
         'of the protected views', () async {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
-      final views = await authenticate('1111');
+      final views = await authenticate('111111');
       ok(await views.activate(const ViewId('all')));
       expect(await failedAttempts(), 2);
-      ok(await inventory.setCredential('3333'));
+      ok(await inventory.setCredential('333333'));
       expect(await failedAttempts(), 2);
     });
   });
 
   group('a credential shared by two views', () {
     setUp(() async {
-      await protect('b', '1111');
+      await protect('b', '111111');
       await fixture.sqlWhileOpen(inventory, [
         "UPDATE views SET credential_id = "
             "(SELECT credential_id FROM views WHERE id = 'b') WHERE id = 'c'",
@@ -170,7 +170,7 @@ void _suite() {
       await inventory.lock();
       // The sibling still requires its PIN, and the shared row survived.
       expect(ok(await inventory.authenticate('0000')).views, isNull);
-      final views = await authenticate('1111');
+      final views = await authenticate('111111');
       expect(
         views.views.singleWhere((v) => v.name == 'Charlie').isProtected,
         isTrue,
@@ -185,14 +185,14 @@ void _suite() {
         'still uses', () async {
       authority.grant('b');
       ok(await inventory.removeCredential());
-      ok(await inventory.setCredential('2222'));
+      ok(await inventory.setCredential('222222'));
       await inventory.lock();
-      expect((await authenticate('1111')).views.map((v) => v.name), [
+      expect((await authenticate('111111')).views.map((v) => v.name), [
         'All',
         'Charlie',
       ], reason: 'Charlie keeps the PIN it had');
       await inventory.lock();
-      expect((await authenticate('2222')).views.map((v) => v.name), [
+      expect((await authenticate('222222')).views.map((v) => v.name), [
         'All',
         'Bravo',
       ]);
@@ -202,14 +202,14 @@ void _suite() {
         'either leaves the other', () async {
       authority.grant('b');
       ok(await inventory.dissociateView());
-      ok(await inventory.setCredential('3333'));
+      ok(await inventory.setCredential('333333'));
       await inventory.lock();
-      expect((await authenticate('1111')).views.map((v) => v.name), [
+      expect((await authenticate('111111')).views.map((v) => v.name), [
         'All',
         'Charlie',
       ]);
       await inventory.lock();
-      expect((await authenticate('3333')).views.map((v) => v.name), [
+      expect((await authenticate('333333')).views.map((v) => v.name), [
         'All',
         'Bravo',
       ]);
@@ -220,14 +220,14 @@ void _suite() {
       authority.grant('c');
       ok(await inventory.dissociateView());
       authority.grant('b');
-      ok(await inventory.setCredential('5555'));
+      ok(await inventory.setCredential('555555'));
       await inventory.lock();
-      expect((await authenticate("5555")).views.map((v) => v.name), [
+      expect((await authenticate("555555")).views.map((v) => v.name), [
         'All',
         'Bravo',
       ]);
       await inventory.lock();
-      expect((await authenticate("1111")).views.map((v) => v.name), [
+      expect((await authenticate("111111")).views.map((v) => v.name), [
         'All',
         'Charlie',
       ]);

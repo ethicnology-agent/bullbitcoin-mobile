@@ -58,17 +58,17 @@ void _suite() {
 
   test('a PIN starts on the remembered view only when it opened it', () async {
     authority.grant('b');
-    ok(await inventory.setCredential('1111'));
+    ok(await inventory.setCredential('111111'));
     authority.grant('c');
-    ok(await inventory.setCredential('2222'));
+    ok(await inventory.setCredential('222222'));
     await inventory.lock();
-    final first = present(ok(await inventory.authenticate('2222')).views);
+    final first = present(ok(await inventory.authenticate('222222')).views);
     ok(await first.activate(const ViewId('c')));
     await inventory.lock();
-    ok(await inventory.authenticate('2222'));
+    ok(await inventory.authenticate('222222'));
     expect(await active(), 'c', reason: 'its own PIN opens where it left off');
     await inventory.lock();
-    final other = present(ok(await inventory.authenticate('1111')).views);
+    final other = present(ok(await inventory.authenticate('111111')).views);
     expect(other.views.map((v) => v.name), isNot(contains('Charlie')));
     expect(await active(), isNot('c'), reason: 'a memory is not a right');
     expect(await active(), isNotNull);

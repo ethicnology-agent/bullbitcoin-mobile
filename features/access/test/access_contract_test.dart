@@ -89,12 +89,12 @@ void main() {
   test('PIN status is read from the inventory', () async {
     const access = Access();
     expect((await access.checkPinCodeExists() as Ok).value, isFalse);
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
     expect((await access.checkPinCodeExists() as Ok).value, isTrue);
   });
 
   test('lock revokes admission before returning its future', () async {
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
 
     final locking = const Access().lock();
 
@@ -105,7 +105,7 @@ void main() {
   test(
     'a committed PIN deletion does not emit after the session locks',
     () async {
-      expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+      expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
       final committed = Completer<void>();
       final release = Completer<void>();
       final delete = _DelayedPinDelete();
@@ -224,7 +224,7 @@ void main() {
   testWidgets('a configured PIN requires validation before a grant', (
     tester,
   ) async {
-    const pin = '1234';
+    const pin = '123456';
     await tester.runAsync(() async {
       expect(await fixture.inventory.setCredential(pin), isA<Ok>());
       await fixture.inventory.lock();
@@ -285,7 +285,7 @@ void main() {
   for (final scenario in ['wrong', 'cooldown', 'correct']) {
     testWidgets('gate preserves $scenario authorization', (tester) async {
       await tester.runAsync(() async {
-        expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+        expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
         await fixture.inventory.lock();
         if (scenario == 'cooldown') {
           for (var index = 0; index < 4; index++) {
@@ -302,7 +302,7 @@ void main() {
         tester,
         () => bloc.state.status == AppUnlockStatus.inProgress,
       );
-      for (final digit in (scenario == 'wrong' ? '0000' : '1234').split('')) {
+      for (final digit in (scenario == 'wrong' ? '0000' : '123456').split('')) {
         bloc.add(AppUnlockPinCodeNumberAdded(int.parse(digit)));
       }
       await tester.pump();

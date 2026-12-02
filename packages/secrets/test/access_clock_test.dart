@@ -25,7 +25,7 @@ void main() {
     authority = SessionAuthority();
     inventory = await open();
     authority.grant('all');
-    ok(await inventory.setCredential('1111'));
+    ok(await inventory.setCredential('111111'));
     await inventory.lock();
     await inventory.close();
   });
@@ -83,7 +83,7 @@ void main() {
     final status = ok(await inventory.accessStatus());
     expect(status.remaining, greaterThan(const Duration(minutes: 59)));
     expect(status.remaining, lessThanOrEqualTo(const Duration(hours: 1)));
-    final refused = ok(await inventory.authenticate('1111'));
+    final refused = ok(await inventory.authenticate('111111'));
     expect(refused.attempt.accepted, isFalse);
     final until = ok(await inventory.accessStatus()).lockedUntil;
     expect(
@@ -102,7 +102,7 @@ void main() {
           'locked_until = $soon WHERE singleton = 1',
     ]);
     inventory = await open();
-    final refused = ok(await inventory.authenticate('1111'));
+    final refused = ok(await inventory.authenticate('111111'));
     expect(refused.attempt.accepted, isFalse);
     final until = ok(await inventory.accessStatus()).lockedUntil;
     expect(until?.millisecondsSinceEpoch, soon);
@@ -113,7 +113,7 @@ void main() {
     () async {
       await lockFromTheFuture(attempts: 3);
       inventory = await open();
-      final result = ok(await inventory.authenticate('1111'));
+      final result = ok(await inventory.authenticate('111111'));
       expect(result.attempt.accepted, isTrue);
     },
   );
@@ -121,7 +121,7 @@ void main() {
   test('the bounded deadline is written back within the cooldown', () async {
     await lockFromTheFuture(attempts: 4);
     inventory = await open();
-    final refused = ok(await inventory.authenticate('1111'));
+    final refused = ok(await inventory.authenticate('111111'));
     expect(refused.attempt.accepted, isFalse);
     final until = ok(await inventory.accessStatus()).lockedUntil;
     expect(until, isNotNull);

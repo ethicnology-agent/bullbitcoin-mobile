@@ -118,7 +118,7 @@ void main() {
     test('adding an unbacked seed is refused, nothing is protected', () async {
       await twoSeeds();
 
-      final refusal = _failure(await inventory.setCredential('1234'));
+      final refusal = _failure(await inventory.setCredential('123456'));
       expect(
         refusal,
         isA<BackupRequiredFailure>().having(
@@ -136,7 +136,7 @@ void main() {
       // The same seed under another wallet id in the shared store counts.
       await back('regtest-b', _b);
 
-      _ok(await inventory.setCredential('1234'));
+      _ok(await inventory.setCredential('123456'));
       expect(_ok(await inventory.isProtected()), isTrue);
       expect(_ok(await inventory.unbackedSecrets()), isEmpty);
     });
@@ -151,7 +151,7 @@ void main() {
 
       // Without a readable proof, the state is unknown, never missing.
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('123456')),
         isA<BackupStateUnavailableFailure>(),
       );
       expect(_ok(await inventory.isProtected()), isFalse);
@@ -161,7 +161,7 @@ void main() {
       _ok(await inventory.registerWallet(_watchOnly('watch-only')));
 
       expect(_ok(await inventory.unbackedSecrets()), isEmpty);
-      _ok(await inventory.setCredential('1234'));
+      _ok(await inventory.setCredential('123456'));
       expect(_ok(await inventory.isProtected()), isTrue);
       // Protecting is not proof of a backup: the wallet has no usage row.
       expect(_ok(await backups.read('watch-only')), isNull);
@@ -176,12 +176,12 @@ void main() {
         ),
       );
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('123456')),
         isA<BackupRequiredFailure>(),
       );
 
       await back('wallet-a', _a);
-      _ok(await inventory.setCredential('1234'));
+      _ok(await inventory.setCredential('123456'));
     });
   });
 
@@ -189,7 +189,7 @@ void main() {
     Future<void> protectedWithA() async {
       _ok(await register(inventory, 'wallet-a', _a));
       await back('wallet-a', _a);
-      _ok(await inventory.setCredential('1234'));
+      _ok(await inventory.setCredential('123456'));
     }
 
     test('refuses a new seed without a backup and writes nothing', () async {
@@ -365,16 +365,16 @@ void main() {
       () async {
         await twoSeeds();
         await back('wallet-b', _b);
-        _ok(await inventory.setCredential('1234'));
+        _ok(await inventory.setCredential('123456'));
         // The backups are gone, as for a migrated view that never had a proof.
         await back('wallet-a', _a, tested: false);
         await back('wallet-b', _b, tested: false);
         expect(_ok(await inventory.unbackedSecrets()), hasLength(2));
 
-        _ok(await inventory.setCredential('5678'));
+        _ok(await inventory.setCredential('567890'));
         await inventory.lock();
-        expect(_ok(await inventory.unlock('1234')).accepted, isFalse);
-        expect(_ok(await inventory.unlock('5678')).accepted, isTrue);
+        expect(_ok(await inventory.unlock('123456')).accepted, isFalse);
+        expect(_ok(await inventory.unlock('567890')).accepted, isTrue);
       },
     );
   });
@@ -388,7 +388,7 @@ void main() {
       final walletId = 'wallet-$round';
       final protectIndex = round.isOdd ? 0 : 1;
       final add = register(other, walletId, seed);
-      final protect = inventory.setCredential('1234');
+      final protect = inventory.setCredential('123456');
       List<Result<void, SecretFailure>> results;
       if (round.isOdd) {
         results = await Future.wait([protect, add]);
@@ -401,7 +401,7 @@ void main() {
         for (final (index, result) in results.indexed)
           if (result case Err(failure: StoreSecretFailure()))
             await (index == protectIndex
-                ? inventory.setCredential('1234')
+                ? inventory.setCredential('123456')
                 : register(other, walletId, seed))
           else
             result,

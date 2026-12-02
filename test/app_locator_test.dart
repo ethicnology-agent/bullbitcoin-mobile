@@ -616,7 +616,10 @@ void main() {
         isA<Ok>(),
       );
       expect(await catalog.find(key), isA<Ok>());
-      expect(await inventoryFixture.inventory.setCredential('1234'), isA<Ok>());
+      expect(
+        await inventoryFixture.inventory.setCredential('123456'),
+        isA<Ok>(),
+      );
       inventoryFixture.inventory.lock();
       expect(await catalog.list(), isA<Err>());
       expect(
@@ -627,7 +630,7 @@ void main() {
           isA<SpendUnavailableFailure>(),
         ),
       );
-      expect(await inventoryFixture.inventory.unlock('1234'), isA<Ok>());
+      expect(await inventoryFixture.inventory.unlock('123456'), isA<Ok>());
       expect(await catalog.find(key), isA<Ok>());
     },
   );

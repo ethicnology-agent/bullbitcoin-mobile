@@ -424,7 +424,7 @@ void main() {
     final services = GetIt.asNewInstance();
     late AccessFeature feature;
     await tester.runAsync(() async {
-      valueOf(await inventory.setCredential('4315'));
+      valueOf(await inventory.setCredential('431596'));
       expect(await inventory.lock(), isTrue);
       feature = AccessFeature.mount(
         services: services,
@@ -501,7 +501,7 @@ void main() {
     expect(initializations, 0);
     expect(requested, isEmpty);
     initializing.complete(const Ok(null));
-    await pin('4315');
+    await pin('431596');
     expect(initializations, 1);
     expect(requested.map((value) => value.key), [btc, liquid]);
 
@@ -529,7 +529,7 @@ void main() {
     );
     returnAfterWalletUnlock(router, uri, startup).go(router);
     await tester.pumpAndSettle();
-    await pin('4315');
+    await pin('431596');
     expect(find.text('Settings detail'), findsOneWidget);
     expect(router.routerDelegate.currentConfiguration.uri, uri);
     expect(initializations, 1);
