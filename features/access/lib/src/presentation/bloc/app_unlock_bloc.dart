@@ -7,6 +7,7 @@ import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
 import 'package:access/src/domain/usecases/get_latest_unlock_attempt_usecase.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:secrets/storage.dart' show PinLength;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'app_unlock_bloc.freezed.dart';
@@ -18,8 +19,8 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
     required this._checkPinCodeExistsUsecase,
     required this._getLatestUnlockAttemptUsecase,
     required this._attemptUnlockWithPinCodeUsecase,
-    int minPinCodeLength = 4,
-    int maxPinCodeLength = 8,
+    int minPinCodeLength = PinLength.unlockMinimum,
+    int maxPinCodeLength = PinLength.maximum,
   }) : super(
          AppUnlockState(
            keyboardNumbers: List.generate(10, (i) => i)..shuffle(),

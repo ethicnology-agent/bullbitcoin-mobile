@@ -8,6 +8,7 @@ import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_backup_usecase.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:secrets/storage.dart' show PinLength;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'pin_code_setting_bloc.freezed.dart';
@@ -22,8 +23,8 @@ class PinCodeSettingBloc
     required this._isPinCodeSetUsecase,
     required this._checkBackupUsecase,
     required Stream<bool> lockChanges,
-    int minPinCodeLength = 6,
-    int maxPinCodeLength = 8,
+    int minPinCodeLength = PinLength.newMinimum,
+    int maxPinCodeLength = PinLength.maximum,
   }) : super(
          PinCodeSettingState(
            choosePinKeyboardNumbers: List.generate(10, (i) => i)..shuffle(),

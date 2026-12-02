@@ -6,8 +6,8 @@ enum AppUnlockStatus { initial, inProgress, success, failure }
 sealed class AppUnlockState with _$AppUnlockState {
   const factory AppUnlockState({
     @Default(AppUnlockStatus.initial) AppUnlockStatus status,
-    @Default(4) int minPinCodeLength,
-    @Default(8) int maxPinCodeLength,
+    @Default(PinLength.unlockMinimum) int minPinCodeLength,
+    @Default(PinLength.maximum) int maxPinCodeLength,
     required List<int> keyboardNumbers,
     @Default('') String pinCode,
     @Default(false) bool isVerifying,
