@@ -12,7 +12,9 @@ enum PinCodeSettingStatus {
   deleted,
 }
 
-@freezed
+/// The typed PIN and its confirmation never reach [toString]: observers,
+/// logs and debuggers print states.
+@Freezed(toStringOverride: false)
 sealed class PinCodeSettingState with _$PinCodeSettingState {
   const factory PinCodeSettingState({
     @Default(PinCodeSettingStatus.initializing) PinCodeSettingStatus status,
@@ -32,6 +34,11 @@ sealed class PinCodeSettingState with _$PinCodeSettingState {
 
   bool get isValidPinCode =>
       pinCode.length >= minPinCodeLength && pinCode.length <= maxPinCodeLength;
+
+  @override
+  String toString() =>
+      'PinCodeSettingState(status: $status, isConfirming: $isConfirming, '
+      'isPinCodeSet: $isPinCodeSet, failure: ${failure.runtimeType})';
 
   bool get canConfirm =>
       pinCodeConfirmation.length >= minPinCodeLength && !isConfirming;

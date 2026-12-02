@@ -5,7 +5,6 @@ import 'package:access/src/domain/access_failure.dart';
 import 'package:access/src/domain/usecases/attempt_unlock_with_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
 import 'package:access/src/domain/usecases/get_latest_unlock_attempt_usecase.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secrets/storage.dart' show PinLength;
 import 'package:freezed_annotation/freezed_annotation.dart';

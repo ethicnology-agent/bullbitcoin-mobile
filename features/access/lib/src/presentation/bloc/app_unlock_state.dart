@@ -2,7 +2,9 @@ part of 'app_unlock_bloc.dart';
 
 enum AppUnlockStatus { initial, inProgress, success, failure }
 
-@freezed
+/// The typed PIN never reaches [toString]: observers, logs and debuggers
+/// print states.
+@Freezed(toStringOverride: false)
 sealed class AppUnlockState with _$AppUnlockState {
   const factory AppUnlockState({
     @Default(AppUnlockStatus.initial) AppUnlockStatus status,
@@ -17,6 +19,11 @@ sealed class AppUnlockState with _$AppUnlockState {
     AccessFailure? failure,
   }) = _AppUnlockState;
   const AppUnlockState._();
+
+  @override
+  String toString() =>
+      'AppUnlockState(status: $status, isVerifying: $isVerifying, '
+      'timeoutSeconds: $timeoutSeconds, failure: ${failure.runtimeType})';
 
   bool get canSubmit =>
       status != AppUnlockStatus.success &&

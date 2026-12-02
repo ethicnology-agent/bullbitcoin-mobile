@@ -6,7 +6,6 @@ import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/is_pin_code_set_usecase.dart';
 import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_backup_usecase.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secrets/storage.dart' show PinLength;
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -265,7 +264,14 @@ class PinCodeSettingBloc
     if (revocations != _revocations) return;
     switch (result) {
       case Ok():
-        emit(state.copyWith(status: PinCodeSettingStatus.success));
+        // The saved PIN is not kept once it is no longer needed.
+        emit(
+          state.copyWith(
+            status: PinCodeSettingStatus.success,
+            pinCode: '',
+            pinCodeConfirmation: '',
+          ),
+        );
       case Err(:final failure):
         emit(
           state.copyWith(
