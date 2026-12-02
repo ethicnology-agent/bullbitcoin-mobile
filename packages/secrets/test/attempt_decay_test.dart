@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:primitives/primitives.dart';
+import 'package:secrets/src/data/inventory_store.dart';
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -121,5 +123,27 @@ void main() {
     // One failure left and no cooldown: a proposal is admitted and spends one.
     ok(await inventory.setCredential('654321'));
     expect(await failures(), 2);
+  });
+
+  test('reading the status writes nothing, so another writer cannot hold it '
+      'up', () async {
+    await miss(2);
+    clock.advance(const Duration(hours: 1));
+    final opened = await InventoryStore.open(
+      fixture.file,
+      fixture.admission,
+      existing: true,
+    );
+    final writer = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      await writer.database.customStatement('BEGIN IMMEDIATE');
+      final clock = Stopwatch()..start();
+      final status = await inventory.accessStatus();
+      expect(clock.elapsed, lessThan(const Duration(seconds: 1)));
+      expect(ok(status).failedAttempts, 1, reason: 'decay is shown');
+      await writer.database.customStatement('ROLLBACK');
+    } finally {
+      await writer.close();
+    }
   });
 }
