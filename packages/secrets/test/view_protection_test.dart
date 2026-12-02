@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show BackupRequiredFailure;
+import 'package:secrets/secrets.dart'
+    show BackupRequiredFailure, PinCooldownFailure;
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -85,6 +86,89 @@ void _suite() {
       expect(await fixture.mirageActive(), isTrue);
       ok(await inventory.setCredential('654321'));
       expect(await fixture.mirageActive(), isTrue);
+    });
+  });
+
+  group('a PIN proposed while a PIN exists', () {
+    // All and Bravo share one PIN; Charlie has another, which a session
+    // opened by the first never sees.
+    setUp(() async {
+      await fixture.protect('all', '111111', credential: 'x');
+      await fixture.protect('b', '111111', credential: 'x');
+      await fixture.protect('c', '222222', credential: 'y');
+      await inventory.close();
+      inventory = await open();
+      final opened = ok(await inventory.authenticate('111111'));
+      expect(names(present(opened.views)), ['All', 'Bravo']);
+    });
+
+    Future<int> failedAttempts() async =>
+        ok(await inventory.accessStatus()).failedAttempts;
+
+    Future<List<String>> unlock(String pin) async {
+      await inventory.lock();
+      final result = ok(await inventory.authenticate(pin));
+      final views = result.views;
+      return views == null ? const [] : names(views);
+    }
+
+    test('spends one attempt whether or not it matches', () async {
+      expect(await failedAttempts(), 0);
+      ok(await inventory.setCredential('333333'));
+      expect(await failedAttempts(), 1);
+      ok(await inventory.setCredential('222222'));
+      expect(await failedAttempts(), 2);
+    });
+
+    test('waits for the cooldown and then changes nothing', () async {
+      final later = DateTime.now()
+          .add(const Duration(minutes: 1))
+          .millisecondsSinceEpoch;
+      await fixture.sql([
+        'UPDATE access_state SET failed_attempts = 4, '
+            'locked_until = $later WHERE singleton = 1',
+      ]);
+      final refused = await inventory.setCredential('333333');
+      expect(
+        (refused as Err<void, Failure>).failure,
+        isA<PinCooldownFailure>().having(
+          (f) => f.remaining,
+          'remaining',
+          greaterThan(Duration.zero),
+        ),
+      );
+      expect(await failedAttempts(), 4, reason: 'a refusal spends nothing');
+      await fixture.sql([
+        'UPDATE access_state SET failed_attempts = 0, '
+            'locked_until = NULL WHERE singleton = 1',
+      ]);
+      expect(await unlock('333333'), isEmpty);
+      expect(await unlock('111111'), ['All', 'Bravo']);
+    });
+
+    test('joins a credential with the same PIN, keeps one row and opens '
+        'nothing more until an unlock', () async {
+      ok(await inventory.setCredential('222222'));
+      expect(await fixture.credentialRows(), 1);
+      expect(names(present(inventory.openedViews)), ['All', 'Bravo']);
+      expect(await unlock('111111'), isEmpty);
+      expect(await unlock('222222'), ['All', 'Bravo', 'Charlie']);
+    });
+
+    test('a later change moves only the views this session opened', () async {
+      ok(await inventory.setCredential('222222'));
+      ok(await inventory.setCredential('444444'));
+      expect(await fixture.credentialRows(), 2);
+      expect(await unlock('222222'), ['Charlie']);
+      expect(await unlock('444444'), ['All', 'Bravo']);
+    });
+
+    test('a new PIN moves the opened views that share it, never another '
+        "credential's", () async {
+      ok(await inventory.setCredential('555555'));
+      expect(await unlock('555555'), ['All', 'Bravo']);
+      expect(await unlock('222222'), ['Charlie']);
+      expect(await fixture.credentialRows(), 2, reason: 'x was retired');
     });
   });
 }
