@@ -19,6 +19,28 @@ class MockIsPinCodeSetUsecase extends Mock implements IsPinCodeSetUsecase {}
 class MockCheckPinBackupUsecase extends Mock implements CheckPinBackupUsecase {}
 
 void main() {
+  test('a new PIN needs at least six digits', () async {
+    final isSet = MockIsPinCodeSetUsecase();
+    when(() => isSet.execute()).thenAnswer((_) async => const Ok(true));
+    final bloc = PinCodeSettingBloc(
+      setPinCodeUsecase: MockSetPinCodeUsecase(),
+      deletePinCodeUsecase: MockDeletePinCodeUsecase(),
+      isPinCodeSetUsecase: isSet,
+      checkBackupUsecase: MockCheckPinBackupUsecase(),
+      lockChanges: const Stream.empty(),
+    );
+    addTearDown(bloc.close);
+    expect(bloc.state.minPinCodeLength, 6);
+    for (final digit in [1, 2, 3, 4, 5]) {
+      bloc.add(PinCodeSettingPinCodeNumberAdded(digit));
+    }
+    await bloc.stream.firstWhere((s) => s.pinCode.length == 5);
+    expect(bloc.state.isValidPinCode, isFalse);
+    bloc.add(const PinCodeSettingPinCodeNumberAdded(6));
+    await bloc.stream.firstWhere((s) => s.pinCode.length == 6);
+    expect(bloc.state.isValidPinCode, isTrue);
+  });
+
   test(
     'a grant without revocation does not suppress a committed result',
     () async {
