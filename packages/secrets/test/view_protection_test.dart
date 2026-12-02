@@ -8,6 +8,7 @@ import 'package:secrets/secrets.dart'
         StoreSecretFailure;
 import 'package:secrets/storage.dart';
 
+import 'attempt_counter_test.dart' show expectedSequence, missesUnlockMiss;
 import 'support/view_fixture.dart';
 
 void main() => multiViewSuite(_suite);
@@ -238,4 +239,21 @@ void _suite() {
       );
     },
   );
+
+  test('three misses, an unlock and a miss look the same with two '
+      'credentials as with one', () async {
+    await fixture.protect('all', '123456', credential: 'x');
+    await fixture.protect('b', '123456', credential: 'x');
+    await fixture.protect('c', '222222', credential: 'y');
+    await inventory.close();
+    inventory = await open();
+    await inventory.lock();
+    expect(await missesUnlockMiss(inventory, pin: '123456'), expectedSequence);
+    await inventory.lock();
+    expect(
+      ok(await inventory.authenticate('222222')).attempt.failedAttempts,
+      4,
+      reason: 'every credential matching resets nothing either',
+    );
+  });
 }
