@@ -51,6 +51,7 @@ void main() {
   Future<void> pumpMirage(
     WidgetTester tester, {
     List<LinkedAccount> linked = const [],
+    Future<void> Function(BuildContext context)? onBackUp,
   }) async {
     phone(tester);
     cubit = viewsCubit(port, readLinkedAccounts: () async => linked);
@@ -62,7 +63,7 @@ void main() {
           child: mirageScreen(
             port,
             host: ViewsHost(
-              onBackUp: (_) async => backups++,
+              onBackUp: onBackUp ?? (_) async => backups++,
               walletTrailing: (context, id) => Text('balance-$id'),
             ),
             onBack: () {},
@@ -338,6 +339,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(backups, 1);
     expect(find.text('Seed a3f2 91c0'), findsNothing);
+  });
+
+  testWidgets('the backup test returns to the backup check with the creation '
+      'kept', (tester) async {
+    port.unbacked = [seedA];
+    await pumpMirage(
+      tester,
+      onBackUp: (context) async {
+        backups++;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Got it'),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    await tester.tap(find.text('Secure Bitcoin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create view'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Everyday');
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(BullButton, 'Continue'));
+    await tester.pumpAndSettle();
+    port.unbacked = const [];
+    await tester.tap(find.widgetWithText(BullButton, 'Test your backups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(backups, 1);
+    expect(find.byType(BackupCheckScreen), findsOneWidget);
+    await tester.tap(find.widgetWithText(BullButton, 'Continue'));
+    await tester.pumpAndSettle();
+    await typePin(tester, '2580', 'Continue');
+    await typePin(tester, '2580', 'Confirm');
+    expect(port.calls.last, 'create:Everyday:${seedA.hex}::everyView(2580):-');
   });
 
   testWidgets('the detail of a view: use it, a different PIN after the '
