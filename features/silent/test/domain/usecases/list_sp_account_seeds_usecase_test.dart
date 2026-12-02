@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
+import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/usecases/check_sp_wallet_setup_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_active_network_usecase.dart';
@@ -19,22 +20,48 @@ final class _Network implements GetSpActiveNetworkUsecase {
     BitcoinNetwork.mainnet,
   );
 
+  /// Answers each later read with this network, as a switch would.
+  BitcoinNetwork? switchTo;
+  int reads = 0;
+
   @override
-  Future<Result<BitcoinNetwork, SilentFailure>> execute() async => answer;
+  Future<Result<BitcoinNetwork, SilentFailure>> execute() async {
+    reads++;
+    final next = switchTo;
+    if (reads > 1 && next != null) return Ok(next);
+    return answer;
+  }
+}
+
+/// Records the network the gate was asked about.
+final class _RecordingGate extends FakeSpFeatureGateUsecase {
+  final asked = <BitcoinNetwork?>[];
+
+  @override
+  Future<Result<bool, SilentFailure>> check({
+    BitcoinNetwork? network,
+    SpBackendConfig? config,
+    bool allowUnconfigured = false,
+  }) async {
+    asked.add(network);
+    return Ok(allowed);
+  }
 }
 
 void main() {
   final seed = Fingerprint('a3f291c0');
-  late FakeSpFeatureGateUsecase gate;
+  late _RecordingGate gate;
   late _Setup setup;
   late _Network network;
   late Result<Fingerprint?, Failure> defaultSeed;
+  late List<BitcoinNetwork> looked;
 
   setUp(() {
-    gate = FakeSpFeatureGateUsecase();
+    gate = _RecordingGate();
     setup = _Setup();
     network = _Network();
     defaultSeed = Ok(seed);
+    looked = [];
   });
 
   Future<Result<List<Fingerprint>, SilentFailure>> run() =>
@@ -42,7 +69,10 @@ void main() {
         gate: gate,
         setup: setup,
         network: network,
-        readDefaultFingerprint: (_) async => defaultSeed,
+        readDefaultFingerprint: (network) async {
+          looked.add(network);
+          return defaultSeed;
+        },
       ).execute();
 
   test('an admitted, set-up account names its default seed', () async {
@@ -70,5 +100,14 @@ void main() {
     setup.answer = const Ok(true);
     defaultSeed = const Err(SilentUnexpected('read'));
     expect(await run(), isA<Err<List<Fingerprint>, SilentFailure>>());
+  });
+
+  test('one network read decides both the admission and the seed, so a '
+      'switch in between cannot pair one network with another seed', () async {
+    network.switchTo = BitcoinNetwork.testnet;
+    await run();
+    expect(network.reads, 1);
+    expect(gate.asked, [BitcoinNetwork.mainnet]);
+    expect(looked, [BitcoinNetwork.mainnet]);
   });
 }
