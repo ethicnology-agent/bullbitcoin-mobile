@@ -591,6 +591,35 @@ void main() {
       preferences: _Preferences(),
     );
 
+    test('listing the enabled account parents opens no runtime and works '
+        'while it cannot open', () async {
+      final bindings = <_Binding>[];
+      await ArkForegroundHost.setup(
+        locator,
+        inventory: locator<WalletInventory>(),
+        arkUrl: Uri.parse('http://127.0.0.1:3535'),
+        primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
+        initializeNew: true,
+        boardFunding: () {
+          final binding = _Binding()..refuse = StateError('offline');
+          bindings.add(binding);
+          return binding.value;
+        },
+        preferences: _Preferences(),
+      );
+      // The runtime cannot open here, as offline: the read does not need it.
+      final listed = await locator<ArkSeedAccounts>().listEnabledParents();
+      expect(bindings, isEmpty);
+      expect(listed, isA<Ok<List<Fingerprint>, ArkFailure>>());
+      when(() => settingsValue.environment).thenReturn(Environment.mainnet);
+      final mainnet = await locator<ArkSeedAccounts>().listEnabledParents();
+      expect(
+        (mainnet as Err<List<Fingerprint>, ArkFailure>).failure,
+        isA<ArkNetworkUnavailableFailure>(),
+      );
+      expect(bindings, isEmpty);
+    });
+
     test('dashboard observation does not open an absent runtime', () async {
       final binding = _Binding();
       final subject = ArkForegroundHost(
