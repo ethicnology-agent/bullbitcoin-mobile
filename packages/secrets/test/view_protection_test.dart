@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
-    show BackupRequiredFailure, PinCooldownFailure;
+    show BackupRequiredFailure, PinCooldownFailure, PinRemovalRefusedFailure;
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -169,6 +169,27 @@ void _suite() {
       expect(await unlock('555555'), ['All', 'Bravo']);
       expect(await unlock('222222'), ['Charlie']);
       expect(await fixture.credentialRows(), 2, reason: 'x was retired');
+    });
+  });
+
+  group('once Mirage is on', () {
+    setUp(() async => ok(await inventory.setCredential('123456')));
+
+    test('no view can remove its PIN, and a change is still allowed', () async {
+      for (final view in ['all', 'b', 'c']) {
+        authority.grant(view);
+        final refused = await inventory.removeCredential();
+        expect(
+          (refused as Err<void, Failure>).failure,
+          isA<PinRemovalRefusedFailure>(),
+          reason: '$view keeps its PIN',
+        );
+      }
+      expect(ok(await inventory.isProtected()), isTrue);
+      expect(await fixture.credentialRows(), 1);
+      ok(await inventory.setCredential('654321'));
+      await inventory.lock();
+      expect(ok(await inventory.authenticate('654321')).views, isNotNull);
     });
   });
 }

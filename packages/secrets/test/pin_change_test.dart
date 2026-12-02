@@ -56,4 +56,10 @@ void main() {
     ok(await inventory.setCredential('654321'));
     expect(await fixture.mirageActive(), isFalse);
   });
+
+  test('a single view can still remove its PIN', () async {
+    ok(await inventory.removeCredential());
+    expect(ok(await inventory.isProtected()), isFalse);
+    expect(await fixture.credentialRows(), 0);
+  });
 }
