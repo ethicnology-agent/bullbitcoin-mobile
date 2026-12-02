@@ -10,6 +10,7 @@ import 'package:access/src/ui/pin_code_setting_flow.dart';
 import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart' show PinLength;
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -254,6 +255,39 @@ void main() {
       }
       expect(grants, isEmpty);
 
+      await tester.tap(find.text(loc.appUnlockButton));
+      await waitFor(tester, () => grants.isNotEmpty);
+      expect(grants, hasLength(1));
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('a PIN of the maximum length unlocks through the unlock '
+      'screen', (tester) async {
+    final pin = [for (var i = 0; i < PinLength.maximum; i++) '${(i + 1) % 10}']
+        .join();
+    await tester.runAsync(() async {
+      expect(await fixture.inventory.setCredential(pin), isA<Ok>());
+      await fixture.inventory.lock();
+    });
+    final grants = <AppUnlockGrant>[];
+    await tester.pumpWidget(
+      app(const Access().buildReauthenticationGate(onSuccess: grants.add)),
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await waitFor(
+        tester,
+        () => unlockBloc(tester).state.status == AppUnlockStatus.inProgress,
+      );
+      final loc = AccessLocalizations.of(tester.element(find.byType(Scaffold)));
+      // A digit past the maximum is not taken.
+      for (final digit in '${pin}9'.split('')) {
+        await tester.tap(find.bySemanticsLabel(digit));
+        await tester.pumpAndSettle();
+      }
+      expect(unlockBloc(tester).state.pinCode, hasLength(PinLength.maximum));
       await tester.tap(find.text(loc.appUnlockButton));
       await waitFor(tester, () => grants.isNotEmpty);
       expect(grants, hasLength(1));
