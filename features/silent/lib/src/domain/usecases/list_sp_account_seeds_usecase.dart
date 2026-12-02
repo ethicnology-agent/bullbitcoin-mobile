@@ -23,9 +23,20 @@ class ListSpAccountSeedsUsecase {
     required this._readDefaultFingerprint,
   });
 
+  /// The active network is read once and decides both the admission and the
+  /// seed lookup, so a network switch meanwhile cannot pair them wrongly.
   @useResult
   Future<Result<List<Fingerprint>, SilentFailure>> execute() async {
-    switch (await _gate.check()) {
+    final BitcoinNetwork network;
+    switch (await _network.execute()) {
+      case Err(failure: SilentUnsupportedNetwork()):
+        return const Ok([]);
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        network = value;
+    }
+    switch (await _gate.check(network: network)) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: false):
@@ -40,15 +51,6 @@ class ListSpAccountSeedsUsecase {
         return const Ok([]);
       case Ok():
         break;
-    }
-    final BitcoinNetwork network;
-    switch (await _network.execute()) {
-      case Err(failure: SilentUnsupportedNetwork()):
-        return const Ok([]);
-      case Err(:final failure):
-        return Err(failure);
-      case Ok(:final value):
-        network = value;
     }
     return switch (await _readDefaultFingerprint(network)) {
       Ok(value: final seed?) => Ok([seed]),
