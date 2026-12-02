@@ -291,6 +291,10 @@ final class AccessRepository {
     final charged = _charged(state);
     await _database.update(_database.accessState).replace(charged);
     final credentialIds = {for (final row in await _views()) ?row.credentialId};
+    // The verifier a new row would get is derived before any comparison, on
+    // both paths, so a match costs the same work as a miss.
+    final salt = AccessVerifier.newSalt();
+    final verifier = await AccessVerifier.derive(pin, salt);
     String? matched;
     for (final id in credentialIds) {
       final credential = await _credentialRow(id);
@@ -299,7 +303,13 @@ final class AccessRepository {
       if (AccessVerifier.equals(output, credential.verifier)) matched ??= id;
       output.fillRange(0, output.length, 0);
     }
-    final target = matched ?? await _insertCredential(pin);
+    final String target;
+    if (matched != null) {
+      target = matched;
+      verifier.fillRange(0, verifier.length, 0);
+    } else {
+      target = await _insertVerifier(salt, verifier);
+    }
     await (_database.update(_database.views)..where((v) => v.id.isIn(views)))
         .write(ViewsCompanion(credentialId: Value(target)));
     for (final id in credentialIds) {
@@ -362,9 +372,12 @@ final class AccessRepository {
   }
 
   Future<String> _insertCredential(String pin) async {
-    final id = _newCredentialId();
     final salt = AccessVerifier.newSalt();
-    final verifier = await AccessVerifier.derive(pin, salt);
+    return _insertVerifier(salt, await AccessVerifier.derive(pin, salt));
+  }
+
+  Future<String> _insertVerifier(Uint8List salt, Uint8List verifier) async {
+    final id = _newCredentialId();
     await _database
         .into(_database.credentials)
         .insert(
