@@ -191,4 +191,35 @@ void main() {
     expect(ok(await inventory.unlock('123456')).accepted, isFalse);
     expect((await status()).remaining, const Duration(minutes: 1));
   });
+
+  group('across a reboot', () {
+    test(
+      'only the time since boot counts, even past the earlier uptime',
+      () async {
+        clock.reading = const Duration(seconds: 30);
+        await miss(4);
+        expect((await status()).remaining, const Duration(minutes: 1));
+        clock
+          ..boot = 'boot-b'
+          ..reading = const Duration(seconds: 29);
+        await relaunch();
+        expect((await status()).remaining, const Duration(seconds: 31));
+        clock.reading = const Duration(seconds: 31);
+        expect((await status()).remaining, const Duration(seconds: 29));
+      },
+    );
+
+    test('a wait that elapsed before the reboot does not come back', () async {
+      await miss(4);
+      clock.advance(const Duration(seconds: 61));
+      await relaunch();
+      expect((await status()).remaining, Duration.zero);
+      clock
+        ..boot = 'boot-b'
+        ..reading = const Duration(seconds: 5);
+      await relaunch();
+      expect((await status()).remaining, Duration.zero);
+      expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+    });
+  });
 }

@@ -151,4 +151,14 @@ void main() {
       await writer.close();
     }
   });
+
+  test('after a reboot past the earlier uptime, the whole time since boot '
+      'counts', () async {
+    clock.reading = const Duration(minutes: 30);
+    await miss(3);
+    clock
+      ..boot = 'boot-b'
+      ..reading = const Duration(hours: 2);
+    expect(await failures(), 1);
+  });
 }
