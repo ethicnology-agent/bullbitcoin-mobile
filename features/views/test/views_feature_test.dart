@@ -189,6 +189,40 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the whole "Protect with a PIN" row is one toggle', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpMirage(tester);
+    await tester.tap(find.text('Secure Bitcoin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create view'));
+    await tester.pumpAndSettle();
+    final row = find.bySemanticsLabel('Protect with a PIN');
+    expect(
+      tester.getSemantics(row),
+      isSemantics(
+        label: 'Protect with a PIN',
+        hasToggledState: true,
+        isToggled: false,
+        hasTapAction: true,
+      ),
+    );
+    await tester.tap(find.text('Protect with a PIN'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(
+      tester.getSemantics(row),
+      isSemantics(
+        label: 'Protect with a PIN',
+        hasToggledState: true,
+        isToggled: true,
+        hasTapAction: true,
+      ),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('a different PIN shows the decoy tip and asks the current PIN '
       'first once views have a PIN', (tester) async {
     port = FakeViewsPort(protected: true);
