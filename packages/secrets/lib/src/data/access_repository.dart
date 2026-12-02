@@ -245,6 +245,8 @@ final class AccessRepository {
     if (views.every((row) => row.credentialId == null)) {
       return _protectEveryView(pin, state, views);
     }
+    // A cooldown refuses before anything else is judged, as for a new view.
+    if (await _cooling(state) case final cooling?) return cooling;
     final current = view.credentialId;
     final targets = [
       for (final row in views)
@@ -268,7 +270,7 @@ final class AccessRepository {
       final refusal = await _guard.require(secrets);
       if (refusal != null) return refusal;
     }
-    return _propose(pin, state, {for (final row in targets) row.id});
+    return _propose(pin, await _state(), {for (final row in targets) row.id});
   }
 
   /// A PIN proposed while a PIN exists: setting or changing one. Under the
