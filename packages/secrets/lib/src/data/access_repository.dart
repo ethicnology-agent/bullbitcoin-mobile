@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
@@ -79,20 +78,14 @@ final class AccessRepository {
   }
 
   /// The attempt count and cooldown, after forgetting the failures the boot
-  /// clock has earned back. A read: the decay is computed for display and
-  /// persisted only by an unlock or a proposal, under the write lock, so a
-  /// concurrent writer never holds the unlock screen up.
-  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(() async {
-    final stored = await _state();
-    final attempt = _attempt(_decayed(_captured(stored)), accepted: false);
-    // A wait seen served is recorded in the background, through the write
-    // queue, so a relaunch does not owe it again; the read itself never
-    // waits for a writer.
-    if (attempt.remaining == Duration.zero && stored.cooldownMs != 0) {
-      unawaited(settleAtOpen());
-    }
-    return attempt;
-  }, orElse: FetchSecretFailure.new);
+  /// clock has earned back. Strictly a read: the decay and a served wait are
+  /// computed for display and recorded only when the inventory opens or by an
+  /// unlock or a proposal, under the write lock, so a concurrent writer never
+  /// holds the unlock screen up.
+  Future<Result<AccessAttempt, SecretFailure>> status() => boundary(
+    () async => _attempt(_decayed(_captured(await _state())), accepted: false),
+    orElse: FetchSecretFailure.new,
+  );
 
   /// Records the state as the write paths keep it, when the foreground opens
   /// the inventory: a wait that elapsed while the app was closed is cleared
