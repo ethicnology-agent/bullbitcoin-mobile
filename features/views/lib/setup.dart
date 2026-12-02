@@ -3,5 +3,4 @@ library;
 
 export 'src/views_feature.dart'
     show ViewsFeature, ViewsRouteAccess, ViewsRouteData;
-export 'src/domain/entities/linked_account.dart'
-    show LinkedAccount, LinkedAccountKind, LinkedAccountsReader;
+export 'src/domain/entities/linked_account.dart' show SeedsReader, SeedsSource;

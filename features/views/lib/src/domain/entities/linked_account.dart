@@ -15,7 +15,9 @@ final class LinkedAccount {
   const LinkedAccount({required this.parent, required this.kind});
 }
 
-/// The linked accounts the host can list now. The host returns only those of
-/// features available here (network capability, set up, stores on), and an
-/// empty list when it cannot tell.
-typedef LinkedAccountsReader = Future<List<LinkedAccount>> Function();
+/// A feature's published read of the seeds its accounts derive from: one entry
+/// per account, empty or a failure when the feature is unavailable here.
+typedef SeedsReader = Future<Result<List<Fingerprint>, Failure>> Function();
+
+/// Selects that reader at each read, or null when the feature is not mounted.
+typedef SeedsSource = SeedsReader? Function();

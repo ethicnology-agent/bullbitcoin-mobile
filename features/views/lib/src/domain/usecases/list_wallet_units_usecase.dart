@@ -14,9 +14,9 @@ import '../views_port.dart';
 /// in use has none, and only under a seed this view holds.
 final class ListWalletUnitsUsecase {
   final ViewsPort _port;
-  final LinkedAccountsReader? _readLinkedAccounts;
+  final Map<LinkedAccountKind, SeedsSource> _linkedSources;
 
-  const ListWalletUnitsUsecase(this._port, [this._readLinkedAccounts]);
+  const ListWalletUnitsUsecase(this._port, [this._linkedSources = const {}]);
 
   Future<Result<List<WalletUnit>, ViewsFailure>> execute() async {
     final List<ViewWallet> wallets;
@@ -43,11 +43,23 @@ final class ListWalletUnitsUsecase {
     );
   }
 
+  /// One account per kind and seed: several Ark accounts of one seed are one
+  /// row. A feature not mounted, or whose read fails, contributes nothing.
   Future<List<LinkedAccount>> _linked() async {
-    final read = _readLinkedAccounts;
-    if (read == null) return const [];
+    if (_linkedSources.isEmpty) return const [];
     final active = _port.views.where((view) => view.id == _port.active);
     if (active.isEmpty || active.first.isProtected) return const [];
-    return read();
+    final linked = <LinkedAccount>[];
+    for (final MapEntry(key: kind, value: source) in _linkedSources.entries) {
+      final read = source();
+      if (read == null) continue;
+      if (await read() case Ok(:final value)) {
+        linked.addAll([
+          for (final parent in value.toSet())
+            LinkedAccount(parent: parent, kind: kind),
+        ]);
+      }
+    }
+    return linked;
   }
 }

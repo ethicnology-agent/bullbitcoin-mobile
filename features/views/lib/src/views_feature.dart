@@ -57,8 +57,9 @@ final class ViewsFeature {
   /// [gateClosedRedirectPath]. [onBackUp] opens the existing backup test
   /// flow, needed before a PIN protects a seed. [walletTrailing] builds the
   /// trailing part of a wallet row, its balance, when the host has one.
-  /// [readLinkedAccounts] lists the accounts other features derive from a
-  /// seed outside the inventory (Silent Payments, Ark), shown with that seed.
+  /// [silentPaymentsSeeds] and [arkSeeds] select those features' published
+  /// reads of the seeds their accounts derive from, outside the inventory;
+  /// Mirage shows each account with its seed.
   factory ViewsFeature.mount({
     required SecretsInventory inventory,
     required bool enabled,
@@ -66,11 +67,15 @@ final class ViewsFeature {
     required String gateClosedRedirectPath,
     required Future<void> Function(BuildContext context) onBackUp,
     Widget Function(BuildContext context, String walletId)? walletTrailing,
-    LinkedAccountsReader? readLinkedAccounts,
+    SeedsSource? silentPaymentsSeeds,
+    SeedsSource? arkSeeds,
   }) => ViewsFeature._forPort(
     enabled ? SecretsViewsPort(inventory) : null,
     enabled: enabled,
-    readLinkedAccounts: readLinkedAccounts,
+    linkedSources: {
+      LinkedAccountKind.silentPayments: ?silentPaymentsSeeds,
+      LinkedAccountKind.ark: ?arkSeeds,
+    },
     readRouteAccess: readRouteAccess,
     gateClosedRedirectPath: gateClosedRedirectPath,
     host: ViewsHost(onBackUp: onBackUp, walletTrailing: walletTrailing),
@@ -84,11 +89,11 @@ final class ViewsFeature {
     required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
     String gateClosedRedirectPath = '/',
     ViewsHost host = const ViewsHost(onBackUp: _noBackUp),
-    LinkedAccountsReader? readLinkedAccounts,
+    Map<LinkedAccountKind, SeedsSource> linkedSources = const {},
   }) => ViewsFeature._forPort(
     port,
     enabled: enabled,
-    readLinkedAccounts: readLinkedAccounts,
+    linkedSources: linkedSources,
     readRouteAccess: readRouteAccess,
     gateClosedRedirectPath: gateClosedRedirectPath,
     host: host,
@@ -100,7 +105,7 @@ final class ViewsFeature {
     required ViewsRouteAccess Function(BuildContext context) readRouteAccess,
     required String gateClosedRedirectPath,
     required ViewsHost host,
-    LinkedAccountsReader? readLinkedAccounts,
+    Map<LinkedAccountKind, SeedsSource> linkedSources = const {},
   }) {
     final routes = enabled && port != null
         ? <RouteBase>[
@@ -112,8 +117,7 @@ final class ViewsFeature {
                 gateClosedRedirectPath: gateClosedRedirectPath,
               ),
               builder: (context, state) => BlocProvider(
-                create: (_) =>
-                    viewsCubit(port, readLinkedAccounts: readLinkedAccounts),
+                create: (_) => viewsCubit(port, linkedSources: linkedSources),
                 child: mirageScreen(
                   port,
                   host: host,
@@ -183,11 +187,11 @@ Widget mirageScreen(
 ViewsCubit viewsCubit(
   ViewsPort port, {
   bool loadWallets = true,
-  LinkedAccountsReader? readLinkedAccounts,
+  Map<LinkedAccountKind, SeedsSource> linkedSources = const {},
 }) => ViewsCubit(
   getViews: GetViewsUsecase(port),
   watchViews: WatchViewsUsecase(port),
-  listWalletUnits: ListWalletUnitsUsecase(port, readLinkedAccounts),
+  listWalletUnits: ListWalletUnitsUsecase(port, linkedSources),
   listUntestedSeeds: ListUntestedSeedsUsecase(port),
   activateView: ActivateViewUsecase(port),
   renameView: RenameViewUsecase(port),

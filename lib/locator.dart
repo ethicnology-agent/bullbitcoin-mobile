@@ -2,8 +2,7 @@ import 'dart:io' show File;
 
 import 'package:background_tasks/background_tasks.dart';
 import 'package:transactions/transactions.dart' show Transactions;
-import 'package:bull_ark/bull_ark.dart'
-    show ArkAccountsFacade, ArkTransferFacade;
+import 'package:bull_ark/bull_ark.dart' show ArkSeedAccounts, ArkTransferFacade;
 import 'package:sync/write.dart'
     show ElectrumSync, ForegroundWalletSynchronization, WalletNativeRuntime;
 
@@ -89,7 +88,6 @@ import 'package:address_view/address_view.dart';
 import 'package:bb_mobile/address_view_setup.dart';
 import 'package:access/setup.dart' show AccessFeature;
 import 'package:views/setup.dart' show ViewsFeature;
-import 'package:bb_mobile/views_linked_accounts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:overview/routes.dart';
 import 'package:signers/routes.dart';
@@ -438,21 +436,10 @@ class AppLocator {
         gateClosedRedirectPath: WalletRoute.walletHome.path,
         onBackUp: (context) =>
             AppRouter.backupReturn.open(context, BackupsNavigation.open),
-        readLinkedAccounts: () => readViewLinkedAccounts(
-          silent: locator.isRegistered<Silent>() ? locator<Silent>() : null,
-          readSilentSeed: readSilentDefaultFromInventory(inventory),
-          ark: locator.isRegistered<ArkAccountsFacade>()
-              ? locator<ArkAccountsFacade>()
-              : null,
-          readNetwork: () async =>
-              switch (await locator<DeveloperEnvironmentReader>()
-                  .readDeveloperEnvironment()) {
-                Ok(:final value) => BitcoinNetwork.values.firstWhere(
-                  (network) => network.env == value.environment.networkEnv,
-                ),
-                Err() => null,
-              },
-        ),
+        silentPaymentsSeeds: () => locator<SilentFeature>().accountSeeds,
+        arkSeeds: () => locator.isRegistered<ArkSeedAccounts>()
+            ? locator<ArkSeedAccounts>().listEnabledParents
+            : null,
       ),
     );
     locator.registerLazySingleton(
