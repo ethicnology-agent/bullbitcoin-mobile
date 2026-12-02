@@ -48,9 +48,10 @@ final class ViewAdministrationRepository {
     if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
-    if (protection case ProposedViewPin(:final pin)
-        when !AccessRepository.isNewPin(pin)) {
-      return const Err(PinTooShortFailure());
+    if (protection case ProposedViewPin(:final pin)) {
+      if (AccessRepository.refuseNewPin(pin) case final refusal?) {
+        return Err(refusal);
+      }
     }
     SecretFailure? refused;
     var protected = false;

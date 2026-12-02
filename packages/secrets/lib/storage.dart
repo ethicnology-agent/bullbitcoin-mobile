@@ -3,6 +3,7 @@ library;
 
 export 'src/domain/access_attempt.dart';
 export 'src/domain/inventory_backup_verification.dart';
+export 'src/domain/pin_length.dart';
 export 'src/domain/recorded_derivation.dart';
 export 'src/domain/registered_wallet.dart';
 export 'src/domain/session_authority.dart'

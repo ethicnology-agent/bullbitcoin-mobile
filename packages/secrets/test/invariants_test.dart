@@ -437,6 +437,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'FirstPinRequiredFailure',
       'PinCooldownFailure',
       'PinRemovalRefusedFailure',
+      'PinTooLongFailure',
       'PinTooShortFailure',
       'InvalidMnemonicFailure',
       'InvalidVaultFailure',

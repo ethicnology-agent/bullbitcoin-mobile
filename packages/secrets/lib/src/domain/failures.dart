@@ -1,5 +1,7 @@
 import 'package:primitives/primitives.dart';
 
+import 'pin_length.dart';
+
 /// Import refused an existing secret without changing its stored value.
 final class SecretAlreadyExistsFailure extends SecretFailure {
   final Fingerprint id;
@@ -84,6 +86,12 @@ final class PinRemovalRefusedFailure extends SecretFailure {
 /// the first PIN protects every view. Nothing was written.
 final class FirstPinRequiredFailure extends SecretFailure {
   const FirstPinRequiredFailure() : super('first pin required');
+}
+
+/// A PIN has at most [PinLength.maximum] digits, the most the unlock screen
+/// takes. Nothing was changed.
+final class PinTooLongFailure extends SecretFailure {
+  const PinTooLongFailure() : super('pin too long');
 }
 
 sealed class SecretFailure extends Failure {

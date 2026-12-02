@@ -30,6 +30,7 @@ export 'package:secrets/src/domain/domain.dart'
         MnemonicRequiredFailure,
         PinCooldownFailure,
         PinRemovalRefusedFailure,
+        PinTooLongFailure,
         PinTooShortFailure,
         SecretFailure,
         SecretInfo,

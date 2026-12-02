@@ -20,12 +20,18 @@ final class AccessRepository {
   static const _attemptIncrementMs = 60000;
   static const _maxCooldownMs = 3600000;
 
-  /// Whether [pin] may be set or changed now: at least six ASCII digits.
-  static bool isNewPin(String pin) => _newPin.hasMatch(pin);
+  /// Why [pin] may not be set or changed now, or null when it may: from
+  /// [PinLength.newMinimum] to [PinLength.maximum] ASCII digits. Unlocking
+  /// compares any entry, so an older shorter PIN still opens.
+  static SecretFailure? refuseNewPin(String pin) {
+    if (!_digits.hasMatch(pin) || pin.length < PinLength.newMinimum) {
+      return const PinTooShortFailure();
+    }
+    if (pin.length > PinLength.maximum) return const PinTooLongFailure();
+    return null;
+  }
 
-  /// What a PIN set or changed from now on must be: at least six ASCII
-  /// digits. Unlocking compares any entry, so an older shorter PIN still opens.
-  static final _newPin = RegExp(r'^[0-9]{6,}$');
+  static final _digits = RegExp(r'^[0-9]*$');
 
   final SecretsDatabase _database;
   final BackupGuard _guard;
@@ -212,8 +218,8 @@ final class AccessRepository {
     String view, {
     Set<String> opened = const {},
   }) async {
-    if (next != null && !_newPin.hasMatch(next)) {
-      return const Err(PinTooShortFailure());
+    if (next != null) {
+      if (refuseNewPin(next) case final refusal?) return Err(refusal);
     }
     SecretFailure? refused;
     final result = await boundary(
