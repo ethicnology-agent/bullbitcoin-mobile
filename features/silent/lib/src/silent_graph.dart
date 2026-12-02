@@ -444,6 +444,7 @@ abstract final class SilentGraph {
         validateSpAmountUsecase: locator<ValidateSpAmountUsecase>(),
         prepareSpPaymentUsecase: locator<PrepareSpPaymentUsecase>(),
         sendSpPaymentUsecase: locator<SendSpPaymentUsecase>(),
+        listSpAccountSeedsUsecase: locator<ListSpAccountSeedsUsecase>(),
       ),
     );
   }

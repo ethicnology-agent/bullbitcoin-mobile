@@ -436,7 +436,7 @@ class AppLocator {
         gateClosedRedirectPath: WalletRoute.walletHome.path,
         onBackUp: (context) =>
             AppRouter.backupReturn.open(context, BackupsNavigation.open),
-        silentPaymentsSeeds: () => locator<SilentFeature>().accountSeeds,
+        silentPaymentsSeeds: () => locator<Silent>().accountSeeds,
         arkSeeds: () => locator.isRegistered<ArkSeedAccounts>()
             ? locator<ArkSeedAccounts>().listEnabledParents
             : null,

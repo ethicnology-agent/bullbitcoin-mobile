@@ -14,8 +14,6 @@ import 'package:silent/src/silent_graph.dart';
 import 'package:silent/src/ui/sp_router.dart';
 import 'package:silent/src/watchers/sp_electrum_reconnect_watcher.dart';
 import 'package:silent/src/watchers/sp_tip_watcher.dart';
-import 'package:silent/src/domain/usecases/list_sp_account_seeds_usecase.dart';
-import 'package:meta/meta.dart' show useResult;
 
 typedef SilentRouteAccess = ({
   NetworkEnv? environment,
@@ -93,13 +91,6 @@ final class SilentFeature {
   }
 
   Silent get silent => _services<SilentCapability>();
-
-  /// The seed the Silent Payments account derives from, or none when the
-  /// account is not available here (feature off for this network or user,
-  /// not set up, no default seed). Opens no session.
-  @useResult
-  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() =>
-      _services<ListSpAccountSeedsUsecase>().execute();
 
   String? redirect(BuildContext context, String path) {
     if (!isSpPath(path)) return null;

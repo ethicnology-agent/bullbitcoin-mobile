@@ -21,6 +21,7 @@ import 'package:silent/src/domain/entities/sp_wallet.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/silent_server_status.dart';
 import 'package:silent/src/domain/usecases/check_sp_server_status_usecase.dart';
+import 'package:silent/src/domain/usecases/list_sp_account_seeds_usecase.dart';
 
 export 'package:silent/src/domain/silent_server_status.dart'
     show SilentServerStatus;
@@ -75,6 +76,12 @@ abstract interface class Silent {
   );
   Future<Result<bool, SilentFailure>> isFeatureEnabled();
   Future<Result<bool, SilentFailure>> isSetUp();
+
+  /// The seed the Silent Payments account derives from when the account is
+  /// available here (admitted on the active network, set up, default seed
+  /// known), otherwise none. Reads settings, configuration and the inventory
+  /// only: it opens no session and leaves the route state as it is.
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds();
   bool get isScanning;
   Future<Result<SilentWallet?, SilentFailure>> refresh();
   Future<Result<void, SilentFailure>> revoke();
@@ -111,6 +118,7 @@ final class SilentCapability implements Silent {
   final ValidateSpAmountUsecase _validateSpAmountUsecase;
   final PrepareSpPaymentUsecase _prepareSpPaymentUsecase;
   final SendSpPaymentUsecase _sendSpPaymentUsecase;
+  final ListSpAccountSeedsUsecase _listSpAccountSeedsUsecase;
 
   SilentCapability({
     required this._checkSpServerStatusUsecase,
@@ -127,6 +135,7 @@ final class SilentCapability implements Silent {
     required this._validateSpAmountUsecase,
     required this._prepareSpPaymentUsecase,
     required this._sendSpPaymentUsecase,
+    required this._listSpAccountSeedsUsecase,
   });
 
   @override
@@ -146,6 +155,10 @@ final class SilentCapability implements Silent {
   @override
   Future<Result<bool, SilentFailure>> isSetUp() =>
       _checkSpWalletSetupUsecase.execute();
+
+  @override
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() =>
+      _listSpAccountSeedsUsecase.execute();
 
   /// Synchronous view of [isSetUp], for the route gate, which cannot await.
   /// Refreshed by [isSetUp] and set directly by create and revoke.

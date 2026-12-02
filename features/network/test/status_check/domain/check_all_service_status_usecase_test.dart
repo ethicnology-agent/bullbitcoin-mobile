@@ -14,7 +14,7 @@ import 'package:bull_pricer/bull_pricer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart'
-    show BitcoinNetwork, NetworkEnv, Result, Err, Failure, Ok;
+    show BitcoinNetwork, NetworkEnv, Result, Err, Failure, Fingerprint, Ok;
 
 class _MockElectrumServers extends Mock implements ElectrumServers {}
 
@@ -36,6 +36,9 @@ abstract interface class _WalletUsage {
 class _MockTor extends Mock implements Tor {}
 
 class _Silent extends Mock implements Silent {
+  @override
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() async =>
+      const Ok([]);
   Result<SilentServerStatus, SilentFailure> result = const Ok(
     SilentServerStatus.notApplicable,
   );

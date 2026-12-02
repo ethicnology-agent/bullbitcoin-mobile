@@ -57,6 +57,9 @@ class _Membership extends Fake implements WalletInventory {
 }
 
 class _Silent extends Fake implements Silent {
+  @override
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() async =>
+      const Ok([]);
   int reads = 0;
   bool hold = false;
   int amount = 1000;

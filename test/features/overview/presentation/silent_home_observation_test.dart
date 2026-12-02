@@ -46,6 +46,9 @@ class _Home {
 }
 
 class _Silent extends Fake implements Silent {
+  @override
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() async =>
+      const Ok([]);
   Result<bool, SilentFailure> gate = const Ok(true);
   Result<bool, SilentFailure> setup = const Ok(true);
   Result<SilentWallet?, SilentFailure> answer = const Ok(null);

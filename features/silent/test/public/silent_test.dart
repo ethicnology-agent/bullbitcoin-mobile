@@ -18,6 +18,7 @@ import 'package:silent/src/domain/usecases/validate_sp_recipient_usecase.dart';
 import 'package:silent/src/domain/usecases/watch_sp_updates_usecase.dart';
 import 'package:silent/src/silent.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:silent/src/domain/usecases/list_sp_account_seeds_usecase.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockCheckSpServerStatusUsecase extends Mock
@@ -90,6 +91,7 @@ void main() {
       getSpNetworkUsecase: MockGetSpNetworkUsecase(),
       prepareSpPaymentUsecase: MockPrepareSpPaymentUsecase(),
       sendSpPaymentUsecase: MockSendSpPaymentUsecase(),
+      listSpAccountSeedsUsecase: _ListSeeds(),
     );
   });
 
@@ -165,3 +167,5 @@ void main() {
     },
   );
 }
+
+class _ListSeeds extends Mock implements ListSpAccountSeedsUsecase {}

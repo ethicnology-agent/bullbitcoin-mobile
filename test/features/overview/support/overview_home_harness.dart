@@ -177,6 +177,9 @@ final class FakeSwapServerCheck implements SwapHomeServerCheck {
 }
 
 final class FakeSilent extends Fake implements Silent {
+  @override
+  Future<Result<List<Fingerprint>, SilentFailure>> accountSeeds() async =>
+      const Ok([]);
   bool enabled = false;
   bool setUp = false;
   SilentWallet? wallet;

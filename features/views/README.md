@@ -10,7 +10,7 @@ PINs are secrets here too. A PIN-sensitive command (a new view with a PIN of its
 
 Layers: `ui → presentation (cubits) → domain/usecases → ViewsPort ← data/SecretsViewsPort`.
 
-Accounts derived from a seed outside the wallet inventory (Silent Payments, Ark) come from each feature's own published read of their seeds (`SilentFeature.accountSeeds`, `ArkSeedAccounts.listEnabledParents`), which already answers empty or a failure when the feature is unavailable here; the shell only selects them for `ViewsFeature.mount`. This member collapses them to one row per kind and seed, ignores a feature that is not mounted or whose read fails, shows each under its seed, selected with it, and shows none while the views have a PIN, since their installation-wide stores are then off (R3). It depends on neither feature.
+Accounts derived from a seed outside the wallet inventory (Silent Payments, Ark) come from each feature's own published read of their seeds (`Silent.accountSeeds` from `package:silent/silent.dart`, `ArkSeedAccounts.listEnabledParents`), which already answers empty or a failure when the feature is unavailable here; the shell only selects them for `ViewsFeature.mount`. This member collapses them to one row per kind and seed, ignores a feature that is not mounted or whose read fails, shows each under its seed, selected with it, and shows none while the views have a PIN, since their installation-wide stores are then off (R3). It depends on neither feature.
 
 `onBackUp` completes when the user is back on the calling route, including after a successful test: the shell opens the test through `BackupReturn`, so success returns to the backup check instead of the wallet home.
 
