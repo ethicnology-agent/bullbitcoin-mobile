@@ -25,10 +25,8 @@
   "pinCodeSettingUp": "Inaweka msimbo wako wa PIN",
   "appUnlockScreenTitle": "Uthibitishaji",
   "appUnlockEnterPinMessage": "Weka msimbo wako wa PIN ili kufungua",
-  "appUnlockIncorrectPinError": "PIN si sahihi. Tafadhali jaribu tena. ({failedAttempts} {attemptsWord})",
-  "appUnlockAttemptSingular": "jaribio lililoshindwa",
-  "appUnlockAttemptPlural": "majaribio yaliyoshindwa",
   "appUnlockButton": "Fungua",
   "backupSettingsStartBackup": "Anza Nakala Rudufu",
-  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}"
+  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}",
+  "appUnlockIncorrectPin": "PIN si sahihi. Tafadhali jaribu tena."
 }

@@ -120,20 +120,18 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
                         BlocSelector<
                           AppUnlockBloc,
                           AppUnlockState,
-                          (bool, int, int)
+                          (bool, int)
                         >(
-                          selector: (state) => (
-                            state.showError,
-                            state.failedAttempts,
-                            state.timeoutSeconds,
-                          ),
+                          selector: (state) =>
+                              (state.showError, state.timeoutSeconds),
                           builder: (context, data) {
-                            final (showError, failedAttempts, timeoutSeconds) =
-                                data;
+                            final (showError, timeoutSeconds) = data;
                             // During a cooldown the countdown replaces the
                             // incorrect-PIN line: the last attempt was never
                             // verified, so calling it incorrect would leak
-                            // nothing but confuse the user.
+                            // nothing but confuse the user. No count is ever
+                            // shown: it would tell how much of the budget
+                            // shared by every PIN was spent.
                             if (timeoutSeconds > 0) {
                               return Text(
                                 context.loc.appUnlockTryAgainIn(timeoutSeconds),
@@ -143,14 +141,9 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
                                 ),
                               );
                             }
-                            return showError && failedAttempts > 0
+                            return showError
                                 ? Text(
-                                    context.loc.appUnlockIncorrectPinError(
-                                      failedAttempts,
-                                      failedAttempts == 1
-                                          ? context.loc.appUnlockAttemptSingular
-                                          : context.loc.appUnlockAttemptPlural,
-                                    ),
+                                    context.loc.appUnlockIncorrectPin,
                                     textAlign: .start,
                                     style: context.bullType.caption.copyWith(
                                       color: context.bull.error,

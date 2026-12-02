@@ -11,7 +11,6 @@ sealed class AppUnlockState with _$AppUnlockState {
     required List<int> keyboardNumbers,
     @Default('') String pinCode,
     @Default(false) bool isVerifying,
-    @Default(0) int failedAttempts,
     @Default(0) int timeoutSeconds,
     @Default(true) bool obscurePinCode,
     @Default(false) bool showError,

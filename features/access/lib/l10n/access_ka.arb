@@ -25,10 +25,8 @@
   "pinCodeSettingUp": "თქვენი PIN კოდის მორგება",
   "appUnlockScreenTitle": "ავთენტიფიკაცია",
   "appUnlockEnterPinMessage": "განსაბლოკად შეიყვანეთ თქვენი PIN კოდი",
-  "appUnlockIncorrectPinError": "არასწორი PIN. გთხოვთ, სცადოთ ხელახლა. ({failedAttempts} {attemptsWord})",
-  "appUnlockAttemptSingular": "წარუმატებელი მცდელობა",
-  "appUnlockAttemptPlural": "წარუმატებელი მცდელობა",
   "appUnlockButton": "განბლოკვა",
   "backupSettingsStartBackup": "სარეზერვო ასლის დაწყება",
-  "pinCodeLengthHint": "შეიყვანეთ {min}-დან {max}-მდე ციფრი"
+  "pinCodeLengthHint": "შეიყვანეთ {min}-დან {max}-მდე ციფრი",
+  "appUnlockIncorrectPin": "არასწორი PIN. გთხოვთ, სცადოთ ხელახლა."
 }

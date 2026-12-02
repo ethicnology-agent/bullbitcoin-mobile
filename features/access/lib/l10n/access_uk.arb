@@ -20,25 +20,13 @@
   "appUnlockButton": "Розблокувати",
   "appUnlockPinCheckError": "Не вдалося завантажити налаштування безпеки. Будь ласка, перезапустіть додаток.",
   "appUnlockPinVerifyError": "Не вдалося перевірити ваш PIN. Будь ласка, спробуйте ще раз.",
-  "appUnlockAttemptSingular": "невдала спроба",
-  "appUnlockAttemptPlural": "невдалих спроб",
   "oopsSomethingWentWrong": "Опери Хтось пішов неправильно",
   "appUnlockScreenTitle": "Аутентифікація",
-  "appUnlockIncorrectPinError": "Некоректний ПІН. Будь ласка, спробуйте знову. {failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
   "appUnlockEnterPinMessage": "Введіть код шпильки для розблокування",
   "backupSettingsStartBackup": "Початок резервного копіювання",
   "pinCodeSaveError": "Не вдалося зберегти ваш PIN. Будь ласка, спробуйте ще раз.",
   "pinCodeDeleteError": "Не вдалося видалити ваш PIN. Будь ласка, спробуйте ще раз.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Введіть від {min} до {max} цифр"
+  "pinCodeLengthHint": "Введіть від {min} до {max} цифр",
+  "appUnlockIncorrectPin": "Некоректний ПІН. Будь ласка, спробуйте знову."
 }

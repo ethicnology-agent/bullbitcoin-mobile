@@ -26,10 +26,6 @@
   "@pinCodeCreateTitle": {
     "description": "Title for creating a new PIN code"
   },
-  "appUnlockAttemptSingular": "tentativa falhada",
-  "@appUnlockAttemptSingular": {
-    "description": "Singular form of 'attempt' for failed unlock attempts"
-  },
   "pinCodeContinue": "Continue",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -46,25 +42,9 @@
   "@pinCodeRemoveButton": {
     "description": "Button label to remove the security PIN"
   },
-  "appUnlockAttemptPlural": "tentativas falhadas",
-  "@appUnlockAttemptPlural": {
-    "description": "Plural form of 'attempts' for failed unlock attempts"
-  },
   "pinCodeMismatchError": "PINs não correspondem",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
-  },
-  "appUnlockIncorrectPinError": "PIN incorreto. Por favor, tente novamente. {failedAttempts} {attemptsWord}",
-  "@appUnlockIncorrectPinError": {
-    "description": "Error message shown when user enters incorrect PIN",
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
   },
   "pinCodeChangeButton": "Mudar PIN",
   "@pinCodeChangeButton": {
@@ -113,5 +93,6 @@
   "pinCodeSaveError": "Não foi possível salvar seu PIN. Por favor, tente novamente.",
   "pinCodeDeleteError": "Não foi possível excluir seu PIN. Por favor, tente novamente.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Digite de {min} a {max} dígitos"
+  "pinCodeLengthHint": "Digite de {min} a {max} dígitos",
+  "appUnlockIncorrectPin": "PIN incorreto. Por favor, tente novamente."
 }

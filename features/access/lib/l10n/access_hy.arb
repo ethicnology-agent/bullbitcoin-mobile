@@ -25,10 +25,8 @@
   "pinCodeSettingUp": "Ձեր PIN կոդի կարգավորում",
   "appUnlockScreenTitle": "Նույնականացում",
   "appUnlockEnterPinMessage": "Մուտքագրեք ձեր PIN կոդը՝ ապակողպելու համար",
-  "appUnlockIncorrectPinError": "Սխալ PIN։ Խնդրում ենք կրկին փորձել։ ({failedAttempts} {attemptsWord})",
-  "appUnlockAttemptSingular": "ձախողված փորձ",
-  "appUnlockAttemptPlural": "ձախողված փորձեր",
   "appUnlockButton": "Ապակողպել",
   "backupSettingsStartBackup": "Սկսել պահուստավորումը",
-  "pinCodeLengthHint": "Մուտքագրեք {min}-ից {max} թվանշան"
+  "pinCodeLengthHint": "Մուտքագրեք {min}-ից {max} թվանշան",
+  "appUnlockIncorrectPin": "Սխալ PIN։ Խնդրում ենք կրկին փորձել։"
 }

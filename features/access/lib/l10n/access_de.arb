@@ -9,28 +9,15 @@
   "pinCodeProcessing": "Wird verarbeitet",
   "pinCodeCreateTitle": "Neue PIN erstellen",
   "pinCodeContinue": "Fortfahren",
-  "appUnlockAttemptSingular": "fehlgeschlagen",
   "pinCodeCreateDescription": "Ihre PIN schützt Ihre Wallet und Einstellungen vor Zugriff. Sie sollten sie sich leicht merken können.",
   "pinCodeConfirmTitle": "Neue PIN bestätigen",
   "pinCodeRemoveButton": "Sicherheits-PIN entfernen",
-  "appUnlockAttemptPlural": "fehlgeschlagene Versuche",
   "pinCodeMismatchError": "PINs stimmen nicht überein.",
   "oopsSomethingWentWrong": "Ups! Etwas ist schief gelaufen",
   "pinCodeChangeButton": "PIN ändern",
   "pinCodeCheckingStatus": "PIN-Status überprüfen",
   "pinCodeSettingUp": "PIN-Code wird eingerichtet.",
   "pinCodeBackupRequiredWarning": "Bitte schließen Sie eine Wallet-Sicherung ab, bevor Sie eine PIN festlegen.",
-  "appUnlockIncorrectPinError": "Falsche PIN. Bitte versuchen Sie es erneut. ({failedAttempts} {attemptsWord}).",
-  "@appUnlockIncorrectPinError": {
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
   "appUnlockEnterPinMessage": "Geben Sie Ihren PIN-Code ein, um zu entsperren.",
   "backupSettingsStartBackup": "Backup starten",
   "pinCodeConfirm": "Bestätigen",
@@ -44,5 +31,6 @@
   "pinCodeScrambleKeypadHint": "Ziffern bei jedem Tippen neu anordnen",
   "pinCodeLengthHint": "Gib {min} bis {max} Ziffern ein",
   "pinCodeShowPin": "PIN anzeigen",
-  "pinCodeHidePin": "PIN verbergen"
+  "pinCodeHidePin": "PIN verbergen",
+  "appUnlockIncorrectPin": "Falsche PIN. Bitte versuchen Sie es erneut."
 }

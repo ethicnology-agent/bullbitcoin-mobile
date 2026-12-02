@@ -20,19 +20,6 @@
   "oopsSomethingWentWrong": "Oups ! Une erreur s'est produite",
   "appUnlockScreenTitle": "Authentification",
   "appUnlockEnterPinMessage": "Entrez votre code PIN pour déverrouiller",
-  "appUnlockIncorrectPinError": "Code PIN incorrect. Veuillez réessayer. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
-  "appUnlockAttemptSingular": "tentative échouée",
-  "appUnlockAttemptPlural": "tentatives échouées",
   "appUnlockButton": "Déverrouiller",
   "appUnlockPinCheckError": "Impossible de charger les paramètres de sécurité. Veuillez redémarrer l'application.",
   "appUnlockPinVerifyError": "Impossible de vérifier votre code PIN. Veuillez réessayer.",
@@ -48,5 +35,6 @@
   "pinCodeBackupRequiredCount": "{count, plural, one{{count} phrase de récupération n’a pas encore de sauvegarde vérifiée. Sauvegardez-la avant de définir un code PIN.} other{{count} phrases de récupération n’ont pas encore de sauvegarde vérifiée. Sauvegardez-les avant de définir un code PIN.}}",
   "pinCodeBackupUnavailable": "Impossible de vérifier l’état de vos sauvegardes. Vous ne pouvez pas encore définir de code PIN. Réessayez.",
   "pinCodeTooShortError": "Votre nouveau code PIN doit comporter au moins 6 chiffres.",
-  "pinCodeRemovalRefused": "Le code PIN ne peut pas être supprimé sur cette installation. Vous pouvez toujours le modifier."
+  "pinCodeRemovalRefused": "Le code PIN ne peut pas être supprimé sur cette installation. Vous pouvez toujours le modifier.",
+  "appUnlockIncorrectPin": "Code PIN incorrect. Veuillez réessayer."
 }

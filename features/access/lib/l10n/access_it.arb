@@ -9,11 +9,9 @@
   "pinCodeProcessing": "In elaborazione",
   "pinCodeCreateTitle": "Crea un nuovo pin",
   "pinCodeContinue": "Continua",
-  "appUnlockAttemptSingular": "tentativo fallito",
   "pinCodeCreateDescription": "Il PIN protegge l'accesso al portafoglio e alle impostazioni. Non dimenticartelo.",
   "pinCodeConfirmTitle": "Conferma il nuovo PIN",
   "pinCodeRemoveButton": "Rimuovere il PIN di sicurezza",
-  "appUnlockAttemptPlural": "tentativi falliti",
   "pinCodeMismatchError": "I PIN non corrispondono",
   "oopsSomethingWentWrong": "Ops! Qualcosa non va",
   "pinCodeChangeButton": "Cambia PIN",
@@ -22,17 +20,6 @@
   "pinCodeSettingUp": "Impostazione del codice PIN in corso",
   "pinCodeBackupRequiredWarning": "Completa il backup del portafoglio prima di impostare un PIN",
   "appUnlockScreenTitle": "Autenticazione",
-  "appUnlockIncorrectPinError": "PIN non corretto. Riprova. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
   "appUnlockEnterPinMessage": "Inserisci il codice PIN per sbloccare",
   "backupSettingsStartBackup": "Avvia il backup",
   "pinCodeConfirm": "Conferma",
@@ -42,5 +29,6 @@
   "pinCodeNotSetError": "Nessun codice PIN impostato.",
   "appUnlockTryAgainIn": "Troppi tentativi non riusciti. Riprova tra {seconds} s.",
   "pinCodeScrambleKeypadHint": "Mescola le cifre a ogni tocco",
-  "pinCodeLengthHint": "Inserisci da {min} a {max} cifre"
+  "pinCodeLengthHint": "Inserisci da {min} a {max} cifre",
+  "appUnlockIncorrectPin": "PIN non corretto. Riprova."
 }

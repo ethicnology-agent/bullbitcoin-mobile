@@ -50,20 +50,14 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
         // No pin code exists, go directly to success state since no pin is required
         emit(state.copyWith(status: AppUnlockStatus.success));
       case Ok():
-        final int failedAttempts;
-        final int timeoutSeconds;
-        switch (await _getLatestUnlockAttemptUsecase.execute()) {
-          case Ok(:final value):
-            failedAttempts = value.failedAttempts;
-            timeoutSeconds = value.timeout;
-          case Err():
-            failedAttempts = 0;
-            timeoutSeconds = 0;
-        }
+        final timeoutSeconds = switch (await _getLatestUnlockAttemptUsecase
+            .execute()) {
+          Ok(:final value) => value.timeout,
+          Err() => 0,
+        };
         emit(
           state.copyWith(
             status: AppUnlockStatus.inProgress,
-            failedAttempts: failedAttempts,
             timeoutSeconds: timeoutSeconds,
           ),
         );
@@ -131,7 +125,6 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
                 ? AppUnlockStatus.success
                 : AppUnlockStatus.inProgress,
             isVerifying: false,
-            failedAttempts: value.failedAttempts,
             timeoutSeconds: value.timeout,
             pinCode: '',
             showError: !value.success,

@@ -25,10 +25,8 @@
   "pinCodeSettingUp": "Đang thiết lập mã PIN của bạn",
   "appUnlockScreenTitle": "Xác thực",
   "appUnlockEnterPinMessage": "Nhập mã PIN của bạn để mở khóa",
-  "appUnlockIncorrectPinError": "PIN không đúng. Vui lòng thử lại. ({failedAttempts} {attemptsWord})",
-  "appUnlockAttemptSingular": "lần thử thất bại",
-  "appUnlockAttemptPlural": "lần thử thất bại",
   "appUnlockButton": "Mở khóa",
   "backupSettingsStartBackup": "Bắt đầu sao lưu",
-  "pinCodeLengthHint": "Nhập từ {min} đến {max} chữ số"
+  "pinCodeLengthHint": "Nhập từ {min} đến {max} chữ số",
+  "appUnlockIncorrectPin": "PIN không đúng. Vui lòng thử lại."
 }
