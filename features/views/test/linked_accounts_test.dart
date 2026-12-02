@@ -17,7 +17,7 @@ void main() {
   ) async {
     final result = await ListWalletUnitsUsecase(
       port,
-      () async => linked,
+      seedSources(linked),
     ).execute();
     return (result as Ok<List<WalletUnit>, ViewsFailure>).value;
   }
@@ -54,14 +54,47 @@ void main() {
     var asked = false;
     final result = await ListWalletUnitsUsecase(
       FakeViewsPort(protected: true),
-      () async {
-        asked = true;
-        return [LinkedAccount(parent: seedA, kind: _silent)];
+      {
+        _silent: () {
+          asked = true;
+          return () async => Ok([seedA]);
+        },
       },
     ).execute();
     final listed = (result as Ok<List<WalletUnit>, ViewsFailure>).value;
     expect(listed.expand(kindsOf), isEmpty);
     expect(asked, isFalse);
+  });
+
+  test('several Ark accounts of one seed are one row', () async {
+    final listed = await units(FakeViewsPort(), [
+      LinkedAccount(parent: seedB, kind: _ark),
+      LinkedAccount(parent: seedB, kind: _ark),
+    ]);
+    expect(kindsOf(listed[1]), [_ark]);
+  });
+
+  test('a feature not mounted, or whose read fails, adds nothing; the '
+      'others still show', () async {
+    final result = await ListWalletUnitsUsecase(FakeViewsPort(), {
+      _silent: () => null,
+      _ark: () =>
+          () async => const Err(_Unavailable()),
+    }).execute();
+    expect(
+      (result as Ok<List<WalletUnit>, ViewsFailure>).value.expand(kindsOf),
+      isEmpty,
+    );
+    final mixed = await ListWalletUnitsUsecase(FakeViewsPort(), {
+      _silent: () =>
+          () async => Ok([seedA]),
+      _ark: () =>
+          () async => const Err(_Unavailable()),
+    }).execute();
+    expect(
+      (mixed as Ok<List<WalletUnit>, ViewsFailure>).value.expand(kindsOf),
+      [_silent],
+    );
   });
 
   test('a host that lists nothing, or no host, adds nothing', () async {
@@ -72,4 +105,8 @@ void main() {
       isEmpty,
     );
   });
+}
+
+final class _Unavailable extends Failure {
+  const _Unavailable() : super('unavailable');
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
+import 'package:views/src/domain/entities/linked_account.dart';
 import 'package:views/src/domain/entities/view_pin_plan.dart';
 import 'package:views/src/domain/entities/view_selection.dart';
 import 'package:views/src/domain/entities/view_wallet.dart';
@@ -142,3 +143,13 @@ final class FakeViewsPort implements ViewsPort {
   Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>
       _answer('background:$enabled', null);
 }
+
+/// Each kind's published seed read, answering [linked].
+Map<LinkedAccountKind, SeedsSource> seedSources(List<LinkedAccount> linked) => {
+  for (final kind in LinkedAccountKind.values)
+    kind: () =>
+        () async => Ok([
+          for (final account in linked)
+            if (account.kind == kind) account.parent,
+        ]),
+};

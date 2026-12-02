@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 import 'package:views/setup.dart';
+import 'package:views/src/domain/entities/linked_account.dart';
 import 'package:views/src/domain/views_failure.dart';
 import 'package:views/src/presentation/views_cubit.dart';
 import 'package:views/src/ui/backup_check_screen.dart';
@@ -54,7 +55,7 @@ void main() {
     Future<void> Function(BuildContext context)? onBackUp,
   }) async {
     phone(tester);
-    cubit = viewsCubit(port, readLinkedAccounts: () async => linked);
+    cubit = viewsCubit(port, linkedSources: seedSources(linked));
     addTearDown(cubit.close);
     await tester.pumpWidget(
       _app(
