@@ -48,9 +48,12 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> pumpMirage(WidgetTester tester) async {
+  Future<void> pumpMirage(
+    WidgetTester tester, {
+    List<LinkedAccount> linked = const [],
+  }) async {
     phone(tester);
-    cubit = viewsCubit(port);
+    cubit = viewsCubit(port, readLinkedAccounts: () async => linked);
     addTearDown(cubit.close);
     await tester.pumpWidget(
       _app(
@@ -128,6 +131,37 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('Shared by every view'), findsNothing);
+  });
+
+  testWidgets('a Silent Payments account sits under its seed and is selected '
+      'with it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpMirage(
+      tester,
+      linked: [
+        LinkedAccount(parent: seedA, kind: LinkedAccountKind.silentPayments),
+        LinkedAccount(parent: seedB, kind: LinkedAccountKind.ark),
+      ],
+    );
+    expect(find.text('Silent Payments'), findsOneWidget);
+    await tapText(tester, 'Silent Payments');
+    expect(find.text('2 wallets · 1 seed'), findsOneWidget);
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel(RegExp('^Silent Payments. Goes with its seed')),
+      ),
+      isSemantics(hasCheckedState: true, isChecked: true, hasTapAction: true),
+    );
+    expect(
+      find.text(
+        'Goes with its seed. Shared by every view, turned off once views have '
+        'a PIN.',
+      ),
+      findsNWidgets(2),
+    );
+    await tapText(tester, 'Ark');
+    expect(find.text('3 wallets · 2 seeds'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('selecting a wallet selects every wallet of its seed and the '
