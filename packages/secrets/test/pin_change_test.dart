@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -61,5 +62,17 @@ void main() {
     ok(await inventory.removeCredential());
     expect(ok(await inventory.isProtected()), isFalse);
     expect(await fixture.credentialRows(), 0);
+  });
+
+  test('a proposal derives as much whether or not it matches', () async {
+    Future<int> cost(String pin) async {
+      final before = AccessVerifier.derivations;
+      ok(await inventory.setCredential(pin));
+      return AccessVerifier.derivations - before;
+    }
+
+    final matching = await cost('123456');
+    final unmatched = await cost('777777');
+    expect(unmatched, matching);
   });
 }
