@@ -3,6 +3,7 @@ import 'package:silent/src/domain/usecases/get_sp_active_network_usecase.dart';
 import 'dart:async';
 
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
+import 'package:silent/src/domain/usecases/list_sp_account_seeds_usecase.dart';
 import 'package:secrets/secrets.dart' show Secrets;
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
@@ -363,6 +364,14 @@ abstract final class SilentGraph {
     );
     locator.registerFactory<IsSpScanningUsecase>(
       () => IsSpScanningUsecase(repository: locator<SpScanControlPort>()),
+    );
+    locator.registerFactory<ListSpAccountSeedsUsecase>(
+      () => ListSpAccountSeedsUsecase(
+        gate: locator<GetSpFeatureGateUsecase>(),
+        setup: locator<CheckSpWalletSetupUsecase>(),
+        network: locator<GetSpActiveNetworkUsecase>(),
+        readDefaultFingerprint: readDefaultFingerprint,
+      ),
     );
     locator.registerFactory<GetSpSecretUsecase>(
       () => GetSpSecretUsecase(
