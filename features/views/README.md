@@ -10,6 +10,10 @@ PINs are secrets here too. A PIN-sensitive command (a new view with a PIN of its
 
 Layers: `ui → presentation (cubits) → domain/usecases → ViewsPort ← data/SecretsViewsPort`.
 
+Accounts derived from a seed outside the wallet inventory (Silent Payments, Ark) come from `readLinkedAccounts`, which the shell composes from those features' published capabilities and which lists only features available here. Mirage shows each under its seed, selected with it, and none while the views have a PIN, since their installation-wide stores are then off (R3).
+
+`onBackUp` completes when the user is back on the calling route, including after a successful test: the shell opens the test through `BackupReturn`, so success returns to the backup check instead of the wallet home.
+
 The backup test flow (`BackupsNavigation.open`) chooses the seed it tests and cannot be pointed at a fingerprint, so the backup check lists the seeds the inventory reports and offers one "Test your backups" action, then reads the list again.
 
 Not in this member yet: moving a seed between views, the wallets of a view other than the one in use and the names of the views sharing a PIN (the inventory does not publish them), and the entries in Settings and on the home screen. They arrive with the activation.
