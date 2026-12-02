@@ -609,7 +609,7 @@ void main() {
         );
         // The next round starts from the same state, with this seed backed.
         proofs.proofs[seed] = BackupProof.verified;
-        if (protected) _value(await inventory.removeCredential());
+        if (protected) await inventory.dropProtectionForTesting();
         await other.close();
       }
     });

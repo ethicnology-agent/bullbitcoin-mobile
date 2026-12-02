@@ -355,7 +355,6 @@ void main() {
         marked,
         unorderedEquals([
           'setCredential',
-          'removeCredential',
           'setBackgroundEnabled',
           'removeWallet',
           'registerWallet',
@@ -365,7 +364,7 @@ void main() {
       );
       expect(
         'preserveCommittedCommand: true'.allMatches(source).length,
-        7,
+        6,
         reason: 'a read, a reveal or a projection must never be preserved',
       );
       // A reservation hands a value back and may be derived next: it stays

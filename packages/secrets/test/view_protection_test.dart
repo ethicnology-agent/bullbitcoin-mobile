@@ -1,11 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
-    show
-        BackupRequiredFailure,
-        PinCooldownFailure,
-        PinRemovalRefusedFailure,
-        StoreSecretFailure;
+    show BackupRequiredFailure, PinCooldownFailure, StoreSecretFailure;
 import 'package:secrets/storage.dart';
 
 import 'attempt_counter_test.dart' show expectedSequence, missesUnlockMiss;
@@ -194,25 +190,12 @@ void _suite() {
     });
   });
 
-  group('once Mirage is on', () {
-    setUp(() async => ok(await inventory.setCredential('123456')));
-
-    test('no view can remove its PIN, and a change is still allowed', () async {
-      for (final view in ['all', 'b', 'c']) {
-        authority.grant(view);
-        final refused = await inventory.removeCredential();
-        expect(
-          (refused as Err<void, Failure>).failure,
-          isA<PinRemovalRefusedFailure>(),
-          reason: '$view keeps its PIN',
-        );
-      }
-      expect(ok(await inventory.isProtected()), isTrue);
-      expect(await fixture.credentialRows(), 1);
-      ok(await inventory.setCredential('654321'));
-      await inventory.lock();
-      expect(ok(await inventory.authenticate('654321')).views, isNotNull);
-    });
+  test('once Mirage is on a PIN can still be changed', () async {
+    ok(await inventory.setCredential('123456'));
+    expect(await fixture.mirageActive(), isTrue);
+    ok(await inventory.setCredential('654321'));
+    await inventory.lock();
+    expect(ok(await inventory.authenticate('654321')).views, isNotNull);
   });
 
   test(

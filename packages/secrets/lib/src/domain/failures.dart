@@ -76,12 +76,6 @@ final class PinCooldownFailure extends SecretFailure {
   const PinCooldownFailure(this.remaining) : super('pin cooldown');
 }
 
-/// Once Mirage is on, no view can drop its PIN: protection stays on every
-/// view. Changing a PIN remains possible. Nothing was changed.
-final class PinRemovalRefusedFailure extends SecretFailure {
-  const PinRemovalRefusedFailure() : super('pin removal refused');
-}
-
 /// A view can have a PIN of its own only once the views in place have one:
 /// the first PIN protects every view. Nothing was written.
 final class FirstPinRequiredFailure extends SecretFailure {

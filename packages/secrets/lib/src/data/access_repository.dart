@@ -209,23 +209,20 @@ final class AccessRepository {
   /// every view. Either every write commits or none does, so a refusal keeps
   /// the old verifier and protection. Once a PIN exists, a new one is a
   /// proposal: it spends one attempt of the shared budget (see [_propose]).
+  /// There is no removal: once a PIN exists it can only be changed.
   ///
   /// [opened] names the views the session opened: a change of PIN moves only
   /// those among the views that share the active view's credential.
   Future<Result<void, SecretFailure>> replaceCredential(
-    String? next,
+    String next,
     String view, {
     Set<String> opened = const {},
   }) async {
-    if (next != null) {
-      if (refuseNewPin(next) case final refusal?) return Err(refusal);
-    }
+    if (refuseNewPin(next) case final refusal?) return Err(refusal);
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
-        refused = next == null
-            ? await _remove(view)
-            : await _set(next, view, opened);
+        refused = await _set(next, view, opened);
       }),
       orElse: StoreSecretFailure.new,
     );
@@ -430,34 +427,6 @@ final class AccessRepository {
         .replace(state.copyWith(mirageActive: true));
   }
 
-  /// Removes the PIN of [viewId]. Refused for every view once Mirage is on,
-  /// so protection stays on every view; a PIN can still be changed.
-  Future<SecretFailure?> _remove(String viewId) async {
-    final state = await _stateForUpdate();
-    if (state.mirageActive) return const PinRemovalRefusedFailure();
-    final view = await _view(viewId);
-    final existing = await _credentialOf(view);
-    await (_database.update(_database.views)
-          ..where((v) => v.id.equals(view.id)))
-        .write(const ViewsCompanion(credentialId: Value(null)));
-    if (existing != null) await _deleteCredentialIfUnused(existing.id);
-    // The counter belongs to the credentials. Another protected view's guesses
-    // are not this session's to forget.
-    final others = await _protectedViewsOtherThan(view.id);
-    if (others == 0) {
-      final reset = state.copyWith(
-        failedAttempts: 0,
-        lockedUntil: const Value(null),
-        cooldownMs: const Value(null),
-        cooldownBootMs: const Value(null),
-        decayBootMs: const Value(null),
-      );
-      await _database.update(_database.accessState).replace(reset);
-      _remaining(reset);
-    }
-    return null;
-  }
-
   /// The first PIN of the installation protects every view in this one
   /// transaction, or none: a refusal writes nothing. Its proof covers the
   /// secrets of every view. When it protects two views or more, Mirage starts
@@ -511,13 +480,6 @@ final class AccessRepository {
       )..where((c) => c.id.equals(id))).go();
     }
   }
-
-  Future<int> _protectedViewsOtherThan(String id) async =>
-      (await (_database.select(_database.views)..where(
-                (v) => v.id.equals(id).not() & v.credentialId.isNotNull(),
-              ))
-              .get())
-          .length;
 
   Future<List<AccessViewRow>> _views() async {
     final views =

@@ -60,12 +60,6 @@ void main() {
     expect(await fixture.mirageActive(), isFalse);
   });
 
-  test('a single view can still remove its PIN', () async {
-    ok(await inventory.removeCredential());
-    expect(ok(await inventory.isProtected()), isFalse);
-    expect(await fixture.credentialRows(), 0);
-  });
-
   test('a proposal derives as much whether or not it matches', () async {
     Future<int> cost(String pin) async {
       final before = AccessVerifier.derivations;

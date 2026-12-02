@@ -328,7 +328,7 @@ void main() {
           (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
           isTrue,
         );
-        _expectOk(await inventory.removeCredential());
+        await inventory.dropProtectionForTesting();
         await inventory.close();
 
         final reopened = await open();

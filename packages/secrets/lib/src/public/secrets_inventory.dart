@@ -433,18 +433,6 @@ final class SecretsInventory implements WalletInventory {
     return result;
   }
 
-  /// Remove access protection from an authenticated foreground session.
-  /// Refused with [PinRemovalRefusedFailure] once Mirage is on.
-  @useResult
-  Future<Result<void, SecretFailure>> removeCredential() async {
-    final result = await _inSession(
-      (_, view) => _access.replaceCredential(null, view),
-      preserveCommittedCommand: true,
-    );
-    if (result is Ok) await _refreshOpened();
-    return result;
-  }
-
   /// Re-reads what the session knows of its opened views after a change of
   /// protection, without opening any other view. A failed read keeps the
   /// previous summaries: the change itself already committed.
@@ -669,6 +657,22 @@ final class SecretsInventory implements WalletInventory {
       preserveCommittedCommand: preserveCommittedCommand,
       onCatalogueCommit: walletCatalogue._committed,
     );
+  }
+
+  /// Test seam: drops every PIN and the attempt state, as a reinstall restored
+  /// from backup would leave them. No operation removes a PIN.
+  @visibleForTesting
+  Future<void> dropProtectionForTesting() async {
+    final database = _store.database;
+    await database.transaction(() async {
+      await database.customStatement('UPDATE views SET credential_id = NULL');
+      await database.customStatement('DELETE FROM credentials');
+      await database.customStatement(
+        'UPDATE access_state SET failed_attempts = 0, locked_until = NULL, '
+        'cooldown_ms = 0, cooldown_boot_ms = NULL, decay_boot_ms = NULL',
+      );
+    });
+    await _refreshOpened();
   }
 
   /// Test seam: a wallet row visible to [view] only, as a second view would

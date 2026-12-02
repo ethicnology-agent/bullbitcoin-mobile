@@ -152,48 +152,4 @@ void _suite() {
       expect(await failedAttempts(), 3);
     });
   });
-
-  group('a credential shared by two views', () {
-    setUp(() async {
-      await protect('b', '111111');
-      await fixture.sqlWhileOpen(inventory, [
-        "UPDATE views SET credential_id = "
-            "(SELECT credential_id FROM views WHERE id = 'b') WHERE id = 'c'",
-      ]);
-    });
-
-    test('removing it from one view leaves the other protected', () async {
-      authority.grant('b');
-      ok(await inventory.removeCredential());
-      await inventory.lock();
-      // The sibling still requires its PIN, and the shared row survived.
-      expect(ok(await inventory.authenticate('0000')).views, isNull);
-      final views = await authenticate('111111');
-      expect(
-        views.views.singleWhere((v) => v.name == 'Charlie').isProtected,
-        isTrue,
-      );
-      expect(
-        views.views.singleWhere((v) => v.name == 'Bravo').isProtected,
-        isFalse,
-      );
-    });
-
-    test('removing and setting a PIN again never rewrites the row a sibling '
-        'still uses', () async {
-      authority.grant('b');
-      ok(await inventory.removeCredential());
-      ok(await inventory.setCredential('222222'));
-      await inventory.lock();
-      expect((await authenticate('111111')).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ], reason: 'Charlie keeps the PIN it had');
-      await inventory.lock();
-      expect((await authenticate('222222')).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-    });
-  });
 }
