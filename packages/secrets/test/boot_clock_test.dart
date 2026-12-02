@@ -21,4 +21,16 @@ void main() {
       greaterThanOrEqualTo(const Duration(milliseconds: 20)),
     );
   });
+
+  test('the system boot clock names the boot it reads', () {
+    if (!(Platform.isLinux || Platform.isMacOS)) {
+      markTestSkipped('only a Linux or macOS host runs this test');
+      return;
+    }
+    const clock = SystemBootClock();
+    final id = clock.bootId();
+    expect(id, isNotNull);
+    expect(id, isNotEmpty);
+    expect(clock.bootId(), id, reason: 'one boot, one identifier');
+  });
 }
