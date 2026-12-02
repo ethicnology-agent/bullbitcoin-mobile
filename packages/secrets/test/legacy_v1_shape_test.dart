@@ -126,4 +126,90 @@ void main() {
     }
     expect(await fixture.hasLastViewColumn(), isTrue);
   });
+
+  Future<int?> mirageActive() async {
+    final opened = await InventoryStore.open(
+      fixture.file,
+      fixture.admission,
+      existing: true,
+    );
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      final column = await store.database
+          .customSelect(
+            "SELECT 1 FROM pragma_table_info('access_state') "
+            "WHERE name = 'mirage_active'",
+          )
+          .get();
+      if (column.isEmpty) return null;
+      return (await store.database
+              .customSelect('SELECT mirage_active AS m FROM access_state')
+              .getSingle())
+          .read<int>('m');
+    } finally {
+      await store.close();
+    }
+  }
+
+  Future<void> adaptInForeground() async {
+    final opened = await InventoryStore.open(
+      fixture.file,
+      fixture.admission,
+      existing: true,
+      adaptEarlyV1: true,
+    );
+    await (opened as Ok<InventoryStore, Failure>).value.close();
+  }
+
+  test('a v1 file without mirage_active adapts once, off, and keeps its '
+      'PIN', () async {
+    final inventory = await open();
+    ok(await inventory.setCredential('123456'));
+    await inventory.close();
+    await fixture.sql(['ALTER TABLE access_state DROP COLUMN mirage_active']);
+    expect(await mirageActive(), isNull);
+
+    final reopened = await open();
+    expect(ok(await reopened.unlock('123456')).accepted, isTrue);
+    await reopened.close();
+    expect(await mirageActive(), 0);
+  });
+
+  test('a v1 file whose views hold two protections adapts as Mirage, '
+      'once', () async {
+    final inventory = await open();
+    ok(await inventory.setCredential('123456'));
+    await inventory.close();
+    await fixture.sql([
+      "INSERT INTO views (id, name, background_enabled, credential_id) "
+          "SELECT 'b', 'Bravo', 1, credential_id FROM views WHERE id = 'all'",
+      'ALTER TABLE access_state DROP COLUMN mirage_active',
+    ]);
+    await adaptInForeground();
+    expect(await mirageActive(), 1);
+    // A second adaptation finds the column and changes nothing.
+    await fixture.sql(['UPDATE views SET credential_id = NULL']);
+    await adaptInForeground();
+    expect(await mirageActive(), 1);
+  });
+
+  test('a worker refuses a file without mirage_active until the foreground '
+      'adapts it', () async {
+    await fixture.sql(['ALTER TABLE access_state DROP COLUMN mirage_active']);
+    final refused = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect((refused as Err).failure, isA<DatabaseNotReady>());
+    expect(await mirageActive(), isNull);
+
+    await adaptInForeground();
+    final background = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect(background, isA<Ok>());
+    await (background as Ok<BackgroundWalletDescriptors, Failure>).value
+        .close();
+  });
 }
