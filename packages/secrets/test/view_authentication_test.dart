@@ -142,14 +142,14 @@ void _suite() {
     });
 
     test('a session on a view without a PIN setting one keeps the attempts '
-        'of the protected views', () async {
+        'of the protected views, and spends one', () async {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
       final views = await authenticate('111111');
       ok(await views.activate(const ViewId('all')));
       expect(await failedAttempts(), 2);
       ok(await inventory.setCredential('333333'));
-      expect(await failedAttempts(), 2);
+      expect(await failedAttempts(), 3);
     });
   });
 
@@ -193,41 +193,6 @@ void _suite() {
       expect((await authenticate('222222')).views.map((v) => v.name), [
         'All',
         'Bravo',
-      ]);
-    });
-
-    test('dissociating gives the view a new row, and a later rotation of '
-        'either leaves the other', () async {
-      authority.grant('b');
-      ok(await inventory.dissociateView());
-      ok(await inventory.setCredential('333333'));
-      await inventory.lock();
-      expect((await authenticate('111111')).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ]);
-      await inventory.lock();
-      expect((await authenticate('333333')).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-    });
-
-    test('rotating it moves every view that shares it, a dissociated view '
-        'keeps its own PIN', () async {
-      authority.grant('c');
-      ok(await inventory.dissociateView());
-      authority.grant('b');
-      ok(await inventory.setCredential('555555'));
-      await inventory.lock();
-      expect((await authenticate("555555")).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-      await inventory.lock();
-      expect((await authenticate("111111")).views.map((v) => v.name), [
-        'All',
-        'Charlie',
       ]);
     });
   });

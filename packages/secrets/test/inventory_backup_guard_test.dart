@@ -446,7 +446,7 @@ void main() {
       );
       addTearDown(store.close);
       await store.database.customStatement(
-        "CREATE TRIGGER fail_rotation BEFORE UPDATE ON credentials "
+        "CREATE TRIGGER fail_rotation BEFORE UPDATE ON views "
         "BEGIN SELECT RAISE(ABORT, 'rotation failed'); END",
       );
 

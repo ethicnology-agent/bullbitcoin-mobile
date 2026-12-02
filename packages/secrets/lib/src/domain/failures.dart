@@ -65,6 +65,15 @@ final class PinTooShortFailure extends SecretFailure {
   const PinTooShortFailure() : super('pin too short');
 }
 
+/// A PIN was proposed during the cooldown of failed attempts, which
+/// proposals share with unlocking. Nothing was changed and no attempt was
+/// spent; [remaining] is the wait before the next one.
+final class PinCooldownFailure extends SecretFailure {
+  final Duration remaining;
+
+  const PinCooldownFailure(this.remaining) : super('pin cooldown');
+}
+
 sealed class SecretFailure extends Failure {
   const SecretFailure([super.logMessage]);
 }

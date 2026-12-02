@@ -140,18 +140,7 @@ final class AccessRepository {
       final everyCredential = matched.length == credentialIds.length;
       final AccessStateRow next;
       if (!accepted) {
-        final attempts = state.failedAttempts.clamp(0, _maxEpoch) + 1;
-        final cooldown = _cooldownMilliseconds(attempts);
-        final until = cooldown == 0
-            ? null
-            : (DateTime.now().millisecondsSinceEpoch + cooldown).clamp(
-                -_maxEpoch,
-                _maxEpoch,
-              );
-        next = state.copyWith(
-          failedAttempts: attempts,
-          lockedUntil: Value(until),
-        );
+        next = _charged(state);
       } else if (everyCredential) {
         next = state.copyWith(
           failedAttempts: 0,
@@ -210,18 +199,25 @@ final class AccessRepository {
 
   /// Protects the view or replaces its PIN; with no PIN anywhere, protects
   /// every view. Either every write commits or none does, so a refusal keeps
-  /// the old verifier, counter and protection.
+  /// the old verifier and protection. Once a PIN exists, a new one is a
+  /// proposal: it spends one attempt of the shared budget (see [_propose]).
+  ///
+  /// [opened] names the views the session opened: a change of PIN moves only
+  /// those among the views that share the active view's credential.
   Future<Result<void, SecretFailure>> replaceCredential(
     String? next,
-    String view,
-  ) async {
+    String view, {
+    Set<String> opened = const {},
+  }) async {
     if (next != null && !_newPin.hasMatch(next)) {
       return const Err(PinTooShortFailure());
     }
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
-        refused = await _replace(next, view);
+        refused = next == null
+            ? await _remove(view)
+            : await _set(next, view, opened);
       }),
       orElse: StoreSecretFailure.new,
     );
@@ -229,70 +225,141 @@ final class AccessRepository {
     return refusal == null ? result : Err(refusal);
   }
 
-  Future<SecretFailure?> _replace(String? next, String viewId) async {
+  Future<SecretFailure?> _set(
+    String pin,
+    String viewId,
+    Set<String> opened,
+  ) async {
     final state = await _stateForUpdate();
     final view = await _view(viewId);
     final views = await _views();
-    if (next != null && views.every((row) => row.credentialId == null)) {
-      return _protectEveryView(next, state, views);
+    if (views.every((row) => row.credentialId == null)) {
+      return _protectEveryView(pin, state, views);
     }
-    final existing = await _credentialOf(view);
-    var credentialId = view.credentialId;
-    if (next != null) {
-      // D66 gates protection, not a change of PIN: a view that already has a
-      // verifier (a migrated one never proved its seeds) rotates it without
-      // adding a secret. Only no PIN -> PIN is judged.
-      if (existing == null) {
-        final refusal = await _guard.require(
-          await viewSecrets(_database, view.id),
-        );
-        if (refusal != null) return refusal;
-        credentialId = _newCredentialId();
+    final current = view.credentialId;
+    final targets = [
+      for (final row in views)
+        if (row.id == view.id ||
+            (current != null &&
+                row.credentialId == current &&
+                opened.contains(row.id)))
+          row,
+    ];
+    // D66 gates protection, not a change of PIN: a view that already has a
+    // verifier (a migrated one never proved its seeds) changes it without
+    // adding a secret. Only no PIN -> PIN is judged.
+    final unprotected = [
+      for (final row in targets)
+        if (row.credentialId == null) row.id,
+    ];
+    if (unprotected.isNotEmpty) {
+      final secrets = <Fingerprint>{
+        for (final id in unprotected) ...await viewSecrets(_database, id),
+      };
+      final refusal = await _guard.require(secrets);
+      if (refusal != null) return refusal;
+    }
+    return _propose(pin, state, {for (final row in targets) row.id});
+  }
+
+  /// A PIN proposed while a PIN exists: setting or changing one. Under the
+  /// same write lock as an unlock, it waits for the same cooldown, spends one
+  /// attempt whatever its outcome, and is compared with every credential, so
+  /// proposing PINs is never a cheaper way to guess one than unlocking.
+  ///
+  /// A proposal that matches an existing credential moves [views] to it
+  /// instead of writing a second row with the same PIN; otherwise [views] get
+  /// a new row. Either way it opens nothing: the views of the matched
+  /// credential open only at the next unlock with that PIN. A credential no
+  /// view uses any more is deleted.
+  Future<SecretFailure?> _propose(
+    String pin,
+    AccessStateRow stored,
+    Set<String> views,
+  ) async {
+    final state = _boundedLock(stored);
+    final blocked = _attempt(state, accepted: false);
+    if (blocked.remaining > Duration.zero) {
+      if (!identical(state, stored)) {
+        await _database.update(_database.accessState).replace(state);
       }
-      final target = credentialId;
-      if (target == null) throw const _InvalidAccessState();
-      final salt = AccessVerifier.newSalt();
-      final verifier = await AccessVerifier.derive(next, salt);
-      if (existing == null) {
-        // A first PIN is the view's own: a new row, never an id another view
-        // may already use.
-        await _database
-            .into(_database.credentials)
-            .insert(
-              CredentialsCompanion.insert(
-                id: target,
-                scheme: AccessVerifier.scheme,
-                salt: salt,
-                params: AccessVerifier.params,
-                verifier: verifier,
-              ),
-            );
-      } else {
-        // A rotation rewrites the row the view uses: every view that shares
-        // it follows, which the caller announces.
-        await (_database.update(
-          _database.credentials,
-        )..where((row) => row.id.equals(existing.id))).write(
-          CredentialsCompanion(
-            scheme: Value(AccessVerifier.scheme),
-            salt: Value(salt),
-            params: Value(AccessVerifier.params),
-            verifier: Value(verifier),
+      return PinCooldownFailure(blocked.remaining);
+    }
+    final charged = _charged(state);
+    await _database.update(_database.accessState).replace(charged);
+    final credentialIds = {for (final row in await _views()) ?row.credentialId};
+    String? matched;
+    for (final id in credentialIds) {
+      final credential = await _credentialRow(id);
+      final output = await AccessVerifier.derive(pin, credential.salt);
+      // Every credential is derived, matched or not.
+      if (AccessVerifier.equals(output, credential.verifier)) matched ??= id;
+      output.fillRange(0, output.length, 0);
+    }
+    final target = matched ?? await _insertCredential(pin);
+    await (_database.update(_database.views)..where((v) => v.id.isIn(views)))
+        .write(ViewsCompanion(credentialId: Value(target)));
+    for (final id in credentialIds) {
+      await _deleteCredentialIfUnused(id);
+    }
+    await _recordMirage(charged);
+    return null;
+  }
+
+  /// [state] after one more failed attempt, with the deadline it earns.
+  AccessStateRow _charged(AccessStateRow state) {
+    final attempts = state.failedAttempts.clamp(0, _maxEpoch) + 1;
+    final cooldown = _cooldownMilliseconds(attempts);
+    final until = cooldown == 0
+        ? null
+        : (DateTime.now().millisecondsSinceEpoch + cooldown).clamp(
+            -_maxEpoch,
+            _maxEpoch,
+          );
+    return state.copyWith(failedAttempts: attempts, lockedUntil: Value(until));
+  }
+
+  Future<String> _insertCredential(String pin) async {
+    final id = _newCredentialId();
+    final salt = AccessVerifier.newSalt();
+    final verifier = await AccessVerifier.derive(pin, salt);
+    await _database
+        .into(_database.credentials)
+        .insert(
+          CredentialsCompanion.insert(
+            id: id,
+            scheme: AccessVerifier.scheme,
+            salt: salt,
+            params: AccessVerifier.params,
+            verifier: verifier,
           ),
         );
-      }
-    }
-    final viewUpdate = _database.update(_database.views)
-      ..where((v) => v.id.equals(view.id));
-    await viewUpdate.write(
-      ViewsCompanion(credentialId: Value(next == null ? null : credentialId)),
-    );
-    if (existing != null && next == null) {
-      await _deleteCredentialIfUnused(existing.id);
-    }
+    return id;
+  }
+
+  /// Turns Mirage on, in the caller's transaction, once two views or more
+  /// are protected. Nothing turns it off.
+  Future<void> _recordMirage(AccessStateRow state) async {
+    if (state.mirageActive) return;
+    final protected = await (_database.select(
+      _database.views,
+    )..where((v) => v.credentialId.isNotNull())).get();
+    if (protected.length < 2) return;
+    await _database
+        .update(_database.accessState)
+        .replace(state.copyWith(mirageActive: true));
+  }
+
+  Future<SecretFailure?> _remove(String viewId) async {
+    final state = await _stateForUpdate();
+    final view = await _view(viewId);
+    final existing = await _credentialOf(view);
+    await (_database.update(_database.views)
+          ..where((v) => v.id.equals(view.id)))
+        .write(const ViewsCompanion(credentialId: Value(null)));
+    if (existing != null) await _deleteCredentialIfUnused(existing.id);
     // The counter belongs to the credentials. Another protected view's guesses
-    // are not this session's to forget: a session opened on a view with no PIN
-    // that sets one must not return that counter to zero.
+    // are not this session's to forget.
     final others = await _protectedViewsOtherThan(view.id);
     if (others == 0) {
       final reset = state.copyWith(
@@ -316,20 +383,7 @@ final class AccessRepository {
   ) async {
     final refusal = await _guard.require(await everyViewSecrets(_database));
     if (refusal != null) return refusal;
-    final id = _newCredentialId();
-    final salt = AccessVerifier.newSalt();
-    final verifier = await AccessVerifier.derive(pin, salt);
-    await _database
-        .into(_database.credentials)
-        .insert(
-          CredentialsCompanion.insert(
-            id: id,
-            scheme: AccessVerifier.scheme,
-            salt: salt,
-            params: AccessVerifier.params,
-            verifier: verifier,
-          ),
-        );
+    final id = await _insertCredential(pin);
     await _database
         .update(_database.views)
         .write(ViewsCompanion(credentialId: Value(id)));
@@ -342,37 +396,6 @@ final class AccessRepository {
     _remaining(next);
     return null;
   }
-
-  /// Gives [viewId] a credential of its own, with the same PIN, so a later
-  /// rotation of either no longer moves the other.
-  Future<Result<void, SecretFailure>> dissociate(String viewId) => boundary(
-    () => inventoryWriteTransaction(_database, () async {
-      await serializeInventoryWrites(_database);
-      final view = await _view(viewId);
-      final shared = await _credentialOf(view);
-      if (shared == null) return;
-      final users = await (_database.select(
-        _database.views,
-      )..where((v) => v.credentialId.equals(shared.id))).get();
-      if (users.length < 2) return;
-      final own = _newCredentialId();
-      await _database
-          .into(_database.credentials)
-          .insert(
-            CredentialsCompanion.insert(
-              id: own,
-              scheme: shared.scheme,
-              salt: shared.salt,
-              params: shared.params,
-              verifier: shared.verifier,
-            ),
-          );
-      await (_database.update(_database.views)
-            ..where((v) => v.id.equals(view.id)))
-          .write(ViewsCompanion(credentialId: Value(own)));
-    }),
-    orElse: StoreSecretFailure.new,
-  );
 
   static String _newCredentialId() {
     final random = math.Random.secure();

@@ -402,24 +402,26 @@ final class SecretsInventory implements WalletInventory {
   ///
   /// With no PIN anywhere, the first PIN protects every view at once, and its
   /// proof covers the secrets of every view.
+  ///
+  /// Once a PIN exists, the new PIN is a proposal: refused with
+  /// [PinCooldownFailure] during a cooldown, it otherwise spends one attempt
+  /// and is compared with every credential. It applies to the active view and
+  /// the opened views sharing its PIN, never to a view this session did not
+  /// open. A PIN another credential already has joins that credential, and
+  /// opens nothing until an unlock with it.
   @useResult
   Future<Result<void, SecretFailure>> setCredential(String candidate) async {
     final result = await _inSession(
-      (_, view) => _access.replaceCredential(candidate, view),
+      (_, view) => _access.replaceCredential(
+        candidate,
+        view,
+        opened: {for (final opened in _openedViews) opened.id.value},
+      ),
       preserveCommittedCommand: true,
     );
     if (result is Ok) await _refreshOpened();
     return result;
   }
-
-  /// Gives the active view a credential of its own with the PIN it already
-  /// has, so rotating or removing either no longer moves the other. No effect
-  /// on a view that does not share one.
-  @useResult
-  Future<Result<void, SecretFailure>> dissociateView() => _inSession(
-    (_, view) => _access.dissociate(view),
-    preserveCommittedCommand: true,
-  );
 
   /// Remove access protection from an authenticated foreground session.
   @useResult

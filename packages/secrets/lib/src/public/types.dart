@@ -27,6 +27,7 @@ export 'package:secrets/src/domain/domain.dart'
         VaultIdentityMismatchFailure,
         KeystoreLockedFailure,
         MnemonicRequiredFailure,
+        PinCooldownFailure,
         PinTooShortFailure,
         SecretFailure,
         SecretInfo,
