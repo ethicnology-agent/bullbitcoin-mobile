@@ -240,12 +240,18 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
             ),
             (final current, final historical) => current ?? historical,
           };
+          // The earned wait and decay anchor described the count before the
+          // import: cleared, the wait is derived again from the merged count
+          // and served in full, and decay starts from the next reading.
           next = next.copyWith(
             failedAttempts: math.max(
               state.failedAttempts,
               snapshot.failedAttempts,
             ),
             lockedUntil: Value(deadline),
+            cooldownMs: const Value(null),
+            cooldownBootMs: const Value(null),
+            decayBootMs: const Value(null),
           );
         }
       }
