@@ -17,7 +17,8 @@ import 'secrets_database.drift.dart';
 /// Access authority over every view. Comparison and rate limiting commit together.
 final class AccessRepository {
   static const _maxEpoch = 8640000000000000;
-  static const _attemptIncrementMs = 30000;
+  static const _attemptIncrementMs = 60000;
+  static const _maxCooldownMs = 3600000;
 
   final SecretsDatabase _database;
   final BackupGuard _guard;
@@ -457,8 +458,9 @@ final class AccessRepository {
     );
   }
 
+  /// One minute more per failure after the third, at most one hour.
   static int _cooldownMilliseconds(int attempts) =>
-      (attempts - 3).clamp(0, _maxEpoch ~/ _attemptIncrementMs) *
+      (attempts - 3).clamp(0, _maxCooldownMs ~/ _attemptIncrementMs) *
       _attemptIncrementMs;
 }
 

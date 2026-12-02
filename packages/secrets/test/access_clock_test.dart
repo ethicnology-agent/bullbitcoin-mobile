@@ -49,7 +49,7 @@ void main() {
     await lockFromTheFuture(attempts: 4);
     inventory = await open();
     final status = ok(await inventory.accessStatus());
-    expect(status.remaining, lessThanOrEqualTo(const Duration(seconds: 30)));
+    expect(status.remaining, lessThanOrEqualTo(const Duration(seconds: 60)));
     expect(status.remaining, greaterThan(Duration.zero));
   });
 
@@ -86,7 +86,7 @@ void main() {
     final until = ok(await inventory.accessStatus()).lockedUntil;
     expect(until, isNotNull);
     expect(
-      until?.isBefore(DateTime.now().add(const Duration(seconds: 31))),
+      until?.isBefore(DateTime.now().add(const Duration(seconds: 61))),
       isTrue,
     );
   });

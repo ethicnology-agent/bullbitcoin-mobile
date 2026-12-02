@@ -20,6 +20,7 @@ void main() {
     final attempt = (result as Ok).value;
     expect(attempt.failedAttempts, 4);
     expect(attempt.timeout, greaterThan(0));
-    expect(attempt.timeout, lessThanOrEqualTo(30));
+    expect(attempt.timeout, greaterThan(30));
+    expect(attempt.timeout, lessThanOrEqualTo(60));
   });
 }
