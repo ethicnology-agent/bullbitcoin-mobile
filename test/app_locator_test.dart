@@ -313,7 +313,9 @@ void main() {
     }
 
     test('PIN protection defers Silent Payments and swap watchers', () async {
-      final pin = DateTime.now().microsecondsSinceEpoch.toString();
+      final pin = (DateTime.now().microsecondsSinceEpoch % 100000000)
+          .toString()
+          .padLeft(8, '0');
       expect(await inventoryFixture.inventory.setCredential(pin), isA<Ok>());
       inventoryFixture.inventory.lock();
       await compose(startWatchers: true);

@@ -542,7 +542,9 @@ void main() {
   test(
     'reopening with an expired wall deadline still delays PIN comparison',
     () async {
-      final pin = DateTime.now().microsecondsSinceEpoch.toString();
+      final pin = (DateTime.now().microsecondsSinceEpoch % 100000000)
+          .toString()
+          .padLeft(8, '0');
       _value(await inventory.setCredential(pin));
       await inventory.close();
       final store = _value(
