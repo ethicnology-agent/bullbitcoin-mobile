@@ -14,7 +14,17 @@ final class _BootClock implements BootClock {
   @override
   String? bootId() => boot;
 
-  void advance(Duration by) => reading = (reading ?? Duration.zero) + by;
+  /// The time this process measured; it starts again with every process,
+  /// which the tests reopening the inventory stand for.
+  Duration process = Duration.zero;
+
+  @override
+  Duration processElapsed() => process;
+
+  void advance(Duration by) {
+    reading = (reading ?? Duration.zero) + by;
+    process += by;
+  }
 }
 
 /// A failure earns a wait that runs on the boot clock: it is owed once, in
@@ -161,7 +171,7 @@ void main() {
     ]);
     await relaunch();
     expect((await status()).remaining, const Duration(minutes: 1));
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    clock.process += const Duration(milliseconds: 1500);
     expect(
       (await status()).remaining,
       lessThan(const Duration(seconds: 59)),

@@ -38,7 +38,10 @@ final class AccessRepository {
   final SecretsDatabase _database;
   final BackupGuard _guard;
   final BootClock _clock;
-  final Stopwatch _cooldown = Stopwatch();
+
+  /// The process time at which this process first observed the wait its
+  /// state describes.
+  int _cooldownStart = 0;
   ({int? until, int? earned, int? anchor})? _cooldownState;
 
   @internal
@@ -798,13 +801,12 @@ final class AccessRepository {
     );
     if (snapshot != _cooldownState) {
       _cooldownState = snapshot;
-      _cooldown
-        ..reset()
-        ..start();
+      _cooldownStart = _clock.processElapsed().inMilliseconds;
     }
     // Only the time this process measured counts: the wall clock can be set
     // back or forward, so it never decides how much of the wait is left.
-    final monotonic = earned - _cooldown.elapsedMilliseconds;
+    final monotonic =
+        earned - (_clock.processElapsed().inMilliseconds - _cooldownStart);
     return Duration(milliseconds: monotonic.clamp(0, earned));
   }
 

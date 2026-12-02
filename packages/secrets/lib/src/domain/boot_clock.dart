@@ -10,4 +10,8 @@ abstract interface class BootClock {
   /// device restarts, or null when the platform cannot tell. A reading is
   /// compared with one from another boot only through this.
   String? bootId();
+
+  /// Monotonic time measured by this process, from an arbitrary start. It
+  /// only counts within the process: a new process starts it again.
+  Duration processElapsed();
 }

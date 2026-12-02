@@ -17,7 +17,17 @@ final class _BootClock implements BootClock {
   @override
   String? bootId() => boot;
 
-  void advance(Duration by) => reading = (reading ?? Duration.zero) + by;
+  /// The time this process measured; it starts again with every process,
+  /// which the tests reopening the inventory stand for.
+  Duration process = Duration.zero;
+
+  @override
+  Duration processElapsed() => process;
+
+  void advance(Duration by) {
+    reading = (reading ?? Duration.zero) + by;
+    process += by;
+  }
 }
 
 /// One failed attempt is forgotten per full hour of boot-clock time, sleep

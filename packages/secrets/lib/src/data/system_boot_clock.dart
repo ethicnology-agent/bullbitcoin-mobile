@@ -60,6 +60,11 @@ final class SystemBootClock implements BootClock {
   @override
   String? bootId() => _bootId;
 
+  @override
+  Duration processElapsed() => _process.elapsed;
+
+  static final Stopwatch _process = Stopwatch()..start();
+
   // A boot identifier does not change while the process runs.
   static final String? _bootId = _readBootId();
 
