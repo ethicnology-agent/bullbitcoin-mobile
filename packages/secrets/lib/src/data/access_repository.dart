@@ -79,7 +79,7 @@ final class AccessRepository {
   /// persisted only by an unlock or a proposal, under the write lock, so a
   /// concurrent writer never holds the unlock screen up.
   Future<Result<AccessAttempt, SecretFailure>> status() => boundary(
-    () async => _attempt(_decayed(await _state()), accepted: false),
+    () async => _attempt(_decayed(_captured(await _state())), accepted: false),
     orElse: FetchSecretFailure.new,
   );
 
@@ -621,12 +621,19 @@ final class AccessRepository {
   /// the write lock.
   Future<AccessStateRow> _decayedState() async {
     final stored = await _state();
-    final state = _settled(_decayed(stored));
+    final state = _settled(_decayed(_captured(stored)));
     if (!identical(state, stored)) {
       await _database.update(_database.accessState).replace(state);
     }
     return state;
   }
+
+  /// [state] with the wait its count earns recorded as its own duration, when
+  /// it was written before that duration existed, so that forgetting
+  /// failures afterwards cannot erase it.
+  AccessStateRow _captured(AccessStateRow state) => state.cooldownMs != null
+      ? state
+      : state.copyWith(cooldownMs: Value(_earned(state)));
 
   /// [state] with one failed attempt forgotten per full hour of boot-clock
   /// time since its anchor, the leftover part of an hour kept. After a reboot
