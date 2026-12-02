@@ -388,59 +388,71 @@ void main() {
     }
   });
 
-  test('a legacy cooldown reconciled over a cleared earned wait is owed in '
-      'full', () async {
-    await admitBeforeCatalog(OwnerOrigin.fresh);
-    final admission = await runtime();
-    try {
-      // The inventory recorded that no wait was owed, as after an unlock.
-      final opened = await InventoryStore.open(
-        destination,
-        admission,
-        existing: true,
-      );
-      final store = (opened as Ok<InventoryStore, DatabaseOpenFailure>).value;
-      await store.database.customStatement(
-        'UPDATE access_state SET cooldown_ms = 0, cooldown_boot_ms = NULL, '
-        'decay_boot_ms = 1',
-      );
-      await store.close();
-      final keychain = OwnerKeychain();
-      final pin = Random.secure().nextInt(100000000).toString().padLeft(8, '0');
-      _expectOk(await keychain.write(OwnerKey.pin, pin));
-      _expectOk(await keychain.write(OwnerKey.attempts, '5'));
-      _expectOk(
-        await keychain.write(
-          OwnerKey.lockedUntil,
-          DateTime.now()
-              .add(const Duration(minutes: 2))
-              .millisecondsSinceEpoch
-              .toString(),
-        ),
-      );
-      final inventory = (await SecretsInventory.open(
-        authority: SessionAuthority(),
-        file: destination,
-        admission: admission,
-      ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
-      final status = (await inventory.accessStatus()).fold(
-        (v) => v,
-        (_) => null,
-      );
-      expect(status?.failedAttempts, 5);
-      expect(
-        status?.remaining,
-        greaterThan(const Duration(seconds: 100)),
-        reason: 'the imported wait is neither dropped nor stale',
-      );
-      expect(
-        (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
-        isFalse,
-      );
-    } finally {
-      await admission.close();
-    }
-  });
+  // The wait is derived again from the merged count, whatever deadline the
+  // legacy keychain held: later, sooner or already past.
+  for (final (name, offset) in [
+    ('a later', const Duration(minutes: 2)),
+    ('a sooner', const Duration(seconds: 10)),
+    ('an expired', const Duration(hours: -1)),
+  ]) {
+    test('a legacy cooldown with $name deadline reconciled over a cleared '
+        'earned wait is owed in full for its count', () async {
+      await admitBeforeCatalog(OwnerOrigin.fresh);
+      final admission = await runtime();
+      try {
+        // The inventory recorded that no wait was owed, as after an unlock.
+        final opened = await InventoryStore.open(
+          destination,
+          admission,
+          existing: true,
+        );
+        final store = (opened as Ok<InventoryStore, DatabaseOpenFailure>).value;
+        await store.database.customStatement(
+          'UPDATE access_state SET cooldown_ms = 0, cooldown_boot_ms = NULL, '
+          'decay_boot_ms = 1',
+        );
+        await store.close();
+        final keychain = OwnerKeychain();
+        final pin = Random.secure()
+            .nextInt(100000000)
+            .toString()
+            .padLeft(8, '0');
+        _expectOk(await keychain.write(OwnerKey.pin, pin));
+        _expectOk(await keychain.write(OwnerKey.attempts, '5'));
+        _expectOk(
+          await keychain.write(
+            OwnerKey.lockedUntil,
+            DateTime.now().add(offset).millisecondsSinceEpoch.toString(),
+          ),
+        );
+        final inventory = (await SecretsInventory.open(
+          authority: SessionAuthority(),
+          file: destination,
+          admission: admission,
+        ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
+        final status = (await inventory.accessStatus()).fold(
+          (v) => v,
+          (_) => null,
+        );
+        expect(status?.failedAttempts, 5);
+        expect(
+          status?.remaining,
+          greaterThan(const Duration(seconds: 115)),
+          reason: 'five failures earn two minutes, whatever the deadline',
+        );
+        expect(
+          status?.remaining,
+          lessThanOrEqualTo(const Duration(minutes: 2)),
+        );
+        expect(
+          (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
+          isFalse,
+        );
+      } finally {
+        await admission.close();
+      }
+    });
+  }
 
   test('a native PIN survives a stale keychain on a fresh receipt', () async {
     await admitBeforeCatalog(OwnerOrigin.fresh);
