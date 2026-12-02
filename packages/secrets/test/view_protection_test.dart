@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
-    show BackupRequiredFailure, PinCooldownFailure, StoreSecretFailure;
+    show
+        BackupRequiredFailure,
+        PinCooldownFailure,
+        PinLimitFailure,
+        StoreSecretFailure;
+import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
 
 import 'attempt_counter_test.dart' show expectedSequence, missesUnlockMiss;
@@ -238,5 +243,83 @@ void _suite() {
       4,
       reason: 'every credential matching resets nothing either',
     );
+  });
+
+  group('the work of a guess does not tell how many PINs exist', () {
+    Future<void> layout(int credentials) async {
+      await fixture.protect('all', '111111', credential: 'x');
+      await fixture.protect(
+        'b',
+        credentials >= 2 ? '222222' : '111111',
+        credential: credentials >= 2 ? 'y' : 'x',
+      );
+      await fixture.protect(
+        'c',
+        credentials >= 3 ? '333333' : '111111',
+        credential: credentials >= 3 ? 'z' : 'x',
+      );
+      await inventory.close();
+      inventory = await open();
+      await inventory.lock();
+    }
+
+    Future<int> derivations(Future<void> Function() action) async {
+      final before = AccessVerifier.derivations;
+      await action();
+      return AccessVerifier.derivations - before;
+    }
+
+    for (final credentials in [1, 2, 3]) {
+      test('$credentials credential(s): every unlock and proposal derives '
+          'three verifiers', () async {
+        await layout(credentials);
+        expect(
+          await derivations(
+            () async => ok(await inventory.authenticate('000000')),
+          ),
+          3,
+        );
+        expect(
+          await derivations(
+            () async => ok(await inventory.authenticate('111111')),
+          ),
+          3,
+        );
+        authority.grant('all');
+        expect(
+          await derivations(
+            () async => ok(await inventory.setCredential('444444')),
+          ),
+          3,
+        );
+        await inventory.lock();
+        expect(ok(await inventory.authenticate('444444')).views, isNotNull);
+      });
+    }
+
+    test('at three PINs a new view needs a PIN already in use', () async {
+      await layout(3);
+      ok(await inventory.authenticate('111111'));
+      final refused = await present(inventory.openedViews).administration
+          .create(name: 'Work', protection: const ViewProtection.pin('444444'));
+      expect((refused as Err).failure, isA<PinLimitFailure>());
+      expect(await fixture.credentialRows(), 3);
+      expect(
+        present(inventory.openedViews).views.map((v) => v.name),
+        isNot(contains('Work')),
+      );
+      expect(
+        ok(await inventory.accessStatus()).failedAttempts,
+        1,
+        reason: 'the refused proposal was a guess',
+      );
+      ok(
+        await present(inventory.openedViews).administration.create(
+          name: 'Work',
+          protection: const ViewProtection.pin('333333'),
+        ),
+      );
+      expect(await fixture.credentialRows(), 3);
+    });
   });
 }

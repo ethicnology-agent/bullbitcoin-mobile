@@ -71,4 +71,12 @@ void main() {
     final unmatched = await cost('777777');
     expect(unmatched, matching);
   });
+
+  test('an unlock derives as much as with three PINs', () async {
+    await inventory.lock();
+    final before = AccessVerifier.derivations;
+    ok(await inventory.unlock('000000'));
+    ok(await inventory.unlock('123456'));
+    expect(AccessVerifier.derivations - before, 6);
+  });
 }
