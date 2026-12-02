@@ -20,6 +20,10 @@ final class AccessRepository {
   static const _attemptIncrementMs = 60000;
   static const _maxCooldownMs = 3600000;
 
+  /// What a PIN set or changed from now on must be: at least six ASCII
+  /// digits. Unlocking compares any entry, so an older shorter PIN still opens.
+  static final _newPin = RegExp(r'^[0-9]{6,}$');
+
   final SecretsDatabase _database;
   final BackupGuard _guard;
   final Stopwatch _cooldown = Stopwatch();
@@ -196,6 +200,9 @@ final class AccessRepository {
     String? next,
     String view,
   ) async {
+    if (next != null && !_newPin.hasMatch(next)) {
+      return const Err(PinTooShortFailure());
+    }
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {

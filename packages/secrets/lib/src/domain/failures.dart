@@ -58,6 +58,13 @@ final class ViewsUnsupportedFailure extends SecretFailure {
   const ViewsUnsupportedFailure() : super('views unsupported');
 }
 
+/// A PIN being set or changed needs at least six digits. A PIN set before
+/// this rule keeps opening the inventory; only a new one is judged. Nothing
+/// was changed.
+final class PinTooShortFailure extends SecretFailure {
+  const PinTooShortFailure() : super('pin too short');
+}
+
 sealed class SecretFailure extends Failure {
   const SecretFailure([super.logMessage]);
 }
