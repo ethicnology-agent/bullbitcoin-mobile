@@ -424,6 +424,7 @@ final class SecretsInventory implements WalletInventory {
   }
 
   /// Remove access protection from an authenticated foreground session.
+  /// Refused with [PinRemovalRefusedFailure] once Mirage is on.
   @useResult
   Future<Result<void, SecretFailure>> removeCredential() async {
     final result = await _inSession(

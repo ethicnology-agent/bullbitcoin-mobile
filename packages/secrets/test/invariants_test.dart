@@ -435,6 +435,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'StoreSecretFailure', 'TrashSecretFailure', 'KeystoreLockedFailure',
       'DatabaseKeyCorruptFailure', 'MnemonicRequiredFailure',
       'PinCooldownFailure',
+      'PinRemovalRefusedFailure',
       'PinTooShortFailure',
       'InvalidMnemonicFailure',
       'InvalidVaultFailure',

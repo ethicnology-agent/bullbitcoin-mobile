@@ -350,8 +350,11 @@ final class AccessRepository {
         .replace(state.copyWith(mirageActive: true));
   }
 
+  /// Removes the PIN of [viewId]. Refused for every view once Mirage is on,
+  /// so protection stays on every view; a PIN can still be changed.
   Future<SecretFailure?> _remove(String viewId) async {
     final state = await _stateForUpdate();
+    if (state.mirageActive) return const PinRemovalRefusedFailure();
     final view = await _view(viewId);
     final existing = await _credentialOf(view);
     await (_database.update(_database.views)
