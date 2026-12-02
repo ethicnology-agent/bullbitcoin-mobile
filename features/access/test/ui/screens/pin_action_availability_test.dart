@@ -35,8 +35,8 @@ void main() {
               isConfirming: scenario.busy,
               choosePinKeyboardNumbers: List.generate(10, (i) => i),
               confirmPinKeyboardNumbers: List.generate(10, (i) => i),
-              pinCode: eligible ? List.filled(4, '0').join() : '',
-              pinCodeConfirmation: eligible ? List.filled(4, '0').join() : '',
+              pinCode: eligible ? List.filled(6, '0').join() : '',
+              pinCodeConfirmation: eligible ? List.filled(6, '0').join() : '',
             );
             when(() => bloc.state).thenReturn(state);
             when(() => bloc.stream).thenAnswer((_) => const Stream.empty());

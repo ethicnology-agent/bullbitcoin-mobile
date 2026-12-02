@@ -22,7 +22,7 @@ class PinCodeSettingBloc
     required this._isPinCodeSetUsecase,
     required this._checkBackupUsecase,
     required Stream<bool> lockChanges,
-    int minPinCodeLength = 4,
+    int minPinCodeLength = 6,
     int maxPinCodeLength = 8,
   }) : super(
          PinCodeSettingState(

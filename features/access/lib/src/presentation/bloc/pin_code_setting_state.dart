@@ -16,7 +16,7 @@ enum PinCodeSettingStatus {
 sealed class PinCodeSettingState with _$PinCodeSettingState {
   const factory PinCodeSettingState({
     @Default(PinCodeSettingStatus.initializing) PinCodeSettingStatus status,
-    @Default(4) int minPinCodeLength,
+    @Default(6) int minPinCodeLength,
     @Default(8) int maxPinCodeLength,
     required List<int> choosePinKeyboardNumbers,
     required List<int> confirmPinKeyboardNumbers,
