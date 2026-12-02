@@ -20,6 +20,9 @@ final class AccessRepository {
   static const _attemptIncrementMs = 60000;
   static const _maxCooldownMs = 3600000;
 
+  /// Whether [pin] may be set or changed now: at least six ASCII digits.
+  static bool isNewPin(String pin) => _newPin.hasMatch(pin);
+
   /// What a PIN set or changed from now on must be: at least six ASCII
   /// digits. Unlocking compares any entry, so an older shorter PIN still opens.
   static final _newPin = RegExp(r'^[0-9]{6,}$');
@@ -305,6 +308,45 @@ final class AccessRepository {
     await _recordMirage(charged);
     return null;
   }
+
+  /// Whether a PIN may be proposed for a new view now, inside the caller's
+  /// write transaction: refused before the first PIN, and during a cooldown.
+  /// Checked before the view is written, so a refusal writes nothing.
+  @internal
+  Future<SecretFailure?> admitProposal() async {
+    if (!await _anyCredential()) return const FirstPinRequiredFailure();
+    final state = _boundedLock(await _state());
+    final blocked = _attempt(state, accepted: false);
+    if (blocked.remaining > Duration.zero) {
+      return PinCooldownFailure(blocked.remaining);
+    }
+    return null;
+  }
+
+  /// Gives the new view [viewId] the PIN [pin] as a proposal, inside the
+  /// caller's write transaction, after [admitProposal] admitted it.
+  @internal
+  Future<void> proposeForNewView(String pin, String viewId) async {
+    final refusal = await _propose(pin, await _state(), {viewId});
+    if (refusal != null) throw const _InvalidAccessState();
+  }
+
+  /// Gives the new view [viewId] the credential of [source], inside the
+  /// caller's write transaction. Returns whether it is protected.
+  @internal
+  Future<bool> inheritProtection(String viewId, String source) async {
+    final credential = (await _view(source)).credentialId;
+    if (credential == null) return false;
+    await (_database.update(_database.views)..where((v) => v.id.equals(viewId)))
+        .write(ViewsCompanion(credentialId: Value(credential)));
+    await _recordMirage(await _state());
+    return true;
+  }
+
+  /// Whether [view] has a PIN, for a decision taken under the write lock.
+  @internal
+  Future<bool> isViewProtected(String view) async =>
+      (await _view(view)).credentialId != null;
 
   /// [state] after one more failed attempt, with the deadline it earns.
   AccessStateRow _charged(AccessStateRow state) {

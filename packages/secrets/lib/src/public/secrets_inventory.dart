@@ -99,7 +99,11 @@ final class SecretsInventory implements WalletInventory {
 
   SecretsInventory._(this._store, this._access, this._guard, this._authority)
     : _wallets = InventoryRepository(_store.database),
-      _administration = ViewAdministrationRepository(_store.database, _guard),
+      _administration = ViewAdministrationRepository(
+        _store.database,
+        _guard,
+        _access,
+      ),
       _derivations = DerivationRepository(_store.database) {
     _authority.bindMemberships(_seedsOf);
   }

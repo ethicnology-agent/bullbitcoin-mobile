@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
 import '../domain/domain.dart';
+import 'access_repository.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
 import 'secrets_database.dart';
@@ -20,25 +21,39 @@ import 'view_format.dart' show multiViewSupported;
 final class ViewAdministrationRepository {
   final SecretsDatabase _database;
   final BackupGuard _guard;
+  final AccessRepository _access;
 
   @internal
-  const ViewAdministrationRepository(this._database, this._guard);
+  const ViewAdministrationRepository(this._database, this._guard, this._access);
 
-  /// Makes a view with no credential, holding the given members of [source].
-  /// Each member must already belong to [source]: the source view is the
-  /// authorized capability for what it shares.
+  /// Makes a view holding the given members of [source], protected as
+  /// [protection] says, in one transaction: the view, its members and its
+  /// PIN commit together or not at all. Each member must already belong to
+  /// [source]: the source view is the authorized capability for what it
+  /// shares.
+  ///
+  /// A protected new view needs a tested backup of the seeds it receives. A
+  /// PIN of its own is refused before the first PIN, and otherwise is a
+  /// proposal: it waits for the cooldown and spends one attempt. Two
+  /// protected views turn Mirage on.
   Future<Result<ViewSummary, SecretFailure>> create({
     required String source,
     required String name,
     required Set<Fingerprint> secrets,
     required Set<String> publicWallets,
+    ViewProtection protection = const ViewProtection.inherit(),
   }) async {
     // A build that supports one view never writes a second: the file would
     // then be unreadable to the next start of that same build.
     if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
+    if (protection case ProposedViewPin(:final pin)
+        when !AccessRepository.isNewPin(pin)) {
+      return const Err(PinTooShortFailure());
+    }
     SecretFailure? refused;
+    var protected = false;
     final id = _newId();
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
@@ -52,6 +67,18 @@ final class ViewAdministrationRepository {
           refused = secretNotInViewFailure;
           return false;
         }
+        switch (protection) {
+          case InheritedViewPin():
+            protected = await _access.isViewProtected(source);
+          case ProposedViewPin():
+            refused = await _access.admitProposal();
+            if (refused != null) return false;
+            protected = true;
+        }
+        if (protected) {
+          refused = await _guard.require(secrets);
+          if (refused != null) return false;
+        }
         await _database
             .into(_database.views)
             .insert(ViewsCompanion.insert(id: id, name: clean));
@@ -59,6 +86,12 @@ final class ViewAdministrationRepository {
           await _database
               .into(_database.viewMembers)
               .insert(ViewMembersCompanion.insert(viewId: id, member: member));
+        }
+        switch (protection) {
+          case InheritedViewPin():
+            await _access.inheritProtection(id, source);
+          case ProposedViewPin(:final pin):
+            await _access.proposeForNewView(pin, id);
         }
         return wanted.isNotEmpty;
       }, catalogueChanged: (changed) => changed),
@@ -69,7 +102,7 @@ final class ViewAdministrationRepository {
       (_) => ViewSummary(
         id: ViewId(id),
         name: clean,
-        isProtected: false,
+        isProtected: protected,
         backgroundEnabled: true,
       ),
     );

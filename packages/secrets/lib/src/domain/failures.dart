@@ -80,6 +80,12 @@ final class PinRemovalRefusedFailure extends SecretFailure {
   const PinRemovalRefusedFailure() : super('pin removal refused');
 }
 
+/// A view can have a PIN of its own only once the views in place have one:
+/// the first PIN protects every view. Nothing was written.
+final class FirstPinRequiredFailure extends SecretFailure {
+  const FirstPinRequiredFailure() : super('first pin required');
+}
+
 sealed class SecretFailure extends Failure {
   const SecretFailure([super.logMessage]);
 }

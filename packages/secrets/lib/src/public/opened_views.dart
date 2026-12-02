@@ -82,13 +82,22 @@ final class ViewAdministration {
 
   bool _opened(ViewId id) => _views.views.any((view) => view.id == id);
 
-  /// Makes a view with no PIN and puts it among the opened views. [secrets]
-  /// and [publicWallets] must belong to the view in use.
+  /// Makes a view and puts it among the opened views. [secrets] and
+  /// [publicWallets] must belong to the view in use.
+  ///
+  /// By default the view takes the PIN of the view in use, or none when the
+  /// installation has no PIN. [ViewProtection.pin] gives it a PIN of its own:
+  /// refused with [FirstPinRequiredFailure] before the first PIN, otherwise a
+  /// proposal that waits for the cooldown ([PinCooldownFailure]), spends one
+  /// attempt and shares the row of a credential with the same PIN without
+  /// opening that credential's views. A protected new view needs a tested
+  /// backup of the seeds it receives. Two protected views turn Mirage on.
   @useResult
   Future<Result<ViewSummary, SecretFailure>> create({
     required String name,
     Set<Fingerprint> secrets = const {},
     Set<String> publicWallets = const {},
+    ViewProtection protection = const ViewProtection.inherit(),
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
     final result = await _inventory._inSession(
@@ -97,6 +106,7 @@ final class ViewAdministration {
         name: name,
         secrets: secrets,
         publicWallets: publicWallets,
+        protection: protection,
       )).map((summary) => summary),
       preserveCommittedCommand: true,
       expect: _token,

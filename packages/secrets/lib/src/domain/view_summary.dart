@@ -35,3 +35,29 @@ final class ViewSummary {
     required this.backgroundEnabled,
   });
 }
+
+/// The PIN a new view takes.
+sealed class ViewProtection {
+  const ViewProtection();
+
+  /// The PIN of the view in use: the new view opens with it, or has no PIN
+  /// when the installation has none.
+  const factory ViewProtection.inherit() = InheritedViewPin;
+
+  /// A PIN of its own. Once a PIN exists it is a proposal, charged like a PIN
+  /// change; a PIN another view already has is shared with it.
+  const factory ViewProtection.pin(String pin) = ProposedViewPin;
+}
+
+final class InheritedViewPin extends ViewProtection {
+  const InheritedViewPin();
+}
+
+final class ProposedViewPin extends ViewProtection {
+  final String pin;
+
+  const ProposedViewPin(this.pin);
+
+  @override
+  String toString() => 'ProposedViewPin(<redacted>)';
+}

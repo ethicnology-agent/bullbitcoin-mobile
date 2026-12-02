@@ -45,9 +45,11 @@ void main() {
         "INSERT INTO view_members (view_id, member) "
         "VALUES ('all', 'secret:01234567'), ('b', 'secret:01234567')",
       );
+      final guard = BackupGuard(null, database);
       final repo = ViewAdministrationRepository(
         database,
-        BackupGuard(null, database),
+        guard,
+        AccessRepository(database, guard),
       );
       final secret = Fingerprint.tryParse('01234567');
       if (secret == null) throw StateError('Fixture fingerprint is invalid');

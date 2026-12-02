@@ -19,6 +19,7 @@ export 'package:secrets/src/domain/domain.dart'
         DatabaseKeyCorruptFailure,
         EncryptedVault,
         FetchSecretFailure,
+        FirstPinRequiredFailure,
         FingerprintMismatchFailure,
         InvalidMnemonicFailure,
         InvalidViewNameFailure,
