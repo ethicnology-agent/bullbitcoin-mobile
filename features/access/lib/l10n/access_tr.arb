@@ -38,10 +38,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "Güvenlik PIN",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PIN'ler eşleşmez",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -91,7 +87,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "PIN kodunuz kaydedilemedi. Lütfen tekrar deneyin.",
-  "pinCodeDeleteError": "PIN kodunuz silinemedi. Lütfen tekrar deneyin.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "{min} ile {max} arasında rakam girin",
   "appUnlockIncorrectPin": "Yanlış PIN. Lütfen tekrar deneyin."

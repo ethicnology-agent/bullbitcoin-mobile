@@ -38,10 +38,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "ลบรหัสผ่าน",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PINs ไม่จับคู่",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -91,7 +87,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "ไม่สามารถบันทึก PIN ของคุณได้ กรุณาลองใหม่อีกครั้ง",
-  "pinCodeDeleteError": "ไม่สามารถลบ PIN ของคุณได้ กรุณาลองใหม่อีกครั้ง",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "ป้อนตัวเลข {min} ถึง {max} หลัก",
   "appUnlockIncorrectPin": "PIN ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง"

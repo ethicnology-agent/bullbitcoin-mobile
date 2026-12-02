@@ -3,7 +3,6 @@ import 'package:access/src/domain/entities/unlock_attempt.dart';
 import 'package:access/src/domain/usecases/attempt_unlock_with_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_backup_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
-import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/get_latest_unlock_attempt_usecase.dart';
 import 'package:access/src/domain/usecases/is_pin_code_set_usecase.dart';
 import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
@@ -30,8 +29,6 @@ class _Latest extends Mock implements GetLatestUnlockAttemptUsecase {}
 class _Attempt extends Mock implements AttemptUnlockWithPinCodeUsecase {}
 
 class _Set extends Mock implements SetPinCodeUsecase {}
-
-class _Delete extends Mock implements DeletePinCodeUsecase {}
 
 class _IsSet extends Mock implements IsPinCodeSetUsecase {}
 
@@ -139,7 +136,6 @@ void main() {
       when(() => save.execute(any())).thenAnswer((_) async => const Ok(null));
       bloc = PinCodeSettingBloc(
         setPinCodeUsecase: save,
-        deletePinCodeUsecase: _Delete(),
         isPinCodeSetUsecase: isSet,
         checkBackupUsecase: _Backup(),
         lockChanges: const Stream.empty(),

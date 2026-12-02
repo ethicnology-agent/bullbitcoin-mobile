@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:primitives/primitives.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
-import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
+import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
 
 import 'support/inventory_fixture.dart';
@@ -38,7 +38,7 @@ Widget app(Widget child) => MaterialApp(
 
 class _DelayedPinCheck extends Mock implements CheckPinCodeExistsUsecase {}
 
-class _DelayedPinDelete extends Mock implements DeletePinCodeUsecase {}
+class _DelayedPinSave extends Mock implements SetPinCodeUsecase {}
 
 Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
   final clock = Stopwatch()..start();
@@ -105,21 +105,21 @@ void main() {
   });
 
   test(
-    'a committed PIN deletion does not emit after the session locks',
+    'a committed PIN change does not emit after the session locks',
     () async {
       expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
       final committed = Completer<void>();
       final release = Completer<void>();
-      final delete = _DelayedPinDelete();
-      when(() => delete.execute()).thenAnswer((_) async {
-        final result = await fixture.inventory.removeCredential();
-        expect(result, isA<Ok>());
+      final save = _DelayedPinSave();
+      when(() => save.execute(any())).thenAnswer((invocation) async {
+        final pin = invocation.positionalArguments.single as String;
+        expect(await fixture.inventory.setCredential(pin), isA<Ok>());
         committed.complete();
         await release.future;
         return const Ok(null);
       });
-      await services.unregister<DeletePinCodeUsecase>();
-      services.registerFactory<DeletePinCodeUsecase>(() => delete);
+      await services.unregister<SetPinCodeUsecase>();
+      services.registerFactory<SetPinCodeUsecase>(() => save);
       final bloc = services<PinCodeSettingBloc>();
       addTearDown(bloc.close);
       await bloc.stream.firstWhere(
@@ -129,13 +129,17 @@ void main() {
       final subscription = bloc.stream.listen(
         (state) => emitted.add(state.status),
       );
-      bloc.add(const PinCodeDelete());
+      bloc.add(
+        const PinCodeSettingPinCodeConfirmed(
+          pin: '654321',
+          confirmation: '654321',
+        ),
+      );
       await committed.future.timeout(const Duration(seconds: 5));
-      expect((await fixture.inventory.isProtected() as Ok).value, isFalse);
       await const Access().lock();
       release.complete();
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(emitted, isNot(contains(PinCodeSettingStatus.deleted)));
+      expect(emitted, isNot(contains(PinCodeSettingStatus.success)));
       await subscription.cancel();
     },
   );
@@ -193,7 +197,6 @@ void main() {
       (const AccessUnlockKeychainLockedFailure(), loc.appUnlockPinCheckError),
       (const AccessPinVerifyFailure(), loc.appUnlockPinVerifyError),
       (const AccessPinSaveFailure(), loc.pinCodeSaveError),
-      (const AccessPinDeleteFailure(), loc.pinCodeDeleteError),
       (const AccessPinNotSetFailure(), loc.pinCodeNotSetError),
       (
         const AccessPinSettingsKeychainLockedFailure(),

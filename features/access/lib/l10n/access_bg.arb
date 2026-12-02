@@ -39,10 +39,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "Премахване на PIN за сигурност",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PIN-овете не съвпадат",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -88,7 +84,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "Неуспешно запазване на вашия ПИН. Моля, опитайте отново.",
-  "pinCodeDeleteError": "Неуспешно изтриване на вашия ПИН. Моля, опитайте отново.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Въведете от {min} до {max} цифри",
   "appUnlockIncorrectPin": "Грешен PIN. Моля, опитайте отново."

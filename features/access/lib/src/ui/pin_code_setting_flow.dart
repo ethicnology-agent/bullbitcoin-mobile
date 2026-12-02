@@ -37,9 +37,6 @@ class PinCodeSettingFlow extends StatelessWidget {
                 );
               }
               context.pop();
-            case PinCodeSettingStatus.deleted:
-              log.info('Pin Code Deleted');
-              context.pop();
             case PinCodeSettingStatus.backupRequired:
               // The settings screen explains the requirement in place and
               // offers the backup; redirecting here left Create PIN dead on
@@ -91,7 +88,6 @@ class PinCodeSettingFlow extends StatelessWidget {
                         confirmation: confirmation,
                       );
                     case PinCodeSettingStatus.success:
-                    case PinCodeSettingStatus.deleted:
                     case PinCodeSettingStatus.failure:
                       return _PinSettingProgress(
                         title: context.loc.pinCodeProcessing,

@@ -38,10 +38,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "নিরাপত্তা PIN সরান",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PIN মেলে না",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -91,7 +87,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "আপনার পিন সেভ করা যায়নি। আবার চেষ্টা করুন।",
-  "pinCodeDeleteError": "আপনার পিন মুছে ফেলা যায়নি। আবার চেষ্টা করুন।",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "{min} থেকে {max}টি সংখ্যা লিখুন",
   "appUnlockIncorrectPin": "ভুল পিন। অনুগ্রহ করে পুনরায় চেষ্টা করুন।"

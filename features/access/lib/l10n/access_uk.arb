@@ -9,7 +9,6 @@
   "pinCodeManageTitle": "Управління безпекою PIN",
   "pinCodeChangeButton": "Зміна PIN",
   "pinCodeCreateButton": "Створення PIN",
-  "pinCodeRemoveButton": "Видалення безпеки PIN",
   "pinCodeContinue": "Продовжити",
   "pinCodeConfirm": "Підтвердження",
   "pinCodeLoading": "Завантаження",
@@ -25,7 +24,6 @@
   "appUnlockEnterPinMessage": "Введіть код шпильки для розблокування",
   "backupSettingsStartBackup": "Початок резервного копіювання",
   "pinCodeSaveError": "Не вдалося зберегти ваш PIN. Будь ласка, спробуйте ще раз.",
-  "pinCodeDeleteError": "Не вдалося видалити ваш PIN. Будь ласка, спробуйте ще раз.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Введіть від {min} до {max} цифр",
   "appUnlockIncorrectPin": "Некоректний ПІН. Будь ласка, спробуйте знову."

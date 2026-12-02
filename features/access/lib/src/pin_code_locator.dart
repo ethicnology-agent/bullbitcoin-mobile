@@ -1,5 +1,4 @@
 import 'package:access/src/domain/access_inventory.dart';
-import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/is_pin_code_set_usecase.dart';
 import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
@@ -13,9 +12,6 @@ class PinCodeLocator {
       () => SetPinCodeUsecase(inventory: locator<AccessInventory>()),
     );
 
-    locator.registerFactory<DeletePinCodeUsecase>(
-      () => DeletePinCodeUsecase(inventory: locator<AccessInventory>()),
-    );
     locator.registerFactory<IsPinCodeSetUsecase>(
       () => IsPinCodeSetUsecase(inventory: locator<AccessInventory>()),
     );
@@ -25,7 +21,6 @@ class PinCodeLocator {
       () => PinCodeSettingBloc(
         isPinCodeSetUsecase: locator<IsPinCodeSetUsecase>(),
         setPinCodeUsecase: locator<SetPinCodeUsecase>(),
-        deletePinCodeUsecase: locator<DeletePinCodeUsecase>(),
         checkBackupUsecase: CheckPinBackupUsecase(
           inventory: locator<AccessInventory>(),
         ),

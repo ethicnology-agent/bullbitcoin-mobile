@@ -53,6 +53,14 @@ class PinSettingsScreen extends StatelessWidget {
                         color: context.bull.textMuted,
                       ),
                     ),
+                    const Gap(16),
+                    // Shown on every installation, whatever its views.
+                    Text(
+                      context.loc.pinCodeRemovalExplanation,
+                      style: context.bullType.body.copyWith(
+                        color: context.bull.textMuted,
+                      ),
+                    ),
                     if (backupRequired) ...[
                       const Gap(24),
                       BullInfoCard(
@@ -86,12 +94,6 @@ class PinSettingsScreen extends StatelessWidget {
                         ? null
                         : () => bloc.add(const PinCodeCreate()),
                   ),
-                  const Gap(16),
-                  if (isPinCodeSet)
-                    BullButton.primary(
-                      label: context.loc.pinCodeRemoveButton,
-                      onPressed: () => bloc.add(const PinCodeDelete()),
-                    ),
                   const Gap(24),
                 ],
               ),

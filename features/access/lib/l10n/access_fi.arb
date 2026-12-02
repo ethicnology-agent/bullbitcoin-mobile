@@ -9,7 +9,6 @@
   "pinCodeManageTitle": "PIN-koodi",
   "pinCodeChangeButton": "Vaihda PIN",
   "pinCodeCreateButton": "Luo PIN",
-  "pinCodeRemoveButton": "Poista PIN",
   "pinCodeContinue": "Jatka",
   "pinCodeConfirm": "Vahvista",
   "pinCodeLoading": "Ladataan",
@@ -25,7 +24,6 @@
   "appUnlockPinVerifyError": "PIN-koodisi tarkistaminen epäonnistui. Yritä uudelleen.",
   "backupSettingsStartBackup": "Aloita varmuuskopiointi",
   "pinCodeSaveError": "PIN-koodia ei voitu tallentaa. Yritä uudelleen.",
-  "pinCodeDeleteError": "PIN-koodia ei voitu poistaa. Yritä uudelleen.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Syötä {min}–{max} numeroa",
   "appUnlockIncorrectPin": "Väärä PIN-koodi. Yritä uudelleen."

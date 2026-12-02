@@ -28,9 +28,5 @@ void main() {
       const AccessPinCooldownFailure(42).toTranslated(context),
       loc.appUnlockTryAgainIn(42),
     );
-    expect(
-      const AccessPinRemovalRefusedFailure().toTranslated(context),
-      loc.pinCodeRemovalRefused,
-    );
   });
 }

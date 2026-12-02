@@ -38,10 +38,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "Remove Security PIN",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PINS لا تطابق",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -91,7 +87,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "تعذر حفظ رمز PIN الخاص بك. يرجى المحاولة مرة أخرى.",
-  "pinCodeDeleteError": "تعذر حذف رمز PIN الخاص بك. يرجى المحاولة مرة أخرى.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "أدخل من {min} إلى {max} أرقام",
   "appUnlockIncorrectPin": "PIN غير صحيح. أرجوك حاول مرة أخرى."

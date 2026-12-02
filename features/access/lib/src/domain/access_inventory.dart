@@ -59,14 +59,6 @@ final class AccessInventory {
     _ => const AccessPinSaveFailure(),
   };
 
-  Future<Result<void, AccessFailure>> removeCredential() async =>
-      (await _inventory.removeCredential()).mapErr(
-        (failure) => switch (failure) {
-          PinRemovalRefusedFailure() => const AccessPinRemovalRefusedFailure(),
-          _ => const AccessPinDeleteFailure(),
-        },
-      );
-
   Future<Result<UnlockAttempt, AccessFailure>> status() async =>
       (await _inventory.accessStatus())
           .map(_convert)

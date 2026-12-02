@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:primitives/primitives.dart';
 import 'package:access/src/domain/access_failure.dart';
-import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/is_pin_code_set_usecase.dart';
 import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_backup_usecase.dart';
@@ -18,7 +17,6 @@ class PinCodeSettingBloc
     extends Bloc<PinCodeSettingEvent, PinCodeSettingState> {
   PinCodeSettingBloc({
     required this._setPinCodeUsecase,
-    required this._deletePinCodeUsecase,
     required this._isPinCodeSetUsecase,
     required this._checkBackupUsecase,
     required Stream<bool> lockChanges,
@@ -41,7 +39,6 @@ class PinCodeSettingBloc
     on<PinCodeSettingPinCodeChosen>(_onPinCodeChosen);
     on<PinCodeSettingPinCodeConfirmed>(_onConfirmed);
     on<PinCodeCreate>(_onCreatePin);
-    on<PinCodeDelete>(_onDeletePin);
 
     add(const PinCodeSettingInitialized());
   }
@@ -80,7 +77,6 @@ class PinCodeSettingBloc
   }
 
   final SetPinCodeUsecase _setPinCodeUsecase;
-  final DeletePinCodeUsecase _deletePinCodeUsecase;
   final IsPinCodeSetUsecase _isPinCodeSetUsecase;
   final CheckPinBackupUsecase _checkBackupUsecase;
   late final StreamSubscription<bool> _lockSubscription;
@@ -139,31 +135,6 @@ class PinCodeSettingBloc
           failure: failure,
         ),
       };
-
-  Future<void> _onDeletePin(
-    PinCodeDelete event,
-    Emitter<PinCodeSettingState> emit,
-  ) async {
-    final revocations = _revocations;
-    final result = await _deletePinCodeUsecase.execute();
-    if (revocations != _revocations) return;
-    switch (result) {
-      case Ok():
-        emit(
-          state.copyWith(
-            status: PinCodeSettingStatus.deleted,
-            isPinCodeSet: false,
-          ),
-        );
-      case Err(:final failure):
-        emit(
-          state.copyWith(
-            status: PinCodeSettingStatus.failure,
-            failure: failure,
-          ),
-        );
-    }
-  }
 
   Future<void> _onPinCodeChosen(
     PinCodeSettingPinCodeChosen event,

@@ -11,7 +11,6 @@
   "pinCodeContinue": "Продолжить",
   "pinCodeCreateDescription": "Ваш PIN защищает доступ к вашему кошельку и настройкам. Не забывай об этом.",
   "pinCodeConfirmTitle": "Подтвердить новый значок",
-  "pinCodeRemoveButton": "Удалить PIN",
   "pinCodeMismatchError": "PIN не совпадает",
   "oopsSomethingWentWrong": "Упс! Что-то не так",
   "pinCodeChangeButton": "Изменение PIN",
@@ -25,7 +24,6 @@
   "pinCodeConfirm": "Подтверждение",
   "pinCodeLoading": "Загрузка",
   "pinCodeSaveError": "Не удалось сохранить PIN. Пожалуйста, попробуйте ещё раз.",
-  "pinCodeDeleteError": "Не удалось удалить PIN. Пожалуйста, попробуйте ещё раз.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Введите от {min} до {max} цифр",
   "appUnlockIncorrectPin": "Неправильный PIN. Попробуй еще раз."

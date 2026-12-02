@@ -32,10 +32,6 @@
   "@pinCodeCreateButton": {
     "description": "Button label to create a new PIN"
   },
-  "pinCodeRemoveButton": "Odebrat bezpečnostní PIN",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeContinue": "Pokračovat",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -91,7 +87,6 @@
     "description": "Title of the app unlock screen"
   },
   "pinCodeSaveError": "PIN nelze uložit. Zkuste to prosím znovu.",
-  "pinCodeDeleteError": "PIN nelze smazat. Zkuste to prosím znovu.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Zadejte {min} až {max} číslic",
   "appUnlockIncorrectPin": "Nesprávné PIN. Prosím, zkuste to znovu."

@@ -9,7 +9,6 @@ enum PinCodeSettingStatus {
   confirm,
   success,
   failure,
-  deleted,
 }
 
 /// What the PIN setting screens show. The PIN and its confirmation being

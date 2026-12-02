@@ -36,10 +36,6 @@
   "@pinCodeCreateButton": {
     "description": "Button label to create a new PIN"
   },
-  "pinCodeRemoveButton": "Remove Security PIN",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeContinue": "Continue",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -84,10 +80,6 @@
   "pinCodeSaveError": "Could not save your PIN. Please try again.",
   "@pinCodeSaveError": {
     "description": "Error shown when the PIN code cannot be saved"
-  },
-  "pinCodeDeleteError": "Could not delete your PIN. Please try again.",
-  "@pinCodeDeleteError": {
-    "description": "Error shown when the PIN code cannot be deleted"
   },
   "pinCodeNotSetError": "No PIN code has been set.",
   "@pinCodeNotSetError": {
@@ -158,12 +150,12 @@
   "@pinCodeTooShortError": {
     "description": "Error shown when a new PIN has fewer than six digits"
   },
-  "pinCodeRemovalRefused": "The PIN cannot be removed on this installation. You can still change it.",
-  "@pinCodeRemovalRefused": {
-    "description": "Error shown when PIN removal is refused because protection must stay on every view"
-  },
   "appUnlockIncorrectPin": "Incorrect PIN. Please try again.",
   "@appUnlockIncorrectPin": {
     "description": "Error shown when the entered PIN is wrong; it never tells how many attempts were spent"
+  },
+  "pinCodeRemovalExplanation": "A PIN can be changed but not removed. Removing it would have to unlock everything on this phone, including anything protected by another PIN, so the app never offers it. To stop using a PIN, reinstall the app and restore your wallets from your backup.",
+  "@pinCodeRemovalExplanation": {
+    "description": "Shown on the Security PIN screen in place of a remove option, on every installation"
   }
 }

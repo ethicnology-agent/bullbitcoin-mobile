@@ -38,10 +38,6 @@
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
   },
-  "pinCodeRemoveButton": "보안 PIN 제거",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeMismatchError": "PIN는 일치하지 않습니다",
   "@pinCodeMismatchError": {
     "description": "Error message when PIN confirmation doesn't match"
@@ -91,7 +87,6 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "PIN을 저장할 수 없습니다. 다시 시도해 주세요.",
-  "pinCodeDeleteError": "PIN을 삭제할 수 없습니다. 다시 시도해 주세요.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "{min}~{max}자리 숫자를 입력하세요",
   "appUnlockIncorrectPin": "잘못된 PIN. 다시 시도하십시오."

@@ -39,7 +39,3 @@ class PinCodeSettingPinCodeConfirmed extends PinCodeSettingEvent {
 class PinCodeCreate extends PinCodeSettingEvent {
   const PinCodeCreate();
 }
-
-class PinCodeDelete extends PinCodeSettingEvent {
-  const PinCodeDelete();
-}

@@ -36,10 +36,6 @@
   "@pinCodeCreateButton": {
     "description": "Button label to create a new PIN"
   },
-  "pinCodeRemoveButton": "Security PIN hatao",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeContinue": "Aage Badho",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -91,7 +87,6 @@
     "description": "Warning shown when user tries to set a PIN without having tested their wallet backup"
   },
   "pinCodeSaveError": "Aapka PIN save nahi ho saka. Kripya dobara koshish karein.",
-  "pinCodeDeleteError": "Aapka PIN delete nahi ho saka. Kripya dobara koshish karein.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "{min} se {max} ank daalein",
   "appUnlockIncorrectPin": "PIN galat hai. Phir try karo."

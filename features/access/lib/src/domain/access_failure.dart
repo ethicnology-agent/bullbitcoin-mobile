@@ -40,10 +40,6 @@ final class AccessPinSaveFailure extends AccessFailure {
   const AccessPinSaveFailure();
 }
 
-final class AccessPinDeleteFailure extends AccessFailure {
-  const AccessPinDeleteFailure();
-}
-
 final class AccessPinNotSetFailure extends AccessFailure {
   const AccessPinNotSetFailure();
 }
@@ -68,10 +64,4 @@ final class AccessPinCooldownFailure extends AccessFailure {
   final int seconds;
 
   const AccessPinCooldownFailure(this.seconds);
-}
-
-/// This installation keeps a PIN on every view: the PIN can be changed, not
-/// removed.
-final class AccessPinRemovalRefusedFailure extends AccessFailure {
-  const AccessPinRemovalRefusedFailure();
 }

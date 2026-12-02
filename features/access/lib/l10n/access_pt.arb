@@ -11,7 +11,6 @@
   "pinCodeContinue": "Continue",
   "pinCodeCreateDescription": "Seu PIN protege o acesso à sua carteira e configurações. Mantenha-o memorável.",
   "pinCodeConfirmTitle": "Confirme o novo pino",
-  "pinCodeRemoveButton": "Remover PIN de Segurança",
   "pinCodeMismatchError": "PINs não correspondem",
   "oopsSomethingWentWrong": "Oops! Algo correu mal",
   "pinCodeChangeButton": "Mudar PIN",
@@ -25,7 +24,6 @@
   "pinCodeConfirm": "Confirmação",
   "pinCodeLoading": "A carregar",
   "pinCodeSaveError": "Não foi possível guardar o seu PIN. Por favor, tente novamente.",
-  "pinCodeDeleteError": "Não foi possível eliminar o seu PIN. Por favor, tente novamente.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "Introduza {min} a {max} dígitos",
   "appUnlockIncorrectPin": "PIN incorreto. Por favor, tente novamente."

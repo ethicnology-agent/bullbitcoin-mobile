@@ -10,7 +10,6 @@
   "pinCodeManageTitle": "আপোনাৰ নিৰাপত্তা PIN পৰিচালনা কৰক",
   "pinCodeChangeButton": "PIN সলনি কৰক",
   "pinCodeCreateButton": "PIN তৈয়াৰ কৰক",
-  "pinCodeRemoveButton": "নিৰাপত্তা PIN আঁতৰাওক",
   "pinCodeContinue": "অব্যাহত ৰাখক",
   "pinCodeConfirm": "নিশ্চিত কৰক",
   "pinCodeLoading": "লোড হৈ আছে",
@@ -40,7 +39,6 @@
     "description": "Button text to start new backup process"
   },
   "pinCodeSaveError": "আপোনাৰ PIN সংৰক্ষণ কৰিব পৰা নগ'ল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।",
-  "pinCodeDeleteError": "আপোনাৰ PIN মচিব পৰা নগ'ল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।",
   "pinCodeNotSetError": "No PIN code has been set.",
   "pinCodeLengthHint": "{min}ৰ পৰা {max}টা অংক লিখক",
   "appUnlockIncorrectPin": "ভুল PIN। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।"
