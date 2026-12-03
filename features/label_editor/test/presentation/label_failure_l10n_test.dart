@@ -83,14 +83,14 @@ void main() {
       expect(messages, hasLength(4));
     });
 
-    testWidgets('freezes that were not applied are a visible failure, never '
-        'a silent success', (tester) async {
+    testWidgets('freezes that were not applied say so, distinctly from the '
+        'catch-all', (tester) async {
       expect(
         await _translate(
           tester,
           const LabelsFreezesNotAppliedFailure(labelsStored: 3),
         ),
-        await _translate(tester, const LabelUnexpectedFailure()),
+        'Labels were imported, but frozen coins could not be applied.',
       );
     });
 
