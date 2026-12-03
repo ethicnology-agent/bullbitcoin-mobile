@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:preferences/preferences.dart';
@@ -592,6 +593,32 @@ void main() {
       expect(unknownData.readAsStringSync(), 'unknown');
       expect(unknownMarker.readAsBytesSync(), [0xff]);
     });
+
+    test(
+      'restores the older backup past a BOM-prefixed owner marker',
+      () async {
+        final older = backupDirOf(1)..createSync();
+        File('${older.path}/account.sqlite').writeAsStringSync('older');
+        File('${older.path}/.owner').writeAsStringSync(_owner.hex);
+        final newer = backupDirOf(2)..createSync();
+        final newerData = File('${newer.path}/account.sqlite')
+          ..writeAsStringSync('newer');
+        final markerBytes = [0xef, 0xbb, 0xbf, ...utf8.encode(_owner.hex)];
+        final newerMarker = File('${newer.path}/.owner')
+          ..writeAsBytesSync(markerBytes);
+
+        final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+        expect((adopted as Ok<bool, SilentFailure>).value, isTrue);
+        expect(
+          File('${accountDirOf().path}/account.sqlite').readAsStringSync(),
+          'older',
+        );
+        expect(older.existsSync(), isFalse);
+        expect(newerData.readAsStringSync(), 'newer');
+        expect(newerMarker.readAsBytesSync(), markerBytes);
+      },
+    );
 
     test('never reopens a backup without a recorded owner', () async {
       final backup = backupDirOf(1)..createSync();
