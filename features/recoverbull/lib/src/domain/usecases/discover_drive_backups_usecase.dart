@@ -2,6 +2,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:primitives/primitives.dart';
 
 import '../recoverbull_failure.dart';
+import '../recoverbull_view_scope.dart';
 import '../repositories/attempt_monitoring_repository.dart';
 import '../repositories/backup_metadata_repository.dart';
 import '../repositories/google_drive_repository.dart';
@@ -14,15 +15,27 @@ final class DiscoverDriveBackupsUsecase {
   final VaultRepository _vaults;
   final BackupMetadataRepository _metadata;
   final AttemptMonitoringRepository _monitoring;
+  final RecoverBullViewScope _view;
 
   const DiscoverDriveBackupsUsecase(
     this._drive,
     this._vaults,
     this._metadata,
     this._monitoring,
+    this._view,
   );
 
   Future<Result<void, RecoverBullFailure>> execute() async {
+    // A discovered vault names no seed, so another view's vault could not be
+    // told apart from this one's: discovery runs only when the active view
+    // holds every backup. Vaults created, tested or restored stay monitored.
+    switch (await _view.holdsWholeInstallation()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return const Ok(null);
+      case Ok(value: true):
+    }
     switch (await _metadata.settings()) {
       case Err(:final failure):
         return Err(failure);

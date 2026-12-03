@@ -33,6 +33,7 @@ import 'package:bull_ui/bull_ui.dart' show BullButton;
 import 'package:bull_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 const _filtered = 'Connection appears filtered';
 const _censored =
@@ -54,8 +55,16 @@ void main() {
     final metadata = _Metadata();
     final monitoring = _Monitoring();
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), _Wallets()),
-      RestoreVaultUsecase(_Vaults(), _Wallets()),
+      TestVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
+      RestoreVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
       null,
       null,
     );
@@ -68,17 +77,34 @@ void main() {
         ),
         (
           pick: PickVaultUsecase(_Files()),
-          list: ListDriveVaultsUsecase(_Drive()),
-          select: ReadDriveVaultUsecase(_Drive()),
-          delete: DeleteDriveVaultUsecase(_Drive()),
-          export: ExportDriveVaultUsecase(_Files(), _Drive()),
+          list: ListDriveVaultsUsecase(
+            _Drive(),
+            const WholeInstallationViewScope(),
+          ),
+          select: ReadDriveVaultUsecase(
+            _Drive(),
+            const WholeInstallationViewScope(),
+          ),
+          delete: DeleteDriveVaultUsecase(
+            _Drive(),
+            const WholeInstallationViewScope(),
+          ),
+          export: ExportDriveVaultUsecase(
+            _Files(),
+            _Drive(),
+            const WholeInstallationViewScope(),
+          ),
         ),
         ManageVaultSessionUsecase(
           metadata,
           OpenKeyServerUsecase(metadata, sessions),
           fetch,
           CreateAndStoreVaultUsecase(
-            CreateVaultUsecase(_Vaults(), _Wallets()),
+            CreateVaultUsecase(
+              _Vaults(),
+              _Wallets(),
+              const WholeInstallationViewScope(),
+            ),
             SaveVaultUsecase(_Files(), _Drive()),
             metadata,
             monitoring,

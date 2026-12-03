@@ -6,6 +6,7 @@ import 'package:bull_recoverbull/src/domain/usecases/complete_vault_usecase.dart
 import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 void main() {
   final server = Uri.parse('http://backup.onion');
@@ -48,8 +49,12 @@ void main() {
       final vaults = _Vaults();
       final wallets = _Wallets();
       final complete = CompleteVaultUsecase(
-        TestVaultUsecase(vaults, wallets),
-        RestoreVaultUsecase(vaults, wallets),
+        TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
+        RestoreVaultUsecase(
+          vaults,
+          wallets,
+          const WholeInstallationViewScope(),
+        ),
         _Metadata(entry.value),
         _Monitoring(),
       );
@@ -75,8 +80,8 @@ void main() {
     final vaults = _Vaults();
     final wallets = _Wallets();
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(vaults, wallets),
-      RestoreVaultUsecase(vaults, wallets),
+      TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
+      RestoreVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
       _Metadata(captured),
       _Monitoring(),
     );

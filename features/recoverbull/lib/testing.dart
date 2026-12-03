@@ -11,6 +11,7 @@ import 'src/data/database/recoverbull_cutover.dart';
 import 'src/data/database/recoverbull_database.dart';
 import 'src/data/database/recoverbull_storage.dart';
 import 'src/data/key_server_repository_impl.dart';
+import 'src/data/whole_installation_view_scope.dart';
 import 'src/domain/entities/encrypted_vault.dart';
 import 'src/domain/recoverbull_environment_port.dart';
 import 'src/domain/recoverbull_failure.dart';
@@ -38,6 +39,7 @@ Future<RecoverBullRuntime> openRecoverBullRuntimeForTesting({
   secrets: secrets,
   inventory: inventory,
   wallets: wallets,
+  view: const WholeInstallationViewScope(),
   environment: environment,
   permission: permission,
   routes: routes,

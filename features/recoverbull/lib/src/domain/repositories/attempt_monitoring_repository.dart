@@ -8,7 +8,7 @@ import '../entities/encrypted_vault.dart';
 import '../recoverbull_failure.dart';
 
 abstract interface class AttemptMonitoringRepository {
-  Stream<Result<BackupMonitoring, RecoverBullFailure>> watchStatus();
+  Stream<Result<AttributedBackupMonitoring, RecoverBullFailure>> watchStatus();
 
   @useResult
   Future<Result<void, RecoverBullFailure>> register(
@@ -35,7 +35,7 @@ abstract interface class AttemptMonitoringRepository {
     AttemptSnapshot? snapshot,
   );
   @useResult
-  Future<Result<BackupMonitoring, RecoverBullFailure>> status();
+  Future<Result<AttributedBackupMonitoring, RecoverBullFailure>> status();
   @useResult
   Future<Result<void, RecoverBullFailure>> acknowledge(int acknowledgement);
 }

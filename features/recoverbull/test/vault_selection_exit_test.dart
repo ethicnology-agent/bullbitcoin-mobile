@@ -24,6 +24,7 @@ import 'package:file_system/file_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 void main() {
   for (final flow in [
@@ -52,15 +53,36 @@ void main() {
           ),
           (
             pick: PickVaultUsecase(files),
-            list: ListDriveVaultsUsecase(drive),
-            select: ReadDriveVaultUsecase(drive),
-            delete: DeleteDriveVaultUsecase(drive),
-            export: ExportDriveVaultUsecase(files, drive),
+            list: ListDriveVaultsUsecase(
+              drive,
+              const WholeInstallationViewScope(),
+            ),
+            select: ReadDriveVaultUsecase(
+              drive,
+              const WholeInstallationViewScope(),
+            ),
+            delete: DeleteDriveVaultUsecase(
+              drive,
+              const WholeInstallationViewScope(),
+            ),
+            export: ExportDriveVaultUsecase(
+              files,
+              drive,
+              const WholeInstallationViewScope(),
+            ),
           ),
           null,
           CompleteVaultUsecase(
-            TestVaultUsecase(vaults, wallets),
-            RestoreVaultUsecase(vaults, wallets),
+            TestVaultUsecase(
+              vaults,
+              wallets,
+              const WholeInstallationViewScope(),
+            ),
+            RestoreVaultUsecase(
+              vaults,
+              wallets,
+              const WholeInstallationViewScope(),
+            ),
             null,
             null,
           ),

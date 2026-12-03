@@ -16,6 +16,7 @@ import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart'
 import 'package:bull_recoverbull/src/domain/usecases/save_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 void main() {
   late _Sessions sessions;
@@ -27,8 +28,16 @@ void main() {
     final monitoring = _Monitoring();
     final fetch = FetchVaultKeyUsecase(monitoring);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), _Wallets()),
-      RestoreVaultUsecase(_Vaults(), _Wallets()),
+      TestVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
+      RestoreVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
       null,
       null,
     );
@@ -37,7 +46,11 @@ void main() {
       OpenKeyServerUsecase(metadata, sessions),
       fetch,
       CreateAndStoreVaultUsecase(
-        CreateVaultUsecase(_Vaults(), _Wallets()),
+        CreateVaultUsecase(
+          _Vaults(),
+          _Wallets(),
+          const WholeInstallationViewScope(),
+        ),
         SaveVaultUsecase(_Files(), _Drive()),
         metadata,
         monitoring,

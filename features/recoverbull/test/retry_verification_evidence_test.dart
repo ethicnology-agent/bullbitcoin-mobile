@@ -5,6 +5,7 @@ import 'package:bull_recoverbull/src/domain/usecases/complete_vault_usecase.dart
 import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 void main() {
   final fingerprint = Fingerprint('73c5da0a');
@@ -21,8 +22,16 @@ void main() {
         final wallets = _Wallets();
         final metadata = _Metadata();
         final complete = CompleteVaultUsecase(
-          TestVaultUsecase(_Vaults(), wallets),
-          RestoreVaultUsecase(_Vaults(), wallets),
+          TestVaultUsecase(
+            _Vaults(),
+            wallets,
+            const WholeInstallationViewScope(),
+          ),
+          RestoreVaultUsecase(
+            _Vaults(),
+            wallets,
+            const WholeInstallationViewScope(),
+          ),
           metadata,
           null,
         );

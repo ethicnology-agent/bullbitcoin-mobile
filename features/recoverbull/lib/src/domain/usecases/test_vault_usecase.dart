@@ -4,14 +4,16 @@ import 'package:secrets/secrets.dart' show VaultKey;
 import '../entities/encrypted_vault.dart';
 import '../entities/vault_context.dart';
 import '../recoverbull_failure.dart';
+import '../recoverbull_view_scope.dart';
 import '../recoverbull_wallet_port.dart';
 import '../repositories/vault_repository.dart';
 
 final class TestVaultUsecase {
   final VaultRepository _vaults;
   final RecoverBullWalletPort _wallets;
+  final RecoverBullViewScope _view;
 
-  const TestVaultUsecase(this._vaults, this._wallets);
+  const TestVaultUsecase(this._vaults, this._wallets, this._view);
 
   Future<Result<VaultContext, RecoverBullFailure>> execute({
     required EncryptedVault vault,
@@ -26,6 +28,14 @@ final class TestVaultUsecase {
         return const Err(VaultWalletMissingFailure());
       case Ok(value: final value?):
         context = value;
+    }
+    // A seed outside the active view is absent, like a missing default.
+    switch (await _view.holdsSeed(context.fingerprint)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return const Err(VaultWalletMissingFailure());
+      case Ok(value: true):
     }
     switch (await _vaults.fingerprint(vault, key, passphrase: passphrase)) {
       case Err(:final failure):

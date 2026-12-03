@@ -22,6 +22,7 @@ import 'package:convert/convert.dart' as convert;
 import 'package:recoverbull/recoverbull.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 import 'support/inventory.dart';
 
@@ -260,7 +261,11 @@ void main() {
   test('creation requires explicit acknowledgement before sealing', () async {
     final wallets = _Wallets(context);
     final vaults = _Vaults(backup);
-    final create = CreateVaultUsecase(vaults, wallets);
+    final create = CreateVaultUsecase(
+      vaults,
+      wallets,
+      const WholeInstallationViewScope(),
+    );
     final result = await create.execute();
     expect(
       (result as Err).failure,
@@ -279,9 +284,17 @@ void main() {
   test('facade forwards passphrase to inspection and restoration', () async {
     final wallets = _Wallets(context);
     final facade = RecoverBullFacade(
-      CreateVaultUsecase(repository, wallets),
-      TestVaultUsecase(repository, wallets),
-      RestoreVaultUsecase(repository, wallets),
+      CreateVaultUsecase(
+        repository,
+        wallets,
+        const WholeInstallationViewScope(),
+      ),
+      TestVaultUsecase(repository, wallets, const WholeInstallationViewScope()),
+      RestoreVaultUsecase(
+        repository,
+        wallets,
+        const WholeInstallationViewScope(),
+      ),
     );
     expect(
       (await facade.test(vault: backup.vault, key: backup.key) as Err).failure,
@@ -323,8 +336,12 @@ void main() {
     );
     final metadata = _Metadata(settings);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(repository, wallets),
-      RestoreVaultUsecase(repository, wallets),
+      TestVaultUsecase(repository, wallets, const WholeInstallationViewScope()),
+      RestoreVaultUsecase(
+        repository,
+        wallets,
+        const WholeInstallationViewScope(),
+      ),
       metadata,
       monitoring,
     );

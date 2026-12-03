@@ -16,6 +16,7 @@ import 'package:primitives/primitives.dart' show Failure;
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 import 'support/inventory.dart';
 
@@ -119,6 +120,7 @@ void main() {
         ),
         inventory: fixture.inventory,
         wallets: owners,
+        view: const WholeInstallationViewScope(),
         environment: owners,
         permission: owners,
         routes: _Routes(),

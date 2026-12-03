@@ -13,6 +13,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart' show Secrets;
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 import 'package:secrets/testing.dart' show FakeSecureStoragePlatform;
 
 import 'support/inventory.dart';
@@ -45,7 +46,13 @@ void main() {
       createdAt: DateTime.utc(2026),
     );
     drive = _Drive(vaults.encode(vault));
-    discover = DiscoverDriveBackupsUsecase(drive, vaults, metadata, monitoring);
+    discover = DiscoverDriveBackupsUsecase(
+      drive,
+      vaults,
+      metadata,
+      monitoring,
+      const WholeInstallationViewScope(),
+    );
   });
   tearDown(() => database.close());
   Future<void> accept() async {

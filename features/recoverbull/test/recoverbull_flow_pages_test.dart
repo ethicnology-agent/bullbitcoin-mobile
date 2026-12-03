@@ -40,6 +40,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_privacy/screen_privacy.dart';
+import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 const _channel = MethodChannel('com.flutterplaza.no_screenshot_methods');
 
@@ -92,15 +93,36 @@ VaultFlowPresentation flow({
     const ManageBackupSettingsUsecase(null, RecoverBullStorageFullFailure()),
     (
       pick: PickVaultUsecase(_Files()),
-      list: ListDriveVaultsUsecase(_Drive()),
-      select: ReadDriveVaultUsecase(_Drive()),
-      delete: DeleteDriveVaultUsecase(_Drive()),
-      export: ExportDriveVaultUsecase(_Files(), _Drive()),
+      list: ListDriveVaultsUsecase(
+        _Drive(),
+        const WholeInstallationViewScope(),
+      ),
+      select: ReadDriveVaultUsecase(
+        _Drive(),
+        const WholeInstallationViewScope(),
+      ),
+      delete: DeleteDriveVaultUsecase(
+        _Drive(),
+        const WholeInstallationViewScope(),
+      ),
+      export: ExportDriveVaultUsecase(
+        _Files(),
+        _Drive(),
+        const WholeInstallationViewScope(),
+      ),
     ),
     session,
     CompleteVaultUsecase(
-      TestVaultUsecase(vaults ?? _Vaults(), wallets ?? _Wallets()),
-      RestoreVaultUsecase(vaults ?? _Vaults(), wallets ?? _Wallets()),
+      TestVaultUsecase(
+        vaults ?? _Vaults(),
+        wallets ?? _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
+      RestoreVaultUsecase(
+        vaults ?? _Vaults(),
+        wallets ?? _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
       metadata,
       monitoring,
     ),
@@ -134,8 +156,16 @@ void main() {
     final monitoring = _FetchMonitoring();
     final fetch = FetchVaultKeyUsecase(monitoring);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), _Wallets()),
-      RestoreVaultUsecase(_Vaults(), _Wallets()),
+      TestVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
+      RestoreVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        const WholeInstallationViewScope(),
+      ),
       null,
       null,
     );
@@ -144,7 +174,11 @@ void main() {
       OpenKeyServerUsecase(metadata, _KeySessions()),
       fetch,
       CreateAndStoreVaultUsecase(
-        CreateVaultUsecase(_Vaults(), _Wallets()),
+        CreateVaultUsecase(
+          _Vaults(),
+          _Wallets(),
+          const WholeInstallationViewScope(),
+        ),
         SaveVaultUsecase(_Files(), _Drive()),
         metadata,
         monitoring,

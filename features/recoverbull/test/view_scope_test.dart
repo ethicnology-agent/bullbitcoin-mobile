@@ -1,0 +1,492 @@
+import 'package:bull_recoverbull/src/domain/entities/backup_monitoring.dart';
+import 'package:bull_recoverbull/src/domain/entities/backup_status.dart';
+import 'package:bull_recoverbull/src/domain/entities/drive_file_metadata.dart';
+import 'package:bull_recoverbull/src/domain/entities/encrypted_vault.dart';
+import 'package:bull_recoverbull/src/domain/entities/vault_backup.dart';
+import 'package:bull_recoverbull/src/domain/entities/vault_context.dart';
+import 'package:bull_recoverbull/src/domain/entities/vault_recovery.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_failure.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_view_scope.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_wallet_port.dart';
+import 'package:bull_recoverbull/src/domain/repositories/attempt_monitoring_repository.dart';
+import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
+import 'package:bull_recoverbull/src/domain/repositories/google_drive_repository.dart';
+import 'package:bull_recoverbull/src/domain/repositories/vault_repository.dart';
+import 'package:bull_recoverbull/src/domain/usecases/acknowledge_backup_alerts_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/create_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/delete_drive_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/discover_drive_backups_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/export_drive_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/list_drive_vaults_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/read_backup_status_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/read_drive_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
+import 'package:bull_recoverbull/src/domain/usecases/watch_backup_monitoring_usecase.dart';
+import 'package:file_system/file_system.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart' show VaultKey;
+
+final _visible = Fingerprint('0000000a');
+final _hidden = Fingerprint('0000000b');
+
+void main() {
+  final key = VaultKey('11' * 32);
+  final vault = EncryptedVault(
+    id: '11' * 32,
+    salt: '22' * 16,
+    ciphertext: List.filled(64, 0),
+    createdAt: DateTime.utc(2026),
+  );
+  final file = DriveFileMetadata(
+    id: 'file',
+    name: '2026-01-01_encrypted_vault.json',
+    createdTime: DateTime.utc(2026),
+  );
+
+  group('vaults of the active view', () {
+    test('creating a vault for a seed outside the view finds no '
+        'wallet', () async {
+      final vaults = _Vaults();
+
+      final result = await CreateVaultUsecase(
+        vaults,
+        _Wallets(_hidden),
+        _View.of({_visible}),
+      ).execute();
+
+      expect(_failure(result), isA<VaultWalletMissingFailure>());
+      expect(vaults.created, isEmpty);
+    });
+
+    test('a held seed creates its vault', () async {
+      final vaults = _Vaults();
+
+      await CreateVaultUsecase(
+        vaults,
+        _Wallets(_visible),
+        _View.of({_visible}),
+      ).execute();
+
+      expect(vaults.created, [_visible]);
+    });
+
+    test('an unreadable view is a visible failure', () async {
+      final vaults = _Vaults();
+
+      final result = await CreateVaultUsecase(
+        vaults,
+        _Wallets(_visible),
+        _View.broken(),
+      ).execute();
+
+      expect(_failure(result), isA<VaultStorageFailure>());
+      expect(vaults.created, isEmpty);
+    });
+
+    test('testing a vault against a seed outside the view finds no '
+        'wallet', () async {
+      final vaults = _Vaults();
+
+      final result = await TestVaultUsecase(
+        vaults,
+        _Wallets(_hidden),
+        _View.of({_visible}),
+      ).execute(vault: vault, key: key);
+
+      expect(_failure(result), isA<VaultWalletMissingFailure>());
+      expect(vaults.inspected, 0, reason: 'the vault is never opened');
+    });
+
+    test('a seed outside the view has no backup status', () async {
+      final metadata = _Metadata();
+
+      final result = await ReadBackupStatusUsecase(
+        metadata,
+        _View.of({_visible}),
+        const RecoverBullJournalFailure(),
+      ).execute(VaultContext(fingerprint: _hidden, network: _network));
+
+      final status = (result as Ok<BackupStatus, RecoverBullFailure>).value;
+      expect(status.storedAt, isNull);
+      expect(status.verifiedAt, isNull);
+      expect(metadata.read, isEmpty);
+    });
+
+    test('a held seed reads its backup status', () async {
+      final metadata = _Metadata();
+
+      final result = await ReadBackupStatusUsecase(
+        metadata,
+        _View.of({_visible}),
+        const RecoverBullJournalFailure(),
+      ).execute(VaultContext(fingerprint: _visible, network: _network));
+
+      expect(
+        (result as Ok<BackupStatus, RecoverBullFailure>).value.storedAt,
+        _storedAt,
+      );
+      expect(metadata.read, [_visible]);
+    });
+
+    test('an unreadable view fails the status instead of hiding it', () async {
+      final result = await ReadBackupStatusUsecase(
+        _Metadata(),
+        _View.broken(),
+        const RecoverBullJournalFailure(),
+      ).execute(VaultContext(fingerprint: _visible, network: _network));
+
+      expect(_failure(result), isA<VaultStorageFailure>());
+    });
+
+    test('a restore reports success only once the view holds the '
+        'seed', () async {
+      Future<VaultRecovery> restore(RecoverBullViewScope view) async =>
+          switch (await RestoreVaultUsecase(
+            _Vaults(restores: _visible),
+            _Wallets(_visible),
+            view,
+          ).execute(
+            vault: vault,
+            key: key,
+            network: _network,
+            cancelled: () => false,
+          )) {
+            Ok(:final value) => value,
+            Err(:final failure) => fail('restore failed: $failure'),
+          };
+
+      expect(await restore(_View.of({_visible})), isA<VaultRecovered>());
+      final elsewhere = await restore(_View.of({}));
+      expect(elsewhere, isA<VaultRecoveryNeedsWallets>());
+      expect(
+        (elsewhere as VaultRecoveryNeedsWallets).failure,
+        isA<VaultWalletMissingFailure>(),
+      );
+      final unreadable = await restore(_View.broken());
+      expect(
+        (unreadable as VaultRecoveryNeedsWallets).failure,
+        isA<VaultStorageFailure>(),
+      );
+    });
+  });
+
+  group('Google Drive in a view that does not hold every backup', () {
+    test('listing is an ordinary unavailable state that never reaches '
+        'Drive', () async {
+      final drive = _Drive();
+
+      final result = await ListDriveVaultsUsecase(
+        drive,
+        _View.of({_visible}),
+      ).execute();
+
+      expect(_failure(result), isA<RecoverBullUnexpectedFailure>());
+      expect(drive.calls, isEmpty);
+    });
+
+    test('a listed file is not opened, exported or deleted', () async {
+      final drive = _Drive();
+      final view = _View.of({_visible});
+
+      final read = await ReadDriveVaultUsecase(drive, view).execute(file);
+      final exported = await ExportDriveVaultUsecase(
+        _Files(),
+        drive,
+        view,
+      ).execute(file);
+      final deleted = await DeleteDriveVaultUsecase(drive, view).execute(file);
+
+      expect(_failure(read), isA<RecoverBullUnexpectedFailure>());
+      expect(_failure(exported), isA<RecoverBullUnexpectedFailure>());
+      expect(_failure(deleted), isA<RecoverBullUnexpectedFailure>());
+      expect(drive.calls, isEmpty, reason: 'no unknown vault is trashed');
+    });
+
+    test('an unreadable view refuses with its failure', () async {
+      final drive = _Drive();
+
+      final result = await DeleteDriveVaultUsecase(
+        drive,
+        _View.broken(),
+      ).execute(file);
+
+      expect(_failure(result), isA<VaultStorageFailure>());
+      expect(drive.calls, isEmpty);
+    });
+
+    test('silent discovery does not run', () async {
+      final drive = _Drive();
+
+      final result = await DiscoverDriveBackupsUsecase(
+        drive,
+        _Vaults(),
+        _Metadata(),
+        _Monitoring(_reading()),
+        _View.of({_visible}),
+      ).execute();
+
+      expect(result, isA<Ok<void, RecoverBullFailure>>());
+      expect(drive.calls, isEmpty);
+    });
+
+    test('a view holding every backup reaches Drive as before', () async {
+      final drive = _Drive();
+
+      await ListDriveVaultsUsecase(drive, _View.whole()).execute();
+      await DeleteDriveVaultUsecase(drive, _View.whole()).execute(file);
+
+      expect(drive.calls, ['connect', 'list', 'trash']);
+    });
+  });
+
+  group('monitoring in a view', () {
+    test('shows only coverage and alerts of held seeds', () async {
+      final monitoring = _Monitoring(_reading());
+
+      final shown = await WatchBackupMonitoringUsecase(
+        monitoring,
+        _View.of({_visible}),
+      ).execute().first;
+
+      final value = (shown as Ok<BackupMonitoring, RecoverBullFailure>).value;
+      expect(value.alerts.map((alert) => alert.acknowledgement), [1]);
+      expect(
+        value.unknown,
+        isFalse,
+        reason: 'the unknown vault belongs to another seed',
+      );
+    });
+
+    test('a view holding no monitored seed has unknown coverage and no '
+        'alert', () async {
+      final shown = await WatchBackupMonitoringUsecase(
+        _Monitoring(_reading()),
+        _View.of({}),
+      ).execute().first;
+
+      final value = (shown as Ok<BackupMonitoring, RecoverBullFailure>).value;
+      expect(value.alerts, isEmpty);
+      expect(value.unknown, isTrue);
+    });
+
+    test('a view holding every backup shows every alert', () async {
+      final shown = await WatchBackupMonitoringUsecase(
+        _Monitoring(_reading()),
+        _View.whole(),
+      ).execute().first;
+
+      final value = (shown as Ok<BackupMonitoring, RecoverBullFailure>).value;
+      expect(value.alerts.map((alert) => alert.acknowledgement), [1, 2, 3]);
+      expect(value.unknown, isTrue);
+    });
+
+    test('an unreadable view publishes a failure', () async {
+      final shown = await WatchBackupMonitoringUsecase(
+        _Monitoring(_reading()),
+        _View.broken(),
+      ).execute().first;
+
+      expect(shown, isA<Err<BackupMonitoring, RecoverBullFailure>>());
+    });
+
+    test('dismissing never acknowledges an alert the view does not '
+        'show', () async {
+      final monitoring = _Monitoring(_reading());
+
+      final result =
+          await AcknowledgeBackupAlertsUsecase(
+            monitoring,
+            _View.of({_visible}),
+          ).execute(const [
+            BackupAlert(1, BackupAlertKind.lockout),
+            BackupAlert(2, BackupAlertKind.lockout),
+            BackupAlert(3, BackupAlertKind.lockout),
+          ]);
+
+      expect(result, isA<Ok<void, RecoverBullFailure>>());
+      expect(monitoring.acknowledged, [1]);
+    });
+  });
+}
+
+const _network = BitcoinNetwork.mainnet;
+final _storedAt = DateTime.utc(2026, 2);
+
+/// Alert 1 names the visible seed, alert 2 the hidden one and alert 3 a vault
+/// only discovered on Drive; the hidden seed's vault has unknown coverage.
+AttributedBackupMonitoring _reading() => AttributedBackupMonitoring(
+  coverageUnknown: false,
+  vaults: [
+    (owners: {_visible}, unknown: false),
+    (owners: {_hidden}, unknown: true),
+    (owners: const {}, unknown: false),
+  ],
+  alerts: [
+    (owners: {_visible}, alert: const BackupAlert(1, BackupAlertKind.lockout)),
+    (owners: {_hidden}, alert: const BackupAlert(2, BackupAlertKind.lockout)),
+    (owners: const {}, alert: const BackupAlert(3, BackupAlertKind.lockout)),
+  ],
+);
+
+RecoverBullFailure _failure<T>(Result<T, RecoverBullFailure> result) =>
+    switch (result) {
+      Ok() => fail('expected a failure'),
+      Err(:final failure) => failure,
+    };
+
+final class _View implements RecoverBullViewScope {
+  final Set<Fingerprint>? _held;
+  final bool _broken;
+
+  _View.of(Set<Fingerprint> held) : _held = held, _broken = false;
+  _View.whole() : _held = null, _broken = false;
+  _View.broken() : _held = const {}, _broken = true;
+
+  @override
+  Future<Result<bool, RecoverBullFailure>> holdsSeed(
+    Fingerprint fingerprint,
+  ) async => _broken
+      ? const Err(VaultStorageFailure())
+      : Ok(_held?.contains(fingerprint) ?? true);
+
+  @override
+  Future<Result<bool, RecoverBullFailure>> holdsWholeInstallation() async =>
+      _broken ? const Err(VaultStorageFailure()) : Ok(_held == null);
+}
+
+final class _Wallets implements RecoverBullWalletPort {
+  final Fingerprint _default;
+  _Wallets(this._default);
+
+  @override
+  Future<Result<VaultContext?, RecoverBullFailure>> currentDefault() async =>
+      Ok(VaultContext(fingerprint: _default, network: _network));
+
+  @override
+  Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
+    VaultContext requested,
+  ) async => Ok(requested);
+}
+
+final class _Vaults extends Fake implements VaultRepository {
+  final Fingerprint? restores;
+  final created = <Fingerprint>[];
+  var inspected = 0;
+
+  _Vaults({this.restores});
+
+  @override
+  Future<Result<VaultBackup, RecoverBullFailure>> create(
+    VaultContext context,
+  ) async {
+    created.add(context.fingerprint);
+    return const Err(VaultInvalidFailure());
+  }
+
+  @override
+  Future<Result<Fingerprint, RecoverBullFailure>> fingerprint(
+    EncryptedVault vault,
+    VaultKey key, {
+    String passphrase = '',
+  }) async {
+    inspected++;
+    return Ok(_visible);
+  }
+
+  @override
+  Future<Result<Fingerprint, RecoverBullFailure>> restore(
+    EncryptedVault vault,
+    VaultKey key, {
+    String passphrase = '',
+    bool allowUnverified = false,
+  }) async => switch (restores) {
+    final fingerprint? => Ok(fingerprint),
+    null => const Err(VaultInvalidFailure()),
+  };
+}
+
+final class _Metadata extends Fake implements BackupMetadataRepository {
+  final read = <Fingerprint>[];
+
+  @override
+  Future<Result<BackupStatus, RecoverBullFailure>> status(
+    VaultContext context,
+  ) async {
+    read.add(context.fingerprint);
+    return Ok(BackupStatus(storedAt: _storedAt));
+  }
+}
+
+final class _Monitoring extends Fake implements AttemptMonitoringRepository {
+  final AttributedBackupMonitoring _current;
+  final acknowledged = <int>[];
+
+  _Monitoring(this._current);
+
+  @override
+  Stream<Result<AttributedBackupMonitoring, RecoverBullFailure>>
+  watchStatus() => Stream.value(Ok(_current));
+
+  @override
+  Future<Result<AttributedBackupMonitoring, RecoverBullFailure>>
+  status() async => Ok(_current);
+
+  @override
+  Future<Result<void, RecoverBullFailure>> acknowledge(
+    int acknowledgement,
+  ) async {
+    acknowledged.add(acknowledgement);
+    return const Ok(null);
+  }
+}
+
+final class _Drive extends Fake implements GoogleDriveRepository {
+  final calls = <String>[];
+
+  @override
+  Future<T> withDiscoverySession<T>(
+    Future<T> Function(GoogleDriveDiscoverySession? session) action,
+  ) {
+    calls.add('discover');
+    return action(null);
+  }
+
+  @override
+  Future<Result<Null, RecoverBullFailure>> connect() async {
+    calls.add('connect');
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<List<DriveFileMetadata>, RecoverBullFailure>>
+  fetchAllMetadata() async {
+    calls.add('list');
+    return const Ok([]);
+  }
+
+  @override
+  Future<Result<EncryptedVault, RecoverBullFailure>> fetchVault(
+    DriveFileMetadata file,
+  ) async {
+    calls.add('read');
+    return const Err(VaultInvalidFailure());
+  }
+
+  @override
+  Future<Result<String, RecoverBullFailure>> fetchRawFile(
+    DriveFileMetadata file,
+  ) async {
+    calls.add('export');
+    return const Err(VaultInvalidFailure());
+  }
+
+  @override
+  Future<Result<Null, RecoverBullFailure>> trash(DriveFileMetadata file) async {
+    calls.add('trash');
+    return const Ok(null);
+  }
+}
+
+final class _Files extends Fake implements FileSystem {}

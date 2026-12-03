@@ -406,7 +406,7 @@ final class AttemptMonitoringRepositoryImpl
   }
 
   @override
-  Stream<Result<BackupMonitoring, RecoverBullFailure>> watchStatus() {
+  Stream<Result<AttributedBackupMonitoring, RecoverBullFailure>> watchStatus() {
     // The watched query establishes its subscription before the first read.
     final sqlChanges = _database
         .customSelect(
@@ -416,11 +416,14 @@ final class AttemptMonitoringRepositoryImpl
             _database.recoverbullMonitoredVaults,
             _database.recoverbullOwnOperations,
             _database.recoverbullAlerts,
+            _database.recoverbullBackupStatus,
           },
         )
         .watch();
     final events =
-        StreamController<Result<BackupMonitoring, RecoverBullFailure>>();
+        StreamController<
+          Result<AttributedBackupMonitoring, RecoverBullFailure>
+        >();
     StreamSubscription<void>? changes;
     var reading = false;
     var pending = false;
@@ -498,39 +501,56 @@ final class AttemptMonitoringRepositoryImpl
   }
 
   @override
-  Future<Result<BackupMonitoring, RecoverBullFailure>> status() => _guard(
-    () async {
-      final state = await _state();
-      final current = await _settings(state);
-      if (current case Err(:final failure)) return Err(failure);
-      final settings =
-          (current as Ok<BackupSettings, RecoverBullFailure>).value;
-      final server = settings.server.toString();
-      final rows = await (_database.select(
-        _database.recoverbullMonitoredVaults,
-      )..where((row) => row.server.equals(server))).get();
-      final alerts =
-          await (_database.select(_database.recoverbullAlerts)..where(
-                (row) =>
-                    row.server.equals(server) & row.acknowledged.equals(false),
-              ))
-              .get();
-      return Ok(
-        BackupMonitoring(
-          unknown:
-              !_durable ||
-              !settings.permissionGranted ||
-              !settings.monitoringEnabled ||
-              rows.isEmpty ||
-              rows.any((row) => row.unknown),
-          alerts: [
-            for (final alert in alerts)
-              BackupAlert(alert.id, BackupAlertKind.values.byName(alert.kind)),
-          ],
-        ),
-      );
-    },
-  );
+  Future<Result<AttributedBackupMonitoring, RecoverBullFailure>>
+  status() => _guard(() async {
+    final state = await _state();
+    final current = await _settings(state);
+    if (current case Err(:final failure)) return Err(failure);
+    final settings = (current as Ok<BackupSettings, RecoverBullFailure>).value;
+    final server = settings.server.toString();
+    final rows = await (_database.select(
+      _database.recoverbullMonitoredVaults,
+    )..where((row) => row.server.equals(server))).get();
+    final alerts =
+        await (_database.select(_database.recoverbullAlerts)..where(
+              (row) =>
+                  row.server.equals(server) & row.acknowledged.equals(false),
+            ))
+            .get();
+    // A vault names the seeds it was created, tested or restored for, on any
+    // network; a vault only discovered on Drive names none.
+    final owners = <String, Set<Fingerprint>>{};
+    for (final row
+        in await _database.select(_database.recoverbullBackupStatus).get()) {
+      final fingerprint = Fingerprint.tryParse(row.fingerprint);
+      if (fingerprint == null) continue;
+      (owners[hex.encode(row.vaultDigest)] ??= {}).add(fingerprint);
+    }
+    Set<Fingerprint> ownersOf(Uint8List digest) =>
+        owners[hex.encode(digest)] ?? const {};
+    return Ok(
+      AttributedBackupMonitoring(
+        coverageUnknown:
+            !_durable ||
+            !settings.permissionGranted ||
+            !settings.monitoringEnabled,
+        vaults: [
+          for (final row in rows)
+            (owners: ownersOf(row.digest), unknown: row.unknown),
+        ],
+        alerts: [
+          for (final alert in alerts)
+            (
+              owners: ownersOf(alert.digest),
+              alert: BackupAlert(
+                alert.id,
+                BackupAlertKind.values.byName(alert.kind),
+              ),
+            ),
+        ],
+      ),
+    );
+  });
 
   @override
   Future<Result<void, RecoverBullFailure>> acknowledge(int acknowledgement) =>

@@ -5,14 +5,16 @@ import '../entities/encrypted_vault.dart';
 import '../entities/vault_context.dart';
 import '../entities/vault_recovery.dart';
 import '../recoverbull_failure.dart';
+import '../recoverbull_view_scope.dart';
 import '../recoverbull_wallet_port.dart';
 import '../repositories/vault_repository.dart';
 
 final class RestoreVaultUsecase {
   final VaultRepository _vaults;
   final RecoverBullWalletPort _wallets;
+  final RecoverBullViewScope _view;
 
-  const RestoreVaultUsecase(this._vaults, this._wallets);
+  const RestoreVaultUsecase(this._vaults, this._wallets, this._view);
 
   Future<Result<VaultRecovery, RecoverBullFailure>> execute({
     required EncryptedVault vault,
@@ -58,7 +60,21 @@ final class RestoreVaultUsecase {
             network: network,
           );
         }
-        return VaultRecovered(restored);
+        // The import lands in the active view; report success only once that
+        // view is seen to hold the seed, never for a view switched meanwhile.
+        return switch (await _view.holdsSeed(restored.fingerprint)) {
+          Ok(value: true) => VaultRecovered(restored),
+          Ok(value: false) => VaultRecoveryNeedsWallets(
+            secret,
+            const VaultWalletMissingFailure(),
+            network: network,
+          ),
+          Err(:final failure) => VaultRecoveryNeedsWallets(
+            secret,
+            failure,
+            network: network,
+          ),
+        };
     }
   }
 }
