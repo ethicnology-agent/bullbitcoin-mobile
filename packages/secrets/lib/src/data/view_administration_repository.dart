@@ -231,12 +231,17 @@ final class ViewAdministrationRepository {
     required String source,
     required String target,
     required Fingerprint secret,
+    bool Function()? stillCurrent,
   }) async {
     if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
+        if (stillCurrent != null && !stillCurrent()) {
+          refused = inventorySessionChangedFailure;
+          return false;
+        }
         final member = 'secret:${secret.hex}';
         if (!(await _members(source)).contains(member)) {
           refused = secretNotInViewFailure;

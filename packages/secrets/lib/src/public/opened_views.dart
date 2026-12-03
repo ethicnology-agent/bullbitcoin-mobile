@@ -181,6 +181,10 @@ final class ViewAdministration {
           source: view,
           target: to.value,
           secret: secret,
+          stillCurrent: () {
+            final token = _token;
+            return token != null && _inventory._authority.isCurrent(token);
+          },
         ),
         preserveCommittedCommand: true,
         expect: _token,

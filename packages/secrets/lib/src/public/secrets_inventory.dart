@@ -545,11 +545,17 @@ final class SecretsInventory implements WalletInventory {
   /// only one this view already lists is [WalletAlreadyRegisteredFailure]. A
   /// seed this view does not hold is taken only when this session made or
   /// proved its words.
+  ///
+  /// With [session], the grant the caller checked its view in, the wallet is
+  /// written only into that session's view: a switch since then is refused
+  /// with the session-changed failure inside the write transaction, and
+  /// nothing is written.
   @useResult
   Future<Result<void, SecretFailure>> registerWallet(
     RegisteredWallet wallet, {
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
+    SessionToken? session,
   }) => CustodyLock.run(
     () => _withSeedProof(
       wallet,
@@ -560,9 +566,12 @@ final class SecretsInventory implements WalletInventory {
           guard: _guard,
           seedProved: seedProved,
           prepareProperties: prepareProperties,
+          stillCurrent: session == null
+              ? null
+              : () => _authority.isCurrent(session),
         ),
         preserveCommittedCommand: true,
-        expect: token,
+        expect: session ?? token,
       ),
     ),
   );

@@ -492,6 +492,7 @@ final class InventoryRepository {
     required bool seedProved,
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
+    bool Function()? stillCurrent,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
@@ -503,6 +504,12 @@ final class InventoryRepository {
           throw const _InvalidRegistration();
         }
         await serializeInventoryWrites(_database);
+        // The caller's view, decided before it called, is the only one this
+        // write may land in.
+        if (stillCurrent != null && !stillCurrent()) {
+          refused = inventorySessionChangedFailure;
+          return false;
+        }
         final shared = await (_database.select(
           _database.wallets,
         )..where((row) => row.id.equals(wallet.id))).getSingleOrNull();
