@@ -29,6 +29,7 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
+import 'domain/entities/restored_swap.dart';
 import 'domain/usecases/restore_swaps_usecase.dart';
 import 'domain/swaps_view_scope.dart';
 import 'domain/view_scoped_swap_store.dart';
@@ -60,9 +61,18 @@ abstract interface class AutoSwapSettings {
   });
 }
 
+/// The provider's swaps recoverable with our rescue key, as the open wallet
+/// view may see them: a swap stored for another view, or whose row cannot be
+/// read, is omitted.
+abstract interface class SwapRestore {
+  @useResult
+  Future<Result<List<RestorableSwap>, SwapsFailure>> restorableSwaps();
+}
+
 /// The foreground Boltz engine. Its read, resolution and creation handles
 /// stay valid across a switch of environment or server.
-final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
+final class Swaps
+    implements SwapServerSettings, AutoSwapSettings, SwapRouting, SwapRestore {
   final SwapServerControl _servers;
   final AutoSwapSettingsRepository _autoSwap;
   final SwapRouting _routing;
@@ -93,10 +103,10 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
 
   SwapResolver get resolver => _engine;
 
-  /// The provider's restorable swaps as the open view may see them: a swap
-  /// stored for another view is omitted.
-  RestoreSwapsUsecase restoreSwaps() =>
-      RestoreSwapsUsecase(_engine, store, _engine);
+  @override
+  @useResult
+  Future<Result<List<RestorableSwap>, SwapsFailure>> restorableSwaps() =>
+      RestoreSwapsUsecase(_engine, store, _engine).execute();
   BoltzSwaps get boltz => _engine;
 
   /// Checks ongoing dependencies of the supplied view across stored networks.

@@ -1,3 +1,4 @@
+import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/util.dart';
