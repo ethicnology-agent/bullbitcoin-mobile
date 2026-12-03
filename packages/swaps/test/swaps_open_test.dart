@@ -507,6 +507,47 @@ void main() {
     },
   );
 
+  test(
+    'a pending store read and an existing watch stay in their opening view',
+    () async {
+      final views = FakeSwapsViewScope(id: 'decoy', wallets: {});
+      final (:swaps, :database) = await open(views);
+      final rows = DriftSwapRowStore(database);
+      final stored = SwapModel.chain(
+        id: 'switchedread',
+        type: SwapType.liquidToBitcoin.name,
+        status: SwapStatus.pending.name,
+        network: LiquidNetwork.mainnet.persistenceCode,
+        keyIndex: 0,
+        creationTime: 0,
+        sendWalletId: 'hidden-liquid',
+        receiveWalletId: 'hidden-bitcoin',
+        paymentAddress: 'lq1lockup',
+        paymentAmount: 100000,
+        sendTxid: 'hidden-lockup',
+      );
+      await rows.store(stored);
+      final reads = <Result<Swap, SwapsFailure>>[];
+      final subscription = swaps.store.watch(stored.id).listen(reads.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      final ongoing = swaps.store.ongoing();
+      final all = swaps.store.all();
+      final byId = swaps.store.get(stored.id);
+      final byTx = swaps.store.byTxId('hidden-lockup');
+      views
+        ..id = 'owner'
+        ..wallets = {'hidden-liquid', 'hidden-bitcoin'};
+      for (final result in await Future.wait([ongoing, all, byId, byTx])) {
+        expect((result as Err).failure, isA<SwapsStorageFailure>());
+      }
+      await rows.store(stored.copyWith(status: SwapStatus.refundable.name));
+      await pumpEventQueue();
+      expect(reads.whereType<Ok>(), isEmpty);
+      expect(await swaps.store.get(stored.id), isA<Ok>());
+    },
+  );
+
   test('a hidden swap still refuses a server change, generically', () async {
     final views = FakeSwapsViewScope(wallets: {'liquid'});
     final (:swaps, :database) = await open(views);
