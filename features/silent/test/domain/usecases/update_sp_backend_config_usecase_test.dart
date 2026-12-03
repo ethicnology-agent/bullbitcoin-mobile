@@ -35,6 +35,7 @@ void main() {
       account: account,
       files: account,
       configs: configs,
+      instances: resolveSpInstances(configs),
       ensureSession: session,
       isScanning: IsSpScanningUsecase(repository: account),
       guard: SpSessionGuard(),

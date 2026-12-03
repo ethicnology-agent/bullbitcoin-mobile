@@ -5,17 +5,21 @@ import 'package:silent/src/domain/repositories/sp_account_repository.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/sp_session_guard.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 
 class RevokeSpWalletUsecase {
   final SpAccountRepository _repository;
   final SpAccountFilesPort _files;
   final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
   final SpSessionGuard _guard;
 
   RevokeSpWalletUsecase({
     required this._repository,
     required this._files,
     required this._configRepository,
+    required this._instances,
     required this._guard,
   });
 
@@ -45,10 +49,22 @@ class RevokeSpWalletUsecase {
   ///
   /// Idempotent: safe to re-run when already revoked or the dir is already gone.
   ///
+  /// An instance the active view does not own is left untouched and the revoke
+  /// succeeds as it does when nothing is set up: a view never destroys the
+  /// instance of a seed it does not hold.
+  ///
   /// Returns `Err` when the on-disk delete failed; the `.revoked` sentinel is
   /// already written and observers already dropped the SP card, so the caller
   /// only needs to surface a retry prompt.
   Future<Result<void, SilentFailure>> execute() => _guard.exclusive(() async {
+    switch (await _instances.execute()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: SpInstanceHidden()):
+        return const Ok(null);
+      case Ok():
+        break;
+    }
     _repository.beginTeardown();
     try {
       final revoked = await _revokeOnDisk();

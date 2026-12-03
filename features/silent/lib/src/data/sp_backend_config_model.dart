@@ -5,6 +5,7 @@ import 'package:silent/src/domain/sp_config.dart';
 /// rules-free counterpart of the [SpBackendConfig] entity.
 class SpBackendConfigModel {
   static const _endpointVersionKey = 'defaultEndpointsVersion';
+  static const _ownerKey = 'ownerFingerprint';
   static const _legacyBlindbitUrl = 'https://blindbit.pythcoiner.dev';
   static const _legacyElectrumUrl = 'ssl://electrum.pythcoiner.dev:50002';
 
@@ -15,6 +16,10 @@ class SpBackendConfigModel {
   final int matchConcurrencyFactor;
   final int minScanAmountSat;
 
+  /// Fingerprint of the seed the instance belongs to; absent from records
+  /// written before owners were recorded.
+  final String? ownerFingerprint;
+
   const SpBackendConfigModel({
     required this.network,
     required this.blindbitUrl,
@@ -22,6 +27,7 @@ class SpBackendConfigModel {
     this.fetchConcurrencyFactor = SpConfig.defaultFetchConcurrencyFactor,
     this.matchConcurrencyFactor = SpConfig.defaultMatchConcurrencyFactor,
     this.minScanAmountSat = SpConfig.defaultMinScanAmountSat,
+    this.ownerFingerprint,
   });
 
   factory SpBackendConfigModel.fromJson(Map<String, dynamic> json) {
@@ -51,6 +57,7 @@ class SpBackendConfigModel {
           SpConfig.defaultMatchConcurrencyFactor,
       minScanAmountSat:
           json['minScanAmountSat'] as int? ?? SpConfig.legacyMinScanAmountSat,
+      ownerFingerprint: json[_ownerKey] as String?,
     );
   }
 
@@ -62,6 +69,7 @@ class SpBackendConfigModel {
     'matchConcurrencyFactor': matchConcurrencyFactor,
     'minScanAmountSat': minScanAmountSat,
     _endpointVersionKey: 1,
+    _ownerKey: ?ownerFingerprint,
   };
 
   /// Reads the persisted network name.

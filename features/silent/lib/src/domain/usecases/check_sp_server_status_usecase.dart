@@ -2,21 +2,23 @@ import 'dart:async';
 
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/ports/sp_backend_probe_port.dart';
-import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
+import 'package:silent/src/domain/entities/sp_backend_config.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/silent_server_status.dart';
 import 'package:silent/src/domain/usecases/check_sp_wallet_setup_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 
 class CheckSpServerStatusUsecase {
-  final SpBackendConfigRepository _config;
+  final ResolveSpInstanceUsecase _instances;
   final CheckSpWalletSetupUsecase _setup;
   final GetSpFeatureGateUsecase _gate;
   final SpBackendProbePort _probe;
   final Duration _timeout;
 
   CheckSpServerStatusUsecase({
-    required this._config,
+    required this._instances,
     required this._setup,
     required this._gate,
     required this._probe,
@@ -26,12 +28,13 @@ class CheckSpServerStatusUsecase {
   Future<Result<SilentServerStatus, SilentFailure>> execute(
     BitcoinNetwork network,
   ) async {
-    final configResult = await _config.fetch();
-    if (configResult case Err(:final failure)) return Err(failure);
-    final config = switch (configResult) {
-      Ok(:final value) => value,
-      Err() => null,
-    };
+    final SpBackendConfig? config;
+    switch (await _instances.execute()) {
+      case Ok(value: SpInstance(:final visibleConfig)):
+        config = visibleConfig;
+      case Err(:final failure):
+        return Err(failure);
+    }
     if (config == null || config.network != network) {
       return const Ok(SilentServerStatus.notApplicable);
     }

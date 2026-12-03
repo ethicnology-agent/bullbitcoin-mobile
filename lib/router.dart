@@ -178,6 +178,8 @@ class AppRouter {
     preferences: locator(),
     secrets: locator(),
     readDefaultFingerprint: readDefaultFingerprint,
+    // TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
+    viewScope: const SilentUnscopedView(),
     readRouteAccess: (context) {
       final settings = Settings.readEnvironment(context);
       return (

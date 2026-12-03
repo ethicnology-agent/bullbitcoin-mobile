@@ -2,6 +2,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/ports/sp_account_files_port.dart';
 import 'package:silent/src/domain/repositories/sp_account_repository.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
@@ -10,6 +11,7 @@ import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/ensure_sp_session_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 import 'package:silent/src/domain/usecases/is_sp_scanning_usecase.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 
 /// Reconfigures the native session without replacing the wallet on disk.
 class UpdateSpBackendConfigUsecase {
@@ -17,6 +19,7 @@ class UpdateSpBackendConfigUsecase {
   final SpAccountRepository _account;
   final SpAccountFilesPort _files;
   final SpBackendConfigRepository _configs;
+  final ResolveSpInstanceUsecase _instances;
   final EnsureSpSessionUsecase _ensureSession;
   final IsSpScanningUsecase _isScanning;
   final SpSessionGuard _guard;
@@ -26,6 +29,7 @@ class UpdateSpBackendConfigUsecase {
     required this._account,
     required this._files,
     required this._configs,
+    required this._instances,
     required this._ensureSession,
     required this._isScanning,
     required this._guard,
@@ -40,11 +44,13 @@ class UpdateSpBackendConfigUsecase {
     int? matchConcurrencyFactor,
     int? minScanAmountSat,
   }) => _guard.exclusive(() async {
-    final previous = await _configs.fetchOrNull();
+    final previous = await _instances.execute();
     return switch (previous) {
       Err(:final failure) => Err(failure),
-      Ok(value: null) => const Err(SilentNotSetUp()),
-      Ok(value: final config?) => _update(
+      Ok(value: SpInstanceAbsent() || SpInstanceHidden()) => const Err(
+        SilentNotSetUp(),
+      ),
+      Ok(value: SpInstanceOwned(:final config)) => _update(
         previous: config,
         network: network,
         next: SpBackendConfig.parse(

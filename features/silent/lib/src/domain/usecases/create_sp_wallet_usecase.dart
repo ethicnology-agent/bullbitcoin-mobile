@@ -7,8 +7,10 @@ import 'package:silent/src/domain/repositories/sp_account_repository.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:meta/meta.dart';
@@ -16,13 +18,18 @@ import 'package:secrets/secrets.dart' show Secret;
 
 /// Orchestrates SP wallet creation for the setup flow: gate on superuser +
 /// dev mode, block a double setup, clear any stale revoked state, then create
-/// the on-disk account.
+/// the on-disk account, owned by the seed of the default Bitcoin wallet.
+///
+/// There is one instance per installation. A view that does not hold its owner
+/// seed sees no instance, and its setup is refused with the generic create
+/// failure: the instance on disk is never replaced or cleaned up from there.
 class CreateSpWalletUsecase {
   final GetSpSecretUsecase _getSpSecretUsecase;
   final Preferences _settingsRepository;
   final SpAccountRepository _repository;
   final SpAccountFilesPort _files;
   final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
   final ScanSpWalletUsecase _scanSpWalletUsecase;
 
   final SpSessionGuard _guard;
@@ -34,6 +41,7 @@ class CreateSpWalletUsecase {
     required this._repository,
     required this._files,
     required this._configRepository,
+    required this._instances,
     required this._scanSpWalletUsecase,
   }) : _guard = guard ?? SpSessionGuard();
 
@@ -102,13 +110,16 @@ class CreateSpWalletUsecase {
       // A stored config with no revoke sentinel means the wallet is already set
       // up; refuse a second setup. A failed read is Err, like the sentinel read
       // above: reading it as "no wallet" would run this create over a live one.
-      final SpBackendConfig? storedConfig;
-      switch (await _configRepository.fetchOrNull()) {
+      final SpInstance stored;
+      switch (await _instances.execute()) {
         case Err(:final failure):
           return Err(failure);
+        case Ok(value: SpInstanceHidden()):
+          return _createFailure();
         case Ok(:final value):
-          storedConfig = value;
+          stored = value;
       }
+      final storedConfig = stored.visibleConfig;
       if (storedConfig != null && storedConfig.network != network) {
         return const Err(SilentUnsupportedNetwork());
       }
@@ -137,8 +148,15 @@ class CreateSpWalletUsecase {
       // still hold an account.sqlite + sentinel. Leaving it would make setup
       // "succeed" yet be unreachable, since loads are blocked while the
       // sentinel exists.
+      final Fingerprint owner;
+      switch (await _getSpSecretUsecase.defaultOwner(network)) {
+        case Ok(:final value):
+          owner = value;
+        case Err(:final failure):
+          return Err(failure);
+      }
       final Secret secret;
-      switch (await _getSpSecretUsecase.execute(network)) {
+      switch (await _getSpSecretUsecase.forOwner(owner, network)) {
         case Ok(:final value):
           secret = value;
         case Err(:final failure):
@@ -149,7 +167,7 @@ class CreateSpWalletUsecase {
           (secret.id != recovery.parent || !recovery.current())) {
         return const Err(SilentUnexpected('Silent recovery scope unavailable'));
       }
-      if (!await _hasConfig(storedConfig)) {
+      if (!await _unchanged(stored)) {
         return const Err(SilentUnsupportedNetwork());
       }
       if (await _checkActive(network) case final Err<void, SilentFailure> err) {
@@ -191,7 +209,9 @@ class CreateSpWalletUsecase {
       if (recovery != null && !recovery.current()) {
         return const Err(SilentUnexpected('Silent recovery scope unavailable'));
       }
-      if (await _configRepository.save(config) case Err(:final failure)) {
+      if (await _configRepository.saveOwned(config, owner) case Err(
+        :final failure,
+      )) {
         return Err(failure);
       }
       if (recovery != null && !recovery.current()) {
@@ -243,10 +263,17 @@ class CreateSpWalletUsecase {
     }
   }
 
-  Future<bool> _hasConfig(SpBackendConfig? captured) async =>
-      switch (await _configRepository.fetchOrNull()) {
-        Ok(:final value) => value == captured,
-        Err() => false,
+  // The instance must still be the one captured before the secret read: a
+  // revoke, another create or a view change in between refuses this one.
+  Future<bool> _unchanged(SpInstance captured) async =>
+      switch ((captured, await _instances.execute())) {
+        (SpInstanceAbsent(), Ok(value: SpInstanceAbsent())) => true,
+        (
+          SpInstanceOwned(:final config, :final owner),
+          Ok(value: SpInstanceOwned(config: final now, owner: final nowOwner)),
+        ) =>
+          now == config && nowOwner == owner,
+        _ => false,
       };
 
   Future<Result<void, SilentFailure>> _checkActive(
@@ -263,7 +290,9 @@ class CreateSpWalletUsecase {
     return active ? const Ok(null) : const Err(SilentUnsupportedNetwork());
   }
 
-  Err<void, SilentFailure> _preferencesReadFailure() =>
+  Err<void, SilentFailure> _preferencesReadFailure() => _createFailure();
+
+  Err<void, SilentFailure> _createFailure() =>
       const Err(SilentUnexpected('SP wallet create failed'));
 
   /// Scan tip to tip, which covers roughly no blocks and exists only to record

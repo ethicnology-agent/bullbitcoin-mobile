@@ -43,6 +43,7 @@ void main() {
           repository: account,
           files: account,
           configRepository: config,
+          instances: resolveSpInstances(config),
           scanSpWalletUsecase: ScanSpWalletUsecase(
             getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
             repository: account,

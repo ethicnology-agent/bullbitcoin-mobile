@@ -63,6 +63,7 @@ void main() {
     secret = await spSecret();
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepository);
     getSpSecretUsecase = MockGetSpSecretUsecase();
     // One guard, as the locator registers it: it is what keeps a recreate and
     // a revoke off the same session.
@@ -161,7 +162,7 @@ void main() {
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: repository,
       files: repository,
-      configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       getSpSecretUsecase: getSpSecretUsecase,
     );
     loadSpWalletDataUsecase = LoadSpWalletDataUsecase(
@@ -181,6 +182,7 @@ void main() {
       repository: repository,
       files: repository,
       configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       guard: guard,
     );
 

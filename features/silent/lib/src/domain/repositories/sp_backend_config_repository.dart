@@ -3,6 +3,10 @@ import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:meta/meta.dart';
 
+/// The stored configuration with the seed that owns the instance. [owner] is
+/// null for an instance created before owners were recorded.
+typedef SpStoredBackend = ({SpBackendConfig config, Fingerprint? owner});
+
 /// Persists the [SpBackendConfig] so the live session can be reconstructed via
 /// `createFromSecret` on every load, instead of relying on `SpAccount.load`
 /// reading a config file the FFI create path never writes.
@@ -20,10 +24,28 @@ abstract interface class SpBackendConfigRepository {
   /// Update the cached view. Called by the setup check, create, and revoke.
   void setIsSetUpNow({required bool isSetUp});
 
-  /// Persist the config. This is a try/catch boundary; a storage write failure
-  /// is `Err`, never a throw.
+  /// Persist the config, keeping the owner already stored with it. This is a
+  /// try/catch boundary; a storage write failure is `Err`, never a throw.
   @useResult
   Future<Result<void, SilentFailure>> save(SpBackendConfig config);
+
+  /// Persist the config of a new instance together with its [owner].
+  @useResult
+  Future<Result<void, SilentFailure>> saveOwned(
+    SpBackendConfig config,
+    Fingerprint owner,
+  );
+
+  /// Record [owner] on the stored instance only while it still has none.
+  /// `Ok(false)` when nothing was written because the instance is gone or
+  /// already owned; the caller reads it again. Serialized with every other
+  /// write, so a concurrent delete is never undone.
+  @useResult
+  Future<Result<bool, SilentFailure>> claim(Fingerprint owner);
+
+  /// Read the stored config and its owner, with the same outcomes as [fetch].
+  @useResult
+  Future<Result<SpStoredBackend?, SilentFailure>> fetchStored();
 
   /// Read the stored config. `Ok(null)` when nothing is stored; `Err` with
   /// [SilentConfigInvalid] when the stored JSON is corrupt or names an unknown

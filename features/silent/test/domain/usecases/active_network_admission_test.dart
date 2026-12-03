@@ -105,7 +105,7 @@ void main() {
     try {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
         #settingsRepository: settings,
-        #configRepository: config,
+        #instances: resolveSpInstances(config),
       });
     } on NoSuchMethodError {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
@@ -133,7 +133,7 @@ void main() {
     getSpFeatureGateUsecase: gate,
     repository: account,
     files: account,
-    configRepository: config,
+    instances: resolveSpInstances(config),
     getSpSecretUsecase: secret,
   );
 
@@ -333,6 +333,7 @@ void main() {
         repository: account,
         files: account,
         configRepository: config,
+        instances: resolveSpInstances(config),
         scanSpWalletUsecase: ScanSpWalletUsecase(
           getSpFeatureGateUsecase: gate,
           repository: account,

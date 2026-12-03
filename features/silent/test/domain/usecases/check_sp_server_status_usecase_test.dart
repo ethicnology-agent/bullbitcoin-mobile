@@ -12,6 +12,8 @@ import 'package:silent/src/domain/usecases/check_sp_server_status_usecase.dart';
 import 'package:silent/src/domain/usecases/check_sp_wallet_setup_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 
+import '../../sp_fakes.dart';
+
 class _Config extends Mock implements SpBackendConfigRepository {}
 
 class _Setup extends Mock implements CheckSpWalletSetupUsecase {}
@@ -30,6 +32,7 @@ void main() {
 
   setUp(() {
     config = _Config();
+    stubStoredFromFetch(config);
     setup = _Setup();
     gate = _Gate();
     probe = _Probe();
@@ -45,7 +48,7 @@ void main() {
     when(() => probe.blindbitTip(stored.blindbitUrl))
         .thenAnswer((_) async => const Ok(null));
     usecase = CheckSpServerStatusUsecase(
-      config: config,
+      instances: resolveSpInstances(config),
       setup: setup,
       gate: gate,
       probe: probe,

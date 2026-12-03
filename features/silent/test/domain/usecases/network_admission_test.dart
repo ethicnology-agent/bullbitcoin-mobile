@@ -25,7 +25,7 @@ void main() {
     expect(
       await GetSpFeatureGateUsecase(
         settingsRepository: settings,
-        configRepository: FakeSpBackendConfigRepository(),
+        instances: resolveSpInstances(FakeSpBackendConfigRepository()),
       ).execute(),
       isFalse,
     );

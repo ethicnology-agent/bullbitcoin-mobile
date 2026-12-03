@@ -7,6 +7,7 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
+import 'package:silent/src/domain/ports/silent_view_scope.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/presentation/sp_cubit.dart';
 import 'package:silent/src/presentation/sp_settings_cubit.dart';
@@ -49,6 +50,7 @@ final class SilentFeature {
     required Preferences preferences,
     required Secrets secrets,
     required ReadSilentFingerprint readDefaultFingerprint,
+    required SilentViewScope viewScope,
     required SilentRouteAccess Function(BuildContext) readRouteAccess,
     required String walletHomePath,
     required void Function(BuildContext) openSend,
@@ -59,7 +61,11 @@ final class SilentFeature {
     final services = GetIt.asNewInstance();
     services.registerSingleton(preferences);
     services.registerSingleton(secrets);
-    SilentGraph.setup(services, readDefaultFingerprint: readDefaultFingerprint);
+    SilentGraph.setup(
+      services,
+      readDefaultFingerprint: readDefaultFingerprint,
+      viewScope: viewScope,
+    );
     final feature = SilentFeature._(
       services,
       walletHomePath,

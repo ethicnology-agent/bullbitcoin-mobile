@@ -89,6 +89,7 @@ void main() {
     SilentGraph.setup(
       locator,
       readDefaultFingerprint: (_) async => const Ok(null),
+      viewScope: FakeSilentViewScope(),
     );
 
     // Swap ONLY the outbound ports for in-memory fakes. The lazy singletons are
@@ -101,7 +102,10 @@ void main() {
     // The gate requires a stored config on the active network.
     final configRepo = FakeSpBackendConfigRepository();
     unawaited(
-      configRepo.save(spBackendConfig(network: BitcoinNetwork.mainnet)),
+      configRepo.saveOwned(
+        spBackendConfig(network: BitcoinNetwork.mainnet),
+        testSpOwner,
+      ),
     );
     locator.registerSingleton<SpBackendConfigRepository>(configRepo);
     locator.registerSingleton<SpAutoScanRepository>(FakeSpAutoScanRepository());

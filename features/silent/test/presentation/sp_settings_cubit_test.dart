@@ -21,6 +21,8 @@ import 'package:silent/src/presentation/sp_settings_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../sp_fakes.dart';
+
 class _MockRecreateSpWalletUsecase extends Mock
     implements UpdateSpBackendConfigUsecase {}
 
@@ -84,6 +86,7 @@ void main() {
     when(() => logUsecase.execute())
         .thenReturn((log: seed, updates: logController.stream));
     final configRepo = repository ?? _MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepo);
     final probe = _MockSpBackendProbe();
     when(
       () => configRepo.fetch(),
@@ -107,7 +110,7 @@ void main() {
       watchNotificationLogUsecase: logUsecase,
       testSpBackendUsecase: TestSpBackendUsecase(probe: probe),
       loadSpBackendConfigUsecase: LoadSpBackendConfigUsecase(
-        configRepository: configRepo,
+        instances: resolveSpInstances(configRepo),
       ),
       getSpBackendDefaultsUsecase: GetSpBackendDefaultsUsecase(probe: probe),
     );
@@ -191,6 +194,7 @@ void main() {
         when(() => logUsecase.execute())
             .thenReturn((log: const [], updates: logController.stream));
         final configRepo = _MockSpBackendConfigRepository();
+        stubStoredFromFetch(configRepo);
         final probe = _MockSpBackendProbe();
         when(() => configRepo.fetch()).thenAnswer(
           (_) async => Ok<SpBackendConfig?, SilentFailure>(
@@ -215,7 +219,7 @@ void main() {
           watchNotificationLogUsecase: logUsecase,
           testSpBackendUsecase: TestSpBackendUsecase(probe: probe),
           loadSpBackendConfigUsecase: LoadSpBackendConfigUsecase(
-            configRepository: configRepo,
+            instances: resolveSpInstances(configRepo),
           ),
           getSpBackendDefaultsUsecase: GetSpBackendDefaultsUsecase(
             probe: probe,

@@ -2,7 +2,8 @@ import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/repositories/sp_account_repository.dart';
 import 'package:silent/src/domain/ports/sp_account_files_port.dart';
-import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/entities/sp_wallet.dart';
@@ -13,9 +14,10 @@ import 'package:secrets/secrets.dart' show Secret;
 /// from the persisted backend config (the FFI create path never writes a
 /// reloadable config file, so `SpAccount.load` cannot be used).
 ///
-/// Returns null when the wallet is not set up: a `.revoked` sentinel is present
-/// or no backend config is stored. Reconstruction reuses the on-disk sqlite
-/// stores, so balance and history survive.
+/// Returns null when the wallet is not set up: a `.revoked` sentinel is present,
+/// no backend config is stored, or the active view does not hold the seed that
+/// owns it. The session always opens from the owner seed. Reconstruction
+/// reuses the on-disk sqlite stores, so balance and history survive.
 ///
 /// Registered as a singleton so the in-flight guard serializes establishment:
 /// concurrent callers (the SP shell `load()` and the wallet-side refresh on cold
@@ -24,14 +26,14 @@ class EnsureSpSessionUsecase {
   final GetSpFeatureGateUsecase _getSpFeatureGateUsecase;
   final SpAccountRepository _repository;
   final SpAccountFilesPort _files;
-  final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
   final GetSpSecretUsecase _getSpSecretUsecase;
 
   EnsureSpSessionUsecase({
     required this._getSpFeatureGateUsecase,
     required this._repository,
     required this._files,
-    required this._configRepository,
+    required this._instances,
     required this._getSpSecretUsecase,
   });
 
@@ -49,15 +51,16 @@ class EnsureSpSessionUsecase {
     if (!await _getSpFeatureGateUsecase.execute(allowUnconfigured: true)) {
       return const Err(SilentUnsupportedNetwork());
     }
-    final SpBackendConfig config;
-    switch (await _configRepository.fetchOrNull()) {
+    final SpInstanceOwned instance;
+    switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
-      case Ok(value: final stored?):
-        config = stored;
+      case Ok(value: final SpInstanceOwned owned):
+        instance = owned;
       case Ok():
         return const Ok(null);
     }
+    final config = instance.config;
     if (!await _getSpFeatureGateUsecase.execute(config: config)) {
       return const Err(SilentUnsupportedNetwork());
     }
@@ -82,12 +85,28 @@ class EnsureSpSessionUsecase {
     // config after waiting. Another caller's admitted context is not ours.
     final pending = _inFlight ??=
         _establish(
-          config: config,
+          instance: instance,
           allowDuringTeardown: allowDuringTeardown,
         ).whenComplete(() {
           _inFlight = null;
         });
     final result = await pending;
+    // The view may have changed while the account opened: a session the
+    // active view does not own must not stay open behind it.
+    if (result case Ok(value: _?)) {
+      switch (await _instances.execute()) {
+        case Ok(value: SpInstanceOwned(:final owner))
+            when owner == instance.owner:
+          break;
+        case _:
+          if (!allowDuringTeardown) {
+            if (await _repository.dispose() case Err(:final failure)) {
+              return Err(failure);
+            }
+          }
+          return const Ok(null);
+      }
+    }
     if (!await _getSpFeatureGateUsecase.execute(config: config)) {
       return const Err(SilentUnsupportedNetwork());
     }
@@ -133,9 +152,10 @@ class EnsureSpSessionUsecase {
   }
 
   Future<Result<SilentWallet?, SilentFailure>> _establish({
-    required SpBackendConfig config,
+    required SpInstanceOwned instance,
     required bool allowDuringTeardown,
   }) async {
+    final config = instance.config;
     if (!allowDuringTeardown && _repository.teardownInProgress) {
       return const Ok(null);
     }
@@ -158,7 +178,10 @@ class EnsureSpSessionUsecase {
 
     final Secret secret;
     try {
-      switch (await _getSpSecretUsecase.execute(config.network)) {
+      switch (await _getSpSecretUsecase.forOwner(
+        instance.owner,
+        config.network,
+      )) {
         case Ok(:final value):
           secret = value;
         case Err(:final failure):

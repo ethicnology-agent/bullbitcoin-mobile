@@ -20,6 +20,7 @@ import 'package:silent/src/domain/repositories/sp_auto_scan_repository.dart';
 import 'package:silent/src/data/bwk_sp_backend_probe.dart';
 import 'package:silent/src/domain/ports/sp_backend_probe_port.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
+import 'package:silent/src/domain/ports/silent_view_scope.dart';
 import 'package:silent/src/domain/ports/sp_payments_port.dart';
 import 'package:silent/src/domain/ports/sp_scan_control_port.dart';
 import 'package:silent/src/domain/ports/sp_scan_port.dart';
@@ -47,6 +48,7 @@ import 'package:silent/src/domain/usecases/prepare_sp_payment_usecase.dart';
 import 'package:silent/src/domain/usecases/update_sp_backend_config_usecase.dart';
 import 'package:silent/src/domain/usecases/restamp_sp_payment_times_usecase.dart';
 import 'package:silent/src/domain/usecases/resync_sp_listener_usecase.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:silent/src/domain/usecases/revoke_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/send_sp_payment_usecase.dart';
@@ -80,7 +82,9 @@ abstract final class SilentGraph {
   static void setup(
     GetIt locator, {
     required ReadSilentFingerprint readDefaultFingerprint,
+    required SilentViewScope viewScope,
   }) {
+    locator.registerSingleton<SilentViewScope>(viewScope);
     _registerAdapters(locator);
     _registerUseCases(locator, readDefaultFingerprint);
     _registerCapability(locator);
@@ -196,8 +200,15 @@ abstract final class SilentGraph {
         getSpFeatureGateUsecase: locator<GetSpFeatureGateUsecase>(),
         repository: locator<SpAccountRepository>(),
         files: locator<SpAccountFilesPort>(),
-        configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         getSpSecretUsecase: locator<GetSpSecretUsecase>(),
+      ),
+    );
+    locator.registerFactory<ResolveSpInstanceUsecase>(
+      () => ResolveSpInstanceUsecase(
+        configs: locator<SpBackendConfigRepository>(),
+        view: locator<SilentViewScope>(),
+        readDefaultFingerprint: readDefaultFingerprint,
       ),
     );
     locator.registerFactory<GetSpWalletUsecase>(
@@ -224,6 +235,7 @@ abstract final class SilentGraph {
     locator.registerFactory<CheckSpWalletSetupUsecase>(
       () => CheckSpWalletSetupUsecase(
         configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         files: locator<SpAccountFilesPort>(),
       ),
     );
@@ -233,7 +245,7 @@ abstract final class SilentGraph {
     );
     locator.registerFactory<GetSpFeatureGateUsecase>(
       () => GetSpFeatureGateUsecase(
-        configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         settingsRepository: locator<Preferences>(),
       ),
     );
@@ -245,6 +257,7 @@ abstract final class SilentGraph {
         repository: locator<SpAccountRepository>(),
         files: locator<SpAccountFilesPort>(),
         configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         guard: locator<SpSessionGuard>(),
       ),
     );
@@ -338,7 +351,7 @@ abstract final class SilentGraph {
     );
     locator.registerFactory<LoadSpBackendConfigUsecase>(
       () => LoadSpBackendConfigUsecase(
-        configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
       ),
     );
     locator.registerFactory<LoadSpWalletDataUsecase>(
@@ -390,6 +403,7 @@ abstract final class SilentGraph {
         repository: locator<SpAccountRepository>(),
         files: locator<SpAccountFilesPort>(),
         configRepository: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         scanSpWalletUsecase: locator<ScanSpWalletUsecase>(),
       ),
     );
@@ -399,6 +413,7 @@ abstract final class SilentGraph {
         account: locator<SpAccountRepository>(),
         files: locator<SpAccountFilesPort>(),
         configs: locator<SpBackendConfigRepository>(),
+        instances: locator<ResolveSpInstanceUsecase>(),
         ensureSession: locator<EnsureSpSessionUsecase>(),
         isScanning: locator<IsSpScanningUsecase>(),
         guard: locator<SpSessionGuard>(),
@@ -430,7 +445,7 @@ abstract final class SilentGraph {
     locator.registerLazySingleton<SilentCapability>(
       () => SilentCapability(
         checkSpServerStatusUsecase: CheckSpServerStatusUsecase(
-          config: locator<SpBackendConfigRepository>(),
+          instances: locator<ResolveSpInstanceUsecase>(),
           setup: locator<CheckSpWalletSetupUsecase>(),
           gate: locator<GetSpFeatureGateUsecase>(),
           probe: locator<SpBackendProbePort>(),

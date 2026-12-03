@@ -37,6 +37,7 @@ void main() {
     repository: accountRepo,
     files: accountRepo,
     configRepository: configRepo,
+    instances: resolveSpInstances(configRepo),
     scanSpWalletUsecase: ScanSpWalletUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: accountRepo,
@@ -411,5 +412,53 @@ void main() {
       expect(accountRepo.createCount, 1);
       expect(accountRepo.scanOnceCount, 0);
     });
+  });
+
+  group('CreateSpWalletUsecase ownership', () {
+    test('records the default seed as the owner of the new instance', () async {
+      final result = await run();
+
+      expect(result, isA<Ok<void, SilentFailure>>());
+      expect(configRepo.owner, testSpOwner);
+    });
+
+    test(
+      'a view without the owner seed is refused and leaves the instance intact',
+      () async {
+        final stored = spBackendConfig(network: BitcoinNetwork.testnet);
+        final owner = Fingerprint('0badc0de');
+        await configRepo.saveOwned(stored, owner);
+        // Even a revoked leftover of another seed is not cleaned from here.
+        accountRepo
+          ..sentinel = true
+          ..accountDir = true;
+        usecase = CreateSpWalletUsecase(
+          getSpSecretUsecase: secretUsecase,
+          settingsRepository: settingsRepo,
+          repository: accountRepo,
+          files: accountRepo,
+          configRepository: configRepo,
+          instances: resolveSpInstances(
+            configRepo,
+            view: FakeSilentViewScope(seeds: {testSpOwner}, legacy: false),
+          ),
+          scanSpWalletUsecase: ScanSpWalletUsecase(
+            getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+            repository: accountRepo,
+          ),
+        );
+
+        final result = await run();
+
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(accountRepo.sentinel, isTrue);
+        expect(accountRepo.accountDir, isTrue);
+        expect(configRepo.owner, owner);
+        expect((await configRepo.fetch() as Ok).value, stored);
+        expect(configRepo.deleteCount, 0);
+        verifyNever(() => secretUsecase.execute(any()));
+      },
+    );
   });
 }
