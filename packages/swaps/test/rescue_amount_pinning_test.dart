@@ -1,9 +1,23 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:test/test.dart';
+
+import 'package:drift/native.dart';
+import 'package:primitives/primitives.dart';
+import 'package:swaps/src/data/db/boltz_swaps_database.dart';
+import 'package:swaps/src/data/db/drift_swap_row_store.dart';
+import 'package:swaps/src/data/models/swap_model.dart';
+import 'package:swaps/src/data/swap_storage.dart';
+import 'package:swaps/src/data/swap_store_impl.dart';
+import 'package:swaps/src/domain/entities/swap_failure.dart';
+import 'package:swaps/src/domain/view_scoped_swap_store.dart';
+import 'package:swaps/testing.dart';
+
+import 'support/real_swap_backends.dart';
 
 void main() {
   group('rescued swap data', () {
@@ -71,6 +85,84 @@ void main() {
       );
     });
   });
+
+  test(
+    'a legacy swap projects the rescued amount into received sats and fees',
+    () async {
+      const network = LiquidNetwork.mainnet;
+      const id = 'legacyrescue';
+      final database = BoltzSwapsDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final rows = DriftSwapRowStore(database);
+      final storage = SwapStorage(
+        rows: rows,
+        secrets: ReproKeychainBackend().capability,
+      );
+      final engineStore = SwapStoreImpl(
+        storage: storage,
+        environment: NetworkEnv.mainnet,
+      );
+      final store = ViewScopedSwapStore(
+        engineStore,
+        engineStore,
+        FakeSwapsViewScope(),
+      );
+      final row = SwapModel.chain(
+        id: id,
+        type: SwapType.liquidToBitcoin.name,
+        status: SwapStatus.claimable.name,
+        network: network.persistenceCode,
+        keyIndex: 4,
+        creationTime: DateTime.utc(2026).millisecondsSinceEpoch,
+        sendWalletId: 'liquid',
+        receiveWalletId: 'bitcoin',
+        paymentAddress: 'lockup-address',
+        paymentAmount: 100000,
+        sendTxid: 'lockup-txid',
+        boltzFees: 100,
+        lockupFees: 300,
+        claimFees: 500,
+        serverNetworkFees: 200,
+      ) as ChainSwapModel;
+      await rows.store(row);
+
+      final updates = StreamIterator(store.watch(id));
+      addTearDown(updates.cancel);
+      expect(await updates.moveNext(), isTrue);
+      final initial = (updates.current as Ok<Swap, SwapsFailure>).value;
+      expect(initial.expectedOnchainAmountSat, isNull);
+
+      // A same-id swap on the other chain cannot supply this swap's amount.
+      await rows.rememberRescuedClaimAmount(BitcoinNetwork.mainnet, id, 99000);
+      expect((await store.get(id) as Ok<Swap, SwapsFailure>).value, initial);
+      await storage.rememberRescuedClaimAmount(network, id, 98000);
+
+      final fromTransaction =
+          (await store.byTxId('lockup-txid') as Ok<Swap?, SwapsFailure>).value;
+      expect(fromTransaction?.expectedOnchainAmountSat, 98000);
+      expect(fromTransaction?.receieveAmount, 97500);
+      expect(fromTransaction?.totalFeesSat, 2800);
+      expect(
+        await updates.moveNext().timeout(const Duration(seconds: 5)),
+        isTrue,
+      );
+      expect(
+        (updates.current as Ok<Swap, SwapsFailure>).value,
+        fromTransaction,
+      );
+      expect(
+        (await rows.fetch(network, id) as ChainSwapModel).expectedOnchainAmount,
+        isNull,
+      );
+
+      await rows.store(row.copyWith(expectedOnchainAmount: 99000));
+      final withRowAmount =
+          (await store.get(id) as Ok<Swap, SwapsFailure>).value;
+      expect(withRowAmount.expectedOnchainAmountSat, 99000);
+      expect(withRowAmount.receieveAmount, 98500);
+      expect(withRowAmount.totalFeesSat, 1800);
+    },
+  );
 
   group('expected lockup of a rescue', () {
     RestoredSwap restored({

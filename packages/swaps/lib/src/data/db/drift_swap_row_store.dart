@@ -50,12 +50,28 @@ class DriftSwapRowStore implements SwapRowStore {
   }
 
   @override
-  Stream<SwapModel> watch(Network network, String swapId) => _db.managers.swaps
-      .filter((f) => f.network(_code(network)) & f.id(swapId))
-      .watchSingleOrNull()
-      .map((row) => row == null ? null : SwapRowMapper.fromSqlite(row))
-      .where((model) => model != null)
-      .cast<SwapModel>();
+  Stream<SwapModel> watch(Network network, String swapId) {
+    final swaps = _db.swaps;
+    final amounts = _db.rescuedClaimAmounts;
+    // The entity projection can change even while the swap row stays intact.
+    final query = _db.select(swaps).join([
+      leftOuterJoin(
+        amounts,
+        amounts.network.equalsExp(swaps.network) &
+            amounts.swapId.equalsExp(swaps.id),
+        useColumns: false,
+      ),
+    ])..where(swaps.network.equals(_code(network)) & swaps.id.equals(swapId));
+    return query
+        .watchSingleOrNull()
+        .map((row) {
+          return row == null
+              ? null
+              : SwapRowMapper.fromSqlite(row.readTable(swaps));
+        })
+        .where((model) => model != null)
+        .cast<SwapModel>();
+  }
 
   @override
   Future<List<SwapModel>> fetchAll({

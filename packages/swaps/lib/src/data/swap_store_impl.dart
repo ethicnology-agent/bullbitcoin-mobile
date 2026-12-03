@@ -43,8 +43,25 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
     }
   }
 
-  Future<Swap?> _fetch(String swapId) async =>
-      (await _storage.fetchUnique(_networks, swapId))?.toEntity();
+  /// A confirmed rescue supplies the lockup amount for older claim rows.
+  /// Apply it only when projecting the entity so model writes keep row data.
+  Future<Swap> _project(Swap swap) async {
+    if (swap is LnSendSwap || swap.expectedOnchainAmountSat != null) {
+      return swap;
+    }
+    final amount = await _storage.rescuedClaimAmount(swap.network, swap.id);
+    if (amount == null) return swap;
+    return switch (swap) {
+      LnReceiveSwap() => swap.copyWith(expectedOnchainAmount: amount),
+      ChainSwap() => swap.copyWith(expectedOnchainAmount: amount),
+      LnSendSwap() => swap,
+    };
+  }
+
+  Future<Swap?> _fetch(String swapId) async {
+    final model = await _storage.fetchUnique(_networks, swapId);
+    return model == null ? null : _project(model.toEntity());
+  }
 
   @override
   Future<Result<Swap, SwapsFailure>> get(String swapId) => _read(() async {
@@ -56,9 +73,9 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
   @override
   Stream<Result<Swap, SwapsFailure>> watch(String swapId) => _storage
       .watchAny(_networks, swapId)
+      .asyncMap((model) => _read(() => _project(model.toEntity())))
       .transform(
         StreamTransformer.fromHandlers(
-          handleData: (model, sink) => sink.add(Ok(model.toEntity())),
           handleError: (error, stackTrace, sink) => error is Error
               ? sink.addError(error, stackTrace)
               : sink.add(Err(classifySwapsFailure(error))),
@@ -72,16 +89,14 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
           walletId: walletId,
           networks: _networks,
         );
-        return [for (final model in models) model.toEntity()];
+        return [for (final model in models) await _project(model.toEntity())];
       });
 
   @override
-  Future<Result<Swap?, SwapsFailure>> byTxId(String txId) => _read(
-    () async => (await _storage.fetchByTxId(
-      networks: _networks,
-      txId: txId,
-    ))?.toEntity(),
-  );
+  Future<Result<Swap?, SwapsFailure>> byTxId(String txId) => _read(() async {
+    final model = await _storage.fetchByTxId(networks: _networks, txId: txId);
+    return model == null ? null : _project(model.toEntity());
+  });
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) =>
@@ -91,7 +106,7 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
           for (final model in models)
             if (model.toEntity() case final swap
                 when _involves(swap, walletId) && _needsWatching(swap))
-              swap,
+              await _project(swap),
         ];
       });
 
@@ -101,7 +116,7 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
         final candidates = <Swap>[];
         for (final network in _networks) {
           final model = await _storage.fetch(network, swapId);
-          if (model != null) candidates.add(model.toEntity());
+          if (model != null) candidates.add(await _project(model.toEntity()));
         }
         return candidates;
       });
@@ -116,7 +131,7 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
                 when swap.sendTxId == txId ||
                     swap.receiveTxId == txId ||
                     swap.refundTxId == txId)
-              swap,
+              await _project(swap),
         ];
       });
 
