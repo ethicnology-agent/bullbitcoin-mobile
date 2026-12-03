@@ -12,9 +12,9 @@
       }
     }
   },
-  "oopsSomethingWentWrong": "Oops! Bir şey ters gitti yanlış bir şey gitti",
+  "oopsSomethingWentWrong": "Bir şeyler ters gitti",
   "sessionRestartRequired": "Uygulamayı kapatıp yeniden açın.",
-  "retry": "Retry",
+  "retry": "Tekrar dene",
   "@retry": {
     "description": "Generic retry button label"
   },

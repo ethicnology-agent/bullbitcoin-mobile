@@ -12,9 +12,9 @@
       }
     }
   },
-  "oopsSomethingWentWrong": "Oops! สิ่งที่ไม่ผิด",
+  "oopsSomethingWentWrong": "เกิดข้อผิดพลาด",
   "sessionRestartRequired": "ปิดแอปแล้วเปิดใหม่",
-  "retry": "ปรึกษา",
+  "retry": "ลองอีกครั้ง",
   "@retry": {
     "description": "Generic retry button label"
   },

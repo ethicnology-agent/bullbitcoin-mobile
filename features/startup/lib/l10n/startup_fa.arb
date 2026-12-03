@@ -24,9 +24,9 @@
       }
     }
   },
-  "oopsSomethingWentWrong": "Oops! چیزی اشتباه کرد",
+  "oopsSomethingWentWrong": "مشکلی پیش آمد",
   "sessionRestartRequired": "برنامه را ببندید و دوباره باز کنید.",
-  "retry": "Retry",
+  "retry": "تلاش مجدد",
   "@retry": {
     "description": "Generic retry button label"
   },
