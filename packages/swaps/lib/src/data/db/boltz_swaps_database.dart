@@ -1,4 +1,3 @@
-import 'package:secrets/storage.dart' show defaultViewId;
 import 'package:drift/drift.dart';
 
 import 'auto_swap_table.dart';

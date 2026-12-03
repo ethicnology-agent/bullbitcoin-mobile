@@ -1,3 +1,5 @@
+import 'package:secrets/storage.dart' show defaultViewId;
+
 import 'dart:io';
 
 import 'package:legacy_storage/coordination.dart';
@@ -126,7 +128,7 @@ void main() {
 
     final row = await swapsDb.select(swapsDb.autoSwap).getSingle();
     expect(row.network, LiquidNetwork.mainnet.persistenceCode);
-    expect(row.viewId, 'all');
+    expect(row.viewId, defaultViewId);
     expect(row.recipientWalletId, 'wallet-btc');
   });
 

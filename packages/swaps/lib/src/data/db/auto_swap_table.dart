@@ -2,6 +2,9 @@ import 'package:drift/drift.dart';
 
 import 'package:secrets/storage.dart' show defaultViewId;
 
+/// Default for legacy rows and Drift's generated table definition.
+const legacyAutoSwapView = defaultViewId;
+
 @DataClassName('AutoSwapRow')
 @TableIndex(
   name: 'auto_swap_network_view',
@@ -18,7 +21,8 @@ class AutoSwap extends Table {
   /// The wallet view that owns these settings: each view reads and writes
   /// only its own row per network. Imported and seeded rows take the legacy
   /// view.
-  TextColumn get viewId => text().withDefault(const Constant(defaultViewId))();
+  TextColumn get viewId =>
+      text().withDefault(const Constant(legacyAutoSwapView))();
 
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
   IntColumn get balanceThresholdSats => integer()();
