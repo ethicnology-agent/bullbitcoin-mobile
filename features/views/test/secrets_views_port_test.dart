@@ -165,16 +165,53 @@ void main() {
       isProtected: true,
       backgroundEnabled: true,
     );
-    final writes = BackgroundWrites()
-      ..record(startedIn: const ViewId('a'), succeeded: true, enabled: false)
+    final writes = BackgroundWrites();
+    final session = writes.session;
+    writes
+      ..record(
+        startedIn: const ViewId('a'),
+        session: session,
+        succeeded: true,
+        enabled: false,
+      )
       ..onSessionChange(locked: false)
-      ..record(startedIn: const ViewId('b'), succeeded: false, enabled: false)
-      ..record(startedIn: null, succeeded: true, enabled: false);
+      ..record(
+        startedIn: const ViewId('b'),
+        session: session,
+        succeeded: false,
+        enabled: false,
+      )
+      ..record(
+        startedIn: null,
+        session: session,
+        succeeded: true,
+        enabled: false,
+      );
     expect(
       writes
           .apply([stale('a'), stale('b')])
           .map((view) => view.backgroundEnabled),
       [false, true],
     );
+  });
+
+  test('a write answering after a lock is dropped with its session', () {
+    final writes = BackgroundWrites();
+    final started = writes.session;
+    writes
+      ..onSessionChange(locked: true)
+      ..record(
+        startedIn: const ViewId('a'),
+        session: started,
+        succeeded: true,
+        enabled: false,
+      );
+    const view = ViewSummary(
+      id: ViewId('a'),
+      name: 'a',
+      isProtected: true,
+      backgroundEnabled: true,
+    );
+    expect(writes.apply([view]).single.backgroundEnabled, isTrue);
   });
 }

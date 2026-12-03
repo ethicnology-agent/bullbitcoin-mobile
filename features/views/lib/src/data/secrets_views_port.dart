@@ -136,9 +136,11 @@ final class SecretsViewsPort implements ViewsPort {
     // The write applies to the view in use when the command starts; record
     // it there even if another view is in use by the time it answers.
     final id = _inventory.activeView;
+    final session = _background.session;
     final result = _map(await _inventory.setBackgroundEnabled(enabled));
     _background.record(
       startedIn: id,
+      session: session,
       succeeded: result is Ok,
       enabled: enabled,
     );
@@ -231,20 +233,32 @@ Result<List<ViewWallet>, ViewsFailure> viewWalletsOf(
 final class BackgroundWrites {
   final _written = <ViewId, bool>{};
 
+  /// Counts the locks; a write answering after one belongs to a session
+  /// that is over.
+  int _session = 0;
+
+  /// The session a write starts in, to hand back to [record].
+  int get session => _session;
+
   void remember(ViewId id, {required bool enabled}) => _written[id] = enabled;
 
   /// Records a write under the view in use when it started, [startedIn],
-  /// whichever view is in use when it answers.
+  /// whichever view is in use when it answers, unless the app locked since
+  /// [session].
   void record({
     required ViewId? startedIn,
+    required int session,
     required bool succeeded,
     required bool enabled,
   }) {
-    if (succeeded && startedIn != null) remember(startedIn, enabled: enabled);
+    if (!succeeded || startedIn == null || session != _session) return;
+    remember(startedIn, enabled: enabled);
   }
 
   void onSessionChange({required bool locked}) {
-    if (locked) _written.clear();
+    if (!locked) return;
+    _session++;
+    _written.clear();
   }
 
   List<ViewSummary> apply(List<ViewSummary> views) {
