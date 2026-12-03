@@ -360,6 +360,7 @@ void main() {
     test('the amount seen on chain reaches the resolver', () async {
       final rescued = _MockChainSwap();
       when(() => rescued.id).thenReturn('r1');
+      when(() => rescued.walletIds).thenReturn({'w-liquid'});
       final restored = _restored('r1');
       when(
         () => resolver.rescue(

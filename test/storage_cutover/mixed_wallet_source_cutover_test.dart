@@ -313,11 +313,8 @@ void main() {
           final status = await inventory.accessStatus();
           expect(status.fold((value) => value.failedAttempts, (_) => -1), 2);
           expect(
-            status.fold(
-              (value) => value.lockedUntil?.millisecondsSinceEpoch,
-              (_) => null,
-            ),
-            deadlineEpoch,
+            status.fold((value) => value.remaining, (_) => null),
+            Duration.zero,
           );
           expect(await inventory.listWallets(), isA<Err>());
           expect(

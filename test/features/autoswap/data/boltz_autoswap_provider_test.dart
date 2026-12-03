@@ -100,6 +100,7 @@ void main() {
   void createReturns(ChainSwap swap) {
     when(
       () => createLiquidToBitcoinSwap.execute(
+        isCurrent: any(named: 'isCurrent'),
         sendWalletId: 'liquid-wallet',
         amountSat: 2_499_500,
         destination: any(
@@ -207,17 +208,7 @@ void main() {
         SwapFees(boltzPercent: 0.25, claimFee: 389),
       )),
     );
-    when(
-      () => createLiquidToBitcoinSwap.execute(
-        isCurrent: any(named: 'isCurrent'),
-        sendWalletId: 'liquid-wallet',
-        amountSat: 2_499_500,
-        destination: any(
-          named: 'destination',
-          that: _toWallet('bitcoin-wallet'),
-        ),
-      ),
-    ).thenAnswer((_) async => Ok(createdSwap()));
+    createReturns(createdSwap());
     when(() => spend.signLiquid(prepared: prepared))
         .thenAnswer((_) async => Ok(signed));
     when(() => spend.broadcastLiquid(signed)).thenAnswer(

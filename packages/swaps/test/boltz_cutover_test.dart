@@ -443,10 +443,12 @@ void main() {
   });
 
   test('published autoswap settings stay with the legacy view', () async {
+    await insertWallets();
     await appDb.customStatement(
       'INSERT INTO auto_swap (id, network, balance_threshold_sats, '
       'trigger_balance_sats, fee_threshold_percent, recipient_wallet_id) '
-      "VALUES (1, 'unused', 300000, 600000, 2.0, 'wallet-btc')",
+      "VALUES (1, 'unused', 300000, 600000, 2.0, ?)",
+      [_admittedBitcoin],
     );
 
     await run();
@@ -454,7 +456,7 @@ void main() {
     final row = await swapsDb.select(swapsDb.autoSwap).getSingle();
     expect(row.network, LiquidNetwork.mainnet.persistenceCode);
     expect(row.viewId, defaultViewId);
-    expect(row.recipientWalletId, 'wallet-btc');
+    expect(row.recipientWalletId, _admittedBitcoin);
   });
 
   test('carries the refunded backfill across', () async {

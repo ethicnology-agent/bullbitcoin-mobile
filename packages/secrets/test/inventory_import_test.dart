@@ -122,6 +122,22 @@ void main() {
 
     final admission = await runtime();
     try {
+      final imported = await InventoryStore.open(
+        destination,
+        admission,
+        existing: true,
+      );
+      final store = (imported as Ok<InventoryStore, DatabaseOpenFailure>).value;
+      try {
+        final raw = await store.database
+            .select(store.database.accessState)
+            .getSingle();
+        expect(raw.failedAttempts, 2);
+        expect(raw.lockedUntil, deadline.millisecondsSinceEpoch);
+      } finally {
+        await store.close();
+      }
+
       Future<SecretsInventory> open() async => (await SecretsInventory.open(
         authority: SessionAuthority(),
         file: destination,
@@ -131,12 +147,11 @@ void main() {
       Future<void> expectStoredAccess(SecretsInventory inventory) async {
         final status = await inventory.accessStatus();
         expect(status.fold((value) => value.failedAttempts, (_) => -1), 2);
+        // The legacy timestamp was copied. Mirage displays only a wait its
+        // boot-clock policy actually requires at this attempt count.
         expect(
-          status.fold(
-            (value) => value.lockedUntil?.millisecondsSinceEpoch,
-            (_) => null,
-          ),
-          deadline.millisecondsSinceEpoch,
+          status.fold((value) => value.remaining, (_) => null),
+          Duration.zero,
         );
         expect(
           (await inventory.isProtected()).fold((value) => value, (_) => null),
