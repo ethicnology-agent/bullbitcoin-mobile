@@ -151,7 +151,14 @@ void main() {
       final first = capture();
       final views = inventory.openedViews;
       if (views == null) throw StateError('Expected an opened view');
-      valueOf(await views.activate(views.views.single.id));
+      valueOf(
+        await views.activate(
+          views.views.single.id,
+          session:
+              inventory.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+      );
       expect(inventory.walletCatalogue.isCurrent(first), isFalse);
       release.complete();
       expect(await oldRequest, isA<Err>());
@@ -346,9 +353,23 @@ void main() {
       final views = inventory.openedViews;
       if (views == null) throw StateError('Expected an opened view');
       final view = views.views.single.id;
-      valueOf(await views.activate(view));
+      valueOf(
+        await views.activate(
+          view,
+          session:
+              inventory.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+      );
       final b = capture();
-      valueOf(await views.activate(view));
+      valueOf(
+        await views.activate(
+          view,
+          session:
+              inventory.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+      );
       final a2 = capture();
       expect(a2.grant, isNot(same(b.grant)));
       for (final owner in [a1, b, a2]) {

@@ -126,7 +126,7 @@ void _suite() {
       isA<ParentCustodyReferencedFailure>(),
       reason: 'the view Work still holds the seed',
     );
-    ok(await opened.activate(work.id));
+    ok(await opened.activate(work.id, session: present(authority.current)));
     expect(ok(await secrets.fetch(seed)).id, seed);
   });
 
@@ -195,7 +195,7 @@ void _suite() {
     expect(await pending(), isEmpty, reason: 'the hidden view holds both');
     ok(await references.completeDeletions(secrets));
     expect(stores.released, isEmpty);
-    ok(await opened.activate(hidden.id));
+    ok(await opened.activate(hidden.id, session: present(authority.current)));
     expect(ok(await inventory.findWallet(mine.id)), isNotNull);
     expect(ok(await secrets.fetch(seed)).id, seed);
   });

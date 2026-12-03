@@ -251,9 +251,25 @@ void main() {
     await reachedLiquid.future;
     try {
       expect(bitcoinReads, 2);
-      expect(await views.activate(otherId), isA<Ok>());
+      expect(
+        await views.activate(
+          otherId,
+          session:
+              live.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+        isA<Ok>(),
+      );
       expect(await live.readWallet(id), isA<Err>());
-      expect(await views.activate(firstView), isA<Ok>());
+      expect(
+        await views.activate(
+          firstView,
+          session:
+              live.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+        isA<Ok>(),
+      );
       expect(await live.readWallet(id), isA<Ok>());
     } finally {
       resumeLiquid.complete();

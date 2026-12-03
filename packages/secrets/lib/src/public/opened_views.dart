@@ -33,17 +33,18 @@ final class OpenedViews {
       _inventory._epoch == _epoch ? _inventory._openedViews : const [];
 
   /// Puts [id] in use. The previous view's handles and pending reads stop
-  /// working at once: this opens a new session generation.
+  /// working at once: this opens a new session generation. The caller must
+  /// supply the session it used to choose [id].
   @useResult
   Future<Result<ViewSummary, SecretFailure>> activate(
     ViewId id, {
-    SessionToken? session,
+    required SessionToken session,
   }) async {
     if (_inventory._pendingDrain != null) {
       return const Err(inventoryLockedFailure);
     }
     if (_inventory._epoch != _epoch ||
-        (session != null && !_inventory._authority.isCurrent(session))) {
+        !_inventory._authority.isCurrent(session)) {
       return const Err(inventorySessionChangedFailure);
     }
     for (final view in _inventory._openedViews) {

@@ -43,7 +43,12 @@ void _suite() {
       'again', () async {
     expect(await active(), 'all');
     final views = present(ok(await inventory.authenticate('')).views);
-    ok(await views.activate(const ViewId('c')));
+    ok(
+      await views.activate(
+        const ViewId('c'),
+        session: present(authority.current),
+      ),
+    );
     await inventory.lock();
     expect(await inventory.resumeUnprotected(), isA<Ok>());
     expect(await active(), 'c');
@@ -61,7 +66,12 @@ void _suite() {
     await fixture.protect('c', '630859');
     await inventory.lock();
     final first = present(ok(await inventory.authenticate('630859')).views);
-    ok(await first.activate(const ViewId('c')));
+    ok(
+      await first.activate(
+        const ViewId('c'),
+        session: present(authority.current),
+      ),
+    );
     await inventory.lock();
     ok(await inventory.authenticate('630859'));
     expect(await active(), 'c', reason: 'its own PIN opens where it left off');
@@ -74,8 +84,18 @@ void _suite() {
 
   test('deleting the remembered view forgets it', () async {
     final views = present(ok(await inventory.authenticate('')).views);
-    ok(await views.activate(const ViewId('b')));
-    ok(await views.activate(const ViewId('all')));
+    ok(
+      await views.activate(
+        const ViewId('b'),
+        session: present(authority.current),
+      ),
+    );
+    ok(
+      await views.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
     ok(
       await views
           .administration(present(inventory.foregroundSession.capture()))

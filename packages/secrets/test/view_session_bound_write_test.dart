@@ -59,7 +59,7 @@ void _suite() {
     final busy = Completer<void>();
     final holding = CustodyLock.run(() => busy.future);
     final write = inventory.registerWallet(watch, session: checked);
-    ok(await opened.activate(work));
+    ok(await opened.activate(work, session: present(authority.current)));
     busy.complete();
     await holding;
     expect(
@@ -68,7 +68,12 @@ void _suite() {
       reason: 'the session changed',
     );
     expect(await listed(), isEmpty, reason: 'nothing landed in Work');
-    ok(await opened.activate(const ViewId('all')));
+    ok(
+      await opened.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
     expect(await listed(), isEmpty);
   });
 
@@ -86,13 +91,18 @@ void _suite() {
       final busy = Completer<void>();
       final holding = CustodyLock.run(() => busy.future);
       final write = inventory.removeWallet(watch.id, session: session);
-      ok(await opened.activate(shared));
+      ok(await opened.activate(shared, session: present(authority.current)));
       busy.complete();
       await holding;
 
       expect((await write as Err).failure, isA<UseSecretFailure>());
       expect(await listed(), [watch.id]);
-      ok(await opened.activate(const ViewId('all')));
+      ok(
+        await opened.activate(
+          const ViewId('all'),
+          session: present(authority.current),
+        ),
+      );
       expect(await listed(), [watch.id]);
     },
   );
@@ -102,7 +112,7 @@ void _suite() {
     () async {
       final checked = present(inventory.foregroundSession.capture());
       final administration = opened.administration(checked);
-      ok(await opened.activate(work));
+      ok(await opened.activate(work, session: present(authority.current)));
       expect(
         await administration.setPin(work, '582039'),
         isA<Err<void, SecretFailure>>().having(
@@ -125,7 +135,7 @@ void _suite() {
         opened.views.singleWhere((view) => view.id == source).backgroundEnabled,
         isFalse,
       );
-      ok(await opened.activate(work));
+      ok(await opened.activate(work, session: present(authority.current)));
       expect(
         await inventory.setBackgroundEnabled(false, session: checked),
         isA<Err<void, SecretFailure>>().having(
@@ -151,7 +161,7 @@ void _suite() {
           session: present(inventory.foregroundSession.capture()),
         ),
       );
-      ok(await opened.activate(work));
+      ok(await opened.activate(work, session: present(authority.current)));
       await inventory.lock();
       final reopened = present(ok(await inventory.authenticate('')).views);
       expect(

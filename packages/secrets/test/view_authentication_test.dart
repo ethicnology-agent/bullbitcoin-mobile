@@ -90,7 +90,10 @@ void _suite() {
     test('an id this session did not open is not a right to it', () async {
       final views = await authenticate('417263');
       for (final id in [const ViewId('c'), const ViewId('unknown')]) {
-        final result = await views.activate(id);
+        final result = await views.activate(
+          id,
+          session: present(authority.current),
+        );
         expect(
           (result as Err).failure,
           isA<ViewNotOpenFailure>(),
@@ -121,19 +124,45 @@ void _suite() {
     test('activating another view revokes the first one\'s session', () async {
       final views = await authenticate('417263');
       final first = present(authority.current);
-      ok(await views.activate(const ViewId('b')));
+      ok(
+        await views.activate(
+          const ViewId('b'),
+          session: present(authority.current),
+        ),
+      );
       expect(authority.isCurrent(first), isFalse);
       expect(authority.current?.activeView, 'b');
+      final refused = await views.activate(const ViewId('all'), session: first);
+      expect((refused as Err).failure, isA<UseSecretFailure>());
+      expect(authority.current?.activeView, 'b');
+    });
+
+    test('activation requires the caller session', () async {
+      final views = await authenticate('417263');
+      final session = present(authority.current);
+      // Exercise the API boundary even when static argument checks are absent.
+      await expectLater(
+        () => Function.apply(views.activate, [const ViewId('b')]),
+        throwsNoSuchMethodError,
+      );
+      expect(authority.isCurrent(session), isTrue);
     });
 
     test('views opened before a lock cannot be used after the next '
         'unlock', () async {
       final stale = await authenticate('417263');
+      final beforeLock = present(authority.current);
       await inventory.lock();
-      expect(await stale.activate(const ViewId('b')), isA<Err>());
+      expect(
+        await stale.activate(const ViewId('b'), session: beforeLock),
+        isA<Err>(),
+      );
       expect(stale.views, isEmpty);
       await authenticate('417263');
-      final result = await stale.activate(const ViewId('b'));
+      final result = await stale.activate(
+        const ViewId('b'),
+        session: present(authority.current),
+      );
       expect(
         (result as Err).failure,
         isA<UseSecretFailure>(),
@@ -146,7 +175,12 @@ void _suite() {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
       final views = await authenticate('417263');
-      ok(await views.activate(const ViewId('all')));
+      ok(
+        await views.activate(
+          const ViewId('all'),
+          session: present(authority.current),
+        ),
+      );
       expect(await failedAttempts(), 2);
       ok(await inventory.setCredential('794126'));
       expect(await failedAttempts(), 3);

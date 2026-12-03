@@ -86,7 +86,7 @@ void main() {
 
     expect(_value(await ark.session()), first.token);
     expect(_value(await ark.holdsSeed(parent)), isFalse);
-    expect(await opened.activate(other.id), isA<Ok>());
+    expect(await opened.activate(other.id, session: first.token), isA<Ok>());
     expect(_value(await ark.session()), isNot(first.token));
     expect(_value(await ark.holdsSeed(parent)), isTrue);
     await addSeed('malformed', 'broken-wallet');

@@ -98,7 +98,7 @@ void main() {
     await tester.runAsync(() async {
       final opened = inventory.openedViews;
       if (opened == null) fail('fixture did not open');
-      expect(await opened.activate(second.id), isA<Ok>());
+      expect(await opened.activate(second.id, session: old), isA<Ok>());
     });
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

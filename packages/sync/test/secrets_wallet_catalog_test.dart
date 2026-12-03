@@ -131,7 +131,12 @@ void main() {
           network: BitcoinNetwork.testnet,
         );
         final views = present(inventory.openedViews);
-        ok(await views.activate(const ViewId('b')));
+        ok(
+          await views.activate(
+            const ViewId('b'),
+            session: present(authority.current),
+          ),
+        );
 
         expect(await catalog.find(watchAKey), isA<Err>());
         expect(ok(await recovery.find(watchAKey)).key, watchAKey);
@@ -158,7 +163,12 @@ void main() {
         expect(worker.foregroundSession, isNull);
         expect(worker.captureForeground(present(authority.current)), isNull);
         final views = present(inventory.openedViews);
-        ok(await views.activate(const ViewId('b')));
+        ok(
+          await views.activate(
+            const ViewId('b'),
+            session: present(authority.current),
+          ),
+        );
 
         expect(
           ok(await catalog.list()).map((row) => row.key.id),

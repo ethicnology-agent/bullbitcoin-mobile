@@ -165,7 +165,9 @@ void main() {
       expect(valueOf(await inventory.listWallets()), isEmpty);
       final views = inventory.openedViews;
       if (views == null) throw StateError('Expected the default opened view');
-      final activating = views.activate(const ViewId('all'));
+      final session = inventory.foregroundSession.capture();
+      if (session == null) throw StateError('Expected an open session');
+      final activating = views.activate(const ViewId('all'), session: session);
       expect(signal.isCurrent(reentered), isFalse);
       valueOf(await activating);
       expect(capture().generation, before.generation);

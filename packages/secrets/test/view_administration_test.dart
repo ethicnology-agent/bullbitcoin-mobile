@@ -128,7 +128,7 @@ void _suite() {
           .administration(present(inventory.foregroundSession.capture()))
           .create(name: 'Work'),
     );
-    ok(await opened.activate(work.id));
+    ok(await opened.activate(work.id, session: present(authority.current)));
     expect(
       (await opened
                   .administration(
@@ -140,7 +140,12 @@ void _suite() {
       isA<BackupVerifierUnboundFailure>(),
       reason: 'no verifier is bound here, so no backup can be proved',
     );
-    ok(await opened.activate(const ViewId('all')));
+    ok(
+      await opened.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
     ok(
       await opened
           .administration(present(inventory.foregroundSession.capture()))
@@ -150,7 +155,12 @@ void _suite() {
     // With one view left the installation keeps it.
     await inventory.lock();
     final again = present(ok(await inventory.authenticate('')).views);
-    ok(await again.activate(const ViewId('all')));
+    ok(
+      await again.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
   });
 
   test('a wallet another view lists leaves only the view it is removed '
@@ -168,7 +178,7 @@ void _suite() {
       ),
     );
     expect(ok(await inventory.findWallet(local.id)), isNull);
-    ok(await opened.activate(work.id));
+    ok(await opened.activate(work.id, session: present(authority.current)));
     expect(ok(await inventory.findWallet(local.id)), isNotNull);
     ok(
       await inventory.removeWallet(
@@ -322,7 +332,7 @@ void generationTests() {
         present(inventory.foregroundSession.capture()),
       );
       final other = ok(await kept.create(name: 'Other'));
-      ok(await opened.activate(other.id));
+      ok(await opened.activate(other.id, session: present(authority.current)));
       expect(await kept.create(name: 'Late'), isA<Err>());
       expect(
         ok(

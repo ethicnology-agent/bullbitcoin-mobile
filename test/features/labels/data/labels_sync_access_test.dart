@@ -274,9 +274,25 @@ void main() {
         ),
       ]);
       try {
-        expect(await views.activate(other), isA<Ok>());
+        expect(
+          await views.activate(
+            other,
+            session:
+                inventory.foregroundSession.capture() ??
+                fail('Expected an open session'),
+          ),
+          isA<Ok>(),
+        );
         expect(await inventory.readWallet(_id), isA<Err>());
-        expect(await views.activate(first), isA<Ok>());
+        expect(
+          await views.activate(
+            first,
+            session:
+                inventory.foregroundSession.capture() ??
+                fail('Expected an open session'),
+          ),
+          isA<Ok>(),
+        );
         expect(await inventory.readWallet(_id), isA<Ok>());
       } finally {
         resume.complete();

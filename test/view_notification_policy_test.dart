@@ -62,7 +62,10 @@ void main() {
       });
       final owner = WalletNotificationOwner(_wallet);
       expect(_value(await policy.mayNotify(owner)), isTrue);
-      expect(await opened.activate(emptyView.id), isA<Ok>());
+      expect(
+        await opened.activate(emptyView.id, session: original.token),
+        isA<Ok>(),
+      );
       expect(_value(await policy.mayNotify(owner)), isFalse);
       expect(original.isCurrent, isFalse);
       expect(await original.holdsWallet(_wallet), isA<Err>());
@@ -142,7 +145,7 @@ void main() {
       expect(_value(await silent.holdsSeed(owner)), isFalse);
       expect(_value(await firstRecovery.holdsSeed(owner)), isFalse);
 
-      expect(await opened.activate(other.id), isA<Ok>());
+      expect(await opened.activate(other.id, session: first.token), isA<Ok>());
       expect(_value(await silent.isLegacyView()), isFalse);
       expect(_value(await silent.holdsSeed(owner)), isTrue);
       final otherRecovery = _value(await recoverBull.current());

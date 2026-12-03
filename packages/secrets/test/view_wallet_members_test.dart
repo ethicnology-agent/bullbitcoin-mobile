@@ -77,7 +77,8 @@ void _suite() {
     await fixture.close();
   });
 
-  Future<void> use(ViewId view) async => ok(await opened.activate(view));
+  Future<void> use(ViewId view) async =>
+      ok(await opened.activate(view, session: present(authority.current)));
 
   Future<List<String>> listed() async => [
     for (final wallet in ok(await inventory.listWallets())) wallet.id,
