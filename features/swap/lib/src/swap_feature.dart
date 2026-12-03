@@ -39,6 +39,7 @@ import 'domain/usecases/get_swap_exchange_rate_usecase.dart';
 import 'domain/usecases/get_swap_route_usecase.dart';
 import 'domain/usecases/load_internal_ark_transfer_usecase.dart';
 import 'domain/usecases/load_restorable_swaps_usecase.dart';
+import 'domain/usecases/rescue_restored_swap_usecase.dart';
 import 'domain/usecases/load_swap_wallets_usecase.dart';
 import 'domain/usecases/load_transfer_network_fees_usecase.dart';
 import 'domain/usecases/load_transfer_preferences_usecase.dart';
@@ -219,11 +220,7 @@ abstract interface class SwapFeature implements SwapActivity {
           restoreSwapsUsecase: LoadRestorableSwapsUsecase(swaps),
         )..restore(),
         createRescue: (restorable) => SwapRescueCubit(
-          rescueSwapUsecase: RescueSwapUsecase(
-            swaps.resolver,
-            swaps.watcher,
-            swaps.views,
-          ),
+          rescueSwapUsecase: RescueRestoredSwapUsecase(swaps),
           getRescueWalletsUsecase: GetSwapRescueWalletsUsecase(
             inventory: inventory,
             environment: preferences,

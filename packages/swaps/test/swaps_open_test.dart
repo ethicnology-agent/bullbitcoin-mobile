@@ -390,4 +390,31 @@ void main() {
     expect(reads, isNotEmpty);
     expect(reads.last, isA<Err<Swap, SwapsFailure>>());
   });
+
+  test(
+    'the rescue command refuses a wallet the open view does not hold',
+    () async {
+      final (:swaps, database: _) = await open(
+        FakeSwapsViewScope(wallets: {'liquid'}),
+      );
+
+      final result = await swaps.rescueSwap(
+        restored: RestoredSwap(
+          environment: NetworkEnv.mainnet,
+          id: 'notheld00001',
+          kind: RestoredSwapKind.crossChain,
+          status: SwapStatus.refundable,
+          recoverable: true,
+          amountSat: 100000,
+          createdAt: DateTime(2026, 12),
+          fromAsset: 'L-BTC',
+          toAsset: 'BTC',
+        ),
+        selectedWalletId: 'hidden-liquid',
+      );
+
+      expect(result, isA<Err<void, SwapsFailure>>());
+      expect(swaps.watcher.isRunning, isFalse);
+    },
+  );
 }

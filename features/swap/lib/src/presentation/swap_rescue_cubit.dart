@@ -1,6 +1,7 @@
 import 'package:swaps/swaps.dart';
 
 import '../domain/usecases/get_swap_rescue_wallets_usecase.dart';
+import '../domain/usecases/rescue_restored_swap_usecase.dart';
 
 import 'package:bull_logger/bull_logger.dart';
 import 'package:primitives/primitives.dart' show Ok, Err;
@@ -43,7 +44,7 @@ class SwapRescueState {
 }
 
 class SwapRescueCubit extends Cubit<SwapRescueState> {
-  final RescueSwapUsecase _rescueSwapUsecase;
+  final RescueRestoredSwapUsecase _rescueSwapUsecase;
   final GetSwapRescueWalletsUsecase _getRescueWalletsUsecase;
   final RestoredSwap _restored;
 

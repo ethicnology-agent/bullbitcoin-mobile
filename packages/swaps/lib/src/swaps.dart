@@ -30,6 +30,7 @@ import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
 import 'domain/entities/restored_swap.dart';
+import 'domain/usecases/rescue_swap_usecase.dart';
 import 'domain/usecases/restore_swaps_usecase.dart';
 import 'domain/swaps_view_scope.dart';
 import 'domain/view_scoped_swap_store.dart';
@@ -69,10 +70,27 @@ abstract interface class SwapRestore {
   Future<Result<List<RestorableSwap>, SwapsFailure>> restorableSwaps();
 }
 
+/// Rescues a swap the provider restored, into a wallet of the open view.
+abstract interface class SwapRescue {
+  /// Stores [restored] if it is not stored yet, paying into
+  /// [selectedWalletId], and hands it to the watcher. Every wallet it names
+  /// must be held by the open view; any other outcome is a typed failure.
+  @useResult
+  Future<Result<void, SwapsFailure>> rescueSwap({
+    required RestoredSwap restored,
+    required String selectedWalletId,
+  });
+}
+
 /// The foreground Boltz engine. Its read, resolution and creation handles
 /// stay valid across a switch of environment or server.
 final class Swaps
-    implements SwapServerSettings, AutoSwapSettings, SwapRouting, SwapRestore {
+    implements
+        SwapServerSettings,
+        AutoSwapSettings,
+        SwapRouting,
+        SwapRestore,
+        SwapRescue {
   final SwapServerControl _servers;
   final AutoSwapSettingsRepository _autoSwap;
   final SwapRouting _routing;
@@ -82,8 +100,9 @@ final class Swaps
   final SwapWatcher watcher;
 
   /// The wallet view open in the session: foreground reads, commands and
-  /// settings are limited to it.
-  final SwapsViewScope views;
+  /// settings are limited to it. Composition injects it; it is never handed
+  /// out.
+  final SwapsViewScope _views;
 
   /// The swaps the open view may see. The [watcher] keeps driving every
   /// stored swap, whichever view is open.
@@ -98,10 +117,21 @@ final class Swaps
     this._switcher,
     this._storage,
     this.watcher,
-    this.views,
-  ) : store = ViewScopedSwapStore(_engine, _engine, views);
+    this._views,
+  ) : store = ViewScopedSwapStore(_engine, _engine, _views);
 
   SwapResolver get resolver => _engine;
+
+  @override
+  @useResult
+  Future<Result<void, SwapsFailure>> rescueSwap({
+    required RestoredSwap restored,
+    required String selectedWalletId,
+  }) => RescueSwapUsecase(
+    _engine,
+    watcher,
+    _views,
+  ).execute(restored: restored, selectedWalletId: selectedWalletId);
 
   @override
   @useResult
@@ -307,7 +337,7 @@ final class Swaps
     required LiquidNetwork network,
   }) async {
     final SwapViewFilter view;
-    switch (await SwapViewFilter.open(views)) {
+    switch (await SwapViewFilter.open(_views)) {
       case Ok(:final value):
         view = value;
       case Err(:final failure):
@@ -340,7 +370,7 @@ final class Swaps
   /// Whether [view], captured at the start of an operation, is still the
   /// open view; a switch since then refuses the operation.
   Future<Result<void, SwapsFailure>> _stillOpen(SwapViewFilter view) async =>
-      switch (await views.current()) {
+      switch (await _views.current()) {
         Ok(:final value) when value.id == view.viewId => const Ok(null),
         Ok() => const Err(SwapsStorageFailure('the open view changed')),
         Err(:final failure) => Err(failure),
@@ -356,7 +386,7 @@ final class Swaps
       return const Err(SwapsInvalidAutoSwapSettingsFailure());
     }
     final SwapViewFilter view;
-    switch (await SwapViewFilter.open(views)) {
+    switch (await SwapViewFilter.open(_views)) {
       case Ok(:final value):
         view = value;
       case Err(:final failure):
