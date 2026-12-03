@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:exchange/migration.dart';
+import 'package:exchange/setup.dart';
 import 'package:exchange/src/data/storage/exchange_credential_import.dart'
     show exchangeCredentialImportForTesting;
 import 'package:exchange/src/data/storage/exchange_store.dart';
@@ -8,6 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart';
+import 'package:secrets/migration.dart';
+import 'package:secrets/storage.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -196,6 +200,111 @@ void main() {
       );
     },
   );
+
+  test('legacy import without a credential defers custody deletion', () async {
+    final legacy = sqlite3.open(source.path);
+    try {
+      legacy.userVersion = 16;
+      legacy.execute('''
+        CREATE TABLE settings (
+          id INTEGER PRIMARY KEY,
+          exchange_testnet_basic_auth_username TEXT,
+          exchange_testnet_basic_auth_password TEXT
+        );
+        INSERT INTO settings VALUES (1, NULL, NULL);
+      ''');
+    } finally {
+      legacy.close();
+    }
+
+    final authority = unlockedSessionAuthority();
+    final custody = Secrets(
+      authority: authority,
+      scratchDirectory: () async => directory.path,
+    );
+    final seed = _value(await custody.generate()).id;
+    final backups = FakeInventoryBackups(verified: {seed});
+    final inventoryFile = File('${directory.path}/inventory.sqlite');
+    final lease = await exclusive();
+    try {
+      final owner = _value(
+        await participant.prepare(lease, OwnerOrigin.legacy),
+      );
+      _value(await owner.importLegacy(LegacySource(source, 16)));
+      _value(await owner.close());
+      final inventoryOwner = _value(
+        await SecretsImport(file: inventoryFile)
+            .prepare(lease, OwnerOrigin.fresh),
+      );
+      _value(await inventoryOwner.initializeFresh());
+      _value(await inventoryOwner.close());
+    } finally {
+      await lease.close();
+    }
+
+    final runtime = await gate.acquire(
+      exclusive: false,
+      timeout: Duration.zero,
+    ) as RuntimeAdmission;
+    try {
+      final storage = _value(
+        await ExchangeCredentialStorage.openForTesting(
+          file: destination,
+          admission: runtime,
+          keys: secrets.databaseKeys(module: 'exchange'),
+        ),
+      );
+      expect(await storage.readApiKeyRecord(isTestnet: false), isNull);
+      final inventory = _value(
+        await SecretsInventory.open(
+          file: inventoryFile,
+          admission: runtime,
+          authority: authority,
+          backupVerification: backups,
+        ),
+      );
+      try {
+        final session =
+            inventory.foregroundSession.capture() ??
+            fail('Expected an open session');
+        final orders = ExchangeCustodyOrders.open(storage);
+        final dependencies = InstallationCustodyDependencies(
+          walletsForSeed: inventory.recoveryWalletIdsForSeed,
+          silent: (_) async => CustodyHold.none,
+          swaps: (_) async => CustodyHold.none,
+          payjoin: (_) async => const Ok(false),
+          arkFunding: () =>
+              (_) async => const Ok(false),
+          arkRemainsUnprovisioned: () async => false,
+          exchange: orders.hasPendingOrders,
+        );
+        final references = SeedReferences.forInventory(
+          inventory,
+          admission: SqliteParentCustodyAdmission(
+            directory: () async => directory.path,
+            mayCreate: true,
+          ),
+          backupVerification: backups,
+          dependencies: dependencies,
+        );
+        expect(
+          _value(await custody.list()).map((secret) => secret.id),
+          contains(seed),
+        );
+        _value(await references.releaseSeed(custody, seed, session: session));
+        _value(await references.completeDeletions(custody));
+        expect(_value(await secrets.exists(seed)), isTrue);
+        expect(
+          _value(await custody.list()).map((secret) => secret.id),
+          isNot(contains(seed)),
+        );
+      } finally {
+        await inventory.close();
+      }
+    } finally {
+      await runtime.close();
+    }
+  });
 
   // D103: a lone API key under a marker kept from a fresh install is ignored.
   test('a kept fresh marker imports the Settings rows but not the keychain '

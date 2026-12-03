@@ -208,6 +208,8 @@ final class _PreparedExchange implements PreparedOwner {
           null;
 
   Future<bool> _insertAndVerify(_Records keys, List<_BasicAuth> rows) async {
+    // This bit records positive evidence only. The import receipt preserves
+    // unknown history when the legacy key is absent.
     await _db.customStatement(
       '''
       INSERT INTO exchange_api_credentials

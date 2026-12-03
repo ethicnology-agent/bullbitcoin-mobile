@@ -46,7 +46,8 @@ abstract interface class ExchangeCredentialStorage {
   Future<String?> readApiKeyRecord({required bool isTestnet});
 
   /// Reads the credential and its installation history in one snapshot.
-  Future<({String? record, bool everHadAccount})> readCustodyApiKeyRecord({
+  /// A null history means an import could not establish prior account use.
+  Future<({String? record, bool? everHadAccount})> readCustodyApiKeyRecord({
     required bool isTestnet,
   });
 
@@ -69,10 +70,8 @@ Future<Result<ExchangeCredentialStorage, ExchangeFailure>> _admit(
   }
   final store = (opened as Ok<ExchangeStore, LegacyImportFailure>).value;
   final readiness = await readExchangeReadiness(store.database);
-  final ready =
-      readiness is Ok<OwnerReadiness, LegacyImportFailure> &&
-      readiness.value != OwnerReadiness.pending;
-  if (!ready) {
+  if (readiness is! Ok<OwnerReadiness, LegacyImportFailure> ||
+      readiness.value == OwnerReadiness.pending) {
     try {
       await store.handle.close();
     } on Exception {
@@ -80,14 +79,16 @@ Future<Result<ExchangeCredentialStorage, ExchangeFailure>> _admit(
     }
     return const Err(ExchangeCredentialsUnavailableFailure());
   }
-  return Ok(_StoredCredentialStorage(store));
+  return Ok(_StoredCredentialStorage(store, readiness.value));
 }
 
 final class _StoredCredentialStorage implements ExchangeCredentialStorage {
   static const _settingsRow = 1;
   final ExchangeStore _store;
 
-  const _StoredCredentialStorage(this._store);
+  final OwnerReadiness _origin;
+
+  const _StoredCredentialStorage(this._store, this._origin);
 
   ExchangeDatabase get _db => _store.database;
 
@@ -96,7 +97,7 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
       (await readCustodyApiKeyRecord(isTestnet: isTestnet)).record;
 
   @override
-  Future<({String? record, bool everHadAccount})> readCustodyApiKeyRecord({
+  Future<({String? record, bool? everHadAccount})> readCustodyApiKeyRecord({
     required bool isTestnet,
   }) async {
     final row = await _db
@@ -109,7 +110,11 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
     if (row == null) throw const ExchangeStoreInvariantException();
     return (
       record: row.readNullable<String>('encoded_record'),
-      everHadAccount: row.read<bool>('ever_had_account'),
+      everHadAccount: switch (row.read<bool>('ever_had_account')) {
+        true => true,
+        false when _origin == OwnerReadiness.initialized => false,
+        false => null,
+      },
     );
   }
 

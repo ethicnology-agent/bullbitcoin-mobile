@@ -44,7 +44,7 @@ class StoredExchangeCredentials implements ExchangeCredentials {
     return result;
   }
 
-  /// Null means this environment has no history of a local account.
+  /// Null means this environment is known to have never had a local account.
   Future<Result<String?, ExchangeFailure>> readCustodyApiKey({
     required bool isTestnet,
   }) async {
@@ -54,9 +54,9 @@ class StoredExchangeCredentials implements ExchangeCredentials {
       );
       final record = state.record;
       if (record != null) return _decodeKey(record, requireActiveRecord: true);
-      return state.everHadAccount
-          ? const Err(ExchangeNotAuthenticatedFailure())
-          : const Ok(null);
+      return state.everHadAccount == false
+          ? const Ok(null)
+          : const Err(ExchangeNotAuthenticatedFailure());
     } on Exception {
       return const Err(ExchangeCredentialReadFailure());
     }
