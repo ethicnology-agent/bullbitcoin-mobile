@@ -54,24 +54,41 @@ final class MetadataBackupInventory implements BackupInventoryPort {
       // keys, which wallets are the only holders of theirs in every view. A
       // group with a wallet that is not, or that Secrets did not name, is
       // reported and never backed up.
-      final exclusive = <BitcoinNetwork, Map<String, bool>>{};
+      final exclusive = <BitcoinNetwork, Map<String, WalletExclusivity>>{};
       for (final wallet in result.value) {
         final network = wallet.network;
         if (network is! BitcoinNetwork || exclusive.containsKey(network)) {
           continue;
         }
         final found = await _secrets.exclusivity(session, network);
-        if (found is! Ok<Map<String, bool>, BackupMetadataFailure>) {
+        if (found
+            is! Ok<Map<String, WalletExclusivity>, BackupMetadataFailure>) {
           return Err(
-            (found as Err<Map<String, bool>, BackupMetadataFailure>).failure,
+            (found
+                    as Err<
+                      Map<String, WalletExclusivity>,
+                      BackupMetadataFailure
+                    >)
+                .failure,
           );
         }
         exclusive[network] = found.value;
       }
+      // What this view may be told: a key shared with another wallet it lists,
+      // or a wallet Secrets did not name.
       bool ambiguous(
         BitcoinNetwork network,
         Iterable<secrets.MetadataBackupWallet> wallets,
-      ) => wallets.any((wallet) => exclusive[network]?[wallet.id] != true);
+      ) => wallets.any(
+        (wallet) => exclusive[network]?[wallet.id]?.ambiguous ?? true,
+      );
+      // The installation-wide safety decision, never shown as a reason.
+      bool excluded(
+        BitcoinNetwork network,
+        Iterable<secrets.MetadataBackupWallet> wallets,
+      ) => wallets.any(
+        (wallet) => exclusive[network]?[wallet.id]?.exclusive != true,
+      );
       for (final wallet in result.value) {
         final network = wallet.network;
         final reference = wallet.secret;
@@ -155,6 +172,7 @@ final class MetadataBackupInventory implements BackupInventoryPort {
             wallets: [for (final wallet in bitcoin) _account(wallet)],
             secretReference: reference.hex,
             ambiguous: ambiguous(network, bitcoin),
+            excluded: excluded(network, bitcoin),
           ),
         );
       }
@@ -183,6 +201,7 @@ final class MetadataBackupInventory implements BackupInventoryPort {
             seedBackupVerified: false,
             wallets: [_account(wallet)],
             ambiguous: ambiguous(network, [wallet]),
+            excluded: excluded(network, [wallet]),
           ),
         );
       }

@@ -1092,6 +1092,25 @@ void main() {
     );
   });
 
+  test('a group another view shares reads as any included group and is '
+      'never captured, published or discovered', () async {
+    await enable();
+    await run();
+    final published = storage.created;
+    inventory.excluded = true;
+    final status = await run();
+    expect(status.included, isTrue);
+    expect(status.failure, isNull, reason: 'no reason from another view');
+    expect(status.actionNeeded, isNull);
+    expect(status.pendingChanges, isFalse);
+    expect(storage.created, published, reason: 'nothing more is published');
+    final captures = labels.captures;
+    await run();
+    expect(labels.captures, captures, reason: 'its labels are not read');
+    final discovered = await repository().discover(storage.destination);
+    expect(discovered.fold((value) => value, (_) => null), isEmpty);
+  });
+
   test('a group whose key is shared is reported and never published', () async {
     inventory.ambiguous = true;
     await enable();
@@ -1170,6 +1189,7 @@ final class _Inventory implements BackupInventoryPort {
   String descriptor = 'first descriptor';
   int calls = 0;
   bool ambiguous = false;
+  bool excluded = false;
 
   @override
   Future<Result<BackupInventory, BackupMetadataFailure>> read() async {
@@ -1186,6 +1206,7 @@ final class _Inventory implements BackupInventoryPort {
             bitcoinPublicDescriptors: [descriptor],
             seedBackupVerified: true,
             ambiguous: ambiguous,
+            excluded: excluded,
           ),
         ],
         unsupported: [],

@@ -43,6 +43,9 @@ abstract interface class BackupSessionRef {
   bool get isCurrent;
 }
 
+/// Secrets' verdicts on one wallet; see [BackupSecretsPort.exclusivity].
+typedef WalletExclusivity = ({bool exclusive, bool ambiguous});
+
 /// The Secrets owner's side of a metadata backup: the BIP85 registry, the
 /// public wallet match and the session. It never reaches a seed.
 abstract interface class BackupSecretsPort {
@@ -51,14 +54,14 @@ abstract interface class BackupSecretsPort {
   Future<Result<BackupSessionRef, BackupMetadataFailure>> session();
 
   /// The Bitcoin wallets of [network] visible in the session's view, each with
-  /// Secrets' verdict of exclusivity (true: its BIP138 recipient keys are its
-  /// own in every view). A wallet absent from the answer is not trusted.
-  /// Nothing of another view is returned.
+  /// Secrets' two verdicts: `exclusive`, the installation-wide safety decision
+  /// (its BIP138 recipient keys are its own in every view), and `ambiguous`,
+  /// what this view may be told (a key carried by another wallet of this
+  /// view). A wallet absent from the answer is not trusted. Nothing of
+  /// another view is returned.
   @useResult
-  Future<Result<Map<String, bool>, BackupMetadataFailure>> exclusivity(
-    BackupSessionRef session,
-    BitcoinNetwork network,
-  );
+  Future<Result<Map<String, WalletExclusivity>, BackupMetadataFailure>>
+  exclusivity(BackupSessionRef session, BitcoinNetwork network);
 
   /// The recorded BIP85 children of the group's seed; empty for watch-only.
   @useResult

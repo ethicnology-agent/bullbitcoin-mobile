@@ -218,6 +218,10 @@ final class InventoryRepository {
       }
     }
     final wanted = storedWalletNetwork(network);
+    final visible = {
+      for (final row in rows)
+        if (row.read<int>('visible') == 1) row.read<String>('id'),
+    };
     return List<BackupCandidate>.unmodifiable([
       for (final row in rows)
         if (row.read<int>('visible') == 1 &&
@@ -228,6 +232,14 @@ final class InventoryRepository {
               views: row.read<int>('views'),
               extraction: extracted[row.read<String>('id')],
               owners: owners,
+            ),
+            ambiguousHere: !_isExclusive(
+              views: 1,
+              extraction: extracted[row.read<String>('id')],
+              owners: {
+                for (final entry in owners.entries)
+                  entry.key: entry.value.intersection(visible),
+              },
             ),
           ),
     ]);

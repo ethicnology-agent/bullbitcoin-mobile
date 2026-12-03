@@ -164,6 +164,47 @@ void main() {
       candidate.walletId: candidate.exclusive,
   };
 
+  test('a wallet another view lists is excluded without being ambiguous '
+      'in this view', () async {
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        account('wpkh([01234567/84h/1h/0h])', sharedKey),
+      ),
+    );
+    final session = valueOf(await inventory.backupSession());
+    await inventory.shareWalletWithViewForTesting(
+      view: 'other',
+      walletId: 'wpkh([01234567/84h/1h/0h])',
+    );
+    final candidate = valueOf(
+      await inventory.backupCandidates(session, BitcoinNetwork.testnet),
+    ).single;
+    expect(candidate.exclusive, isFalse, reason: 'the safety decision holds');
+    expect(
+      candidate.ambiguousHere,
+      isFalse,
+      reason: 'the reason lies in another view and is never shown',
+    );
+  });
+
+  test('a key another wallet of this view carries is ambiguous here', () async {
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        account('wpkh([01234567/84h/1h/0h])', sharedKey),
+      ),
+    );
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        account('pkh([01234567/44h/1h/0h])', sharedKey, script: 'pkh'),
+      ),
+    );
+    final session = valueOf(await inventory.backupSession());
+    final candidates = valueOf(
+      await inventory.backupCandidates(session, BitcoinNetwork.testnet),
+    );
+    expect(candidates.map((c) => c.ambiguousHere), everyElement(isTrue));
+  });
+
   test('a wallet row visible in two views is not exclusive', () async {
     valueOf(
       await inventory.registerProvedWalletForTesting(

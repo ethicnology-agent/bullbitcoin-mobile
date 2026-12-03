@@ -538,8 +538,11 @@ void main() {
     final seedGroup = status.groups.singleWhere(
       (entry) => !entry.group.isWatchOnly,
     );
-    expect(seedGroup.group.ambiguous, isTrue);
-    expect(seedGroup.failure, isA<BackupMetadataIncompatibleFailure>());
+    // The reason lies in another view: never shown, never published.
+    expect(seedGroup.group.ambiguous, isFalse);
+    expect(seedGroup.group.excluded, isTrue);
+    expect(seedGroup.failure, isNull);
+    expect(seedGroup.actionNeeded, isNull);
     expect(storage.created, before, reason: 'nothing of it was published');
     // And a file another phone published for that key is attributed to no one.
     expect(

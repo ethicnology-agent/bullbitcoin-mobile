@@ -32,6 +32,11 @@ final class BackupGroup {
   /// view. The group is backed up; a restore is neither offered nor applied.
   final bool ambiguous;
 
+  /// Another view shares a key of this group, so it is never captured,
+  /// published or discovered. Never shown as a reason: the group reads as any
+  /// included group in this view (a known limit, labels only, never funds).
+  final bool excluded;
+
   BackupGroup({
     required this.id,
     required this.displayName,
@@ -43,6 +48,7 @@ final class BackupGroup {
     List<BackupWallet> wallets = const [],
     this.secretReference,
     this.ambiguous = false,
+    this.excluded = false,
   }) : wallets = List.unmodifiable(wallets),
        bitcoinWalletIds = List.unmodifiable(bitcoinWalletIds),
        liquidWalletIds = List.unmodifiable(liquidWalletIds),

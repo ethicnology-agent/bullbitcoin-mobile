@@ -123,6 +123,16 @@ void main() {
               .value;
       expect(flagged.groups.first.ambiguous, isTrue, reason: 'not exclusive');
       expect(flagged.groups.last.ambiguous, isTrue, reason: 'not named');
+      // Another view shares a wallet: excluded for safety, never ambiguous.
+      secretsPort
+        ..shared = const {}
+        ..sharedElsewhere.add('bitcoin');
+      final hidden =
+          (await open().read() as Ok<BackupInventory, BackupMetadataFailure>)
+              .value;
+      expect(hidden.groups.first.ambiguous, isFalse);
+      expect(hidden.groups.first.excluded, isTrue);
+      secretsPort.sharedElsewhere.clear();
       secretsPort
         ..shared = const {}
         ..walletIds = {'bitcoin', 'testnet', 'liquid-only'};
