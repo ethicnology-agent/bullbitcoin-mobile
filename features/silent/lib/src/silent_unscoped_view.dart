@@ -17,4 +17,7 @@ final class SilentUnscopedView implements SilentViewScope {
 
   @override
   Future<Result<bool, SilentFailure>> isLegacyView() async => const Ok(true);
+
+  @override
+  Future<Result<bool, SilentFailure>> isSoleView() async => const Ok(true);
 }

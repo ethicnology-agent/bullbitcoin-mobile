@@ -18,4 +18,10 @@ abstract interface class SilentViewScope {
   /// prove the owner of an instance created before owners were recorded.
   @useResult
   Future<Result<bool, SilentFailure>> isLegacyView();
+
+  /// Whether the installation has exactly one view, the active one. While it
+  /// does, the shipped code opened the instance from that view's default seed
+  /// on every load, so an instance without a recorded owner is provably its.
+  @useResult
+  Future<Result<bool, SilentFailure>> isSoleView();
 }

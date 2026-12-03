@@ -91,6 +91,18 @@ abstract final class SilentGraph {
     _registerCapability(locator);
     _registerPresentation(locator);
     _loadAutoScanSetting(locator);
+    scheduleMicrotask(() => adoptLegacyInstance(locator));
+  }
+
+  /// Records the owner of an instance stored before owners existed, as soon as
+  /// it is provable: while the legacy view is the installation's sole view.
+  /// Run at mount and again when the foreground starts, so it happens before
+  /// the user can add a second view in that run. Best effort: every read
+  /// repeats the same rule, and a failure leaves the instance untouched.
+  static Future<void> adoptLegacyInstance(GetIt locator) async {
+    if (await locator<ResolveSpInstanceUsecase>().execute() case Err()) {
+      log.warning('Silent instance ownership check failed');
+    }
   }
 
   // The choice persists, so seed the in-memory value at startup. Deferred to a
@@ -111,6 +123,7 @@ abstract final class SilentGraph {
   // connection has to be restarted. Composition explicitly enables these
   // watchers only in the foreground graph.
   static void startForegroundWatchers(GetIt locator) {
+    unawaited(adoptLegacyInstance(locator));
     locator<SpTipWatcher>().start();
     locator<SpElectrumReconnectWatcher>().start();
   }

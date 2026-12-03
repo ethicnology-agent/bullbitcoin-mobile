@@ -86,7 +86,7 @@ void main() {
       await configs.save(spBackendConfig());
     });
 
-    test('the legacy view adopts it for its default seed', () async {
+    test('the sole legacy view adopts it for its default seed', () async {
       final instance = await resolved();
 
       expect(instance, isA<SpInstanceOwned>());
@@ -94,6 +94,18 @@ void main() {
       expect(configs.owner, testSpOwner, reason: 'the owner is persisted');
       expect((await configs.fetch() as Ok).value, spBackendConfig());
     });
+
+    test(
+      'once a second view exists, even the legacy view keeps it hidden',
+      () async {
+        view.sole = false;
+
+        expect(await resolved(), isA<SpInstanceHidden>());
+        expect(configs.owner, isNull);
+        expect((await configs.fetch() as Ok).value, spBackendConfig());
+        expect(configs.deleteCount, 0);
+      },
+    );
 
     test('another view cannot prove its owner: hidden and kept', () async {
       view.legacy = false;

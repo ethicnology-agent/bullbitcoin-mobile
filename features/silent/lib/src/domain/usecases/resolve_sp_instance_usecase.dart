@@ -9,9 +9,11 @@ import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 /// Reads the single Silent Payments instance and decides whether the active
 /// view may see it: only a view holding the owner seed does.
 ///
-/// An instance stored before owners were recorded is adopted by the legacy
-/// view, which opened it from its default Bitcoin seed of the instance's
-/// network; any other view cannot prove its owner and sees it hidden. Hidden
+/// An instance stored before owners were recorded is adopted only while the
+/// legacy view is the installation's sole view, from its default Bitcoin seed
+/// of the instance's network: until then the shipped code opened it from that
+/// seed on every load. Once another view exists its owner is unprovable and it
+/// stays hidden. Hidden
 /// data is never written to: adoption only adds the owner, and only while the
 /// record still has none.
 class ResolveSpInstanceUsecase {
@@ -59,13 +61,18 @@ class ResolveSpInstanceUsecase {
   Future<Result<SpInstance, SilentFailure>> _adopt(
     BitcoinNetwork network,
   ) async {
-    switch (await _view.isLegacyView()) {
-      case Ok(value: true):
-        break;
-      case Ok():
-        return const Ok(SpInstanceHidden());
-      case Err():
-        return _failed;
+    // Provable only while the legacy view is the installation's sole view:
+    // the shipped code opened the instance from that view's default seed on
+    // every load. Once a second view exists, it stays hidden for good.
+    for (final check in [_view.isLegacyView, _view.isSoleView]) {
+      switch (await check()) {
+        case Ok(value: true):
+          break;
+        case Ok():
+          return const Ok(SpInstanceHidden());
+        case Err():
+          return _failed;
+      }
     }
     final Fingerprint owner;
     switch (await _readDefaultFingerprint(network)) {

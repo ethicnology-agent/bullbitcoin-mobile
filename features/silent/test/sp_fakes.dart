@@ -555,9 +555,13 @@ class FakeSilentViewScope implements SilentViewScope {
   /// Seeds the view holds; null holds every seed.
   Set<Fingerprint>? seeds;
   bool legacy;
+
+  /// Whether the active view is the installation's only view.
+  bool sole;
   bool failReads = false;
 
-  FakeSilentViewScope({this.seeds, this.legacy = true});
+  FakeSilentViewScope({this.seeds, this.legacy = true, bool? sole})
+    : sole = sole ?? legacy;
 
   @override
   Future<Result<bool, SilentFailure>> holdsSeed(Fingerprint fingerprint) async {
@@ -569,6 +573,12 @@ class FakeSilentViewScope implements SilentViewScope {
   Future<Result<bool, SilentFailure>> isLegacyView() async {
     if (failReads) return const Err(SilentUnexpected('view read failed'));
     return Ok(legacy);
+  }
+
+  @override
+  Future<Result<bool, SilentFailure>> isSoleView() async {
+    if (failReads) return const Err(SilentUnexpected('view read failed'));
+    return Ok(sole);
   }
 }
 
