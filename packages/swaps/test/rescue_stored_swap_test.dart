@@ -292,7 +292,8 @@ void main() {
         store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
         resolvers: {SwapProvider.boltz: repository},
       );
-      await watcher.reevaluate(swap!);
+      if (swap == null) fail('the stored swap is returned');
+      await watcher.reevaluate(swap);
       watcher.suspend();
 
       final stored = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
@@ -389,7 +390,7 @@ void main() {
         );
         final watcher = _Watcher();
         when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
-            .thenAnswer((_) async {});
+            .thenAnswer((_) async => const Ok(null));
 
         final rescued = await RescueSwapUsecase(
           repository,
@@ -457,7 +458,8 @@ void main() {
         store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
         resolvers: {SwapProvider.boltz: repository},
       );
-      await watcher.reevaluate(swap!, funds: failed);
+      if (swap == null) fail('the stored swap is returned');
+      await watcher.reevaluate(swap, funds: failed);
       watcher.suspend();
 
       final stored = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
@@ -647,6 +649,56 @@ void main() {
     test('a wallet the rescue names leaving the view', () async {
       change = () => views.wallets = {'open-btc'};
       await expectNothingWritten();
+    });
+  });
+
+  group('a failed reopen from the restore evidence', () {
+    final failed = RestoredSwap(
+      environment: NetworkEnv.mainnet,
+      id: _id,
+      kind: RestoredSwapKind.crossChain,
+      status: SwapStatus.failed,
+      recoverable: true,
+      amountSat: 100000,
+      createdAt: DateTime(2026, 12),
+      fromAsset: 'L-BTC',
+      toAsset: 'BTC',
+    );
+
+    test('is returned by the watcher and leaves the row as it was', () async {
+      await rows.store(_chain(status: 'failed', sendTxid: null));
+      await database.customStatement(
+        'CREATE TRIGGER refuse_update BEFORE UPDATE ON swaps '
+        "BEGIN SELECT RAISE(FAIL, 'disk full'); END",
+      );
+      final model = await rows.fetch(LiquidNetwork.mainnet, _id);
+      if (model == null) fail('the failed row is stored');
+      final swap = model.toEntity();
+      final watcher = SwapWatcher(
+        store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
+        resolvers: {SwapProvider.boltz: repository},
+      );
+
+      final result = await watcher.reevaluate(swap, funds: failed);
+      watcher.suspend();
+
+      expect((result as Err).failure, isA<SwapsStorageFailure>());
+      expect((await rows.fetch(LiquidNetwork.mainnet, _id))?.status, 'failed');
+    });
+
+    test('fails the rescue so it can be retried', () async {
+      await rows.store(_chain(status: 'failed', sendTxid: null));
+      final watcher = _Watcher();
+      when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
+          .thenAnswer((_) async => const Err(SwapsStorageFailure('disk full')));
+
+      final result = await RescueSwapUsecase(
+        repository,
+        watcher,
+        FakeSwapsViewScope(),
+      ).execute(restored: failed, selectedWalletId: 'open-liquid');
+
+      expect((result as Err).failure, isA<SwapsStorageFailure>());
     });
   });
 }

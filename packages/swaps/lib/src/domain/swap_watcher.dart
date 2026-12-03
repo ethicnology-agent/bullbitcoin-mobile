@@ -298,10 +298,22 @@ class SwapWatcher {
   /// restore verdict, when a rescue found one — then the swap as stored now
   /// is driven. The row is changed only by that logic and the resolution
   /// itself, never its wallets.
-  Future<void> reevaluate(Swap swap, {RestoredSwap? funds}) async {
-    if (_stopped || _draining || _suspended) return;
+  ///
+  /// With [funds], a failure to act on them is returned (retryable): the
+  /// caller still holds that evidence and the row was left unchanged.
+  Future<Result<void, SwapsFailure>> reevaluate(
+    Swap swap, {
+    RestoredSwap? funds,
+  }) async {
+    if (_stopped || _draining || _suspended) {
+      return funds == null ? const Ok(null) : const Err(SwapsBusyFailure());
+    }
     final resolver = _resolvers[swap.provider];
-    if (resolver == null) return;
+    if (resolver == null) {
+      return funds == null
+          ? const Ok(null)
+          : Err(SwapsUnexpectedFailure('no resolver for ${swap.provider}'));
+    }
     final verified = await resolver.verifyCompletions(
       swapId: swap.id,
       network: swap.network,
@@ -309,6 +321,7 @@ class SwapWatcher {
     );
     if (verified case Err(:final failure)) {
       swapsLog.warning('SWAPS: ${swap.id} not re-verified: $failure');
+      if (funds != null) return Err(failure);
     }
     // Re-read by identity, `(network, id)`: a same-id swap on the other chain
     // is never the one driven.
@@ -319,6 +332,7 @@ class SwapWatcher {
         }
       }
     }
+    return const Ok(null);
   }
 
   /// User-triggered retry on the script path only, without the provider.

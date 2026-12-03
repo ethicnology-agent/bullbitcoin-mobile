@@ -110,7 +110,7 @@ void main() {
     watcher = _MockSwapWatcher();
     when(() => watcher.processSwap(any())).thenAnswer((_) async {});
     when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
-        .thenAnswer((_) async {});
+        .thenAnswer((_) async => const Ok(null));
   });
 
   group('chain swap creation', () {
