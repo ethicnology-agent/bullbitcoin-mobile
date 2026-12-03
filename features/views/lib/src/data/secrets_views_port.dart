@@ -33,12 +33,25 @@ final class SecretsViewsPort implements ViewsPort {
   final _changes = StreamController<void>.broadcast();
   late final StreamSubscription<bool> _lock;
 
+  /// The background switch this session wrote last, which the inventory's
+  /// summaries do not reread; forgotten with the session.
+  ({ViewId id, bool enabled})? _background;
+
   SecretsViewsPort(this._inventory) {
-    _lock = _inventory.lockedChanges.listen((_) => _changes.add(null));
+    _lock = _inventory.lockedChanges.listen((_) {
+      _background = null;
+      _changes.add(null);
+    });
   }
 
   @override
-  List<ViewSummary> get views => _inventory.openedViews?.views ?? const [];
+  List<ViewSummary> get views {
+    final opened = _inventory.openedViews?.views ?? const <ViewSummary>[];
+    final written = _background;
+    return written == null
+        ? opened
+        : withBackground(opened, written.id, enabled: written.enabled);
+  }
 
   @override
   ViewId? get active => _inventory.activeView;
@@ -124,8 +137,14 @@ final class SecretsViewsPort implements ViewsPort {
   );
 
   @override
-  Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>
-      _published(_map(await _inventory.setBackgroundEnabled(enabled)));
+  Future<Result<void, ViewsFailure>> setBackground(bool enabled) async {
+    final id = _inventory.activeView;
+    final result = _map(await _inventory.setBackgroundEnabled(enabled));
+    if (result is Ok && id != null && _inventory.activeView == id) {
+      _background = (id: id, enabled: enabled);
+    }
+    return _published(result);
+  }
 
   /// Takes the opened views at the time of the command: a handle kept across
   /// a lock or a switch would be stale.
@@ -205,3 +224,21 @@ Result<List<ViewWallet>, ViewsFailure> viewWalletsOf(
   }
   return Ok(List.unmodifiable(named));
 }
+
+/// [views] with the background switch of [id] set to [enabled].
+@visibleForTesting
+List<ViewSummary> withBackground(
+  List<ViewSummary> views,
+  ViewId id, {
+  required bool enabled,
+}) => List.unmodifiable([
+  for (final view in views)
+    view.id == id
+        ? ViewSummary(
+            id: view.id,
+            name: view.name,
+            isProtected: view.isProtected,
+            backgroundEnabled: enabled,
+          )
+        : view,
+]);

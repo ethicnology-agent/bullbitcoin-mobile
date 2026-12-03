@@ -168,6 +168,21 @@ final class FakeViewsPort implements ViewsPort {
   }
 
   @override
-  Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>
-      _answer('background:$enabled', null);
+  Future<Result<void, ViewsFailure>> setBackground(bool enabled) async {
+    final result = _answer('background:$enabled', null);
+    if (result is Ok) {
+      views = [
+        for (final view in views)
+          view.id == active
+              ? ViewSummary(
+                  id: view.id,
+                  name: view.name,
+                  isProtected: view.isProtected,
+                  backgroundEnabled: enabled,
+                )
+              : view,
+      ];
+    }
+    return result;
+  }
 }

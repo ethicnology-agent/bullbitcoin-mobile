@@ -577,6 +577,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(port.calls.last, 'background:false');
       expect(find.textContaining('notification'), findsNothing);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     });
 
     testWidgets('a refusal shown in a detail is gone when the detail opens '

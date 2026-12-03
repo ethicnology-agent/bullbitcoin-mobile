@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart' show RegisteredWallet;
+import 'package:secrets/storage.dart'
+    show RegisteredWallet, ViewId, ViewSummary;
 import 'package:views/src/data/secrets_views_port.dart'
-    show viewWalletsOf, viewsFailureOf;
+    show viewWalletsOf, viewsFailureOf, withBackground;
 import 'package:views/src/domain/entities/view_wallet.dart';
 import 'package:views/src/domain/views_failure.dart';
 
@@ -108,5 +109,26 @@ void main() {
       (result as Err<List<ViewWallet>, ViewsFailure>).failure,
       isA<ViewsUnexpectedFailure>(),
     );
+  });
+
+  test('a written background switch shows on its view only', () {
+    const views = [
+      ViewSummary(
+        id: ViewId('a'),
+        name: 'A',
+        isProtected: true,
+        backgroundEnabled: true,
+      ),
+      ViewSummary(
+        id: ViewId('b'),
+        name: 'B',
+        isProtected: false,
+        backgroundEnabled: true,
+      ),
+    ];
+    final updated = withBackground(views, const ViewId('a'), enabled: false);
+    expect(updated.map((view) => view.backgroundEnabled), [false, true]);
+    expect(updated.map((view) => view.name), ['A', 'B']);
+    expect(updated.first.isProtected, isTrue);
   });
 }
