@@ -247,6 +247,9 @@ final class LabelBackupRepository {
             ? await _applyFreeze(scope, request, authorized)
             : FreezeOutcome.failed;
       }
+      // The report names this view's counters, wallets and outpoints: it is
+      // published only while the session it was made in is still live.
+      if (!view.isCurrent) throw const _Revoked();
       return ApplyReport(
         labelsApplied: writes.applied,
         labelsUnchanged: writes.unchanged,

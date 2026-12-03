@@ -192,6 +192,27 @@ void main() {
     },
   );
 
+  test('a view switch during a freeze, after the labels committed, publishes '
+      'no report', () async {
+    final preview = await plan([_label('memo', _tx), _freeze(_bitcoin, _tx)]);
+    freezes.owned[_bitcoin] = {(txId: _tx, vout: 0)};
+    freezes.onOwnedCheck = () => views.view = 'b';
+
+    expect(
+      await adapter.apply(group, preview, choices),
+      isA<Err<ApplyReport, LabelFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<LabelBackupRevokedFailure>(),
+      ),
+    );
+    // The labels committed before the switch stay in their view.
+    expect(
+      (await db.select(db.labelsTable).get()).map((r) => (r.viewId, r.label)),
+      [('all', 'memo')],
+    );
+  });
+
   test('reports freeze failures after committing labels and continues with the next outpoint', () async {
     final preview = await plan([
       _label('memo', _tx),
