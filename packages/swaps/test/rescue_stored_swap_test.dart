@@ -811,4 +811,63 @@ void main() {
     expect((result as Err).failure, isA<SwapsStorageFailure>());
     verifyNever(() => resolver.resolve(any()));
   });
+
+  test('a hidden same-id row never changes what the view watches', () async {
+    final visible = _chain(receiveWalletId: 'open-btc');
+    final hidden = SwapModel.chain(
+      id: _id,
+      type: SwapType.bitcoinToLiquid.name,
+      status: 'pending',
+      network: BitcoinNetwork.mainnet.persistenceCode,
+      keyIndex: 5,
+      creationTime: DateTime(2026, 11).millisecondsSinceEpoch,
+      sendWalletId: 'hidden-btc',
+      receiveWalletId: 'hidden-liquid',
+      paymentAddress: 'bc1lockup',
+      paymentAmount: 100000,
+      sendTxid: 'btc-lockup',
+    );
+    // The view holds both wallets of the Liquid row, not the Bitcoin row's.
+    final views = FakeSwapsViewScope(wallets: {'hidden-liquid', 'open-btc'});
+
+    Future<List<String>> watched({required bool withHidden}) async {
+      final database = BoltzSwapsDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final rows = DriftSwapRowStore(database);
+      final storage = SwapStorage(
+        rows: rows,
+        secrets: ReproKeychainBackend().capability,
+      );
+      final store = SwapStoreImpl(
+        storage: storage,
+        environment: NetworkEnv.mainnet,
+      );
+      await rows.store(visible);
+      if (withHidden) await rows.store(hidden);
+      final seen = <String>[];
+      final subscription = ViewScopedSwapStore(store, store, views)
+          .watch(_id)
+          .listen(
+            (read) => seen.add(switch (read) {
+              Ok(:final value) => value.status.name,
+              Err(:final failure) => 'failed: $failure',
+            }),
+          );
+      await pumpEventQueue();
+      if (withHidden) {
+        await rows.store(hidden.copyWith(status: 'paid'));
+        await pumpEventQueue();
+      }
+      await rows.store(visible.copyWith(status: 'paid'));
+      await pumpEventQueue();
+      await subscription.cancel();
+      return seen;
+    }
+
+    final alone = await watched(withHidden: false);
+    final beside = await watched(withHidden: true);
+
+    expect(alone, ['pending', 'paid']);
+    expect(beside, alone);
+  });
 }

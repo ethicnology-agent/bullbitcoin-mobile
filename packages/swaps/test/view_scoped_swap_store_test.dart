@@ -285,10 +285,7 @@ void main() {
       await pumpEventQueue();
 
       expect(errors, isEmpty);
-      expect(
-        [for (final read in seen) (read as Ok).value],
-        [internal, internal],
-      );
+      expect([for (final read in seen) (read as Ok).value], [internal]);
     });
   });
 

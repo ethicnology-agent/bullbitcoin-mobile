@@ -116,6 +116,15 @@ final class ViewScopedSwapStore implements SwapStore {
           Ok() => const [],
           Err(:final failure) => [Err(failure)],
         },
+      )
+      // A change to a hidden row, or one signal per chain holding the id,
+      // must not show: the open view sees an update only when its swap does
+      // change.
+      .distinct(
+        (previous, next) => switch ((previous, next)) {
+          (Ok(value: final before), Ok(value: final after)) => before == after,
+          _ => false,
+        },
       );
 
   @override
