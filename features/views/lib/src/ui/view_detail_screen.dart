@@ -93,7 +93,12 @@ final class _Detail extends StatelessWidget {
                   ? null
                   : () async {
                       final navigator = Navigator.of(context);
-                      if (await cubit.activate(view.id)) navigator.pop();
+                      final route = ModalRoute.of(context);
+                      final switched = await cubit.activate(view.id);
+                      // Left meanwhile: never pop the screen under it.
+                      if (switched && route != null && route.isCurrent) {
+                        navigator.pop();
+                      }
                     },
             ),
             const Gap(BullSpacing.sm),
@@ -219,9 +224,11 @@ final class _Detail extends StatelessWidget {
       context: context,
       child: _DeleteSheet(name: view.name),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
+    final route = ModalRoute.of(context);
     if (await cubit.delete(view.id)) {
-      navigator.pop();
+      // Left meanwhile: never pop the screen under it.
+      if (route != null && route.isCurrent) navigator.pop();
       return;
     }
     final failure = cubit.state.failure;

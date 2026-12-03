@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_ui/bull_ui.dart';
 import 'package:flutter/services.dart';
@@ -471,6 +473,41 @@ void main() {
       expect(find.text('Cold storage'), findsNothing);
       expect(find.text('Your view'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('a switch or a deletion finishing after the user left the '
+        'detail pops nothing under it', (tester) async {
+      port = FakeViewsPort()
+        ..views = [FakeViewsPort().views.single, _secondView];
+      await pumpMirage(tester);
+      await tester.tap(find.text('Cold storage'));
+      await tester.pumpAndSettle();
+      final activation = port.holdActivation = Completer<void>();
+      await tester.tap(find.text('Use this view'));
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      activation.complete();
+      await tester.pumpAndSettle();
+      expect(port.calls.last, 'activate:cold');
+      expect(find.byType(MirageScreen), findsOneWidget);
+      port
+        ..holdActivation = null
+        ..active = const ViewId('all');
+      port.emitChange();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cold storage'));
+      await tester.pumpAndSettle();
+      final deletion = port.holdDeletion = Completer<void>();
+      await tapText(tester, 'Delete this view');
+      await tester.tap(find.widgetWithText(BullButton, 'Delete'));
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      deletion.complete();
+      await tester.pumpAndSettle();
+      expect(port.calls.last, 'delete:cold');
+      expect(find.byType(MirageScreen), findsOneWidget);
     });
 
     testWidgets('a refused deletion reads only as the generic failure, never '

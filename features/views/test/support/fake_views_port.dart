@@ -27,6 +27,9 @@ final class FakeViewsPort implements ViewsPort {
   /// What [unbacked] answers, before it keeps only the asked seeds.
   List<Fingerprint> unbackedSeeds = const [];
 
+  /// While set, [delete] waits for it before answering.
+  Completer<void>? holdDeletion;
+
   /// What [unbacked] answers when set, instead of [unbackedSeeds].
   ViewsFailure? unbackedFailure;
 
@@ -154,6 +157,7 @@ final class FakeViewsPort implements ViewsPort {
   @override
   Future<Result<void, ViewsFailure>> delete(ViewId id) async {
     final result = _answer('delete:${id.value}', null);
+    await holdDeletion?.future;
     if (result is Ok) {
       views = [
         for (final view in views)
