@@ -8,6 +8,7 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
 import 'package:silent/src/domain/ports/silent_view_scope.dart';
+import 'package:silent/src/domain/usecases/close_sp_for_view_change_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/presentation/sp_cubit.dart';
 import 'package:silent/src/presentation/sp_settings_cubit.dart';
@@ -158,6 +159,12 @@ final class SilentFeature {
     _services<BwkSpAccountRepository>().endTeardown();
     if (_restartWatchers) startForegroundWatchers();
   }
+
+  /// Call when the active wallet view changes: closes the live account and
+  /// drops the cached setup state, leaving the instance on disk untouched. The
+  /// next read decides afresh whether the new view holds its owner seed.
+  Future<Result<void, SilentFailure>> closeForViewChange() =>
+      _services<CloseSpForViewChangeUsecase>().execute();
 
   Future<Result<void, SilentFailure>> close() async {
     if (_foregroundWatchers) {

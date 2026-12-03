@@ -30,6 +30,7 @@ import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/check_sp_wallet_setup_usecase.dart';
 import 'package:silent/src/domain/usecases/check_sp_server_status_usecase.dart';
 import 'package:silent/src/domain/usecases/clear_sp_scan_state_usecase.dart';
+import 'package:silent/src/domain/usecases/close_sp_for_view_change_usecase.dart';
 import 'package:silent/src/domain/usecases/create_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/ensure_sp_session_usecase.dart';
 import 'package:silent/src/domain/usecases/generate_taproot_address_usecase.dart';
@@ -258,6 +259,13 @@ abstract final class SilentGraph {
         files: locator<SpAccountFilesPort>(),
         configRepository: locator<SpBackendConfigRepository>(),
         instances: locator<ResolveSpInstanceUsecase>(),
+        guard: locator<SpSessionGuard>(),
+      ),
+    );
+    locator.registerFactory<CloseSpForViewChangeUsecase>(
+      () => CloseSpForViewChangeUsecase(
+        repository: locator<SpAccountRepository>(),
+        configRepository: locator<SpBackendConfigRepository>(),
         guard: locator<SpSessionGuard>(),
       ),
     );
