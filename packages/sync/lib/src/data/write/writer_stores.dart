@@ -8,15 +8,14 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../domain/ports/freeze_store_port.dart';
 import '../../domain/ports/input_reservation_port.dart';
 import '../../domain/ports/funding_reservation_port.dart';
-import '../../domain/ports/read_admission_port.dart';
 import '../input_reservations.dart';
 import '../../domain/ports/reserved_address_port.dart';
 import '../../domain/ports/wallet_catalog_port.dart';
 import '../../domain/ports/wallet_connection_port.dart';
 import '../../domain/ports/wallet_revision_reader_port.dart';
 import '../../domain/repositories/wallet_writer_repository.dart';
-import '../../domain/wallet_revision.dart';
 import '../../domain/wallet_key.dart';
+import '../../domain/wallet_revision.dart';
 import '../../domain/sync_failure.dart';
 import '../read/persisted_wallet_readiness.dart';
 import '../read/wallet_snapshot_reader.dart';
@@ -88,13 +87,50 @@ final class ForegroundStores {
   );
 
   @internal
-  Future<Result<ReadLease, SyncFailure>> acquireExistingRead(WalletKey key) =>
-      _writer.acquire(key, existingOnly: true);
+  void observePendingWrites(bool Function(WalletKey) discardBlockedFrame) {
+    _store.onPendingWrite = (key) {
+      if (discardBlockedFrame(key)) _revisions.invalidatePublication(key);
+    };
+  }
 
-  /// Read only the already-open SQLite connection, without publishing a
-  /// revision event or calling any recovery or native-store code.
+  /// Whether ordinary projections may reuse one complete frame while its exact
+  /// committed stamp is held by a sync. Every other intent remains a read
+  /// barrier, and recovery or an unready schema never gets this admission.
   @internal
-  Result<WalletRevisionState, SyncFailure> retainedRevision(WalletKey key) {
+  bool admitSyncFrame(WalletRevision stamp) {
+    if (_closed || _recovering) return false;
+    try {
+      final record = _store.record(stamp.key);
+      return record != null && _syncHoldsFrame(record, stamp);
+    } on SqliteException {
+      return false;
+    }
+  }
+
+  /// Recheck a pending notification against the live record before retiring
+  /// a publication: the write may already have settled by delivery time.
+  @internal
+  bool blocksPublishedFrame(WalletRevision stamp) {
+    if (_closed || _recovering) return true;
+    try {
+      final record = _store.record(stamp.key);
+      return record == null ||
+          record.state.lifecycle == WalletLifecycle.deleted ||
+          (record.intent != null && !_syncHoldsFrame(record, stamp));
+    } on SqliteException {
+      return true;
+    }
+  }
+
+  bool _syncHoldsFrame(RevisionRecord record, WalletRevision stamp) =>
+      record.intent == WriteIntent.sync &&
+      record.state.lifecycle == WalletLifecycle.pendingWrite &&
+      record.state.initializedSchema == writerSchemaVersion &&
+      record.state.stamp == stamp;
+
+  /// Reads the active generation for a stored Payjoin settlement.
+  @internal
+  Result<int, SyncFailure> payjoinRecoveryGeneration(WalletKey key) {
     if (_closed || _recovering) return const Err(SyncClosedFailure());
     try {
       final record = _store.record(key);
@@ -105,7 +141,7 @@ final class ForegroundStores {
           record.state.lifecycle != WalletLifecycle.active) {
         return const Err(SyncBusyFailure());
       }
-      return Ok(record.state);
+      return Ok(record.state.stamp.generation);
     } on SqliteException catch (error) {
       return Err(
         error.resultCode == 5

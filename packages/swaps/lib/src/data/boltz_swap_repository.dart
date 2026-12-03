@@ -3,6 +3,7 @@ import 'package:meta/meta.dart' show internal;
 import 'package:swaps/src/widgets/swap_mnemonic_view.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:swaps/src/util.dart';
 import 'package:swaps/src/data/boltz_api.dart';
@@ -1356,10 +1357,18 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String btcElectrumUrl,
     required String lbtcElectrumUrl,
     Future<bool> Function()? confirm,
+    int? confirmedLockupSat,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
     }
+    final network = _restoredNetwork(restored);
+    final storedBlob = restored.claimsProviderLockup
+        ? await _boltz.storage.storedSwapBlob(network, restored.id)
+        : null;
+    final claimLockupSat =
+        _expectedAmountOf(storedBlob) ??
+        restored.expectedLockupSat(seenOnChainSat: confirmedLockupSat);
 
     final swapMasterKey = await _boltz.getSwapMasterKey(
       environment: _environment,
@@ -1389,12 +1398,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
           storeBlob = () => _boltz.storage.storeSwapBlob(
             _network(isLiquid: true),
             obj.id,
-            blob,
+            rescuedSwapBlob(restored: blob, confirmedLockupSat: claimLockupSat),
           );
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToLiquid.name,
             recovered: true,
+            expectedOnchainAmount: claimLockupSat,
             boltzFees: await _recoveredBoltzFee(
               SwapType.lightningToLiquid,
               obj.outAmount.toInt(),
@@ -1423,12 +1433,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
           storeBlob = () => _boltz.storage.storeSwapBlob(
             _network(isLiquid: false),
             obj.id,
-            blob,
+            rescuedSwapBlob(restored: blob, confirmedLockupSat: claimLockupSat),
           );
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToBitcoin.name,
             recovered: true,
+            expectedOnchainAmount: claimLockupSat,
             boltzFees: await _recoveredBoltzFee(
               SwapType.lightningToBitcoin,
               obj.outAmount.toInt(),
@@ -1544,7 +1555,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
             _environment,
           ),
           obj.id,
-          blob,
+          rescuedSwapBlob(restored: blob, confirmedLockupSat: claimLockupSat),
         );
         final lockupTxid = await _boltz.chainSwapUserLockupTxid(obj);
         model = SwapModel.chain(
@@ -1553,6 +1564,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
               ? SwapType.bitcoinToLiquid.name
               : SwapType.liquidToBitcoin.name,
           recovered: true,
+          expectedOnchainAmount: claimLockupSat,
           boltzFees: await _recoveredBoltzFee(
             restored.fromAsset == 'BTC'
                 ? SwapType.bitcoinToLiquid
@@ -1576,7 +1588,6 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
         );
     }
 
-    final network = _restoredNetwork(restored);
     if (model.network != network.persistenceCode) {
       throw SwapsException('Restored swap rebuilt on another network');
     }
@@ -1620,6 +1631,99 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     await _boltz.storage.store(model);
     return true;
   });
+  Future<RescueLockupAmounts> _rescueLockupAmounts(
+    RestoredSwap restored,
+    SwapViewFilter view,
+  ) async {
+    if (restored.environment != _environment) {
+      throw SwapsException('Restored swap belongs to another network');
+    }
+    if (!restored.claimsProviderLockup) return const RescueLockupAmounts();
+    final swapMasterKey = await _recoveryKey(view);
+    final id = restored.id;
+    final network = _restoredNetwork(restored);
+    Future<T?> visibleBlob<T>(Future<T> Function() read) =>
+        _boltz.storage.mutate(network, id, () async {
+          final model = await _boltz.storage.fetch(network, id);
+          if (model == null) {
+            if (await _boltz.storage.holdsAny({network}, id)) {
+              throw const SwapsAuthorizationFailure();
+            }
+            return null;
+          }
+          switch (await view.shows(model.toEntity())) {
+            case Ok(value: false):
+              throw const SwapsAuthorizationFailure();
+            case Err(:final failure):
+              throw failure;
+            case Ok(value: true):
+              _requireCurrentView(view);
+          }
+          try {
+            return await read();
+          } on SwapsException {
+            return null;
+          }
+        });
+
+    switch (restored.kind) {
+      case RestoredSwapKind.lightningSend:
+        return const RescueLockupAmounts();
+      case RestoredSwapKind.lightningReceive:
+        if (_lnSwapIsLiquid(restored)) {
+          final electrum = await _electrumConnection(isLiquid: true);
+          final obj =
+              await visibleBlob(() => _boltz.fetchLbtcLnSwap(id)) ??
+              (await _boltz.restoreLbtcLnSwaps(
+                swapMasterKey: swapMasterKey,
+                electrumUrl: electrum.url,
+              )).swaps.firstWhere(
+                (swap) => swap.id == id,
+                orElse: () => throw SwapsException('Missing swap in restore'),
+              );
+          return RescueLockupAmounts(
+            providerLockupSat: await _boltz.lbtcLnLockupAmount(obj, electrum),
+          );
+        }
+        final electrum = await _electrumConnection(isLiquid: false);
+        final obj =
+            await visibleBlob(() => _boltz.fetchBtcLnSwap(id)) ??
+            (await _boltz.restoreBtcLnSwaps(
+              swapMasterKey: swapMasterKey,
+              electrumUrl: electrum.url,
+            )).swaps.firstWhere(
+              (swap) => swap.id == id,
+              orElse: () => throw SwapsException('Missing swap in restore'),
+            );
+        return RescueLockupAmounts(
+          providerLockupSat: await _boltz.btcLnLockupAmount(obj, electrum),
+        );
+      case RestoredSwapKind.crossChain:
+        final btcElectrum = await _electrumConnection(isLiquid: false);
+        final lbtcElectrum = await _electrumConnection(isLiquid: true);
+        final direction = restored.fromAsset == 'BTC'
+            ? boltz.ChainSwapDirection.btcToLbtc
+            : boltz.ChainSwapDirection.lbtcToBtc;
+        final stored = await visibleBlob(
+          () => _boltz.fetchChainSwap(network, id),
+        );
+        final obj = stored != null && stored.direction == direction
+            ? stored
+            : (await _boltz.restoreChainSwaps(
+                swapMasterKey: swapMasterKey,
+                btcElectrumUrl: btcElectrum.url,
+                lbtcElectrumUrl: lbtcElectrum.url,
+              )).swaps.firstWhere(
+                (swap) => swap.id == id && swap.direction == direction,
+                orElse: () => throw SwapsException('Missing swap in restore'),
+              );
+        return _boltz.chainLockupAmounts(
+          obj,
+          btcElectrum: btcElectrum,
+          lbtcElectrum: lbtcElectrum,
+        );
+    }
+  }
 
   void _logSkippedRestores(List<boltz.SkippedRestoreSwap> skipped) {
     for (final s in skipped) {
@@ -2179,14 +2283,27 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   }) => _guard(() async => _restore(view ?? await _openKeyView()));
 
   @override
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored, {
+    required SwapViewFilter view,
+  }) => _guard(() => _rescueLockupAmounts(restored, view));
+
+  @override
   @internal
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
     required RescueConfirmation confirm,
+    int? confirmedLockupSat,
   }) => _guard(
-    () => _rescue(restored, walletId: walletId, holds: holds, confirm: confirm),
+    () => _rescue(
+      restored,
+      walletId: walletId,
+      holds: holds,
+      confirm: confirm,
+      confirmedLockupSat: confirmedLockupSat,
+    ),
   );
 
   @override
@@ -3319,7 +3436,10 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     );
   }
 
-  Future<List<RestoredSwap>> _restore(SwapViewFilter? view) async {
+  Future<List<RestoredSwap>> _restore(SwapViewFilter? view) async =>
+      _restoreWithKey(await _recoveryKey(view));
+
+  Future<SwapMasterKeyModel> _recoveryKey(SwapViewFilter? view) async {
     _requireCurrentView(view);
     final wallets = await _wallets(environment: _environment);
     for (final wallet in wallets) {
@@ -3358,7 +3478,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       // Pass the exact authorized key, even if another operation rebinds
       // the engine's default key while this restore is in flight.
       _requireCurrentView(view);
-      return _restoreWithKey(key);
+      return key;
     }
     throw const SwapsAuthorizationFailure();
   }
@@ -3426,6 +3546,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required WalletHolding holds,
     required RescueConfirmation confirm,
+    int? confirmedLockupSat,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
@@ -3507,6 +3628,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
             Ok(:final value) => value,
             Err(:final failure) => throw failure,
           },
+      confirmedLockupSat: confirmedLockupSat,
     );
   }
 
@@ -3645,4 +3767,29 @@ SwapStatus rescuedStatus(RestoredSwap restored) {
   return isUserRefundable && restored.recoverable && restored.isRefundAction
       ? SwapStatus.refundable
       : restored.status;
+}
+
+@internal
+String rescuedSwapBlob({
+  String? stored,
+  required String restored,
+  required int? confirmedLockupSat,
+}) {
+  final amount = _expectedAmountOf(stored) ?? confirmedLockupSat;
+  if (amount == null) return restored;
+  final swap = jsonDecode(restored) as Map<String, dynamic>;
+  swap['expected_onchain_amount'] = amount;
+  return jsonEncode(swap);
+}
+
+int? _expectedAmountOf(String? blob) {
+  if (blob == null) return null;
+  try {
+    if (jsonDecode(blob) case {'expected_onchain_amount': final int amount}) {
+      return amount;
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
 }

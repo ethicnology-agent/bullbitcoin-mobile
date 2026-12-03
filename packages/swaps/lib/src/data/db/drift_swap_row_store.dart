@@ -168,6 +168,7 @@ class SwapRowMapper {
           boltzFees: swap.boltzFees,
           lockupFees: swap.lockupFees,
           claimFees: swap.claimFees,
+          expectedOnchainAmount: swap.expectedOnchainAmount,
           invoice: invoice,
           recovered: swap.recovered,
           provider: swap.provider,
@@ -245,6 +246,7 @@ class SwapRowMapper {
           claimFees: swap.claimFees,
           refundFees: swap.refundFees,
           serverNetworkFees: swap.serverNetworkFees,
+          expectedOnchainAmount: swap.expectedOnchainAmount,
           recovered: swap.recovered,
           provider: swap.provider,
         );
@@ -273,6 +275,7 @@ extension SwapModelToSqliteX on SwapModel {
           boltzFees: swap.boltzFees,
           lockupFees: swap.lockupFees,
           claimFees: swap.claimFees,
+          expectedOnchainAmount: swap.expectedOnchainAmount,
           recovered: swap.recovered,
           provider: swap.provider,
         );
@@ -330,6 +333,7 @@ extension SwapModelToSqliteX on SwapModel {
           claimFees: swap.claimFees,
           refundFees: swap.refundFees,
           serverNetworkFees: swap.serverNetworkFees,
+          expectedOnchainAmount: swap.expectedOnchainAmount,
           wasDirectPayment: false,
           recovered: swap.recovered,
           provider: swap.provider,

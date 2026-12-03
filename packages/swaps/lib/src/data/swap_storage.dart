@@ -526,6 +526,9 @@ class SwapStorage {
     );
   }
 
+  Future<String?> storedSwapBlob(Network network, String swapId) =>
+      _readSecret(_swapBlobKey(network, swapId));
+
   Future<BtcLnSwap> fetchBtcLnSwap(
     Network network,
     String swapId, {

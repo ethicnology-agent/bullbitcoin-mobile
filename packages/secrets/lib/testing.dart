@@ -12,6 +12,7 @@ export 'src/testing/testing.dart'
         FakeSecureStoragePlatform,
         dropProtection,
         ExchangeKeychainProbe,
+        LegacyAccessKeychainFixture,
         LegacyExchangeKeychainFixture,
         paintedTextOf,
         unlockedSessionAuthority;

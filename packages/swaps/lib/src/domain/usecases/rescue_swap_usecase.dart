@@ -25,6 +25,7 @@ class RescueSwapUsecase {
     required RestoredSwap restored,
     required String selectedWalletId,
     SwapViewFilter? issuedFor,
+    int? confirmedLockupSat,
   }) async {
     final SwapViewFilter view;
     switch (await SwapViewFilter.open(_views)) {
@@ -52,6 +53,7 @@ class RescueSwapUsecase {
       walletId: selectedWalletId,
       holds: view.holds,
       confirm: (walletIds) => _confirm(view, walletIds),
+      confirmedLockupSat: confirmedLockupSat,
     );
     final Swap? swap;
     switch (rescued) {

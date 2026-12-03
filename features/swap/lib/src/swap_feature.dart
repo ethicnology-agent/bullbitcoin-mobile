@@ -18,6 +18,7 @@ import 'package:secrets/secrets.dart';
 import 'package:signers/storage.dart';
 import 'package:spend/spend.dart';
 import 'package:swaps/order_swaps.dart';
+import 'package:swap_feature/src/domain/usecases/get_rescue_lockup_amounts_usecase.dart';
 import 'package:swaps/swaps.dart';
 import 'package:sync/sync.dart' show SyncFailure, WalletKey;
 import 'package:sync/write.dart';
@@ -235,6 +236,7 @@ abstract interface class SwapFeature implements SwapActivity {
             inventory: inventory,
             environment: preferences,
           ),
+          getLockupAmountsUsecase: GetRescueLockupAmountsUsecase(swaps),
           restored: restorable.swap,
         ),
       ),

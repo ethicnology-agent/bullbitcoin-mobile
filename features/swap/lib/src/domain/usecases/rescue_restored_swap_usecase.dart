@@ -10,6 +10,10 @@ class RescueRestoredSwapUsecase {
   Future<Result<void, SwapsFailure>> execute({
     required RestoredSwap restored,
     required String selectedWalletId,
-  }) =>
-      _swaps.rescueSwap(restored: restored, selectedWalletId: selectedWalletId);
+    int? confirmedLockupSat,
+  }) => _swaps.rescueSwap(
+    restored: restored,
+    selectedWalletId: selectedWalletId,
+    confirmedLockupSat: confirmedLockupSat,
+  );
 }

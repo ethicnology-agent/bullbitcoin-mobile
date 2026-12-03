@@ -79,6 +79,11 @@ abstract interface class SwapRestore {
 
 /// Rescues a swap the provider restored, into a wallet of the open view.
 abstract interface class SwapRescue {
+  @useResult
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored,
+  );
+
   /// Rescue an entry issued by [SwapRestore.restorableSwaps] in this session.
   /// Stores [restored] if it is not stored yet, paying into
   /// [selectedWalletId], and hands it to the watcher. Every wallet it names
@@ -87,6 +92,7 @@ abstract interface class SwapRescue {
   Future<Result<void, SwapsFailure>> rescueSwap({
     required RestoredSwap restored,
     required String selectedWalletId,
+    int? confirmedLockupSat,
   });
 }
 
@@ -139,6 +145,7 @@ final class Swaps
   Future<Result<void, SwapsFailure>> rescueSwap({
     required RestoredSwap restored,
     required String selectedWalletId,
+    int? confirmedLockupSat,
   }) async {
     final issuedFor = _rescueViews[restored];
     if (issuedFor == null || !issuedFor.isCurrent) {
@@ -148,7 +155,37 @@ final class Swaps
       restored: restored,
       selectedWalletId: selectedWalletId,
       issuedFor: issuedFor,
+      confirmedLockupSat: confirmedLockupSat,
     );
+  }
+
+  @override
+  @useResult
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored,
+  ) async {
+    final issuedFor = _rescueViews[restored];
+    if (issuedFor == null || !issuedFor.isCurrent) {
+      return const Err(SwapsAuthorizationFailure());
+    }
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(_views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    if (!issuedFor.isCurrent || issuedFor.viewId != view.viewId) {
+      return const Err(SwapsAuthorizationFailure());
+    }
+    final result = await _engine.recovery.rescueLockupAmounts(
+      restored,
+      view: view,
+    );
+    return switch (await _stillOpen(view)) {
+      Ok() => result,
+      Err(:final failure) => Err(failure),
+    };
   }
 
   @override

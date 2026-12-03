@@ -70,7 +70,19 @@ void main() {
     amountSent: Sats.fromInt(2_499_500),
   );
   final signed = SpendFixtures.signedLiquid('signed-pset');
-  final createdSwap = Swap.chain(
+  const settings = AutoSwap(
+    enabled: true,
+    showWarning: false,
+    balanceThresholdSats: 500_000,
+    triggerBalanceSats: 1_000_000,
+    feeThresholdPercent: 3,
+    recipientWalletId: 'bitcoin-wallet',
+  );
+
+  ChainSwap createdSwap({
+    int? expectedOnchainAmount = 2_492_251,
+    int boltzFee = 6_249,
+  }) => Swap.chain(
     id: 'swap-id',
     keyIndex: 0,
     type: SwapType.liquidToBitcoin,
@@ -81,16 +93,22 @@ void main() {
     paymentAddress: 'tlq1payin',
     paymentAmount: 2_499_500,
     receiveWalletId: 'bitcoin-wallet',
+    expectedOnchainAmount: expectedOnchainAmount,
+    fees: SwapFees(boltzFee: boltzFee, claimFee: 389, serverNetworkFees: 1_000),
   ) as ChainSwap;
 
-  const settings = AutoSwap(
-    enabled: true,
-    showWarning: false,
-    balanceThresholdSats: 500_000,
-    triggerBalanceSats: 1_000_000,
-    feeThresholdPercent: 3,
-    recipientWalletId: 'bitcoin-wallet',
-  );
+  void createReturns(ChainSwap swap) {
+    when(
+      () => createLiquidToBitcoinSwap.execute(
+        sendWalletId: 'liquid-wallet',
+        amountSat: 2_499_500,
+        destination: any(
+          named: 'destination',
+          that: _toWallet('bitcoin-wallet'),
+        ),
+      ),
+    ).thenAnswer((_) async => Ok(swap));
+  }
 
   setUpAll(() {
     registerFallbackValue(const RelativeFee(25));
@@ -199,7 +217,7 @@ void main() {
           that: _toWallet('bitcoin-wallet'),
         ),
       ),
-    ).thenAnswer((_) async => Ok(createdSwap));
+    ).thenAnswer((_) async => Ok(createdSwap()));
     when(() => spend.signLiquid(prepared: prepared))
         .thenAnswer((_) async => Ok(signed));
     when(() => spend.broadcastLiquid(signed)).thenAnswer(
@@ -280,7 +298,7 @@ void main() {
         ),
       ).thenAnswer((_) async {
         sessionCurrent = false;
-        return Ok(createdSwap);
+        return Ok(createdSwap());
       });
 
       final result = await execute(
@@ -400,6 +418,76 @@ void main() {
       ).called(1);
     },
   );
+
+  test(
+    'a swap that delivers less than the fee limit allows is never signed',
+    () async {
+      createReturns(createdSwap(expectedOnchainAmount: 24_995));
+
+      final result = await execute(settings, network: LiquidNetwork.testnet);
+
+      final failure = (result as Err<String, AutoswapFailure>).failure;
+      expect(failure, isA<AutoswapFeeLimitExceededFailure>());
+      expect(
+        (failure as AutoswapFeeLimitExceededFailure).feePercent,
+        greaterThan(98),
+      );
+      verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+      verifyNever(() => spend.broadcastLiquid(any()));
+    },
+  );
+
+  test('a swap with no committed amount is never signed', () async {
+    createReturns(createdSwap(expectedOnchainAmount: null));
+
+    final result = await execute(settings, network: LiquidNetwork.testnet);
+
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      isA<AutoswapProviderFailure>(),
+    );
+    verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+  });
+
+  test(
+    'a created swap whose provider fee is above 1% is never signed',
+    () async {
+      createReturns(
+        createdSwap(expectedOnchainAmount: 2_462_000, boltzFee: 37_493),
+      );
+
+      final result = await execute(settings, network: LiquidNetwork.testnet);
+
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        isA<AutoswapProviderFeeTooHighFailure>(),
+      );
+      verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+    },
+  );
+
+  test('a quoted provider fee above 1% creates no swap', () async {
+    when(() => getLimitsAndFees.execute(SwapType.liquidToBitcoin)).thenAnswer(
+      (_) async => const Ok((
+        SwapLimits(min: 3_570, max: 10_000_000),
+        SwapFees(boltzPercent: 1.01, claimFee: 389),
+      )),
+    );
+
+    final result = await execute(settings, network: LiquidNetwork.testnet);
+
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      isA<AutoswapProviderFeeTooHighFailure>(),
+    );
+    verifyNever(
+      () => createLiquidToBitcoinSwap.execute(
+        sendWalletId: any(named: 'sendWalletId'),
+        amountSat: any(named: 'amountSat'),
+        destination: any(named: 'destination'),
+      ),
+    );
+  });
 
   test(
     'refuses same-id wallets from another network before any swap I/O',

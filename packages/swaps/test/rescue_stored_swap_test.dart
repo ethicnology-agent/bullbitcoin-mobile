@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -226,7 +227,10 @@ void main() {
         return swap;
       }
 
-      final blobs = [scanned('blob-a'), scanned('blob-b')];
+      final blobs = [
+        scanned('{"keys":"blob-a"}'),
+        scanned('{"keys":"blob-b"}'),
+      ];
       var scan = 0;
       when(() => boltz.getSwapMasterKey(environment: any(named: 'environment')))
           .thenAnswer(
@@ -257,6 +261,7 @@ void main() {
         restored: _restored(),
         sendWalletId: 'open-liquid',
         receiveWalletId: receive,
+        confirmedLockupSat: 98000,
         btcElectrumUrl: 'ssl://btc',
         lbtcElectrumUrl: 'ssl://lbtc',
       );
@@ -271,7 +276,10 @@ void main() {
           .single
           .value;
       final winner = (row as ChainSwapModel).receiveWalletId;
-      expect(blob, winner == 'btc-a' ? 'blob-a' : 'blob-b');
+      final data = jsonDecode(blob) as Map<String, dynamic>;
+      expect(data['keys'], winner == 'btc-a' ? 'blob-a' : 'blob-b');
+      expect(data['expected_onchain_amount'], 98000);
+      expect(row.expectedOnchainAmount, 98000);
     },
   );
 
@@ -496,7 +504,7 @@ void main() {
       when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
       when(() => scanned.direction)
           .thenReturn(native.ChainSwapDirection.lbtcToBtc);
-      when(scanned.toJson).thenAnswer((_) async => 'claim-blob');
+      when(scanned.toJson).thenAnswer((_) async => '{"keys":"claim-blob"}');
       when(
         () => boltz.restoreChainSwaps(
           swapMasterKey: any(named: 'swapMasterKey'),
@@ -624,7 +632,7 @@ void main() {
       when(() => scanned.scriptAddress).thenReturn('lq1lockup');
       when(() => scanned.outAmount).thenReturn(BigInt.from(100000));
       when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
-      when(scanned.toJson).thenAnswer((_) async => 'claim-blob');
+      when(scanned.toJson).thenAnswer((_) async => '{"keys":"claim-blob"}');
       when(
         () => boltz.restoreChainSwaps(
           swapMasterKey: any(named: 'swapMasterKey'),
@@ -665,7 +673,7 @@ void main() {
       when(scanned.toJson).thenAnswer((_) async {
         await pumpEventQueue();
         views.id = 'b';
-        return 'claim-blob';
+        return '{"keys":"claim-blob"}';
       });
       await expectNothingWritten();
     });

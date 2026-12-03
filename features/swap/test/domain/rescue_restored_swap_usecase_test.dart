@@ -10,9 +10,15 @@ final class _Rescue implements SwapRescue {
   _Rescue(this.outcome);
 
   @override
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored,
+  ) async => const Ok(RescueLockupAmounts());
+
+  @override
   Future<Result<void, SwapsFailure>> rescueSwap({
     required RestoredSwap restored,
     required String selectedWalletId,
+    int? confirmedLockupSat,
   }) async {
     calls.add((restored.id, selectedWalletId));
     return outcome;

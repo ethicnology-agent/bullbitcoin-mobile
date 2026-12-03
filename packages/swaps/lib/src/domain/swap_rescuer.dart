@@ -15,6 +15,11 @@ abstract interface class SwapRescuer {
     SwapViewFilter? view,
   });
 
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored, {
+    required SwapViewFilter view,
+  });
+
   /// Stores a restored swap so it is driven again; funds land in
   /// [walletId] on the swap's acting chain. A swap already stored here is
   /// left exactly as it is, whichever wallet view holds it, and returned for
@@ -30,6 +35,7 @@ abstract interface class SwapRescuer {
     required String walletId,
     required WalletHolding holds,
     required RescueConfirmation confirm,
+    int? confirmedLockupSat,
   });
 }
 

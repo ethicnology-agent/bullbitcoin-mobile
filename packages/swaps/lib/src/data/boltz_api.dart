@@ -19,6 +19,8 @@ import 'package:swaps/src/data/models/swap_tx_outspend_model.dart';
 import 'package:swaps/src/data/swap_status_mapper.dart';
 import 'package:swaps/src/data/models/boltz_network.dart';
 import 'package:swaps/src/domain/entities/derived_swap_master_key.dart';
+import 'package:swaps/src/domain/entities/restored_swap.dart'
+    show RescueLockupAmounts;
 import 'package:swaps/src/domain/entities/swap.dart' as swap_entity;
 import 'package:swaps/src/domain/entities/swap_failure.dart'
     show SwapsAuthorizationFailure;
@@ -530,6 +532,44 @@ class BoltzDatasource {
     }
   }
 
+  Future<int?> btcLnLockupAmount(
+    BtcLnSwap swap,
+    ElectrumConnection electrum,
+  ) async =>
+      (await swap.lockupAmount(electrumSettings: _electrumOverride(electrum)))
+          ?.toInt();
+
+  Future<int?> lbtcLnLockupAmount(
+    LbtcLnSwap swap,
+    ElectrumConnection electrum,
+  ) async =>
+      (await swap.lockupAmount(electrumSettings: _electrumOverride(electrum)))
+          ?.toInt();
+
+  Future<RescueLockupAmounts> chainLockupAmounts(
+    ChainSwap swap, {
+    required ElectrumConnection btcElectrum,
+    required ElectrumConnection lbtcElectrum,
+  }) async {
+    final provider = await swap.serverLockupAmount(
+      btcElectrumSettings: _electrumOverride(btcElectrum),
+      lbtcElectrumSettings: _electrumOverride(lbtcElectrum),
+    );
+    BigInt? own;
+    try {
+      own = await swap.userLockupAmount(
+        btcElectrumSettings: _electrumOverride(btcElectrum),
+        lbtcElectrumSettings: _electrumOverride(lbtcElectrum),
+      );
+    } on BoltzError {
+      own = null;
+    }
+    return RescueLockupAmounts(
+      providerLockupSat: provider?.toInt(),
+      ownLockupSat: own?.toInt(),
+    );
+  }
+
   // REVERSE SWAPS
   Future<SwapModel> createBtcReverseSwap({
     required String walletId,
@@ -545,7 +585,6 @@ class BoltzDatasource {
       if (_reverseFeesAndLimits == null || _isStale(_reverseFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.lightningToBitcoin);
       }
-      final reverseFees = _reverseFeesAndLimits!;
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
       final btcLnSwap = await attempt.send(
@@ -563,6 +602,7 @@ class BoltzDatasource {
           referralId: boltzReferralId,
         ),
       );
+      await _refuseStoredId(btcLnSwap.id);
       await _requireReverseQuote(
         invoice: btcLnSwap.invoice,
         onchainAmount: btcLnSwap.expectedOnchainAmount?.toInt(),
@@ -570,6 +610,7 @@ class BoltzDatasource {
         type: swap_entity.SwapType.lightningToBitcoin,
         fees: () => _reverseFeesAndLimits?.btcFees,
       );
+      final reverseFees = _reverseFeesAndLimits!;
       await _boltzStore.storeBtcLnSwap(
         _swapNetwork(isLiquid: false),
         btcLnSwap,
@@ -583,6 +624,7 @@ class BoltzDatasource {
         creationTime: DateTime.now().millisecondsSinceEpoch,
         receiveWalletId: walletId,
         invoice: btcLnSwap.invoice,
+        expectedOnchainAmount: btcLnSwap.expectedOnchainAmount?.toInt(),
         boltzFees:
             (reverseFees.btcFees.percentage * outAmount / 100).ceil() as int?,
         lockupFees: reverseFees.btcFees.minerFees.lockup.toInt() as int?,
@@ -645,7 +687,6 @@ class BoltzDatasource {
       if (_reverseFeesAndLimits == null || _isStale(_reverseFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.lightningToLiquid);
       }
-      final reverseFees = _reverseFeesAndLimits!;
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
       final lbtcLnSwap = await attempt.send(
@@ -664,6 +705,7 @@ class BoltzDatasource {
         ),
       );
 
+      await _refuseStoredId(lbtcLnSwap.id);
       await _requireReverseQuote(
         invoice: lbtcLnSwap.invoice,
         onchainAmount: lbtcLnSwap.expectedOnchainAmount?.toInt(),
@@ -671,6 +713,7 @@ class BoltzDatasource {
         type: swap_entity.SwapType.lightningToLiquid,
         fees: () => _reverseFeesAndLimits?.lbtcFees,
       );
+      final reverseFees = _reverseFeesAndLimits!;
       await _boltzStore.storeLbtcLnSwap(
         _swapNetwork(isLiquid: true),
         lbtcLnSwap,
@@ -685,6 +728,7 @@ class BoltzDatasource {
         creationTime: DateTime.now().millisecondsSinceEpoch,
         receiveWalletId: walletId,
         invoice: lbtcLnSwap.invoice,
+        expectedOnchainAmount: lbtcLnSwap.expectedOnchainAmount?.toInt(),
         boltzFees:
             (reverseFees.lbtcFees.percentage * outAmount / 100).ceil() as int?,
         lockupFees: reverseFees.lbtcFees.minerFees.lockup.toInt() as int?,
@@ -796,7 +840,6 @@ class BoltzDatasource {
           _isStale(_submarineFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.bitcoinToLightning);
       }
-      final submarineFees = _submarineFeesAndLimits!;
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
       final btcLnSwap = await attempt.send(
@@ -813,12 +856,14 @@ class BoltzDatasource {
         ),
       );
 
+      await _refuseStoredId(btcLnSwap.id);
       await _requireSubmarineQuote(
         invoice: invoice,
         expectedAmount: btcLnSwap.outAmount.toInt(),
         type: swap_entity.SwapType.bitcoinToLightning,
         fees: () => _submarineFeesAndLimits?.btcFees,
       );
+      final submarineFees = _submarineFeesAndLimits!;
       await _boltzStore.storeBtcLnSwap(
         _swapNetwork(isLiquid: false),
         btcLnSwap,
@@ -874,7 +919,6 @@ class BoltzDatasource {
           _isStale(_submarineFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.liquidToLightning);
       }
-      final submarineFees = _submarineFeesAndLimits!;
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
       final lbtcLnSwap = await attempt.send(
@@ -891,12 +935,14 @@ class BoltzDatasource {
         ),
       );
 
+      await _refuseStoredId(lbtcLnSwap.id);
       await _requireSubmarineQuote(
         invoice: invoice,
         expectedAmount: lbtcLnSwap.outAmount.toInt(),
         type: swap_entity.SwapType.liquidToLightning,
         fees: () => _submarineFeesAndLimits?.lbtcFees,
       );
+      final submarineFees = _submarineFeesAndLimits!;
       await _boltzStore.storeLbtcLnSwap(
         _swapNetwork(isLiquid: true),
         lbtcLnSwap,
@@ -1060,7 +1106,6 @@ class BoltzDatasource {
       if (_chainFeesAndLimits == null || _isStale(_chainFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.bitcoinToLiquid);
       }
-      final chainFees = _chainFeesAndLimits!;
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
       final chainSwap = await attempt.send(
@@ -1079,6 +1124,7 @@ class BoltzDatasource {
         ),
       );
 
+      await _refuseStoredId(chainSwap.id);
       await _requireChainQuote(
         lockupAmount: chainSwap.outAmount.toInt(),
         onchainAmount: chainSwap.expectedOnchainAmount?.toInt(),
@@ -1086,6 +1132,7 @@ class BoltzDatasource {
         type: swap_entity.SwapType.bitcoinToLiquid,
         fees: () => _chainFeesAndLimits?.btcToLbtcFees,
       );
+      final chainFees = _chainFeesAndLimits!;
       await _boltzStore.storeChainSwap(
         _swapNetwork(isLiquid: false),
         chainSwap,
@@ -1102,6 +1149,7 @@ class BoltzDatasource {
         paymentAddress: chainSwap.scriptAddress,
         paymentAmount: chainSwap.outAmount.toInt(),
         receiveAddress: externalRecipientAddress,
+        expectedOnchainAmount: chainSwap.expectedOnchainAmount?.toInt(),
         boltzFees:
             (chainFees.btcToLbtcFees.percentage * amountSat / 100).ceil()
                 as int?,
@@ -1142,7 +1190,6 @@ class BoltzDatasource {
       if (_chainFeesAndLimits == null || _isStale(_chainFeesFetchedAt)) {
         await updateFees(swapType: swap_entity.SwapType.liquidToBitcoin);
       }
-      final chainFees = _chainFeesAndLimits!;
 
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
@@ -1165,6 +1212,7 @@ class BoltzDatasource {
         ),
       );
 
+      await _refuseStoredId(chainSwap.id);
       await _requireChainQuote(
         lockupAmount: chainSwap.outAmount.toInt(),
         onchainAmount: chainSwap.expectedOnchainAmount?.toInt(),
@@ -1172,6 +1220,7 @@ class BoltzDatasource {
         type: swap_entity.SwapType.liquidToBitcoin,
         fees: () => _chainFeesAndLimits?.lbtcToBtcFees,
       );
+      final chainFees = _chainFeesAndLimits!;
       await _boltzStore.storeChainSwap(_swapNetwork(isLiquid: true), chainSwap);
 
       final swapModel = SwapModel.chain(
@@ -1186,6 +1235,7 @@ class BoltzDatasource {
         paymentAddress: chainSwap.scriptAddress,
         paymentAmount: chainSwap.outAmount.toInt(),
         receiveAddress: externalRecipientAddress,
+        expectedOnchainAmount: chainSwap.expectedOnchainAmount?.toInt(),
         boltzFees:
             (chainFees.lbtcToBtcFees.percentage * amountSat / 100).ceil()
                 as int?,
@@ -1917,6 +1967,12 @@ class BoltzDatasource {
     mismatchFor: mismatchFor,
   );
 
+  Future<void> _refuseStoredId(String swapId) async {
+    if (await _boltzStore.fetchUnique(_networks, swapId) != null) {
+      throw SwapsException('swap $swapId is already stored on this device');
+    }
+  }
+
   Future<void> _requireReverseQuote({
     required swap_entity.SwapType type,
     required String invoice,
@@ -1930,6 +1986,7 @@ class BoltzDatasource {
       fees: fees,
       mismatchFor: (fees) => reverseQuoteMismatch(
         invoiceSat: invoiceSat,
+        shownSat: swap_entity.Swap.invoiceAmountSat(invoice),
         onchainAmount: onchainAmount,
         outAmount: outAmount,
         percentage: fees.percentage,
@@ -2312,12 +2369,13 @@ Future<void> requireQuote<F>({
 @visibleForTesting
 String? reverseQuoteMismatch({
   required int invoiceSat,
+  required int shownSat,
   required int? onchainAmount,
   required int outAmount,
   required double percentage,
   required int lockupFee,
 }) {
-  if (invoiceSat != outAmount) return 'invoice amount';
+  if (invoiceSat != outAmount || shownSat != outAmount) return 'invoice amount';
   final minimum = outAmount - _percentOf(outAmount, percentage) - lockupFee - 1;
   if (onchainAmount == null || onchainAmount < minimum) return 'lockup amount';
   return null;

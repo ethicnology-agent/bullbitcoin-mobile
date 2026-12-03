@@ -357,6 +357,41 @@ void main() {
       verifyNever(() => store.get(any()));
     });
 
+    test('the amount seen on chain reaches the resolver', () async {
+      final rescued = _MockChainSwap();
+      when(() => rescued.id).thenReturn('r1');
+      final restored = _restored('r1');
+      when(
+        () => resolver.rescue(
+          restored,
+          walletId: 'w-liquid',
+          confirmedLockupSat: 123,
+          holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
+        ),
+      ).thenAnswer((_) async => Ok(rescued));
+
+      await RescueSwapUsecase(
+        resolver,
+        watcher,
+        FakeSwapsViewScope(wallets: {'w-liquid'}),
+      ).execute(
+        restored: restored,
+        selectedWalletId: 'w-liquid',
+        confirmedLockupSat: 123,
+      );
+
+      verify(
+        () => resolver.rescue(
+          restored,
+          walletId: 'w-liquid',
+          confirmedLockupSat: 123,
+          holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
+        ),
+      ).called(1);
+    });
+
     test('a refused rescue drives nothing', () async {
       final restored = _restored('r1');
       when(

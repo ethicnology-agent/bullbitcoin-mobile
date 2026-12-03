@@ -54,6 +54,7 @@ class _StopAfterKeyBinding extends Fake implements ElectrumServersPort {
 
 class _RestoreApi extends Fake implements BullSdkApi {
   final restoredWith = <String>[];
+  List<boltz.RestoredSwapSummary> summaries = const [];
 
   @override
   Future<boltz.ReverseFeesAndLimits> boltzApiFeesFeesReverse({
@@ -81,7 +82,7 @@ class _RestoreApi extends Fake implements BullSdkApi {
     required String boltzUrl,
   }) async {
     restoredWith.add(swapMasterKey.xpub);
-    return [];
+    return summaries;
   }
 }
 
@@ -486,6 +487,45 @@ void main() {
     );
     return swaps;
   }
+
+  test(
+    'a rescue amount query requires a restore issued in this session',
+    () async {
+      final api = _RestoreApi()
+        ..summaries = [
+          boltz.RestoredSwapSummary(
+            id: 'restorable',
+            kind: boltz.SwapType.chain,
+            status: 'transaction.refunded',
+            createdAt: BigInt.zero,
+            from: 'L-BTC',
+            to: 'BTC',
+            amount: BigInt.from(100000),
+            recoverable: true,
+          ),
+        ];
+      BullSdk.initMock(api: api);
+      addTearDown(BullSdk.dispose);
+      final views = FakeSwapsViewScope(
+        id: 'owner',
+        wallets: {'hidden-bitcoin'},
+      );
+      final swaps = await openWithKey(views);
+      final result = await swaps.restorableSwaps();
+      final restored =
+          (result as Ok<List<RestorableSwap>, SwapsFailure>).value.single.swap;
+      expect(await swaps.rescueLockupAmounts(restored), isA<Ok>());
+      views.id = 'other';
+      expect(
+        await swaps.rescueLockupAmounts(restored),
+        isA<Err<RescueLockupAmounts, SwapsFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<SwapsAuthorizationFailure>(),
+        ),
+      );
+    },
+  );
 
   test('restore refuses the hidden default rescue key', () async {
     final swaps = await openWithKey(FakeSwapsViewScope(wallets: {}));

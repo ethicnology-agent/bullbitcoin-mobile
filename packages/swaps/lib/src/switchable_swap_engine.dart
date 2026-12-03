@@ -379,17 +379,25 @@ final class _EngineSwapRecovery implements SwapRescuer {
   }) => _engine._boltz.restore(view: view);
 
   @override
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored, {
+    required SwapViewFilter view,
+  }) => _engine._boltz.rescueLockupAmounts(restored, view: view);
+
+  @override
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
     required RescueConfirmation confirm,
+    int? confirmedLockupSat,
   }) => _engine._effect(
     () => _engine._boltz.rescue(
       restored,
       walletId: walletId,
       holds: holds,
       confirm: confirm,
+      confirmedLockupSat: confirmedLockupSat,
     ),
   );
 }
