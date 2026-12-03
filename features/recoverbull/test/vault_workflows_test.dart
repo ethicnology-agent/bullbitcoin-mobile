@@ -101,8 +101,10 @@ void main() {
       ),
     );
     final vault = _ok(repository.parse(sealed.vault.json));
+    final otherWallet = Fingerprint('ffffffff');
+    await fixture.add(otherWallet);
     wallets.current = VaultContext(
-      fingerprint: Fingerprint('ffffffff'),
+      fingerprint: otherWallet,
       network: BitcoinNetwork.testnet,
     );
     expect(
