@@ -3371,6 +3371,37 @@ void main() {
       );
     });
 
+    test('a network-addressed retry answers despite a same-id session on '
+        'another network', () async {
+      await local.storeSender(model);
+      // The same payment request stored on mainnet for another wallet: an
+      // id-only read of this id is ambiguous.
+      await local.storeSender(
+        model.copyWith(
+          network: BitcoinNetwork.mainnet,
+          walletId: 'wallet-2',
+          proposalPsbt: null,
+          txId: null,
+        ),
+      );
+      blocked = false;
+
+      final result = await engine.retryProposal(
+        model.id,
+        network: model.network,
+      );
+
+      expect(
+        result,
+        isA<Ok<internal.Payjoin, PayjoinFailure>>().having(
+          (ok) => ok.value.network,
+          'network',
+          model.network,
+        ),
+      );
+      expect(broadcasts, 1);
+    });
+
     Future<void> expectReleased() async {
       final row = await local.fetchSender(
         network: model.network,
