@@ -14,6 +14,7 @@ import 'package:swaps/src/data/models/swap_model.dart';
 import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/data/swap_store_impl.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
+import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/domain/swap_watcher.dart';
 import 'package:swaps/src/domain/usecases/rescue_swap_usecase.dart';
 import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
@@ -33,6 +34,8 @@ class _NativeChainSwap extends Mock implements native.ChainSwap {}
 class _Resolver extends Mock implements SwapResolver {}
 
 class _Watcher extends Mock implements SwapWatcher {}
+
+class _Store extends Mock implements SwapStore {}
 
 const _id = 'storedswap01';
 
@@ -783,5 +786,29 @@ void main() {
     expect(await rawRows(), before);
     expect(settled.nextAction, SwapAction.none);
     expect(addressRequests, 0, reason: 'no claim or refund started');
+  });
+
+  test('a failed re-read fails the re-evaluation', () async {
+    final store = _Store();
+    when(store.all)
+        .thenAnswer((_) async => const Err(SwapsStorageFailure('disk')));
+    final resolver = _Resolver();
+    when(
+      () => resolver.verifyCompletions(
+        swapId: any(named: 'swapId'),
+        network: any(named: 'network'),
+        funds: any(named: 'funds'),
+      ),
+    ).thenAnswer((_) async => const Ok(null));
+    final watcher = SwapWatcher(
+      store: store,
+      resolvers: {SwapProvider.boltz: resolver},
+    );
+
+    final result = await watcher.reevaluate(_chain().toEntity());
+    watcher.suspend();
+
+    expect((result as Err).failure, isA<SwapsStorageFailure>());
+    verifyNever(() => resolver.resolve(any()));
   });
 }

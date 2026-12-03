@@ -325,14 +325,18 @@ class SwapWatcher {
     }
     // Re-read by identity, `(network, id)`: a same-id swap on the other chain
     // is never the one driven.
-    if (await _store.all() case Ok(:final value)) {
-      for (final stored in value) {
-        if (stored.id == swap.id && stored.network == swap.network) {
-          await processSwap(stored);
+    switch (await _store.all()) {
+      case Ok(:final value):
+        for (final stored in value) {
+          if (stored.id == swap.id && stored.network == swap.network) {
+            await processSwap(stored);
+          }
         }
-      }
+        return const Ok(null);
+      case Err(:final failure):
+        swapsLog.warning('SWAPS: ${swap.id} not re-read: $failure');
+        return Err(failure);
     }
-    return const Ok(null);
   }
 
   /// User-triggered retry on the script path only, without the provider.
