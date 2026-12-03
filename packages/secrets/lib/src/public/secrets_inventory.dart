@@ -652,11 +652,12 @@ final class SecretsInventory implements WalletInventory {
 
   /// Whether the inventory still holds what [intent] would delete: any view's
   /// wallet membership for a wallet, any view's seed membership or local
-  /// wallet row for a seed. An unreadable inventory holds it.
+  /// wallet row for a seed. An unreadable inventory is a failure: neither
+  /// held nor free, so the deletion is neither done nor cancelled.
   @internal
-  Future<bool> stillHeld(PendingDeletion intent) async {
+  Future<Result<bool, SecretFailure>> stillHeld(PendingDeletion intent) {
     final intents = DeletionIntentRepository(_store.database);
-    final held = await _inSession(
+    return _inSession(
       (_, _) => boundary(
         () => intent.kind == seedDeletion
             ? intents.seedHeld(intent.identity)
@@ -664,10 +665,6 @@ final class SecretsInventory implements WalletInventory {
         orElse: FetchSecretFailure.new,
       ),
     );
-    return switch (held) {
-      Ok(:final value) => value,
-      Err() => true,
-    };
   }
 
   /// Forgets [intent]: its deletion is confirmed, or a holder came back.

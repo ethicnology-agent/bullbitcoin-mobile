@@ -133,9 +133,15 @@ class SeedReferences {
     SecretsInventory inventory,
     PendingDeletion intent,
   ) async {
-    if (await inventory.stillHeld(intent)) {
-      final _ = await inventory.forgetDeletion(intent);
-      return;
+    switch (await inventory.stillHeld(intent)) {
+      case Ok(value: true):
+        // A holder came back: nothing to delete any more.
+        final _ = await inventory.forgetDeletion(intent);
+        return;
+      case Err():
+        // Unknown: kept for the next completion.
+        return;
+      case Ok():
     }
     if (await _dependencies.wallet(intent.identity) != CustodyHold.none) {
       return;
@@ -145,7 +151,10 @@ class SeedReferences {
     final released = await stores.release(
       intent.identity,
       intent.network,
-      stillReleased: () async => !await inventory.stillHeld(intent),
+      stillReleased: () async => switch (await inventory.stillHeld(intent)) {
+        Ok(value: false) => true,
+        _ => false,
+      },
     );
     if (released is! Ok) {
       log.fine('Wallet store deletion kept reason=native');
@@ -169,9 +178,13 @@ class SeedReferences {
     Fingerprint parent,
     PendingDeletion intent,
   ) => admission.runExclusive(parent, (lease) async {
-    if (await inventory.stillHeld(intent)) {
-      final _ = await inventory.forgetDeletion(intent);
-      return const Ok(null);
+    switch (await inventory.stillHeld(intent)) {
+      case Ok(value: true):
+        final _ = await inventory.forgetDeletion(intent);
+        return const Ok(null);
+      case Err():
+        return const Err(ParentCustodyInventoryFailure());
+      case Ok():
     }
     switch (await _custody()) {
       case Ok(:final value) when value.contains(parent):

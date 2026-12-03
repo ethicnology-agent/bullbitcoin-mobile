@@ -273,4 +273,30 @@ void main() {
     expect(ok(await inventory.findWallet(mine.id)), isNotNull);
     expect(await pending(), isEmpty);
   });
+
+  test('a holder check that cannot be read keeps the deletion for a later '
+      'retry, never cancels it', () async {
+    ok(await inventory.removeWallet(mine.id));
+    // The memberships cannot be read for a while.
+    await fixture.sqlWhileOpen(inventory, [
+      'ALTER TABLE wallet_members RENAME TO wallet_members_away',
+    ]);
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, isEmpty);
+    expect(
+      await pending(),
+      contains((
+        kind: walletNativeDeletion,
+        identity: mine.id,
+        network: mine.network,
+      )),
+      reason: 'unknown is not held: the deletion stays recorded',
+    );
+    await fixture.sqlWhileOpen(inventory, [
+      'ALTER TABLE wallet_members_away RENAME TO wallet_members',
+    ]);
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, [mine.id]);
+    expect(await pending(), isEmpty);
+  });
 }
