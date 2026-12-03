@@ -19,10 +19,3 @@ abstract interface class LabelViews {
   /// The view in use now, or null while no session is open.
   LabelView? capture();
 }
-
-/// Thrown inside Labels when no view session is open or when the view an
-/// operation captured stopped being the live session before it finished.
-/// Mapped to `LabelsSessionFailure` (or a revoked backup) at the boundary.
-final class LabelSessionException implements Exception {
-  const LabelSessionException();
-}

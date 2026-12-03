@@ -57,7 +57,7 @@ void main() {
       when(() => stored.label).thenReturn('coffee');
       when(() => stored.reference).thenReturn('txid');
       when(() => stored.origin).thenReturn(null);
-      when(() => repository.store(any())).thenAnswer((_) async => stored);
+      when(() => repository.store(any())).thenAnswer((_) async => Ok(stored));
 
       final result = await usecase.execute(newLabel);
 

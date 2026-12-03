@@ -33,7 +33,7 @@ void main() {
     });
 
     test('returns Ok with the mapped labels on success', () async {
-      when(() => repository.fetchAll()).thenAnswer((_) async => []);
+      when(() => repository.fetchAll()).thenAnswer((_) async => const Ok([]));
 
       final result = await usecase.execute();
 
@@ -61,7 +61,7 @@ void main() {
       'returns Ok with no labels when the reference does not match',
       () async {
         when(() => repository.fetchByReference(any()))
-            .thenAnswer((_) async => []);
+            .thenAnswer((_) async => const Ok([]));
 
         final result = await usecase.execute(reference: 'some-address');
 

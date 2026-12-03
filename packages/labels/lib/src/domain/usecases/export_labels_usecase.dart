@@ -1,7 +1,6 @@
 import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_failure.dart';
-import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/label_format.dart';
 import 'package:labels/src/domain/labels_converter_port_registry.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
@@ -30,7 +29,7 @@ class ExportLabelsUsecase {
       // One captured view for the whole export: a lock or view switch while
       // the freezes are read refuses the export rather than returning the
       // labels of a view that is no longer in use.
-      final formattedLabels = await _labelRepository.withAll((labels) async {
+      final exported = await _labelRepository.withAll((labels) async {
         // Freeze state is projected onto BIP329 `spendable` at the boundary — it
         // is not stored as a label. The global frozen set is wallet-attributed
         // via the origin each row carries.
@@ -42,9 +41,7 @@ class ExportLabelsUsecase {
           frozen: frozen,
         );
       });
-      return Ok(_getExportString(formattedLabels));
-    } on LabelSessionException {
-      return const Err(LabelsSessionFailure());
+      return exported.map(_getExportString);
     } on Object catch (e, st) {
       // warning, not severe: the reason can quote the labels being exported.
       log.warning('Failed to export labels', error: e, trace: st);

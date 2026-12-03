@@ -50,9 +50,10 @@ void main() {
 
   void givenLabels(List<LabelEntity> labels) =>
       when(() => repository.withAll<FormattedLabels>(any())).thenAnswer(
-        (invocation) =>
-            (invocation.positionalArguments.single
-                as Future<FormattedLabels> Function(List<LabelEntity>))(labels),
+        (invocation) async => Ok(
+          await (invocation.positionalArguments.single
+              as Future<FormattedLabels> Function(List<LabelEntity>))(labels),
+        ),
       );
 
   test('returns the serialized labels', () async {

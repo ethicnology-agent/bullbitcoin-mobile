@@ -1,7 +1,6 @@
 import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/application_label.dart';
 import 'package:labels/src/domain/label_failure.dart';
-import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
 import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/store_label_application.dart';
@@ -24,10 +23,8 @@ class StoreLabelUsecase {
         reference: label.reference,
         origin: label.origin,
       );
-      final storedLabel = await _labelRepository.store(newLabel);
-      return Ok(ApplicationLabel.fromEntity(storedLabel));
-    } on LabelSessionException {
-      return const Err(LabelsSessionFailure());
+      final stored = await _labelRepository.store(newLabel);
+      return stored.map(ApplicationLabel.fromEntity);
     } catch (_) {
       const diagnostic = 'label_store_failed category=unexpected';
       log.severe(

@@ -31,7 +31,8 @@ void main() {
     });
 
     test('returns Ok on success', () async {
-      when(() => repository.trash(any())).thenAnswer((_) async {});
+      when(() => repository.trash(any()))
+          .thenAnswer((_) async => const Ok(null));
 
       final result = await usecase.execute(42);
 

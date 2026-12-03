@@ -4,16 +4,18 @@ import 'package:labels/labels_table.dart';
 import 'package:labels/labels_table.drift.dart';
 import 'package:labels/src/data/label_row_mapper.dart';
 import 'package:labels/src/domain/label_entity.dart';
+import 'package:labels/src/domain/label_failure.dart';
 import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
 import 'package:labels/src/domain/new_label.dart';
+import 'package:primitives/primitives.dart';
 
 import 'drift_labels_repository.drift.dart';
 
 /// Labels of the view in use. Each call captures the view once, reads or
-/// writes only that view's rows, and fails with [LabelSessionException] when no
-/// session is open or when the session changed before the call finished; a
-/// write is then rolled back.
+/// writes only that view's rows, and returns `Err(LabelsSessionFailure())`
+/// when no session is open or when the session changed before the call
+/// finished; a write is then rolled back.
 @DriftAccessor(tables: [LabelsTable])
 class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     with $DriftLabelsRepositoryMixin
@@ -25,29 +27,38 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     required this._views,
   }) : super(database);
 
-  LabelView _capture() =>
-      _views.capture() ?? (throw const LabelSessionException());
-
-  Future<T> _read<T>(Future<T> Function(String view) read) async {
-    final view = _capture();
+  Future<Result<T, LabelFailure>> _read<T>(
+    Future<T> Function(String view) read,
+  ) async {
+    final view = _views.capture();
+    if (view == null) return const Err(LabelsSessionFailure());
     final value = await read(view.id);
-    if (!view.isCurrent) throw const LabelSessionException();
-    return value;
+    if (!view.isCurrent) return const Err(LabelsSessionFailure());
+    return Ok(value);
   }
 
-  Future<T> _write<T>(Future<T> Function(String view) write) async {
-    final view = _capture();
-    return transaction(() async {
-      final value = await write(view.id);
-      // The last word before the commit: a lock or a view switch rolls the
-      // whole write back.
-      if (!view.isCurrent) throw const LabelSessionException();
-      return value;
-    });
+  Future<Result<T, LabelFailure>> _write<T>(
+    Future<T> Function(String view) write,
+  ) async {
+    final view = _views.capture();
+    if (view == null) return const Err(LabelsSessionFailure());
+    try {
+      return Ok(
+        await transaction(() async {
+          final value = await write(view.id);
+          // The last word before the commit: a lock or a view switch rolls
+          // the whole write back.
+          if (!view.isCurrent) throw const _SessionChanged();
+          return value;
+        }),
+      );
+    } on _SessionChanged {
+      return const Err(LabelsSessionFailure());
+    }
   }
 
   @override
-  Future<LabelEntity> store(NewLabel newLabel) =>
+  Future<Result<LabelEntity, LabelFailure>> store(NewLabel newLabel) =>
       _write((view) => storeInView(view, newLabel));
 
   /// Stores [newLabel] in [view], for a caller that already captured the view
@@ -100,23 +111,28 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   }
 
   @override
-  Future<void> storeAll(List<NewLabel> newLabels) => _write((view) async {
-    for (final label in newLabels) {
-      await storeInView(view, label);
-    }
-  });
+  Future<Result<void, LabelFailure>> storeAll(List<NewLabel> newLabels) =>
+      _write((view) async {
+        for (final label in newLabels) {
+          await storeInView(view, label);
+        }
+      });
 
   @override
-  Future<List<LabelEntity>> fetchByLabel(String label) => _read(
-    (view) async => _mapRowsTolerantly(
-      await (select(labelsTable)
-            ..where((row) => row.viewId.equals(view) & row.label.equals(label)))
-          .get(),
-    ),
-  );
+  Future<Result<List<LabelEntity>, LabelFailure>> fetchByLabel(String label) =>
+      _read(
+        (view) async => _mapRowsTolerantly(
+          await (select(labelsTable)..where(
+                (row) => row.viewId.equals(view) & row.label.equals(label),
+              ))
+              .get(),
+        ),
+      );
 
   @override
-  Future<List<LabelEntity>> fetchByReference(String reference) => _read(
+  Future<Result<List<LabelEntity>, LabelFailure>> fetchByReference(
+    String reference,
+  ) => _read(
     (view) async => _mapRowsTolerantly(
       await (select(labelsTable)..where(
             (row) => row.viewId.equals(view) & row.reference.equals(reference),
@@ -135,30 +151,32 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   );
 
   @override
-  Future<LabelEntity?> fetchById(int id) => _read((view) async {
-    final row =
-        await (select(labelsTable)
-              ..where((row) => row.viewId.equals(view) & row.id.equals(id)))
-            .getSingleOrNull();
-    return row != null ? LabelRowMapper.toLabelEntity(row) : null;
-  });
+  Future<Result<LabelEntity?, LabelFailure>> fetchById(int id) =>
+      _read((view) async {
+        final row =
+            await (select(labelsTable)
+                  ..where((row) => row.viewId.equals(view) & row.id.equals(id)))
+                .getSingleOrNull();
+        return row != null ? LabelRowMapper.toLabelEntity(row) : null;
+      });
 
   /// Removes the label [id] of the view in use. An id that names no label of
   /// this view, whether absent or another view's, changes nothing and
   /// succeeds the same way.
   @override
-  Future<void> trash(int id) => _write(
+  Future<Result<void, LabelFailure>> trash(int id) => _write(
     (view) => (delete(
       labelsTable,
     )..where((row) => row.viewId.equals(view) & row.id.equals(id))).go(),
   );
 
   @override
-  Future<T> withAll<T>(Future<T> Function(List<LabelEntity> labels) use) =>
-      _read((view) async => use(await _all(view)));
+  Future<Result<T, LabelFailure>> withAll<T>(
+    Future<T> Function(List<LabelEntity> labels) use,
+  ) => _read((view) async => use(await _all(view)));
 
   @override
-  Future<List<LabelEntity>> fetchAll() => _read(_all);
+  Future<Result<List<LabelEntity>, LabelFailure>> fetchAll() => _read(_all);
 
   Future<List<LabelEntity>> _all(String view) async => _mapRowsTolerantly(
     await (select(labelsTable)..where((row) => row.viewId.equals(view))).get(),
@@ -186,4 +204,8 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     }
     return entities;
   }
+}
+
+final class _SessionChanged implements Exception {
+  const _SessionChanged();
 }

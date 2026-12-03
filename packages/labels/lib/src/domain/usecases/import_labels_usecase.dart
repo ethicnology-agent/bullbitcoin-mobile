@@ -2,7 +2,6 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_entity.dart';
 import 'package:labels/src/domain/label_failure.dart';
-import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_converter_port.dart';
 import 'package:labels/src/domain/labels_import_exception.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
@@ -33,7 +32,8 @@ class ImportLabelsUsecase {
   }) async {
     try {
       final decoded = _labelConverter.convertFrom(labels);
-      await _labelRepository.storeAll(decoded.labels);
+      final stored = await _labelRepository.storeAll(decoded.labels);
+      if (stored case Err(:final failure)) return Err(failure);
       // Freeze state imported as a separate channel (never a label row). An
       // `spendable: false` adopted here becomes a durable freeze the user owns;
       // matched by outpoint, so it applies to whichever wallet holds the coin.
@@ -51,8 +51,6 @@ class ImportLabelsUsecase {
         );
       }
       return Ok(decoded.labels.length);
-    } on LabelSessionException {
-      return const Err(LabelsSessionFailure());
     } on LabelsImportException catch (e) {
       log.warning('Labels import rejected the file: ${e.problem}');
       // The limit travels on the exception, so this layer never has to know

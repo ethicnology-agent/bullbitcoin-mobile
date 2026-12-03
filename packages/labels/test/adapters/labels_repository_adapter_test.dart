@@ -2,7 +2,8 @@ import 'package:labels/labels_table.drift.dart';
 import 'package:labels/labels_table.dart';
 import 'package:labels/src/data/drift_labels_repository.dart';
 import 'package:labels/src/domain/label_entity.dart';
-import 'package:labels/src/domain/label_view.dart';
+import 'package:labels/src/domain/label_failure.dart';
+import 'package:primitives/primitives.dart';
 import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
 import 'package:labels/testing.dart' show LabelViewsForTesting;
@@ -10,6 +11,9 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/labels_test_database.dart';
+
+T _ok<T>(Result<T, LabelFailure> result) =>
+    (result as Ok<T, LabelFailure>).value;
 
 void main() {
   late LabelsTestDatabase db;
@@ -50,11 +54,13 @@ void main() {
     });
 
     test('persists a valid label and returns it with its id', () async {
-      final stored = await adapter.store(
-        NewLabel(
-          type: LabelType.transaction,
-          label: 'payjoin',
-          reference: 'a' * 64,
+      final stored = _ok(
+        await adapter.store(
+          NewLabel(
+            type: LabelType.transaction,
+            label: 'payjoin',
+            reference: 'a' * 64,
+          ),
         ),
       );
 
@@ -68,42 +74,52 @@ void main() {
     test('another view label is invisible by text and by id', () async {
       final views = LabelViewsForTesting('a');
       final scoped = DriftLabelsRepository(database: db, views: views);
-      final hidden = await scoped.store(
-        NewLabel(
-          type: LabelType.transaction,
-          label: 'rent',
-          reference: 'a' * 64,
+      final hidden = _ok(
+        await scoped.store(
+          NewLabel(
+            type: LabelType.transaction,
+            label: 'rent',
+            reference: 'a' * 64,
+          ),
         ),
       );
       views.view = 'b';
-      final own = await scoped.store(
-        NewLabel(
-          type: LabelType.transaction,
-          label: 'rent',
-          reference: 'b' * 64,
+      final own = _ok(
+        await scoped.store(
+          NewLabel(
+            type: LabelType.transaction,
+            label: 'rent',
+            reference: 'b' * 64,
+          ),
         ),
       );
 
-      expect((await scoped.fetchByLabel('rent')).map((label) => label.id), [
+      expect(_ok(await scoped.fetchByLabel('rent')).map((label) => label.id), [
         own.id,
       ]);
-      expect(await scoped.fetchById(hidden.id), isNull);
-      expect((await scoped.fetchById(own.id))?.reference, 'b' * 64);
+      expect(_ok(await scoped.fetchById(hidden.id)), isNull);
+      expect(_ok(await scoped.fetchById(own.id))?.reference, 'b' * 64);
 
       views.view = 'a';
-      expect((await scoped.fetchByLabel('rent')).map((label) => label.id), [
+      expect(_ok(await scoped.fetchByLabel('rent')).map((label) => label.id), [
         hidden.id,
       ]);
-      expect(await scoped.fetchById(own.id), isNull);
+      expect(_ok(await scoped.fetchById(own.id)), isNull);
 
+      // Without a session the repository answers with the failure itself.
       views.view = null;
-      await expectLater(
-        scoped.fetchByLabel('rent'),
-        throwsA(isA<LabelSessionException>()),
+      final session = isA<Err<Object?, LabelFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<LabelsSessionFailure>(),
       );
-      await expectLater(
-        scoped.fetchById(hidden.id),
-        throwsA(isA<LabelSessionException>()),
+      expect(await scoped.fetchByLabel('rent'), session);
+      expect(await scoped.fetchById(hidden.id), session);
+      expect(await scoped.fetchAll(), session);
+      expect(await scoped.trash(hidden.id), session);
+      expect(
+        await scoped.withAll((labels) async => fail('must not run')),
+        session,
       );
     });
   });
@@ -134,7 +150,7 @@ void main() {
             ),
           );
 
-      final all = await adapter.fetchAll();
+      final all = _ok(await adapter.fetchAll());
       expect(
         all,
         hasLength(1),
@@ -142,7 +158,7 @@ void main() {
       );
       expect(all.single.label, 'payjoin');
 
-      final byReference = await adapter.fetchByReference('a' * 64);
+      final byReference = _ok(await adapter.fetchByReference('a' * 64));
       expect(byReference, hasLength(1));
     });
   });

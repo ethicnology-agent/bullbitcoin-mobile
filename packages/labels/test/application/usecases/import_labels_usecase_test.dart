@@ -54,7 +54,8 @@ void main() {
       labelConverter: _RealCodecConverter(),
       walletFreeze: walletFreeze,
     );
-    when(() => repository.storeAll(any())).thenAnswer((_) async {});
+    when(() => repository.storeAll(any()))
+        .thenAnswer((_) async => const Ok(null));
   });
 
   Future<Result<int, LabelFailure>> import(String jsonl) =>
