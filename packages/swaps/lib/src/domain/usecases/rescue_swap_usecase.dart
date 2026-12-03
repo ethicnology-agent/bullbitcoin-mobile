@@ -12,8 +12,8 @@ import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 /// launch.
 ///
 /// The rescue pays only into a wallet the open view holds. A swap already
-/// stored is left as it is, whichever view holds it, and the outcome is the
-/// same success either way: nothing about another view's swap is returned.
+/// stored keeps its original wallets. Only a visible stored swap is
+/// handed to the watcher.
 class RescueSwapUsecase {
   final SwapRescuer _resolver;
   final SwapWatcher _swapWatcher;
@@ -24,6 +24,7 @@ class RescueSwapUsecase {
   Future<Result<void, SwapsFailure>> execute({
     required RestoredSwap restored,
     required String selectedWalletId,
+    SwapViewFilter? issuedFor,
   }) async {
     final SwapViewFilter view;
     switch (await SwapViewFilter.open(_views)) {
@@ -31,6 +32,10 @@ class RescueSwapUsecase {
         view = value;
       case Err(:final failure):
         return Err(failure);
+    }
+    if (issuedFor != null &&
+        (!issuedFor.isCurrent || issuedFor.viewId != view.viewId)) {
+      return const Err(SwapsAuthorizationFailure());
     }
     switch (await view.holds(selectedWalletId)) {
       case Ok(value: true):
@@ -55,13 +60,24 @@ class RescueSwapUsecase {
       case Err(:final failure):
         return Err(failure);
     }
-    _swapWatcher.ensureRunning();
-    if (swap == null) return const Ok(null);
-    return switch (await view.shows(swap)) {
-      Ok(value: true) => _swapWatcher.reevaluate(swap, funds: restored),
-      Ok() => const Ok(null),
-      Err(:final failure) => Err(failure),
-    };
+    if (swap == null) return const Err(SwapsAuthorizationFailure());
+    switch (await SwapViewFilter.open(_views)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: final current):
+        if (!view.isCurrent || current.viewId != view.viewId) {
+          return const Err(SwapsAuthorizationFailure());
+        }
+        switch (await current.shows(swap)) {
+          case Ok(value: true) when current.isCurrent:
+            _swapWatcher.ensureRunning();
+            return _swapWatcher.reevaluate(swap, funds: restored);
+          case Ok():
+            return const Err(SwapsAuthorizationFailure());
+          case Err(:final failure):
+            return Err(failure);
+        }
+    }
   }
 
   /// Asked right before the rescue writes: the view captured at the start is

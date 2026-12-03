@@ -80,6 +80,7 @@ abstract interface class SwapRestore {
 
 /// Rescues a swap the provider restored, into a wallet of the open view.
 abstract interface class SwapRescue {
+  /// Rescue an entry issued by [SwapRestore.restorableSwaps] in this session.
   /// Stores [restored] if it is not stored yet, paying into
   /// [selectedWalletId], and hands it to the watcher. Every wallet it names
   /// must be held by the open view; any other outcome is a typed failure.
@@ -111,6 +112,7 @@ final class Swaps
   /// settings are limited to it. Composition injects it; it is never handed
   /// out.
   final SwapsViewScope _views;
+  final _rescueViews = Expando<SwapViewFilter>();
 
   /// The swaps the open view may see. The settlement watcher keeps driving every
   /// stored swap, whichever view is open.
@@ -138,11 +140,17 @@ final class Swaps
   Future<Result<void, SwapsFailure>> rescueSwap({
     required RestoredSwap restored,
     required String selectedWalletId,
-  }) => RescueSwapUsecase(
-    _engine.recovery,
-    _watcher,
-    _views,
-  ).execute(restored: restored, selectedWalletId: selectedWalletId);
+  }) async {
+    final issuedFor = _rescueViews[restored];
+    if (issuedFor == null || !issuedFor.isCurrent) {
+      return const Err(SwapsAuthorizationFailure());
+    }
+    return RescueSwapUsecase(_engine.recovery, _watcher, _views).execute(
+      restored: restored,
+      selectedWalletId: selectedWalletId,
+      issuedFor: issuedFor,
+    );
+  }
 
   @override
   @useResult
@@ -157,7 +165,12 @@ final class Swaps
           _engine,
         ).execute();
         return switch (await _stillOpen(view)) {
-          Ok() => restored,
+          Ok() => restored.map((entries) {
+            for (final entry in entries) {
+              if (entry.isRescuable) _rescueViews[entry.swap] = view;
+            }
+            return entries;
+          }),
           Err(:final failure) => Err(failure),
         };
     }

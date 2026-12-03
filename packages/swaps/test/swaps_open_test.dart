@@ -575,49 +575,53 @@ void main() {
     );
   });
 
-  test('rescue never rewrites a swap stored for a hidden view', () async {
-    final views = FakeSwapsViewScope(wallets: {'liquid'});
-    final (:swaps, :database) = await open(views);
-    final rows = DriftSwapRowStore(database);
-    final stored = SwapModel.chain(
-      id: 'hiddenswap01',
-      type: SwapType.liquidToBitcoin.name,
-      status: SwapStatus.refundable.name,
-      network: LiquidNetwork.mainnet.persistenceCode,
-      keyIndex: 3,
-      creationTime: DateTime(2026, 12).millisecondsSinceEpoch,
-      sendWalletId: 'hidden-liquid',
-      receiveWalletId: 'hidden-bitcoin',
-      paymentAddress: 'lq1lockup',
-      paymentAmount: 100000,
-      sendTxid: 'lockup',
-    );
-    await rows.store(stored);
-
-    // The engine's own read of the wallets would throw: an already stored
-    // swap returns before any wallet, key or provider is touched.
-    final rescued = await swaps.rescueSwap(
-      restored: RestoredSwap(
-        environment: NetworkEnv.mainnet,
+  test(
+    'rescue refuses hidden and unknown ids without a view-issued restore',
+    () async {
+      final views = FakeSwapsViewScope(wallets: {'liquid'});
+      final (:swaps, :database) = await open(views);
+      final rows = DriftSwapRowStore(database);
+      final stored = SwapModel.chain(
         id: 'hiddenswap01',
-        kind: RestoredSwapKind.crossChain,
-        status: SwapStatus.refundable,
-        recoverable: true,
-        amountSat: 100000,
-        createdAt: DateTime(2026, 12),
-        fromAsset: 'L-BTC',
-        toAsset: 'BTC',
-      ),
-      selectedWalletId: 'liquid',
-    );
+        type: SwapType.liquidToBitcoin.name,
+        status: SwapStatus.refundable.name,
+        network: LiquidNetwork.mainnet.persistenceCode,
+        keyIndex: 3,
+        creationTime: DateTime(2026, 12).millisecondsSinceEpoch,
+        sendWalletId: 'hidden-liquid',
+        receiveWalletId: 'hidden-bitcoin',
+        paymentAddress: 'lq1lockup',
+        paymentAmount: 100000,
+        sendTxid: 'lockup',
+      );
+      await rows.store(stored);
 
-    expect(rescued, isA<Ok<void, SwapsFailure>>());
-    expect(
-      (await rows.fetch(LiquidNetwork.mainnet, 'hiddenswap01'))?.toJson(),
-      stored.toJson(),
-    );
-    expect(await swaps.store.get('hiddenswap01'), isA<Err>());
-  });
+      Future<Result<void, SwapsFailure>> rescue(String id) => swaps.rescueSwap(
+        restored: RestoredSwap(
+          environment: NetworkEnv.mainnet,
+          id: id,
+          kind: RestoredSwapKind.crossChain,
+          status: SwapStatus.refundable,
+          recoverable: true,
+          amountSat: 100000,
+          createdAt: DateTime(2026, 12),
+          fromAsset: 'L-BTC',
+          toAsset: 'BTC',
+        ),
+        selectedWalletId: 'liquid',
+      );
+
+      final hidden = await rescue(stored.id);
+      final unavailable = (hidden as Err).failure;
+      expect(unavailable, isA<SwapsAuthorizationFailure>());
+      expect((await rescue('unknownswap') as Err).failure, same(unavailable));
+      expect(
+        (await rows.fetch(LiquidNetwork.mainnet, 'hiddenswap01'))?.toJson(),
+        stored.toJson(),
+      );
+      expect(await swaps.store.get('hiddenswap01'), isA<Err>());
+    },
+  );
 
   test('autoswap settings belong to the open view', () async {
     final views = FakeSwapsViewScope(id: 'a', wallets: {'btc-a'});
