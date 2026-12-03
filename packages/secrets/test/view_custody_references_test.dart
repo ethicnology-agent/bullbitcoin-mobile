@@ -130,6 +130,27 @@ void _suite() {
     expect(ok(await secrets.fetch(seed)).id, seed);
   });
 
+  test('a recorded derivation keeps its parent without any membership', () async {
+    final child = ok(
+      await inventory.reserveHexDerivation(parent: seed, length: 16),
+    );
+    await fixture.sqlWhileOpen(inventory, [
+      'DELETE FROM wallet_members',
+      'DELETE FROM wallets',
+      'DELETE FROM view_members',
+    ]);
+
+    final result = await references.deleteUnreferenced(secrets, seed);
+
+    expect(result, isA<Err<void, ParentCustodyFailure>>());
+    expect((result as Err).failure, isA<ParentCustodyReferencedFailure>());
+    await fixture.sqlWhileOpen(inventory, [
+      "INSERT INTO view_members (view_id, member) VALUES ('all', 'secret:${seed.hex}')",
+    ]);
+    expect(ok(await secrets.fetch(seed)).id, seed);
+    expect(ok(await inventory.listDerivations()).single.path, child.path);
+  });
+
   test('a seed only the view in use held is still deleted with its last '
       'wallet', () async {
     ok(

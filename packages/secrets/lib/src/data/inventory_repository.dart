@@ -290,14 +290,11 @@ final class InventoryRepository {
   }, orElse: FetchSecretFailure.new);
 
   /// Seeds held by every locally signing wallet a view lists, in every view.
-  /// With [membershipsBesides], the deletion check, also every local row a
-  /// view no longer lists but whose store is still to be deleted, and every
-  /// seed the `secret:` membership of a view
-  /// other than that one holds: a wallet or a view outside the current one
-  /// still keeps its seed, while the current view's own membership is what
-  /// its last wallet leaves behind, and the deletion asked from it is its own
-  /// to make. A local row without a valid seed reference, or a membership
-  /// that names no seed, fails the read rather than authorizing deletion.
+  /// The physical deletion check passes [membershipsBesides] to include local
+  /// wallet rows awaiting native deletion, parent seeds of recorded
+  /// derivations, and seed memberships in the other views. The current view's
+  /// seed membership may be left over from the wallet it removed.
+  /// An invalid custody reference fails the read.
   Future<Result<Set<Fingerprint>, SecretFailure>> custodyFingerprints({
     String? membershipsBesides,
   }) => boundary(() async {
@@ -308,8 +305,11 @@ final class InventoryRepository {
           'WHERE m.wallet_id = w.id)) '
           'UNION ALL '
           'SELECT substr(member, 8) AS seed FROM view_members '
-          "WHERE member LIKE 'secret:%' AND ? IS NOT NULL AND view_id <> ?",
+          "WHERE member LIKE 'secret:%' AND ? IS NOT NULL AND view_id <> ? "
+          'UNION ALL '
+          'SELECT parent_fingerprint AS seed FROM derivations WHERE ? IS NOT NULL',
           variables: [
+            Variable(membershipsBesides),
             Variable(membershipsBesides),
             Variable(membershipsBesides),
             Variable(membershipsBesides),
@@ -318,6 +318,7 @@ final class InventoryRepository {
             _database.wallets,
             _database.walletMembers,
             _database.viewMembers,
+            _database.derivations,
           },
         )
         .get();
