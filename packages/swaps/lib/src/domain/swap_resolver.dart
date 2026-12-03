@@ -34,8 +34,9 @@ abstract interface class SwapResolver {
   /// as live events: recovery never depends on event replay.
   Future<Result<void, SwapsFailure>> reconcile(List<String> swapIds);
 
-  /// Reopens swaps recorded as resolved without proof on chain.
-  Future<Result<void, SwapsFailure>> verifyCompletions();
+  /// Reopens swaps recorded as resolved without proof on chain: every stored
+  /// swap, or only [swapId].
+  Future<Result<void, SwapsFailure>> verifyCompletions({String? swapId});
 
   /// Stores our signed lockup before it is broadcast. Refuses a swap that
   /// already records a lockup or holds a different one being confirmed.
@@ -58,10 +59,9 @@ abstract interface class SwapResolver {
   Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
 
   /// Stores a restored swap so it is driven again; funds land in
-  /// [walletId] on the swap's acting chain. A swap already stored here keeps
-  /// its row and wallets, whichever wallet view holds it; only a settlement
-  /// it cannot prove while its funds are still locked is reopened. Null when
-  /// the stored row cannot be read.
+  /// [walletId] on the swap's acting chain. A swap already stored here is
+  /// left exactly as it is, whichever wallet view holds it, and returned for
+  /// the watcher to re-evaluate. Null when the stored row cannot be read.
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,

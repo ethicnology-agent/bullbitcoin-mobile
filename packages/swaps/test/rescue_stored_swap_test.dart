@@ -12,6 +12,8 @@ import 'package:rust_bindings/boltz.dart' as native;
 import 'package:swaps/src/data/models/swap_master_key_model.dart';
 import 'package:swaps/src/data/models/swap_model.dart';
 import 'package:swaps/src/data/swap_storage.dart';
+import 'package:swaps/src/data/swap_store_impl.dart';
+import 'package:swaps/src/domain/swap_watcher.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
@@ -100,7 +102,8 @@ void main() {
       environment: NetworkEnv.mainnet,
       electrum: ReproElectrumBackend(),
       lockupChain: ReproChainBackend(),
-      newAddressFor: (_) async => throw StateError('no address expected'),
+      newAddressFor: (_) async =>
+          const Err(SwapsUnexpectedFailure('no address in this test')),
       walletTx: (_, {required walletId}) async => null,
       walletTxs: (_, {bool sync = false}) async => const [],
       fastestFee: ({
@@ -216,21 +219,31 @@ void main() {
   );
 
   test(
-    'a falsely completed stored swap is reopened with its own wallets',
+    'rescue leaves a falsely completed swap untouched; the watcher reopens it',
     () async {
       // Completed without a claim txid while the scan still finds the funds.
       await rows.store(_chain(status: 'completed'));
+      final before = await rawRows();
 
       final result = await repository.rescue(_restored(), walletId: 'open-btc');
 
       final swap = (result as Ok<Swap?, SwapsFailure>).value;
-      expect(swap?.status, SwapStatus.claimable);
-      expect(swap?.nextAction, isNot(SwapAction.none));
+      expect(swap?.status, SwapStatus.completed);
+      expect(await rawRows(), before);
+      expect(walletReads, 0);
+      verifyNever(() => boltz.reconcileSwaps(any()));
+
+      // The watcher's own reopen logic changes the status, wallets kept.
+      final watcher = SwapWatcher(
+        store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
+        resolvers: {SwapProvider.boltz: repository},
+      );
+      await watcher.reevaluate(swap!);
+      watcher.suspend();
+
       final stored = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
       expect(stored?.status, SwapStatus.claimable);
       expect(stored?.walletIds, {'hidden-liquid', 'hidden-btc'});
-      expect(walletReads, 0);
-      verify(() => boltz.reconcileSwaps([_id])).called(1);
     },
   );
 

@@ -292,6 +292,23 @@ class SwapWatcher {
     }
   }
 
+  /// Re-evaluates a stored swap: its provider's reopen logic first checks a
+  /// settlement recorded without proof, then the swap as stored now is
+  /// driven. The row is changed only by that logic and the resolution itself.
+  Future<void> reevaluate(Swap swap) async {
+    if (_stopped || _draining || _suspended) return;
+    final resolver = _resolvers[swap.provider];
+    if (resolver == null) return;
+    if (await resolver.verifyCompletions(swapId: swap.id) case Err(
+      :final failure,
+    )) {
+      swapsLog.warning('SWAPS: ${swap.id} not re-verified: $failure');
+    }
+    if (await _store.get(swap.id) case Ok(:final value)) {
+      await processSwap(value);
+    }
+  }
+
   /// User-triggered retry on the script path only, without the provider.
   /// Reports Busy while another action owns the swap, never beside it.
   Future<Result<Swap, SwapsFailure>> retry(Swap swap) async {

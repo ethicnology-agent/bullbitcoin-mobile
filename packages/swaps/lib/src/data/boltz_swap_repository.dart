@@ -2006,8 +2006,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       });
 
   @override
-  Future<Result<void, SwapsFailure>> verifyCompletions() =>
-      _guard(_verifyCompletions);
+  Future<Result<void, SwapsFailure>> verifyCompletions({String? swapId}) =>
+      _guard(() => _verifyCompletions(swapId: swapId));
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
@@ -3103,36 +3103,22 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     return restoreSwaps(environment: _environment);
   }
 
-  /// A swap already stored keeps its row, wallets and blob, whichever wallet
-  /// view holds it, and even when the row can no longer be read. Checked
-  /// under the swap's write lock on the raw row, so an unreadable row is never
-  /// taken for an absent one. When the scan still finds funds locked for a row
-  /// that records a settlement it cannot prove, only its status is reopened,
-  /// so the watcher claims or refunds into the swap's original wallets.
-  Future<({bool stored, bool reopened, Swap? swap})> _keepStored(
-    RestoredSwap restored,
-  ) => _mutate(restored.id, () async {
-    if (!await _boltz.storage.holdsAny(_networks, restored.id)) {
-      return (stored: false, reopened: false, swap: null);
-    }
-    final model = await _fetchModel(restored.id);
-    if (model == null) return (stored: true, reopened: false, swap: null);
-    final swap = model.toEntity();
-    final reopenAs = rescuedStatus(restored);
-    if (restored.recoverable &&
-        swap.status.isTerminal &&
-        !reopenAs.isTerminal &&
-        !swap.isLocallySettled(onChainRecoverable: true)) {
-      swapsLog.warning(
-        'SWAPS: ${restored.id} ${swap.status.name} without proof while its '
-        'funds are still locked — reopening as ${reopenAs.name}',
-      );
-      final reopened = model.copyWith(status: reopenAs.name);
-      await _boltz.storage.store(reopened);
-      return (stored: true, reopened: true, swap: reopened.toEntity());
-    }
-    return (stored: true, reopened: false, swap: swap);
-  });
+  /// A swap already stored is left exactly as it is — row, wallets and blob —
+  /// whichever wallet view holds it, and even when the row can no longer be
+  /// read. Checked under the swap's write lock on the raw row, so an
+  /// unreadable row is never taken for an absent one. The stored swap is
+  /// returned for the watcher to re-evaluate: its own reopen logic decides
+  /// whether a settlement recorded without proof is reopened.
+  Future<({bool stored, Swap? swap})> _keepStored(RestoredSwap restored) =>
+      _mutate(restored.id, () async {
+        if (!await _boltz.storage.holdsAny(_networks, restored.id)) {
+          return (stored: false, swap: null);
+        }
+        return (
+          stored: true,
+          swap: (await _fetchModel(restored.id))?.toEntity(),
+        );
+      });
 
   Future<Swap?> _rescue(
     RestoredSwap restored, {
@@ -3144,10 +3130,6 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     final kept = await _keepStored(restored);
     if (kept.stored) {
       swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
-      if (kept.reopened) {
-        subscribeToSwaps([restored.id]);
-        await reconcileSwaps([restored.id]);
-      }
       return kept.swap;
     }
     final wallets = await _wallets(environment: _environment);
@@ -3214,10 +3196,11 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   /// Cache-first: the wallet is only force-synced when the recorded txid is
   /// MISSING from the cached view, so the common all-good launch does no
   /// network work per swap.
-  Future<void> _verifyCompletions() async {
+  Future<void> _verifyCompletions({String? swapId}) async {
     try {
       final swaps = await getAllSwaps();
       for (final swap in swaps) {
+        if (swapId != null && swap.id != swapId) continue;
         // (txid that proves the settlement, wallet it must have paid,
         // status to reopen as, whether the failed proof was a claim)
         final (

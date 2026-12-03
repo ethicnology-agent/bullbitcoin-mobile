@@ -99,6 +99,7 @@ void main() {
     store = _MockSwapStore();
     watcher = _MockSwapWatcher();
     when(() => watcher.processSwap(any())).thenAnswer((_) async {});
+    when(() => watcher.reevaluate(any())).thenAnswer((_) async {});
   });
 
   group('chain swap creation', () {
@@ -349,7 +350,7 @@ void main() {
 
       expect(result, isA<Ok<void, SwapsFailure>>());
       verify(() => watcher.ensureRunning()).called(1);
-      verify(() => watcher.processSwap(rescued)).called(1);
+      verify(() => watcher.reevaluate(rescued)).called(1);
       verifyNever(() => store.get(any()));
     });
 
@@ -365,7 +366,7 @@ void main() {
       ).execute(restored: restored, selectedWalletId: 'w-btc');
 
       expect(result, isA<Err>());
-      verifyNever(() => watcher.processSwap(any()));
+      verifyNever(() => watcher.reevaluate(any()));
     });
 
     test('never pays into a wallet the open view does not hold', () async {
@@ -381,7 +382,7 @@ void main() {
       verifyNever(
         () => resolver.rescue(any(), walletId: any(named: 'walletId')),
       );
-      verifyNever(() => watcher.processSwap(any()));
+      verifyNever(() => watcher.reevaluate(any()));
     });
 
     test('an unreadable view refuses the rescue', () async {
