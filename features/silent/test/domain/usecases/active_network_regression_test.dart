@@ -36,7 +36,10 @@ void main() {
           (_) async =>
               const Err(SilentUnexpected('Custody must not be reached')),
         );
-        final account = FakeSpAccountRepository(hasSessionValue: false);
+        final account = FakeSpAccountRepository(
+          hasSessionValue: false,
+          accountDir: false,
+        );
         final config = FakeSpBackendConfigRepository();
         final usecase = CreateSpWalletUsecase(
           getSpSecretUsecase: secret,

@@ -147,6 +147,21 @@ class CreateSpWalletUsecase {
       if (!hasSentinel && storedConfig != null) {
         return const Err(SilentAlreadySetUp('SP wallet already set up'));
       }
+      // Account files or backups without a config have no provable owner: a
+      // new account would open them with this view's seed and a later revoke
+      // would erase them. Leave them alone and refuse.
+      if (stored is SpInstanceAbsent) {
+        for (final present in [_files.accountDirExists, _files.hasBackups]) {
+          switch (await present()) {
+            case Err(:final failure):
+              return Err(failure);
+            case Ok(value: true):
+              return _createFailure();
+            case Ok():
+              break;
+          }
+        }
+      }
 
       // Clear stale revoked state left by a failed revoke delete: the dir may
       // still hold an account.sqlite + sentinel. Leaving it would make setup

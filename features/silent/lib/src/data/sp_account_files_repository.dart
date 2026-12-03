@@ -61,6 +61,10 @@ class SpAccountFilesRepository implements SpAccountFilesPort {
       _guard(_files.adoptNewestBackup, 'backup adopt');
 
   @override
+  Future<Result<bool, SilentFailure>> hasBackups() =>
+      _guard(_files.hasBackups, 'backup check');
+
+  @override
   Future<Result<void, SilentFailure>> deleteOrphanBackups() =>
       _guard(_files.deleteOrphanBackups, 'orphan backup delete');
 

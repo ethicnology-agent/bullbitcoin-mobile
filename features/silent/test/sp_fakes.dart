@@ -257,6 +257,12 @@ class FakeSpAccountRepository
 
   int orphanBackupDeletes = 0;
 
+  /// Whether a recreate backup sits next to the account dir.
+  bool hasBackupDirs = false;
+
+  @override
+  Future<Result<bool, SilentFailure>> hasBackups() async => Ok(hasBackupDirs);
+
   @override
   Future<Result<void, SilentFailure>> deleteOrphanBackups() async {
     orphanBackupDeletes++;

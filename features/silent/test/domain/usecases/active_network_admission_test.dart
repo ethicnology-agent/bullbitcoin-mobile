@@ -324,6 +324,7 @@ void main() {
           .thenAnswer((_) async => Ok(handle));
       final account =
           _Account(networkValue: BitcoinNetwork.mainnet, hasSessionValue: false)
+            ..accountDir = false
             ..onCreated = () {
               active = Environment.testnet;
             };

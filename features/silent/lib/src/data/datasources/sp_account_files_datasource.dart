@@ -178,6 +178,8 @@ class SpAccountFilesDatasource {
     return true;
   }
 
+  Future<bool> hasBackups() async => (await findOrphanBackups()).isNotEmpty;
+
   /// Delete every leftover backup dir.
   Future<void> deleteOrphanBackups() async {
     _recreateBackupDir = null;

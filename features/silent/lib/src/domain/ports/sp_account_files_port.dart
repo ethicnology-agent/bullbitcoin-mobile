@@ -50,6 +50,10 @@ abstract interface class SpAccountFilesPort {
   @useResult
   Future<Result<bool, SilentFailure>> adoptNewestBackup();
 
+  /// True when at least one backup taken by [backupAccountDir] is on disk.
+  @useResult
+  Future<Result<bool, SilentFailure>> hasBackups();
+
   /// Delete every leftover backup dir. Called on revoke so a wallet the user
   /// destroyed leaves no copy behind.
   @useResult

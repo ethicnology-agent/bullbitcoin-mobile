@@ -61,7 +61,10 @@ void main() {
     final secret = await spSecret();
     settingsRepo = _MockSettingsRepository();
     // hasSessionValue false so create actually reaches createFromSecret.
-    accountRepo = FakeSpAccountRepository(hasSessionValue: false);
+    accountRepo = FakeSpAccountRepository(
+      hasSessionValue: false,
+      accountDir: false,
+    );
     configRepo = FakeSpBackendConfigRepository();
 
     when(() => settingsRepo.fetch()).thenAnswer((_) async => Ok(_settings()));
@@ -531,6 +534,32 @@ void main() {
       expect(accountRepo.sentinel, isTrue);
       expect(accountRepo.accountDir, isTrue);
       expect(accountRepo.createCount, 0);
+    });
+  });
+
+  group('CreateSpWalletUsecase residue without a config', () {
+    test('an account dir left without a config is not reused', () async {
+      accountRepo.accountDir = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.createCount, 0);
+      expect(accountRepo.accountDir, isTrue);
+      expect(configRepo.owner, isNull);
+      expect((await configRepo.fetch() as Ok).value, isNull);
+    });
+
+    test('a backup left without a config is not reused', () async {
+      accountRepo.hasBackupDirs = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.createCount, 0);
+      expect(accountRepo.hasBackupDirs, isTrue);
+      expect(accountRepo.orphanBackupDeletes, 0);
+      expect(configRepo.owner, isNull);
     });
   });
 }
