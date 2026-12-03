@@ -106,7 +106,7 @@ void main() {
           network: liquid ? LiquidNetwork.regtest : BitcoinNetwork.regtest,
         );
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             variant == 'liquid-remote'
                 ? watchOnlyWallet(
                     key.id,

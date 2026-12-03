@@ -27,6 +27,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show SessionAuthority;
 import 'package:secrets/testing.dart';
 
 class _AllCubit extends Mock implements AllSeedViewCubit {}
@@ -134,9 +135,13 @@ void main() {
     inventoryDirectory = await Directory.systemTemp.createTemp(
       'backup-access-',
     );
-    inventoryFixture = await InventoryFixture.open(inventoryDirectory);
+    final authority = SessionAuthority();
+    inventoryFixture = await InventoryFixture.open(
+      inventoryDirectory,
+      authority: authority,
+    );
     final secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => '/tmp',
     );
     _secretA = ((await secrets.import(

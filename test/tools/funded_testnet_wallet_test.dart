@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart' show BitcoinNetwork, Ok;
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show SessionAuthority;
 import 'package:secrets/testing.dart';
 import 'package:sync/sync.dart' show WalletKey;
 import 'package:sync/write.dart' show WalletNativeLifecycle;
@@ -21,10 +22,14 @@ void main() {
       FakeSecureStoragePlatform().install();
       final directory = await Directory.systemTemp.createTemp('funded_wallet');
       addTearDown(() => directory.delete(recursive: true));
-      final fixture = await InventoryFixture.open(directory);
+      final authority = SessionAuthority();
+      final fixture = await InventoryFixture.open(
+        directory,
+        authority: authority,
+      );
       addTearDown(fixture.close);
       final secrets = Secrets(
-        authority: unlockedSessionAuthority(),
+        authority: authority,
         scratchDirectory: () async => directory.path,
       );
       final mnemonic = Mnemonic(List<int>.filled(16, 0), Language.english);

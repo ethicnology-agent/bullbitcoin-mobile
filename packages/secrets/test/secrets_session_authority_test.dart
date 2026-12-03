@@ -91,8 +91,11 @@ void main() {
         );
       }
       expect(
-        _value(await xpub(_value(await secrets.fetch(generated.id)))),
-        isNotEmpty,
+        await secrets.fetch(generated.id),
+        isA<Err<Secret, SecretFailure>>(),
+        reason:
+            'a seed no view holds is reached by its words, never by its '
+            'fingerprint, once the session that made it is over',
       );
     },
   );

@@ -148,7 +148,7 @@ void main() {
         ];
         for (final id in ids) {
           valueOf(
-            await inventory.registerWallet(
+            await inventory.registerProvedWalletForTesting(
               watchOnlyWallet(
                 id,
                 network: 'bitcoinRegtest',

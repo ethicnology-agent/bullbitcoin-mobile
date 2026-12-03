@@ -81,7 +81,7 @@ void main() {
     final seedId = 'wpkh([${secret.id.hex}/84h/1h/0h])';
     const watchId = 'wpkh([0a1b2c3d/84h/1h/0h])';
     valueOf(
-      await a.inventory.registerWallet(
+      await a.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: seedId,
           network: 'bitcoinTestnet',
@@ -95,7 +95,7 @@ void main() {
       ),
     );
     valueOf(
-      await a.inventory.registerWallet(
+      await a.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: watchId,
           network: 'bitcoinTestnet',
@@ -194,7 +194,7 @@ void main() {
       ),
     );
     valueOf(
-      await b.inventory.registerWallet(
+      await b.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: 'wpkh([${secret.id.hex}/84h/1h/0h])',
           network: 'bitcoinTestnet',
@@ -206,7 +206,7 @@ void main() {
       ),
     );
     valueOf(
-      await b.inventory.registerWallet(
+      await b.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: watchId,
           network: 'bitcoinTestnet',
@@ -454,7 +454,7 @@ void main() {
     final watch = await descriptorsOf(a, watchWords);
     const oldId = 'wpkh([0a1b2c3d/84h/1h/0h])';
     valueOf(
-      await a.inventory.registerWallet(
+      await a.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: oldId,
           network: 'bitcoinTestnet',
@@ -482,7 +482,7 @@ void main() {
     final b = await phone('b');
     const newId = 'wpkh([99999999/84h/1h/0h])';
     valueOf(
-      await b.inventory.registerWallet(
+      await b.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: newId,
           network: 'bitcoinTestnet',

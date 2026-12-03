@@ -39,11 +39,11 @@ void _suite() {
       ),
     );
     authority.grant('all');
-    ok(await inventory.registerWallet(aPublic));
+    ok(await inventory.registerProvedWalletForTesting(aPublic));
     // A seed the view already holds, as the import that proved it left it.
     await inventory.insertWalletInViewForTesting(view: 'all', wallet: aLocal);
     authority.grant('b');
-    ok(await inventory.registerWallet(bPublic));
+    ok(await inventory.registerProvedWalletForTesting(bPublic));
     // A seed the view already holds, as the import that proved it left it.
     await inventory.insertWalletInViewForTesting(view: 'b', wallet: bLocal);
   });

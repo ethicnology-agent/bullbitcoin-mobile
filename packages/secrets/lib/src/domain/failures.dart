@@ -41,11 +41,6 @@ final class ViewInUseFailure extends SecretFailure {
   const ViewInUseFailure() : super('view in use');
 }
 
-/// This build supports one view only. Nothing was written.
-final class ViewsUnsupportedFailure extends SecretFailure {
-  const ViewsUnsupportedFailure() : super('views unsupported');
-}
-
 /// A PIN being set or changed needs at least six digits. A PIN set before
 /// this rule keeps opening the inventory; only a new one is judged. Nothing
 /// was changed.

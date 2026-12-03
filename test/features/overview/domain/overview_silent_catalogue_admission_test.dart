@@ -117,7 +117,7 @@ void main() {
     final descriptor = regtestDescriptor();
     final id = '${descriptor.origin}:testnet';
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: id,
           secretFingerprint: '73c5da0a',

@@ -35,7 +35,7 @@ void main() {
   test('a session never survives a lock, even when the view reopens', () async {
     final first = valueOf(await inventory.backupSession());
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('wpkh([01234567/84h/1h/0h])'),
       ),
     );
@@ -85,7 +85,11 @@ void main() {
     'a registry merge refuses a revoked session and writes nothing',
     () async {
       final parent = Fingerprint('01234567');
-      valueOf(await inventory.registerWallet(localWallet('one', parent.hex)));
+      valueOf(
+        await inventory.registerProvedWalletForTesting(
+          localWallet('one', parent.hex),
+        ),
+      );
       final session = valueOf(await inventory.backupSession());
       await inventory.lock();
       valueOf(await inventory.resumeUnprotected());
@@ -109,7 +113,11 @@ void main() {
 
   test('a lock during a merge rolls it back', () async {
     final parent = Fingerprint('01234567');
-    valueOf(await inventory.registerWallet(localWallet('one', parent.hex)));
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        localWallet('one', parent.hex),
+      ),
+    );
     final session = valueOf(await inventory.backupSession());
     final merge = inventory.mergeDerivationArchive(
       session: session,
@@ -158,12 +166,12 @@ void main() {
 
   test('a wallet row visible in two views is not exclusive', () async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([01234567/84h/1h/0h])', sharedKey),
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([89abcdef/84h/1h/0h])', otherKey),
       ),
     );
@@ -189,17 +197,17 @@ void main() {
       // Same extended key, another script and another derivation text: the
       // descriptors differ, the BIP138 recipient key does not.
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           account('wpkh([01234567/84h/1h/0h])', sharedKey),
         ),
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           account('wpkh([01234567/49h/1h/0h])', sharedKey, script: 'sh(wpkh'),
         ),
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           account('wpkh([89abcdef/84h/1h/0h])', otherKey),
         ),
       );
@@ -220,7 +228,7 @@ void main() {
 
   test('a wallet of another view is never returned, nor its descriptors', () async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([01234567/84h/1h/0h])', sharedKey),
       ),
     );
@@ -255,14 +263,14 @@ void main() {
 
   test('the same recipient key on two networks is not exclusive', () async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([01234567/84h/1h/0h])', sharedKey),
       ),
     );
     // The same extended key, held by a regtest wallet: the network filters
     // what is returned, never who the holders are.
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           'wpkh([01234567/84h/1h/0h]):regtest',
           network: 'bitcoinRegtest',
@@ -278,7 +286,7 @@ void main() {
   test('no verdict is positive when no key could be extracted', () async {
     // Public-looking descriptors with no extended key at all.
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           'wpkh([01234567/84h/1h/0h])',
           external: "wpkh([01234567/84'/1'/0']tpubMarker/0/*)",
@@ -290,13 +298,13 @@ void main() {
     // swallowed, it makes the wallet not exclusive.
     final broken = 'tpub${'1' * 107}';
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([89abcdef/84h/1h/0h])', broken),
       ),
     );
     // A healthy control.
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         account('wpkh([cafebabe/84h/1h/0h])', otherKey),
       ),
     );

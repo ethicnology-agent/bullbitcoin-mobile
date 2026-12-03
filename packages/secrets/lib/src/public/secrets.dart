@@ -114,8 +114,12 @@ final class Secrets {
   @useResult
   Future<Result<Secret, SecretFailure>> fetch(Fingerprint id) =>
       _read((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) {
-          return const Err(secretNotInViewFailure);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Err(secretNotInViewFailure);
+          case Ok():
         }
         return (await _repository.describe(id))
             .map((info) => _handle(info, scope));
@@ -129,7 +133,13 @@ final class Secrets {
   @useResult
   Future<Result<List<SecretEntry>, SecretFailure>> list() =>
       _read((scope) async {
-        final visible = await _authority.visibleTo(scope.token);
+        final Set<String>? visible;
+        switch (await _authority.visibleTo(scope.token)) {
+          case Ok(:final value):
+            visible = value;
+          case Err(:final failure):
+            return Err(failure);
+        }
         return (await _repository.describeAll()).map(
           (listing) => List<SecretEntry>.unmodifiable([
             for (final info in listing.secrets)
@@ -152,8 +162,12 @@ final class Secrets {
   @useResult
   Future<Result<void, SecretFailure>> trash(Fingerprint id) =>
       _write((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) {
-          return const Err(secretNotInViewFailure);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Err(secretNotInViewFailure);
+          case Ok():
         }
         return _repository.trash(id);
       });
@@ -183,7 +197,13 @@ final class Secrets {
   @useResult
   Future<Result<bool, SecretFailure>> exists(Fingerprint id) =>
       _read((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) return const Ok(false);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Ok(false);
+          case Ok():
+        }
         return _repository.exists(id);
       });
 

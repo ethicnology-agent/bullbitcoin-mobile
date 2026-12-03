@@ -11,7 +11,6 @@ import 'boundary.dart';
 import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
-import 'view_format.dart' show multiViewSupported;
 
 /// Changes to the set of views, always decided from the view in use and the
 /// views the session opened. A caller names views by id, and an id is only an
@@ -46,9 +45,6 @@ final class ViewAdministrationRepository {
     required Set<String> publicWallets,
     ViewProtection protection = const ViewProtection.inherit(),
   }) async {
-    // A build that supports one view never writes a second: the file would
-    // then be unreadable to the next start of that same build.
-    if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
     if (protection case ProposedViewPin(:final pin)) {
@@ -233,7 +229,6 @@ final class ViewAdministrationRepository {
     required Fingerprint secret,
     bool Function()? stillCurrent,
   }) async {
-    if (!multiViewSupported) return const Err(ViewsUnsupportedFailure());
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {

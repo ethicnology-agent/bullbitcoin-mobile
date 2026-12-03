@@ -111,9 +111,19 @@ class ImportWalletUsecase {
             case Ok(value: false):
               break;
           }
-          switch (await _secrets.fetch(id)) {
-            case Ok(:final value):
-              secret = value;
+          // The words prove the seed: a stored seed no view holds is reached
+          // only through them, never by its fingerprint.
+          switch (await _secrets.find(
+            words: mnemonicWords,
+            language: language,
+            passphrase: passphrase,
+          )) {
+            case Ok(value: final found?) when found.id == id:
+              secret = found;
+            case Ok():
+              return const Err(
+                ImportMnemonicUnexpectedFailure('SecretNotFoundFailure'),
+              );
             case Err(:final failure):
               return Err(
                 ImportMnemonicUnexpectedFailure(failure.runtimeType.toString()),

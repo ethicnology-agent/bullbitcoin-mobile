@@ -94,7 +94,7 @@ void main() {
               .readAsString(),
         ) as Map<String, dynamic>;
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             scenario == 'bitcoin-local'
                 ? RegisteredWallet(
                     id: key.id,

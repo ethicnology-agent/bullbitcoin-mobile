@@ -47,7 +47,6 @@ export 'package:secrets/src/domain/domain.dart'
         ViewId,
         ViewInUseFailure,
         ViewNotOpenFailure,
-        ViewsUnsupportedFailure,
         ViewSummary,
         VaultKey,
         WalletAlreadyRegisteredFailure,

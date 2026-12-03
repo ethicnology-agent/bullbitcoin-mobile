@@ -95,10 +95,10 @@ void main() {
           birthday: null,
           isDefault: false,
         );
-        _value(await inventory.registerWallet(wallet));
+        _value(await inventory.registerProvedWalletForTesting(wallet));
       }
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _registration(missing, network: 'bitcoinTestnet', signer: 'local'),
         ),
       );
@@ -128,7 +128,7 @@ void main() {
         network: 'bitcoinRegtest',
         signer: 'local',
       );
-      final attempt = await inventory.registerWallet(
+      final attempt = await inventory.registerProvedWalletForTesting(
         wallet,
         prepareProperties: (existingSecretMember) async =>
             const Err(StoreSecretFailure()),
@@ -140,7 +140,7 @@ void main() {
       var preparations = 0;
       final results = await Future.wait([
         for (var attempt = 0; attempt < 2; attempt++)
-          inventory.registerWallet(
+          inventory.registerProvedWalletForTesting(
             wallet,
             prepareProperties: (existingSecretMember) async {
               preparations++;
@@ -183,12 +183,12 @@ void main() {
     const testId = 'wpkh([01234567/84h/1h/0h])';
     const regtestId = '$testId:regtest';
     _value(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         _registration(testId, network: 'bitcoinTestnet', signer: 'remote'),
       ),
     );
     _value(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         _registration(regtestId, network: 'bitcoinRegtest', signer: 'local'),
       ),
     );
@@ -218,9 +218,9 @@ void main() {
         signer: 'local',
         isDefault: true,
       );
-      _value(await inventory.registerWallet(local));
+      _value(await inventory.registerProvedWalletForTesting(local));
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _registration(
             'wpkh([01234567/84h/1h/0h])',
             network: 'bitcoinTestnet',
@@ -258,7 +258,7 @@ void main() {
     );
     addTearDown(storage.close);
     _value(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         _registration(id, network: 'bitcoinTestnet', internal: 'malformed'),
       ),
     );
@@ -316,7 +316,7 @@ void main() {
         (malformed, 'bitcoinTestnet', 'malformed'),
       ]) {
         _value(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             _registration(
               id,
               network: network,
@@ -366,7 +366,7 @@ void main() {
     () async {
       const id = 'wpkh([01234567/84h/1h/0h])';
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _registration(id, network: 'bitcoinTestnet'),
         ),
       );
@@ -397,7 +397,9 @@ void main() {
     'locking withdraws foreground inventory and keeps background grant',
     () async {
       expect(
-        await inventory.registerWallet(_wallet('test-wallet', '01234567')),
+        await inventory.registerProvedWalletForTesting(
+          _wallet('test-wallet', '01234567'),
+        ),
         isA<Ok>(),
       );
       final pending = inventory.listWallets();
@@ -416,13 +418,13 @@ void main() {
     'custody references keep local seeds and fail closed when locked',
     () async {
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _wallet('wpkh([0a1b2c3d/84h/0h/0h])', '0a1b2c3d'),
         ),
       );
       // A watch-only origin with another spelling never keeps a seed (#2634).
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _registration(
             'wpkh([01234567/84h/1h/0h])',
             network: 'bitcoinTestnet',
@@ -430,7 +432,7 @@ void main() {
         ),
       );
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           _registration(
             'wpkh([01234567/49h/1h/0h])',
             network: 'bitcoinTestnet',
@@ -462,7 +464,7 @@ void main() {
     );
     addTearDown(storage.close);
     _value(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         _wallet('wpkh([0a1b2c3d/84h/0h/0h])', '0a1b2c3d'),
       ),
     );
@@ -476,10 +478,11 @@ void main() {
   });
 
   test('an invalid local custody reference refuses deletion', () async {
-    _value(
-      await inventory.registerWallet(
-        _wallet('wpkh([0a1b2c3d/84h/0h/0h])', 'NOT-A-FP'),
-      ),
+    // No registration accepts a reference that names no seed: the row is a
+    // damaged file's.
+    await inventory.insertWalletInViewForTesting(
+      view: 'all',
+      wallet: _wallet('wpkh([0a1b2c3d/84h/0h/0h])', 'NOT-A-FP'),
     );
 
     expect(
@@ -500,7 +503,7 @@ void main() {
       ('d', 'bitcoinMainnet', ''),
     ]) {
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           RegisteredWallet(
             id: id,
             secretFingerprint: null,
@@ -529,7 +532,9 @@ void main() {
 
   test('background opt-out stops descriptor access at the owner', () async {
     expect(
-      await inventory.registerWallet(_wallet('test-wallet', '01234567')),
+      await inventory.registerProvedWalletForTesting(
+        _wallet('test-wallet', '01234567'),
+      ),
       isA<Ok>(),
     );
     expect(_value(await background.list()), hasLength(1));
@@ -582,11 +587,15 @@ void main() {
       final parent = Fingerprint('01234567');
       final otherParent = Fingerprint('89abcdef');
       expect(
-        await inventory.registerWallet(_wallet('one', parent.hex)),
+        await inventory.registerProvedWalletForTesting(
+          _wallet('one', parent.hex),
+        ),
         isA<Ok>(),
       );
       expect(
-        await inventory.registerWallet(_wallet('two', otherParent.hex)),
+        await inventory.registerProvedWalletForTesting(
+          _wallet('two', otherParent.hex),
+        ),
         isA<Ok>(),
       );
       Future<RecordedDerivation> reserve(Fingerprint parent) async => _value(

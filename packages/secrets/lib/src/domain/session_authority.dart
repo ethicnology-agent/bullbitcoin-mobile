@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
+import 'failures.dart';
+
 /// The proof that one authentication happened. It names the view that was
 /// opened and the generation of that opening; it carries no key material.
 ///
@@ -32,7 +34,8 @@ final class SessionToken {
 final class SessionAuthority {
   SessionToken? _current;
   var _generation = 0;
-  Future<Set<String>?> Function(SessionToken)? _memberships;
+  Future<Result<Set<String>, SecretFailure>> Function(SessionToken)?
+  _memberships;
   final _madeInSession = <String>{};
   final _changes = StreamController<SessionToken?>.broadcast(sync: true);
 
@@ -48,31 +51,45 @@ final class SessionAuthority {
   Stream<SessionToken?> get changes => _changes.stream;
 
   /// Gives the authority the way to ask which seeds a view holds. Bound once by
-  /// the inventory that owns the memberships; the answer is null while the file
-  /// holds a single view, where nothing is hidden from anything.
+  /// the inventory that owns the memberships, whatever the number of views:
+  /// one view or many, a seed is visible only through its membership.
   @internal
-  void bindMemberships(Future<Set<String>?> Function(SessionToken) read) {
+  void bindMemberships(
+    Future<Result<Set<String>, SecretFailure>> Function(SessionToken) read,
+  ) {
     _memberships = read;
   }
 
   /// Whether the session of [token] may find, list, test for or use the seed
   /// [id]: it belongs to the view in use, or this session just made or
-  /// received it and has not registered it yet.
+  /// received it and has not registered it yet. Unreadable memberships are a
+  /// failure, never an answer.
   @internal
-  Future<bool> mayUse(SessionToken token, Fingerprint id) async {
-    final visible = await visibleTo(token);
-    return visible == null || visible.contains(id.hex);
-  }
+  Future<Result<bool, SecretFailure>> mayUse(
+    SessionToken token,
+    Fingerprint id,
+  ) async =>
+      (await visibleTo(token))
+          .map((visible) => visible == null || visible.contains(id.hex));
 
-  /// The seeds [token]'s view holds, or null when every seed is visible.
+  /// The seeds [token]'s view holds, or null when no inventory is bound to
+  /// this authority, as for a keystore used on its own.
   @internal
-  Future<Set<String>?> visibleTo(SessionToken token) async {
-    if (!isCurrent(token)) return <String>{};
+  Future<Result<Set<String>?, SecretFailure>> visibleTo(
+    SessionToken token,
+  ) async {
+    if (!isCurrent(token)) return const Ok(<String>{});
     final read = _memberships;
-    final members = read == null ? null : await read(token);
-    if (members == null) return null;
-    if (!isCurrent(token)) return <String>{};
-    return {...members, ..._madeInSession};
+    if (read == null) return const Ok(null);
+    final Set<String> members;
+    switch (await read(token)) {
+      case Ok(:final value):
+        members = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    if (!isCurrent(token)) return const Ok(<String>{});
+    return Ok({...members, ..._madeInSession});
   }
 
   /// Records a seed the session just generated, imported or proved the words

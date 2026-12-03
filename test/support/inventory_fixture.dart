@@ -39,7 +39,7 @@ final class InventoryFixture {
   }) async {
     final liquid = network.startsWith('liquid');
     expect(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: id,
           network: network,
@@ -64,6 +64,7 @@ final class InventoryFixture {
     Directory directory, {
     bool withSignerDevices = false,
     InventoryBackupVerification backupVerification = const VerifiedBackups(),
+    SessionAuthority? authority,
   }) async {
     final file = File('${directory.path}/test-secrets.sqlite');
     final gate = NativeFileGate(File('${directory.path}/test-secrets.gate'));
@@ -110,7 +111,7 @@ final class InventoryFixture {
     SecretsInventory? inventory;
     try {
       final opened = await SecretsInventory.open(
-        authority: SessionAuthority(),
+        authority: authority ?? SessionAuthority(),
         file: file,
         admission: admission,
         backupVerification: backupVerification,
@@ -246,7 +247,7 @@ final class InventoryFixture {
         };
         descriptors = (external: descriptor, internal: descriptor);
     }
-    final registered = await inventory.registerWallet(
+    final registered = await inventory.registerProvedWalletForTesting(
       RegisteredWallet(
         id: unresolvedNetwork == null
             ? walletIdForTesting(

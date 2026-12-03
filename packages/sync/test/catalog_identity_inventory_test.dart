@@ -65,7 +65,7 @@ void main() {
       const confidential = 'ct(slip77(PRIVACY_PLACEHOLDER),elwpkh(public))';
       for (final (id, network, code, _) in vectors) {
         ok(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             RegisteredWallet(
               id: id,
               secretFingerprint: null,

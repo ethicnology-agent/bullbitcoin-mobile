@@ -114,26 +114,19 @@ final class SecretsInventory implements WalletInventory {
     _authority.bindMemberships(_seedsOf);
   }
 
-  /// The seeds the token's view holds, or null while the file holds one view:
-  /// an installation that shows a single view hides nothing from itself.
-  Future<Set<String>?> _seedsOf(SessionToken token) async {
-    try {
-      final views = await _store.database
-          .customSelect('SELECT COUNT(*) AS n FROM views')
-          .getSingle();
-      if (views.read<int>('n') <= 1) return null;
-      return {
-        for (final fingerprint in await viewSecrets(
-          _store.database,
-          token.activeView,
-        ))
-          fingerprint.hex,
-      };
-    } on Exception {
-      // An unreadable membership hides every seed rather than showing all.
-      return <String>{};
-    }
-  }
+  /// The seeds the token's view holds, however many views the file holds.
+  /// An unreadable membership is a failure the caller sees, never a list.
+  Future<Result<Set<String>, SecretFailure>> _seedsOf(SessionToken token) =>
+      boundary(
+        () async => {
+          for (final fingerprint in await viewSecrets(
+            _store.database,
+            token.activeView,
+          ))
+            fingerprint.hex,
+        },
+        orElse: FetchSecretFailure.new,
+      );
 
   bool get _unlocked => _authority.current != null;
 
@@ -589,15 +582,17 @@ final class SecretsInventory implements WalletInventory {
   ) async {
     final token = _authority.current;
     final seed = Fingerprint.tryParse(wallet.secretFingerprint ?? '');
-    final bool seedProved;
-    if (token == null) {
-      seedProved = false;
-    } else if (seed == null) {
-      // A reference that names no seed is decided by the registration
-      // itself; only a file where every seed is visible lets it through.
-      seedProved = await _authority.visibleTo(token) == null;
-    } else {
-      seedProved = await _authority.mayUse(token, seed);
+    // The same rule for one view or many: a seed the view does not hold is
+    // proved only by words this session made or read. A reference that names
+    // no seed proves nothing.
+    var seedProved = false;
+    if (token != null && seed != null) {
+      switch (await _authority.mayUse(token, seed)) {
+        case Ok(:final value):
+          seedProved = value;
+        case Err(:final failure):
+          return Err(failure);
+      }
     }
     return run(token, seedProved);
   }
@@ -776,6 +771,21 @@ final class SecretsInventory implements WalletInventory {
       preserveCommittedCommand: preserveCommittedCommand,
       onCatalogueCommit: walletCatalogue._committed,
     );
+  }
+
+  /// Test seam: registers [wallet] the way an import that read its seed's
+  /// words in this session does, so a test needs no real mnemonic for a seed
+  /// it only names. A reference that names no seed is still refused.
+  @visibleForTesting
+  Future<Result<void, SecretFailure>> registerProvedWalletForTesting(
+    RegisteredWallet wallet, {
+    Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
+    prepareProperties,
+  }) {
+    final token = _authority.current;
+    final seed = Fingerprint.tryParse(wallet.secretFingerprint ?? '');
+    if (token != null && seed != null) _authority.noteMade(token, seed);
+    return registerWallet(wallet, prepareProperties: prepareProperties);
   }
 
   /// Test seam: a wallet row visible to [view] only, as a second view would

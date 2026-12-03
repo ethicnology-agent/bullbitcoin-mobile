@@ -56,7 +56,7 @@ void main() {
     keystore = FakeSecureStoragePlatform()..install();
     fixture = await InventoryFixture.open(directory);
     expect(
-      await fixture.inventory.registerWallet(
+      await fixture.inventory.registerProvedWalletForTesting(
         const RegisteredWallet(
           id: 'wpkh([c258d2e4/84h/1h/0h])',
           network: 'bitcoinTestnet',

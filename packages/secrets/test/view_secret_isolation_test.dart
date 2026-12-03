@@ -39,14 +39,14 @@ void _suite() {
     authority.grant('all');
     inA = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('a', signer: 'local', fingerprint: inA.hex),
       ),
     );
     authority.grant('b');
     inB = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('b', signer: 'local', fingerprint: inB.hex),
       ),
     );

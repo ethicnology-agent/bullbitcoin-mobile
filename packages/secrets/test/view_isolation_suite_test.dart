@@ -41,15 +41,15 @@ void _suite() {
     authority.grant('all');
     inA = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('a', signer: 'local', fingerprint: inA.hex),
       ),
     );
-    ok(await inventory.registerWallet(viewWallet('a-watch')));
+    ok(await inventory.registerProvedWalletForTesting(viewWallet('a-watch')));
     authority.grant('b');
     inB = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('b', signer: 'local', fingerprint: inB.hex),
       ),
     );

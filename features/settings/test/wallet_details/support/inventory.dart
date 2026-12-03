@@ -104,7 +104,7 @@ final class InventoryFixture {
   /// Registers [wallet], and records [device] for it when given. Registration
   /// failures are test bugs, not conditions under test.
   Future<void> register(RegisteredWallet wallet, {SignerDevice? device}) async {
-    final registered = await inventory.registerWallet(wallet);
+    final registered = await inventory.registerProvedWalletForTesting(wallet);
     if (registered case Err(:final failure)) {
       throw StateError('Wallet registration failed: ${failure.runtimeType}');
     }

@@ -42,7 +42,7 @@ void main() {
     final before = capture();
     final prepared = Completer<void>();
     final release = Completer<void>();
-    final registering = inventory.registerWallet(
+    final registering = inventory.registerProvedWalletForTesting(
       watchOnlyWallet('b-bitcoin'),
       prepareProperties: (_) async {
         prepared.complete();
@@ -83,7 +83,7 @@ void main() {
       final before = capture();
       final wallet = watchOnlyWallet('w');
       expect(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           wallet,
           prepareProperties: (_) async =>
               const Err(StoreSecretFailure('test refusal')),
@@ -92,9 +92,12 @@ void main() {
       );
       expect(valueOf(await inventory.listWallets()), isEmpty);
       expect(signal.isCurrent(before), isTrue);
-      valueOf(await inventory.registerWallet(wallet));
+      valueOf(await inventory.registerProvedWalletForTesting(wallet));
       final registered = capture();
-      expect(await inventory.registerWallet(wallet), isA<Err>());
+      expect(
+        await inventory.registerProvedWalletForTesting(wallet),
+        isA<Err>(),
+      );
       expect(await inventory.removeWallet('missing'), isA<Err>());
       valueOf(
         await inventory.setWalletProperties(
@@ -125,7 +128,7 @@ void main() {
       final before = capture();
       final entered = Completer<void>();
       final release = Completer<void>();
-      final pending = inventory.registerWallet(
+      final pending = inventory.registerProvedWalletForTesting(
         watchOnlyWallet('w'),
         prepareProperties: (_) async {
           entered.complete();
@@ -159,13 +162,13 @@ void main() {
     const bitcoinId = 'wpkh([01234567/84h/1h/0h])';
     final btc = watchOnlyWallet(bitcoinId);
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('a-liquid', network: 'liquidTestnet'),
       ),
     );
-    valueOf(await inventory.registerWallet(btc));
+    valueOf(await inventory.registerProvedWalletForTesting(btc));
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('z-liquid', network: 'liquidTestnet'),
       ),
     );

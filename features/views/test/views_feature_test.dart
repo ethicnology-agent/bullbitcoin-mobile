@@ -14,6 +14,7 @@ import 'package:views/src/ui/view_switcher.dart';
 import 'package:views/src/ui/views_screen.dart';
 import 'package:views/views.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 final class _FakePort implements ViewsPort {
   final _changes = StreamController<void>.broadcast();
@@ -87,6 +88,16 @@ Widget _app(Widget child) => MaterialApp(
   ],
   supportedLocales: ViewsLocalizations.supportedLocales,
   home: Scaffold(body: child),
+);
+
+Widget _routerApp(GoRouter router) => MaterialApp.router(
+  theme: AppTheme.themeData(AppThemeType.light),
+  localizationsDelegates: const [
+    bullUiLocalizationsDelegate,
+    ViewsLocalizations.delegate,
+  ],
+  supportedLocales: ViewsLocalizations.supportedLocales,
+  routerConfig: router,
 );
 
 void main() {
@@ -182,11 +193,32 @@ void main() {
     expect(find.text('Personal'), findsNothing);
   });
 
-  test('a closed gate contributes no route and no widget', () {
-    final feature = ViewsFeature.forPort(port, enabled: false);
-    expect(feature.routes, isEmpty);
-    expect(feature.switcher(), isA<SizedBox>());
-    final open = ViewsFeature.forPort(port, enabled: true);
-    expect(open.routes, hasLength(1));
-  });
+  for (final developer in [false, true]) {
+    testWidgets('the list of views opens only in developer mode, read at '
+        'navigation (developer: $developer)', (tester) async {
+      var reads = 0;
+      final feature = ViewsFeature.forPort(
+        port,
+        developerMode: () async {
+          reads++;
+          return developer;
+        },
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('home')),
+          ...feature.routes,
+        ],
+      );
+      await tester.pumpWidget(_routerApp(router));
+      router.go(ViewsRouteData.path);
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(find.text('home'), developer ? findsNothing : findsOneWidget);
+      expect(
+        find.byType(ViewsScreen),
+        developer ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 }

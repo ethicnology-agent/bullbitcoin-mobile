@@ -608,8 +608,10 @@ void main() {
 
     test('when a local row carries an unusable custody reference', () async {
       await registerLocal(walletId);
-      await inventory.register(
-        walletRow(
+      // No registration accepts such a reference: a damaged file's row.
+      await inventory.inventory.insertWalletInViewForTesting(
+        view: 'all',
+        wallet: walletRow(
           id: 'invalid origin',
           masterFingerprint: 'NOT-A-FP',
           secretFingerprint: 'NOT-A-FP',

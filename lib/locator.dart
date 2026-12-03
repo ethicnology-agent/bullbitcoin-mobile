@@ -419,7 +419,17 @@ class AppLocator {
       ),
     );
     locator.registerSingleton<ViewsFeature>(
-      ViewsFeature.mount(inventory: inventory, enabled: multiViewSupported),
+      ViewsFeature.mount(
+        inventory: inventory,
+        // Developer mode alone opens the list of views; an unreadable
+        // preference keeps it closed.
+        developerMode: () async =>
+            switch (await locator<Preferences>().fetch()) {
+              Ok(:final value) => value.isDevModeEnabled == true,
+              Err() => false,
+            },
+        fallback: WalletRoute.walletHome.path,
+      ),
     );
     locator.registerLazySingleton(
       () => StartupFeature.mount(

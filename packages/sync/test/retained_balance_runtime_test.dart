@@ -99,7 +99,7 @@ void main() {
       await File('test/fixtures/retained_liquid_deposit.json').readAsString(),
     ) as Map<String, dynamic>;
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           bitcoin.key.id,
           network: 'bitcoinRegtest',
@@ -109,7 +109,7 @@ void main() {
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',

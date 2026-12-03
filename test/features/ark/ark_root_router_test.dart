@@ -314,7 +314,8 @@ void main() {
       locator.registerSingleton<ViewsFeature>(
         ViewsFeature.mount(
           inventory: inventoryFixture.inventory,
-          enabled: false,
+          developerMode: () async => false,
+          fallback: '/',
         ),
       );
       final signerServices = GetIt.asNewInstance();

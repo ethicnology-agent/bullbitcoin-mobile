@@ -267,7 +267,7 @@ void main() {
       );
       // One custody command at a time: this registration waits for the
       // provisioning that holds the custody lock.
-      final concurrent = fixture.inventory.registerWallet(
+      final concurrent = fixture.inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: _bip84MainnetId,
           secretFingerprint: _fingerprint,

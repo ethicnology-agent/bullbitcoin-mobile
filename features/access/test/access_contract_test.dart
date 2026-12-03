@@ -161,7 +161,7 @@ void main() {
     () async {
       final entered = Completer<void>();
       final release = Completer<void>();
-      final write = fixture.inventory.registerWallet(
+      final write = fixture.inventory.registerProvedWalletForTesting(
         localWallet(),
         prepareProperties: (_) async {
           entered.complete();
@@ -365,7 +365,10 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      expect(await fixture.inventory.registerWallet(localWallet()), isA<Ok>());
+      expect(
+        await fixture.inventory.registerProvedWalletForTesting(localWallet()),
+        isA<Ok>(),
+      );
     });
     fixture.backup
       ..verified = false

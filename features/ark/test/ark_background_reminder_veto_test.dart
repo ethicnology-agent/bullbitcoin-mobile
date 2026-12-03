@@ -105,7 +105,7 @@ void main() {
     );
     parent = value(await secrets.generate()).id;
     expect(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: 'wpkh([${parent.hex}/84h/1h/0h]):regtest',
           secretFingerprint: parent.hex,

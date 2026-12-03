@@ -125,7 +125,7 @@ void main() {
 
   Future<void> registerBoth() async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: bitcoin.key.id,
           secretFingerprint: '73c5da0a',
@@ -142,7 +142,7 @@ void main() {
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',

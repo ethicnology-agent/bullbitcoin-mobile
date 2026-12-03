@@ -604,7 +604,7 @@ void main() {
       final spend = locator<Spend>();
       expect(await catalog.find(key), isA<Err>());
       expect(
-        await inventoryFixture.inventory.registerWallet(
+        await inventoryFixture.inventory.registerProvedWalletForTesting(
           const RegisteredWallet(
             id: id,
             secretFingerprint: null,

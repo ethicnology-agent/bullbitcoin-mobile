@@ -33,7 +33,7 @@ void main() {
       backupVerification: _NoBackups(),
     );
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: held.hex),
       ),
     );

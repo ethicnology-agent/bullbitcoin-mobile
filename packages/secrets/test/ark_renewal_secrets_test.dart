@@ -78,7 +78,7 @@ void main() {
     expectedChild = _value(await secrets.preview.arkFingerprint(words: words));
     final id = 'wpkh([${parent.hex}/84h/1h/0h]):regtest';
     _value(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: id,
           secretFingerprint: parent.hex,

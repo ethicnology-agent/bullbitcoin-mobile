@@ -39,11 +39,11 @@ void _suite() {
     opened = present(ok(await inventory.authenticate('')).views);
     seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );
-    ok(await inventory.registerWallet(viewWallet('watch')));
+    ok(await inventory.registerProvedWalletForTesting(viewWallet('watch')));
   });
 
   tearDown(() async {
@@ -182,7 +182,7 @@ void generationTests() {
       'unlock', () async {
     final seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );
@@ -200,7 +200,7 @@ void generationTests() {
       'next unlock', () async {
     final seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );

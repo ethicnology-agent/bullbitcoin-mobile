@@ -67,7 +67,10 @@ void main() {
       birthday: null,
       isDefault: isDefault,
     );
-    expect(await fixture.inventory.registerWallet(wallet), isA<Ok>());
+    expect(
+      await fixture.inventory.registerProvedWalletForTesting(wallet),
+      isA<Ok>(),
+    );
     return parent;
   }
 

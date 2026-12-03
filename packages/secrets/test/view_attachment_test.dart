@@ -26,7 +26,7 @@ void _suite() {
       ),
     );
     authority.grant('all');
-    ok(await inventory.registerWallet(owned));
+    ok(await inventory.registerProvedWalletForTesting(owned));
     await fixture.sqlWhileOpen(inventory, [
       "INSERT INTO views (id, name, background_enabled) VALUES ('b', 'B', 1)",
     ]);

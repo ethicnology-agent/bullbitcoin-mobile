@@ -155,7 +155,7 @@ void main() {
             .readAsString(),
       ) as Map<String, dynamic>;
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             key.id,
             network: 'bitcoinRegtest',
@@ -165,7 +165,7 @@ void main() {
         ),
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             liquidKey.id,
             network: 'liquidRegtest',
@@ -353,7 +353,11 @@ void main() {
     await entered.future;
     final initial = selections.single;
     try {
-      valueOf(await inventory.registerWallet(watchOnlyWallet('unrelated')));
+      valueOf(
+        await inventory.registerProvedWalletForTesting(
+          watchOnlyWallet('unrelated'),
+        ),
+      );
       changing = true;
       transitions.add(true);
       network = NetworkEnv.testnet;

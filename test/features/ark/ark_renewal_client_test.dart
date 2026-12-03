@@ -61,7 +61,7 @@ void main() {
       Err() => throw StateError('seed generation failed'),
     };
     expect(
-      await fixture.inventory.registerWallet(
+      await fixture.inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: 'wpkh([${parent.hex}/84h/1h/0h]):regtest',
           secretFingerprint: parent.hex,

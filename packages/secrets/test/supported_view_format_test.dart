@@ -7,8 +7,7 @@ import 'package:secrets/secrets.dart'
         DatabaseFileUnavailable,
         DatabaseOpenFailure,
         DatabaseViewsUnsupported,
-        SecretFailure,
-        ViewsUnsupportedFailure;
+        SecretFailure;
 
 import 'support/view_fixture.dart';
 
@@ -64,36 +63,29 @@ void main() {
   const second =
       "INSERT INTO views (id, name, background_enabled) VALUES ('b', 'B', 1)";
 
-  test('the initial layout opens in a build without multiple views', () async {
+  test('the initial layout opens in every opener', () async {
     expectEveryOpener(await open(), supported: true);
   });
 
-  test('a second view is refused by every opener of a closed build', () async {
+  test('a second view opens in every opener of every build', () async {
     await fixture.sql([second]);
-    // The same file is read by a build that supports the layout once that
-    // build is run with --dart-define=BULL_MULTI_VIEW=true.
-    expectEveryOpener(await open(), supported: multiViewSupported);
+    expectEveryOpener(await open(), supported: true);
   });
 
-  test('returning to a closed build after deleting the initial view is '
-      'refused, not recovered', () async {
+  test('a file without the initial view still opens', () async {
     await fixture.sql([second, "DELETE FROM views WHERE id = 'all'"]);
     final results = await open();
-    if (multiViewSupported) {
-      // The other openers read nothing of 'all'.
-      expect(results.skip(1), everyElement(isA<Ok>()));
-    } else {
-      expectEveryOpener(results, supported: false);
-    }
+    // The other openers read nothing of 'all'.
+    expect(results.skip(1), everyElement(isA<Ok>()));
   });
 
-  test('zero views are refused by every build', () async {
+  test('zero views are refused by every opener', () async {
     await fixture.sql(["DELETE FROM views"]);
     expectEveryOpener(await open(), supported: false);
   });
 
   test(
-    'a credential reference with no row is refused by every build',
+    'a credential reference with no row is refused by every opener',
     () async {
       await fixture.sql([
         'PRAGMA foreign_keys = OFF',
@@ -103,52 +95,45 @@ void main() {
     },
   );
 
-  test('a missing access state is refused by every build', () async {
+  test('a missing access state is refused by every opener', () async {
     await fixture.sql(['DELETE FROM access_state']);
     expect(await open(), everyElement(isA<Err>()));
   });
 
-  test(
-    'the refusal is not a damaged or unreadable file',
-    skip: multiViewSupported,
-    () async {
-      await fixture.sql([second]);
-      final result = await SecretsInventory.open(
-        file: fixture.file,
-        admission: fixture.admission,
-        authority: SessionAuthority(),
-      );
-      final failure =
-          (result as Err<SecretsInventory, DatabaseOpenFailure>).failure;
-      expect(failure, isNot(isA<DatabaseFileUnavailable>()));
-      expect(failure, isA<DatabaseViewsUnsupported>());
-    },
-  );
+  test('the refusal is not a damaged or unreadable file', () async {
+    await fixture.sql(["DELETE FROM views"]);
+    final result = await SecretsInventory.open(
+      file: fixture.file,
+      admission: fixture.admission,
+      authority: SessionAuthority(),
+    );
+    final failure =
+        (result as Err<SecretsInventory, DatabaseOpenFailure>).failure;
+    expect(failure, isNot(isA<DatabaseFileUnavailable>()));
+    expect(failure, isA<DatabaseViewsUnsupported>());
+  });
 
-  test(
-    'a closed build refuses to create a second view and leaves the file '
-    'readable by every opener',
-    skip: multiViewSupported,
-    () async {
-      // Production parameters: no override, so the build's own gate decides.
-      final inventory = (await SecretsInventory.open(
-        file: fixture.file,
-        admission: fixture.admission,
-        authority: SessionAuthority(),
-      ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
-      final opened = inventory.openedViews;
-      expect(opened, isNotNull);
-      final created = await present(opened).administration
-          .create(name: 'Second');
-      expect(
-        (created as Err<ViewSummary, SecretFailure>).failure,
-        isA<ViewsUnsupportedFailure>(),
-      );
-      expect(present(opened).views.map((v) => v.name), ['All']);
-      await inventory.close();
-      for (final result in await open()) {
-        expect(result, isA<Ok>());
-      }
-    },
-  );
+  test('a second view is created in every build and leaves the file '
+      'readable by every opener', () async {
+    final inventory = (await SecretsInventory.open(
+      file: fixture.file,
+      admission: fixture.admission,
+      authority: SessionAuthority(),
+    ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
+    await inventory.lock();
+    final opened = present(
+      (await inventory.authenticate(
+        '',
+      ) as Ok<ViewAuthentication, SecretFailure>).value.views,
+    );
+    expect(
+      await opened.administration.create(name: 'Second'),
+      isA<Ok<ViewSummary, SecretFailure>>(),
+    );
+    expect(opened.views.map((v) => v.name), ['All', 'Second']);
+    await inventory.close();
+    for (final result in await open()) {
+      expect(result, isA<Ok>());
+    }
+  });
 }

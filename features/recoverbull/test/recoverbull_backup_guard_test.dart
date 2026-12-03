@@ -83,7 +83,7 @@ void main() {
     SecretsInventory target,
     String id,
     String seed,
-  ) => target.registerWallet(
+  ) => target.registerProvedWalletForTesting(
     _local(id, seed),
     prepareProperties: (existingSecretMember) async =>
         (await properties.prepareWallet(
@@ -158,7 +158,11 @@ void main() {
     });
 
     test('a watch-only view takes a PIN without a seed proof', () async {
-      _ok(await inventory.registerWallet(_watchOnly('watch-only')));
+      _ok(
+        await inventory.registerProvedWalletForTesting(
+          _watchOnly('watch-only'),
+        ),
+      );
 
       expect(_ok(await inventory.unbackedSecrets()), isEmpty);
       _ok(await inventory.setCredential('582039'));
@@ -335,7 +339,7 @@ void main() {
         await back('watch-only', _a);
         await back('wallet-a', _a, tested: false);
         final before = _ok(await backups.read('watch-only'));
-        final result = await inventory.registerWallet(
+        final result = await inventory.registerProvedWalletForTesting(
           _watchOnly('watch-only'),
           prepareProperties: (existingSecretMember) async =>
               (await properties.prepareWallet(

@@ -89,7 +89,7 @@ void main() {
         (bmp, false, false),
       ]) {
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             watchOnlyWallet(
               id,
               network: liquid ? 'liquidRegtest' : 'bitcoinRegtest',
@@ -116,7 +116,7 @@ void main() {
         (bitcoinDefault, false),
       ]) {
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             watchOnlyWallet(
               id,
               network: liquid ? 'liquidRegtest' : 'bitcoinRegtest',

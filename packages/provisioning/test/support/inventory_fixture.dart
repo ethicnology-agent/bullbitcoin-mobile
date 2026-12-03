@@ -31,7 +31,7 @@ final class InventoryFixture {
 
   /// Publishes a row without going through provisioning, for conflict cases.
   Future<void> addWallet(RegisteredWallet wallet) async {
-    switch (await inventory.registerWallet(wallet)) {
+    switch (await inventory.registerProvedWalletForTesting(wallet)) {
       case Ok():
         return;
       case Err(:final failure):
@@ -58,7 +58,12 @@ final class InventoryFixture {
     }
   }
 
-  static Future<InventoryFixture> open(Directory directory) async {
+  /// [authority] is shared with the test's `Secrets`, as the app shares one,
+  /// so a seed the test imports is proved to the inventory.
+  static Future<InventoryFixture> open(
+    Directory directory, {
+    SessionAuthority? authority,
+  }) async {
     final file = File('${directory.path}/test-secrets.sqlite');
     final gate = NativeFileGate(File('${directory.path}/test-secrets.gate'));
     final exclusive = await gate.acquire(
@@ -90,7 +95,7 @@ final class InventoryFixture {
     ) as RuntimeAdmission;
     try {
       switch (await SecretsInventory.open(
-        authority: SessionAuthority(),
+        authority: authority ?? SessionAuthority(),
         file: file,
         admission: admission,
       )) {
