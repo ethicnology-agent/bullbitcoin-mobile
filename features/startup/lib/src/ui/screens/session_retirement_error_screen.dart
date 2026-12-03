@@ -7,8 +7,13 @@ import 'package:startup/generated/l10n/startup_localizations.dart';
 /// Shown while replacing the previous wallet session is unsafe.
 final class SessionRetirementErrorScreen extends StatelessWidget {
   final VoidCallback? onRetry;
+  final Locale? locale;
 
-  const SessionRetirementErrorScreen({super.key, required this.onRetry});
+  const SessionRetirementErrorScreen({
+    super.key,
+    required this.onRetry,
+    this.locale,
+  });
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -17,6 +22,7 @@ final class SessionRetirementErrorScreen extends StatelessWidget {
       StartupLocalizations.delegate,
       ...GlobalMaterialLocalizations.delegates,
     ],
+    locale: locale,
     supportedLocales: StartupLocalizations.supportedLocales,
     theme: AppTheme.themeData(AppThemeType.light),
     darkTheme: AppTheme.themeData(AppThemeType.dark),
@@ -30,10 +36,13 @@ final class SessionRetirementErrorScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(BullSpacing.lg),
                 child: retry == null
-                    ? BullText(
-                        loc.sessionRestartRequired,
-                        textAlign: TextAlign.center,
-                        role: BullTextRole.body,
+                    ? Semantics(
+                        header: true,
+                        child: BullText(
+                          loc.sessionRestartRequired,
+                          textAlign: TextAlign.center,
+                          role: BullTextRole.body,
+                        ),
                       )
                     : BullErrorState(
                         message: loc.oopsSomethingWentWrong,

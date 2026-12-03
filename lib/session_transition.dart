@@ -16,6 +16,7 @@ final class SessionTransition extends StatefulWidget {
   final void Function(bool locked) replace;
   final VoidCallback onUnlock;
   final WidgetBuilder builder;
+  final Locale? locale;
 
   const SessionTransition({
     super.key,
@@ -25,6 +26,7 @@ final class SessionTransition extends StatefulWidget {
     required this.replace,
     required this.onUnlock,
     required this.builder,
+    this.locale,
   });
 
   @override
@@ -100,6 +102,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
         final revision = snapshot.data;
         if (revision == null) {
           return SessionRetirementErrorScreen(
+            locale: widget.locale,
             onRetry: snapshot.error is SessionEngineRestartRequired
                 ? null
                 : () {

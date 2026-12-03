@@ -27,6 +27,27 @@ void main() {
     expect(brazilianPortuguese.retry, 'Tentar novamente');
   });
 
+  testWidgets('restart instruction uses the selected locale and is a heading', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      const SessionRetirementErrorScreen(onRetry: null, locale: Locale('fr')),
+    );
+    await tester.pumpAndSettle();
+
+    final instruction = find.text('Fermez et rouvrez l’application.');
+    expect(instruction, findsOneWidget);
+    expect(
+      tester.getSemantics(instruction),
+      matchesSemantics(
+        label: 'Fermez et rouvrez l’application.',
+        isHeader: true,
+      ),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('retirement error shows a generic message and invokes retry', (
     tester,
   ) async {

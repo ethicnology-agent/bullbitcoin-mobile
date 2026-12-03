@@ -266,6 +266,7 @@ void main() {
       var replacements = 0;
       await tester.pumpWidget(
         SessionTransition(
+          locale: const Locale('fr'),
           session: fixture.inventory.foregroundSession,
           endSession: () {
             startup.onLockChanged(true);
@@ -305,7 +306,7 @@ void main() {
       expect(find.textContaining('private engine failure'), findsNothing);
 
       expect(find.text('Retry'), findsNothing);
-      expect(find.text('Close and reopen the app.'), findsOneWidget);
+      expect(find.text('Fermez et rouvrez l’application.'), findsOneWidget);
       expect(stopCalls, 1);
       expect(replacements, 0);
       expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
