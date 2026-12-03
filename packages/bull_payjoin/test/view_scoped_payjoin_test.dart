@@ -11,17 +11,22 @@ const _txid = 'aa';
 
 final _createdAt = DateTime.utc(2026, 12, 3);
 
-PayjoinReceiverSession _receiver(String id, String walletId) =>
-    PayjoinReceiverSession(
-      status: PayjoinStatus.requested,
-      id: id,
-      network: BitcoinNetwork.testnet,
-      walletId: walletId,
-      createdAt: _createdAt,
-      expiresAt: _createdAt.add(const Duration(hours: 1)),
-      payjoinUri: 'bitcoin:tb1q?pj=$id',
-      originalTransactionId: _txid,
-    );
+PayjoinReceiverSession _receiver(
+  String id,
+  String walletId, {
+  BitcoinNetwork network = BitcoinNetwork.testnet,
+  bool hasOriginal = false,
+}) => PayjoinReceiverSession(
+  status: PayjoinStatus.requested,
+  id: id,
+  network: network,
+  walletId: walletId,
+  createdAt: _createdAt,
+  expiresAt: _createdAt.add(const Duration(hours: 1)),
+  payjoinUri: 'bitcoin:tb1q?pj=$id',
+  originalTransactionId: _txid,
+  hasOriginalTransaction: hasOriginal,
+);
 
 PayjoinSenderSession _sender(String uri, String walletId) =>
     PayjoinSenderSession(
@@ -36,34 +41,58 @@ PayjoinSenderSession _sender(String uri, String walletId) =>
     );
 
 /// Every session of the installation, with a record of the commands that
-/// reached it.
+/// reached it. Like the engine, an id-only lookup that names sessions on
+/// several networks is refused.
 final class _Installation implements PayjoinSender, PayjoinSessions {
-  final Map<String, PayjoinSession> sessions;
+  final List<PayjoinSession> sessions;
   final calls = <String>[];
   final updates =
       StreamController<Result<PayjoinSession, PayjoinFailure>>.broadcast();
 
-  _Installation(Iterable<PayjoinSession> values)
-    : sessions = {for (final value in values) value.id: value};
+  _Installation(Iterable<PayjoinSession> values) : sessions = [...values];
+
+  @override
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async =>
+      sessions.any((session) => walletIds.contains(session.walletId))
+      ? PayjoinWalletHold.held
+      : PayjoinWalletHold.none;
 
   Payjoin get payjoin => Payjoin(
     sender: this,
-    receiver: _ReceiverStart(this),
+    receiver: _ReceiverRole(this),
     sessions: this,
-    policy: Payjoin.unavailable(const PayjoinUnavailableFailure()).policy,
+    policy: _PolicyRole(this),
     diagnostics: Payjoin.unavailable(const PayjoinUnavailableFailure())
         .diagnostics,
   );
 
+  PayjoinSession? _find(String id, BitcoinNetwork? network) {
+    final matches = [
+      for (final value in sessions)
+        if (value.id == id && (network == null || value.network == network))
+          value,
+    ];
+    if (matches.length > 1) throw StateError('ambiguous');
+    return matches.firstOrNull;
+  }
+
   @override
-  Future<Result<PayjoinSession?, PayjoinFailure>> byId(String id) async =>
-      Ok(sessions[id]);
+  Future<Result<PayjoinSession?, PayjoinFailure>> byId(
+    String id, {
+    BitcoinNetwork? network,
+  }) async {
+    try {
+      return Ok(_find(id, network));
+    } on StateError {
+      return const Err(PayjoinStorageFailure('Session lookup failed'));
+    }
+  }
 
   @override
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
     String transactionId,
   ) async => Ok([
-    for (final value in sessions.values)
+    for (final value in sessions)
       if (value.originalTransactionId == transactionId) value,
   ]);
 
@@ -73,7 +102,7 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
   ) async {
     calls.add('list');
     return Ok([
-      for (final value in sessions.values)
+      for (final value in sessions)
         if (filter.walletId == null || filter.walletId == value.walletId) value,
     ]);
   }
@@ -87,13 +116,15 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
   @override
   Future<Result<Set<Outpoint>, PayjoinFailure>> reservedOutpoints({
     required BitcoinNetwork network,
-  }) async =>
-      Ok({for (final value in sessions.values) (txId: value.id, vout: 0)});
+  }) async => Ok({
+    for (final value in sessions)
+      if (value.network == network) (txId: value.id, vout: 0),
+  });
 
   @override
   Future<Result<List<PayjoinInputReservation>, PayjoinFailure>>
   inputReservations() async => Ok([
-    for (final value in sessions.values)
+    for (final value in sessions)
       PayjoinInputReservation(
         outpoint: (txId: value.id, vout: 0),
         sessionId: value.id,
@@ -104,11 +135,27 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
       ),
   ]);
 
-  @override
-  Future<Result<String?, PayjoinFailure>> visibleTransaction(String id) async {
-    calls.add('visibleTransaction $id');
-    return const Ok(_txid);
+  Result<T, PayjoinFailure> _command<T>(
+    String name,
+    String id,
+    BitcoinNetwork? network,
+    T Function(PayjoinSession? session) answer,
+  ) {
+    try {
+      final session = _find(id, network);
+      calls.add('$name $id ${session?.network.name}');
+      return Ok(answer(session));
+    } on StateError {
+      calls.add('$name $id ambiguous');
+      return const Err(PayjoinStorageFailure('Session lookup failed'));
+    }
   }
+
+  @override
+  Future<Result<String?, PayjoinFailure>> visibleTransaction(
+    String id, {
+    BitcoinNetwork? network,
+  }) async => _command('visibleTransaction', id, network, (_) => _txid);
 
   @override
   Future<Result<PayjoinSenderSession, PayjoinFailure>> start(
@@ -120,30 +167,36 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> broadcastOriginal(
-    String id,
-  ) async {
-    calls.add('broadcast $id');
-    return Ok(sessions[id] ?? _receiver(id, _visibleWallet));
-  }
+    String id, {
+    BitcoinNetwork? network,
+  }) async => _command(
+    'broadcast',
+    id,
+    network,
+    (session) => session ?? _receiver(id, _visibleWallet),
+  );
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(
-    String id,
-  ) async {
-    calls.add('retry $id');
-    return Ok(sessions[id] ?? _receiver(id, _visibleWallet));
-  }
+    String id, {
+    BitcoinNetwork? network,
+  }) async => _command(
+    'retry',
+    id,
+    network,
+    (session) => session ?? _receiver(id, _visibleWallet),
+  );
 
   @override
-  Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(String id) async {
-    calls.add('canBroadcast $id');
-    return const Ok(true);
-  }
+  Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(
+    String id, {
+    BitcoinNetwork? network,
+  }) async => _command('canBroadcast', id, network, (_) => true);
 
-  Future<Result<void, PayjoinFailure>> cancel(String id) async {
-    calls.add('cancel $id');
-    return const Ok(null);
-  }
+  Future<Result<void, PayjoinFailure>> cancel(
+    String id, {
+    BitcoinNetwork? network,
+  }) async => _command('cancel', id, network, (_) {});
 
   Future<Result<void, PayjoinFailure>> disableAll() async {
     calls.add('disableAll');
@@ -152,10 +205,10 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
 }
 
 /// The receiver role over [_Installation], whose `start` is the sender's.
-final class _ReceiverStart implements PayjoinReceiver {
+final class _ReceiverRole implements PayjoinReceiver {
   final _Installation _installation;
 
-  _ReceiverStart(this._installation);
+  _ReceiverRole(this._installation);
 
   @override
   Future<Result<PayjoinReceiverSession, PayjoinFailure>> start(
@@ -166,12 +219,52 @@ final class _ReceiverStart implements PayjoinReceiver {
   }
 
   @override
-  Future<Result<void, PayjoinFailure>> cancel(String id) =>
-      _installation.cancel(id);
+  Future<Result<void, PayjoinFailure>> cancel(
+    String id, {
+    BitcoinNetwork? network,
+  }) => _installation.cancel(id, network: network);
 
   @override
   Future<Result<void, PayjoinFailure>> disableAll() =>
       _installation.disableAll();
+}
+
+/// The policy over [_Installation]: records each switch and the wallets
+/// whose receivers it settles.
+final class _PolicyRole implements PayjoinPolicyAccess {
+  final _Installation _installation;
+
+  _PolicyRole(this._installation);
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> load() async =>
+      Ok(PayjoinPolicy.defaults());
+
+  @override
+  Stream<Result<PayjoinPolicy, PayjoinFailure>> watch() =>
+      Stream.value(Ok(PayjoinPolicy.defaults()));
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
+    PayjoinAction action, {
+    required bool enabled,
+    Set<String>? settleWalletIds,
+  }) async {
+    _installation.calls.add(
+      'policy ${action.name} $enabled '
+      '${settleWalletIds == null ? 'all' : (settleWalletIds.toList()..sort())}',
+    );
+    return Ok(PayjoinPolicy.defaults());
+  }
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setMinimumAmount(Sats amount) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setSessionLifetime(
+    Duration lifetime,
+  ) => throw UnimplementedError();
 }
 
 void main() {
@@ -196,6 +289,22 @@ void main() {
   });
 
   tearDown(() => installation.updates.close());
+
+  test('only a held wallet can block deletion in the view', () async {
+    expect(
+      await scoped.sessions.walletDeletionHold({_visibleWallet, _hiddenWallet}),
+      PayjoinWalletHold.held,
+    );
+    expect(
+      await scoped.sessions.walletDeletionHold({_hiddenWallet}),
+      PayjoinWalletHold.none,
+    );
+    view.failure = const PayjoinStorageFailure('membership');
+    expect(
+      await scoped.sessions.walletDeletionHold({_visibleWallet}),
+      PayjoinWalletHold.unknown,
+    );
+  });
 
   group('byId', () {
     test('finds the sender and receiver of a held wallet', () async {
@@ -471,31 +580,216 @@ void main() {
     });
   });
 
-  group('installation-wide', () {
-    test('hidden sessions keep their input reservations', () async {
+  group('reservations', () {
+    test('the scoped role shows only the view\'s reservations', () async {
       final reservations = await scoped.sessions.inputReservations();
       expect(
         reservations.fold(
           (value) => value.map((r) => r.sessionId).toSet(),
           (_) => null,
         ),
-        containsAll([hiddenReceiver.id, hiddenSender.id]),
+        {visibleReceiver.id, visibleSender.id},
       );
 
       final outpoints = await scoped.sessions.reservedOutpoints(
         network: BitcoinNetwork.testnet,
       );
+      expect(outpoints.fold((value) => value, (_) => null), {
+        (txId: visibleReceiver.id, vout: 0),
+        (txId: visibleSender.id, vout: 0),
+      });
+    });
+
+    test('an unreadable membership fails the reservations', () async {
+      view.failure = const PayjoinStorageFailure('membership');
+
       expect(
-        outpoints.fold((value) => value, (_) => null),
-        contains((txId: hiddenSender.id, vout: 0)),
+        await scoped.sessions.inputReservations(),
+        isA<Err<List<PayjoinInputReservation>, PayjoinFailure>>(),
+      );
+      expect(
+        await scoped.sessions.reservedOutpoints(
+          network: BitcoinNetwork.testnet,
+        ),
+        isA<Err<Set<Outpoint>, PayjoinFailure>>(),
       );
     });
 
+    test('the unscoped role still holds hidden reservations', () async {
+      // The composition root hands Sync the unscoped role for coin safety;
+      // scoping the public roles must leave it whole.
+      final foreground = installation.payjoin.scopedTo(view);
+      final unscoped = installation.payjoin.sessions;
+
+      expect(
+        (await foreground.sessions.inputReservations()).fold(
+          (value) => value.map((r) => r.sessionId).toSet(),
+          (_) => null,
+        ),
+        isNot(contains(hiddenReceiver.id)),
+      );
+      expect(
+        (await unscoped.inputReservations()).fold(
+          (value) => value.map((r) => r.sessionId).toSet(),
+          (_) => null,
+        ),
+        containsAll([hiddenReceiver.id, hiddenSender.id]),
+      );
+      expect(
+        (await unscoped.reservedOutpoints(network: BitcoinNetwork.testnet))
+            .fold((value) => value, (_) => null),
+        contains((txId: hiddenSender.id, vout: 0)),
+      );
+    });
+  });
+
+  group('settling receivers', () {
+    late PayjoinReceiverSession hiddenHoldingOriginal;
+
+    setUp(() {
+      hiddenHoldingOriginal = _receiver(
+        'hiddenorig000001',
+        _hiddenWallet,
+        hasOriginal: true,
+      );
+      installation.sessions.add(hiddenHoldingOriginal);
+    });
+
+    test('disableAll settles only the view\'s receivers', () async {
+      expect(await scoped.receiver.disableAll(), isA<Ok>());
+
+      expect(installation.calls.where((c) => c.startsWith('cancel')), [
+        'cancel ${visibleReceiver.id} testnet',
+      ]);
+      expect(installation.calls, isNot(contains('disableAll')));
+    });
+
+    test('turning receive off settles only the view\'s receivers', () async {
+      expect(
+        await scoped.policy.setActionEnabled(
+          PayjoinAction.receive,
+          enabled: false,
+        ),
+        isA<Ok>(),
+      );
+
+      expect(installation.calls.where((c) => c.startsWith('policy')), [
+        'policy receive false [$_visibleWallet]',
+      ]);
+      expect(installation.calls.where((c) => c.startsWith('cancel')), isEmpty);
+    });
+
+    test('a view without receivers settles none', () async {
+      view.wallets.clear();
+
+      expect(
+        await scoped.policy.setActionEnabled(PayjoinAction.buy, enabled: false),
+        isA<Ok>(),
+      );
+      expect(await scoped.receiver.disableAll(), isA<Ok>());
+
+      expect(installation.calls.where((c) => c.startsWith('policy')), [
+        'policy buy false []',
+      ]);
+      expect(installation.calls.where((c) => c.startsWith('cancel')), isEmpty);
+    });
+
+    test('an unreadable membership changes nothing', () async {
+      view.failure = const PayjoinStorageFailure('membership');
+
+      expect(
+        await scoped.policy.setActionEnabled(
+          PayjoinAction.receive,
+          enabled: false,
+        ),
+        isA<Err>(),
+      );
+      expect(await scoped.receiver.disableAll(), isA<Err>());
+      expect(installation.calls, everyElement('list'));
+    });
+  });
+
+  group('an id shared with a hidden session on another network', () {
+    late PayjoinReceiverSession visibleMainnet;
+    late PayjoinReceiverSession hiddenTestnet;
+
+    setUp(() {
+      visibleMainnet = _receiver(
+        'sharedid00000001',
+        _visibleWallet,
+        network: BitcoinNetwork.mainnet,
+      );
+      hiddenTestnet = _receiver(
+        'sharedid00000001',
+        _hiddenWallet,
+        hasOriginal: true,
+      );
+      installation.sessions
+        ..add(visibleMainnet)
+        ..add(hiddenTestnet);
+    });
+
+    test('resolves to the visible session', () async {
+      final found = await scoped.sessions.byId(visibleMainnet.id);
+
+      expect(
+        found.fold((value) => value?.network, (_) => 'failure'),
+        BitcoinNetwork.mainnet,
+      );
+    });
+
+    test('addresses every command to the visible session\'s network', () async {
+      final id = visibleMainnet.id;
+      expect(await scoped.sender.broadcastOriginal(id), isA<Ok>());
+      expect(await scoped.sender.retryProposal(id), isA<Ok>());
+      expect(await scoped.sender.canBroadcastOriginal(id), isA<Ok>());
+      expect(await scoped.sessions.visibleTransaction(id), isA<Ok>());
+      expect(await scoped.receiver.cancel(id), isA<Ok>());
+
+      expect(installation.calls, [
+        'broadcast $id mainnet',
+        'retry $id mainnet',
+        'canBroadcast $id mainnet',
+        'visibleTransaction $id mainnet',
+        'cancel $id mainnet',
+      ]);
+    });
+
+    test('is absent once the view no longer holds it', () async {
+      view.wallets.clear();
+
+      expect(
+        (await scoped.sessions.byId(visibleMainnet.id))
+            .fold((value) => value, (_) => 'failure'),
+        isNull,
+      );
+      expect(await scoped.receiver.cancel(visibleMainnet.id), isA<Ok>());
+      expect(installation.calls, isEmpty);
+    });
+
+    test('two visible sessions sharing the id stay ambiguous', () async {
+      view.wallets.add(_hiddenWallet);
+
+      expect(
+        await scoped.sessions.byId(visibleMainnet.id),
+        isA<Err<PayjoinSession?, PayjoinFailure>>(),
+      );
+      expect(
+        (await scoped.sessions.byId(
+          visibleMainnet.id,
+          network: BitcoinNetwork.testnet,
+        )).fold((value) => value?.walletId, (_) => 'failure'),
+        _hiddenWallet,
+      );
+    });
+  });
+
+  group('installation-wide', () {
     test('the engine keeps resuming every session', () async {
       final resumed = <String>[];
       final lifecycle = _Lifecycle(installation.payjoin, () async {
         // The engine replays every stored session, hidden ones included.
-        resumed.addAll(installation.sessions.keys);
+        resumed.addAll(installation.sessions.map((value) => value.id));
       });
       final runtime = RecoverablePayjoin(() async => Ok(lifecycle));
       addTearDown(runtime.dispose);

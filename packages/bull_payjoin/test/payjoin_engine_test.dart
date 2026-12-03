@@ -1001,6 +1001,31 @@ void main() {
       );
     });
 
+    test('a policy sweep limited to wallets leaves the others', () async {
+      final visible = receiver(id: 'visible');
+      final hidden = receiver(id: 'hidden').copyWith(walletId: 'wallet-2');
+      await local.storeReceiver(visible);
+      await local.storeReceiver(hidden);
+
+      final disabled = await policy.setActionEnabled(
+        PayjoinAction.receive,
+        enabled: false,
+      );
+      await engine.settleReceiversNotPermittedBy(
+        disabled,
+        walletIds: {'wallet-1'},
+      );
+
+      expect(
+        await local.fetchReceiver(network: visible.network, id: visible.id),
+        isNull,
+      );
+      expect(
+        await local.fetchReceiver(network: hidden.network, id: hidden.id),
+        isNotNull,
+      );
+    });
+
     test('startup resumes a buy receiver while receiving is off', () async {
       final trade = receiver(id: 'trade', isTrade: true);
       await local.storeReceiver(trade);
@@ -4609,6 +4634,41 @@ void main() {
       );
       final resolved = await engine.getPayjoinById('shared');
       expect(resolved?.network, BitcoinNetwork.mainnet);
+    });
+
+    test('a network-addressed lookup resolves a colliding id', () async {
+      await local.storeReceiver(receiverOn(BitcoinNetwork.mainnet));
+      await local.storeReceiver(receiverOn(BitcoinNetwork.regtest));
+
+      final mainnet = await engine.getPayjoinById(
+        'shared',
+        network: BitcoinNetwork.mainnet,
+      );
+      expect(mainnet?.network, BitcoinNetwork.mainnet);
+      expect(
+        await engine.canManuallyBroadcastOriginal(
+          'shared',
+          network: BitcoinNetwork.mainnet,
+        ),
+        isFalse,
+      );
+
+      await engine.cancelReceiver('shared', network: BitcoinNetwork.regtest);
+
+      expect(
+        await local.fetchReceiver(
+          network: BitcoinNetwork.regtest,
+          id: 'shared',
+        ),
+        isNull,
+      );
+      expect(
+        await local.fetchReceiver(
+          network: BitcoinNetwork.mainnet,
+          id: 'shared',
+        ),
+        isNotNull,
+      );
     });
 
     test('a resume acts on each session\'s own network', () async {

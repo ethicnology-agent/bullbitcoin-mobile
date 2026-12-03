@@ -5,12 +5,16 @@ import 'package:bull_payjoin/src/domain/payjoin_session.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
+/// A command naming a session by id may also pass its [BitcoinNetwork]: an id
+/// is only unique within its network, and without one an id that names
+/// sessions on several networks is refused.
 abstract interface class PayjoinSender {
   /// Retry the same retained proposal; never creates another payment.
   @useResult
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(
-    String sessionId,
-  );
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 
   @useResult
   Future<Result<PayjoinSenderSession, PayjoinFailure>> start(
@@ -19,11 +23,15 @@ abstract interface class PayjoinSender {
 
   @useResult
   Future<Result<PayjoinSession, PayjoinFailure>> broadcastOriginal(
-    String sessionId,
-  );
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 
   @useResult
-  Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(String sessionId);
+  Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 }
 
 abstract interface class PayjoinReceiver {
@@ -33,7 +41,10 @@ abstract interface class PayjoinReceiver {
   );
 
   @useResult
-  Future<Result<void, PayjoinFailure>> cancel(String sessionId);
+  Future<Result<void, PayjoinFailure>> cancel(
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 
   @useResult
   Future<Result<void, PayjoinFailure>> disableAll();
@@ -47,7 +58,10 @@ abstract interface class PayjoinSessions {
   /// deciding a view-visible outcome must pass IDs authorized in that view.
   Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds);
   @useResult
-  Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId);
+  Future<Result<PayjoinSession?, PayjoinFailure>> byId(
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 
   @useResult
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
@@ -82,7 +96,10 @@ abstract interface class PayjoinSessions {
   /// a caller tells "nothing went out" from "the fallback went out and its
   /// bookkeeping did not" before offering the payment again.
   @useResult
-  Future<Result<String?, PayjoinFailure>> visibleTransaction(String sessionId);
+  Future<Result<String?, PayjoinFailure>> visibleTransaction(
+    String sessionId, {
+    BitcoinNetwork? network,
+  });
 
   /// Every input an unfinished session holds, with its owning session. A
   /// failed read is an error, never an empty list.
@@ -97,10 +114,13 @@ abstract interface class PayjoinPolicyAccess {
 
   Stream<Result<PayjoinPolicy, PayjoinFailure>> watch();
 
+  /// Turning off receive or buy settles the receivers it no longer permits:
+  /// every one, or with [settleWalletIds] only those of these wallets.
   @useResult
   Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
     PayjoinAction action, {
     required bool enabled,
+    Set<String>? settleWalletIds,
   });
 
   @useResult

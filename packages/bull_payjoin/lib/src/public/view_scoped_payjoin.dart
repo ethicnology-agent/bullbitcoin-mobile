@@ -1,40 +1,64 @@
 import 'package:bull_payjoin/src/domain/payjoin_failure.dart';
+import 'package:bull_payjoin/src/domain/payjoin_policy.dart';
 import 'package:bull_payjoin/src/domain/payjoin_requests.dart';
 import 'package:bull_payjoin/src/domain/payjoin_session.dart';
 import 'package:bull_payjoin/src/domain/payjoin_view_scope.dart';
 import 'package:bull_payjoin/src/public/payjoin_roles.dart';
 import 'package:primitives/primitives.dart';
 
-/// Answers whether the session [id] names is visible in the open view: `null`
-/// when it is absent or belongs to a wallet the view does not hold.
+final _payjoinNetworks = [
+  for (final network in BitcoinNetwork.values)
+    if (NetworkCapabilities.supports(network, NetworkCapability.payjoin))
+      network,
+];
+
+/// The session [id] names in the open view: `null` when it is absent or
+/// belongs to a wallet the view does not hold.
+///
+/// An id is only unique within its network, so every network is read on its
+/// own and only the sessions the view holds are kept: a hidden session
+/// sharing the id never makes the lookup ambiguous. The returned session
+/// carries the network the following command must address.
 Future<Result<PayjoinSession?, PayjoinFailure>> _visibleById(
   PayjoinSessions sessions,
   PayjoinViewScope view,
-  String id,
-) async {
-  final PayjoinSession? session;
-  switch (await sessions.byId(id)) {
+  String id, {
+  BitcoinNetwork? network,
+}) async {
+  final found = <PayjoinSession>[];
+  for (final candidate in network == null ? _payjoinNetworks : [network]) {
+    switch (await sessions.byId(id, network: candidate)) {
+      case Ok(:final value?):
+        found.add(value);
+      case Ok():
+        break;
+      case Err(:final failure):
+        return Err(failure);
+    }
+  }
+  final List<PayjoinSession> visible;
+  switch (await _visibleOf(view, found)) {
     case Ok(:final value):
-      session = value;
+      visible = value;
     case Err(:final failure):
       return Err(failure);
   }
-  if (session == null) return const Ok(null);
-  return switch (await view.holdsWallet(session.walletId)) {
-    Ok(value: true) => Ok(session),
-    Ok(value: false) => const Ok(null),
-    Err(:final failure) => Err(failure),
-  };
+  if (visible.length > 1) {
+    return const Err(PayjoinStorageFailure('Session lookup failed'));
+  }
+  return Ok(visible.firstOrNull);
 }
 
 /// Keeps the sessions of [values] whose wallet [view] holds, asking once per
 /// wallet. Any unreadable membership fails the whole answer.
-Future<Result<List<PayjoinSession>, PayjoinFailure>> _visibleOf(
+Future<Result<List<T>, PayjoinFailure>> _visibleOf<T>(
   PayjoinViewScope view,
-  List<PayjoinSession> values,
-) async {
+  List<T> values, {
+  String Function(T value)? walletOf,
+}) async {
+  final wallet = walletOf ?? (T value) => (value as PayjoinSession).walletId;
   final held = <String, bool>{};
-  for (final walletId in values.map((value) => value.walletId).toSet()) {
+  for (final walletId in values.map(wallet).toSet()) {
     switch (await view.holdsWallet(walletId)) {
       case Ok(:final value):
         held[walletId] = value;
@@ -44,8 +68,23 @@ Future<Result<List<PayjoinSession>, PayjoinFailure>> _visibleOf(
   }
   return Ok([
     for (final value in values)
-      if (held[value.walletId] ?? false) value,
+      if (held[wallet(value)] ?? false) value,
   ]);
+}
+
+/// The unfinished receivers of the wallets [view] holds.
+Future<Result<List<PayjoinReceiverSession>, PayjoinFailure>> _visibleReceivers(
+  PayjoinSessions sessions,
+  PayjoinViewScope view,
+) async {
+  final List<PayjoinReceiverSession> receivers;
+  switch (await sessions.list(PayjoinSessionFilter(ongoingOnly: true))) {
+    case Ok(:final value):
+      receivers = value.whereType<PayjoinReceiverSession>().toList();
+    case Err(:final failure):
+      return Err(failure);
+  }
+  return _visibleOf(view, receivers);
 }
 
 /// Refuses [walletId] exactly as an absent wallet when [view] does not hold
@@ -62,7 +101,8 @@ Future<PayjoinFailure?> _refuseHiddenWallet(
 };
 
 /// The sender role as the open view sees it: commands on a session of a
-/// wallet the view does not hold answer as for an absent session.
+/// wallet the view does not hold answer as for an absent session, and a held
+/// session is addressed on its own network.
 final class ViewScopedPayjoinSender implements PayjoinSender {
   final PayjoinSender _sender;
   final PayjoinSessions _sessions;
@@ -81,37 +121,65 @@ final class ViewScopedPayjoinSender implements PayjoinSender {
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> broadcastOriginal(
-    String sessionId,
-  ) async => switch (await _visibleById(_sessions, _view, sessionId)) {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => switch (await _visibleById(
+    _sessions,
+    _view,
+    sessionId,
+    network: network,
+  )) {
     Ok(value: null) => const Err(
       PayjoinSessionNotFoundFailure('Session not found'),
     ),
-    Ok() => await _sender.broadcastOriginal(sessionId),
+    Ok(value: final session?) => await _sender.broadcastOriginal(
+      sessionId,
+      network: session.network,
+    ),
     Err(:final failure) => Err(failure),
   };
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(
-    String sessionId,
-  ) async => switch (await _visibleById(_sessions, _view, sessionId)) {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => switch (await _visibleById(
+    _sessions,
+    _view,
+    sessionId,
+    network: network,
+  )) {
     Ok(value: null) => const Err(
       PayjoinSessionNotFoundFailure('Session not found'),
     ),
-    Ok() => await _sender.retryProposal(sessionId),
+    Ok(value: final session?) => await _sender.retryProposal(
+      sessionId,
+      network: session.network,
+    ),
     Err(:final failure) => Err(failure),
   };
 
   @override
   Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(
-    String sessionId,
-  ) async => switch (await _visibleById(_sessions, _view, sessionId)) {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => switch (await _visibleById(
+    _sessions,
+    _view,
+    sessionId,
+    network: network,
+  )) {
     Ok(value: null) => const Ok(false),
-    Ok() => await _sender.canBroadcastOriginal(sessionId),
+    Ok(value: final session?) => await _sender.canBroadcastOriginal(
+      sessionId,
+      network: session.network,
+    ),
     Err(:final failure) => Err(failure),
   };
 }
 
-/// The receiver role as the open view sees it.
+/// The receiver role as the open view sees it. Settling only ever reaches the
+/// receivers of wallets the view holds: a hidden receiver keeps running.
 final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
   final PayjoinReceiver _receiver;
   final PayjoinSessions _sessions;
@@ -130,22 +198,99 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
 
   /// Cancelling an absent session is a no-op; a hidden one is left running.
   @override
-  Future<Result<void, PayjoinFailure>> cancel(String sessionId) async =>
-      switch (await _visibleById(_sessions, _view, sessionId)) {
-        Ok(value: null) => const Ok(null),
-        Ok() => await _receiver.cancel(sessionId),
-        Err(:final failure) => Err(failure),
-      };
+  Future<Result<void, PayjoinFailure>> cancel(
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => switch (await _visibleById(
+    _sessions,
+    _view,
+    sessionId,
+    network: network,
+  )) {
+    Ok(value: null) => const Ok(null),
+    Ok(value: final session?) => await _receiver.cancel(
+      sessionId,
+      network: session.network,
+    ),
+    Err(:final failure) => Err(failure),
+  };
 
-  /// Disabling Payjoin receive is an installation-wide policy: it settles
-  /// every receiver, as the policy switch it follows applies to every view.
+  /// Settles every receiver of the view's wallets, each on its own network,
+  /// and reports the first failure after trying them all.
   @override
-  Future<Result<void, PayjoinFailure>> disableAll() => _receiver.disableAll();
+  Future<Result<void, PayjoinFailure>> disableAll() async {
+    final List<PayjoinReceiverSession> receivers;
+    switch (await _visibleReceivers(_sessions, _view)) {
+      case Ok(:final value):
+        receivers = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    PayjoinFailure? first;
+    for (final receiver in receivers) {
+      if (await _receiver.cancel(receiver.id, network: receiver.network)
+          case Err(:final failure)) {
+        first ??= failure;
+      }
+    }
+    return first == null ? const Ok(null) : Err(first);
+  }
 }
 
-/// The session reads as the open view sees them. Reservations stay
-/// installation-wide: a hidden session still holds its inputs, and coin
-/// selection must keep honouring them.
+/// The policy as the open view uses it. The switches stay installation-wide,
+/// but turning one off settles only the receivers of the view's wallets.
+final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
+  final PayjoinPolicyAccess _policy;
+  final PayjoinSessions _sessions;
+  final PayjoinViewScope _view;
+
+  const ViewScopedPayjoinPolicy(this._policy, this._sessions, this._view);
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> load() => _policy.load();
+
+  @override
+  Stream<Result<PayjoinPolicy, PayjoinFailure>> watch() => _policy.watch();
+
+  /// [settleWalletIds] is narrowed to the wallets the view holds.
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
+    PayjoinAction action, {
+    required bool enabled,
+    Set<String>? settleWalletIds,
+  }) async {
+    final Set<String> held;
+    switch (await _visibleReceivers(_sessions, _view)) {
+      case Ok(:final value):
+        held = {
+          for (final receiver in value)
+            if (settleWalletIds == null ||
+                settleWalletIds.contains(receiver.walletId))
+              receiver.walletId,
+        };
+      case Err(:final failure):
+        return Err(failure);
+    }
+    return _policy.setActionEnabled(
+      action,
+      enabled: enabled,
+      settleWalletIds: held,
+    );
+  }
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setMinimumAmount(Sats amount) =>
+      _policy.setMinimumAmount(amount);
+
+  @override
+  Future<Result<PayjoinPolicy, PayjoinFailure>> setSessionLifetime(
+    Duration lifetime,
+  ) => _policy.setSessionLifetime(lifetime);
+}
+
+/// The session reads as the open view sees them, reservations included.
+/// Coin safety does not depend on them: Sync reads every session's
+/// reservations through the unscoped role.
 final class ViewScopedPayjoinSessions implements PayjoinSessions {
   final PayjoinSessions _sessions;
   final PayjoinViewScope _view;
@@ -153,8 +298,27 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
   const ViewScopedPayjoinSessions(this._sessions, this._view);
 
   @override
-  Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId) =>
-      _visibleById(_sessions, _view, sessionId);
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async {
+    final visible = <String>{};
+    for (final walletId in walletIds) {
+      switch (await _view.holdsWallet(walletId)) {
+        case Ok(value: true):
+          visible.add(walletId);
+        case Ok(value: false):
+          break;
+        case Err():
+          return PayjoinWalletHold.unknown;
+      }
+    }
+    if (visible.isEmpty) return PayjoinWalletHold.none;
+    return _sessions.walletDeletionHold(visible);
+  }
+
+  @override
+  Future<Result<PayjoinSession?, PayjoinFailure>> byId(
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) => _visibleById(_sessions, _view, sessionId, network: network);
 
   @override
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
@@ -206,21 +370,45 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
       .where((event) => event != null)
       .cast<Result<PayjoinSession, PayjoinFailure>>();
 
+  /// The outpoints held on [network] by sessions of the view's wallets.
   @override
   Future<Result<Set<Outpoint>, PayjoinFailure>> reservedOutpoints({
     required BitcoinNetwork network,
-  }) => _sessions.reservedOutpoints(network: network);
-
-  @override
-  Future<Result<String?, PayjoinFailure>> visibleTransaction(
-    String sessionId,
-  ) async => switch (await _visibleById(_sessions, _view, sessionId)) {
-    Ok(value: null) => const Ok(null),
-    Ok() => await _sessions.visibleTransaction(sessionId),
+  }) async => switch (await inputReservations()) {
+    Ok(:final value) => Ok({
+      for (final reservation in value)
+        if (reservation.network == network) reservation.outpoint,
+    }),
     Err(:final failure) => Err(failure),
   };
 
   @override
+  Future<Result<String?, PayjoinFailure>> visibleTransaction(
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => switch (await _visibleById(
+    _sessions,
+    _view,
+    sessionId,
+    network: network,
+  )) {
+    Ok(value: null) => const Ok(null),
+    Ok(value: final session?) => await _sessions.visibleTransaction(
+      sessionId,
+      network: session.network,
+    ),
+    Err(:final failure) => Err(failure),
+  };
+
+  /// The reservations of the view's wallets only.
+  @override
   Future<Result<List<PayjoinInputReservation>, PayjoinFailure>>
-  inputReservations() => _sessions.inputReservations();
+  inputReservations() async => switch (await _sessions.inputReservations()) {
+    Ok(:final value) => await _visibleOf(
+      _view,
+      value,
+      walletOf: (reservation) => reservation.walletId,
+    ),
+    Err(:final failure) => Err(failure),
+  };
 }

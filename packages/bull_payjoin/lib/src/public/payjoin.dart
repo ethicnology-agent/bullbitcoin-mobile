@@ -30,16 +30,18 @@ final class Payjoin {
     diagnostics: _UnavailablePayjoinDiagnostics(failure),
   );
 
-  /// This capability as the open [view] sees it: a session is visible and
-  /// usable only while the view holds its wallet, and a hidden one answers as
-  /// an absent one. Only the roles change; the engine keeps polling, resuming
-  /// and recovering every session, and reservations, policy and diagnostics
-  /// stay installation-wide.
+  /// This capability as the open [view] sees it: a session, and the inputs
+  /// it reserves, are visible and usable only while the view holds its wallet,
+  /// and a hidden one answers as an absent one. Disabling receivers settles
+  /// only the view's own. Only the roles change: the engine keeps polling,
+  /// resuming and recovering every session, the policy switches and
+  /// diagnostics stay installation-wide, and coin safety must read the
+  /// reservations through this unscoped capability.
   Payjoin scopedTo(PayjoinViewScope view) => Payjoin(
     sender: ViewScopedPayjoinSender(sender, sessions, view),
     receiver: ViewScopedPayjoinReceiver(receiver, sessions, view),
     sessions: ViewScopedPayjoinSessions(sessions, view),
-    policy: policy,
+    policy: ViewScopedPayjoinPolicy(policy, sessions, view),
     diagnostics: diagnostics,
   );
 }
@@ -51,18 +53,21 @@ final class _UnavailablePayjoinSender implements PayjoinSender {
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(
-    String sessionId,
-  ) async => Err(_failure);
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> broadcastOriginal(
-    String sessionId,
-  ) async => Err(_failure);
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 
   @override
   Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(
-    String sessionId,
-  ) async => Err(_failure);
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 
   @override
   Future<Result<PayjoinSenderSession, PayjoinFailure>> start(
@@ -76,8 +81,10 @@ final class _UnavailablePayjoinReceiver implements PayjoinReceiver {
   const _UnavailablePayjoinReceiver(this._failure);
 
   @override
-  Future<Result<void, PayjoinFailure>> cancel(String sessionId) async =>
-      Err(_failure);
+  Future<Result<void, PayjoinFailure>> cancel(
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 
   @override
   Future<Result<void, PayjoinFailure>> disableAll() async => Err(_failure);
@@ -99,8 +106,9 @@ final class _UnavailablePayjoinSessions implements PayjoinSessions {
 
   @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(
-    String sessionId,
-  ) async => Err(_failure);
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 
   @override
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
@@ -129,8 +137,9 @@ final class _UnavailablePayjoinSessions implements PayjoinSessions {
 
   @override
   Future<Result<String?, PayjoinFailure>> visibleTransaction(
-    String sessionId,
-  ) async => Err(_failure);
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async => Err(_failure);
 }
 
 final class _UnavailablePayjoinPolicy implements PayjoinPolicyAccess {
@@ -145,6 +154,7 @@ final class _UnavailablePayjoinPolicy implements PayjoinPolicyAccess {
   Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
     PayjoinAction action, {
     required bool enabled,
+    Set<String>? settleWalletIds,
   }) async => Err(_failure);
 
   @override

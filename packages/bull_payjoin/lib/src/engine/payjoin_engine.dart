@@ -270,12 +270,19 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   /// Every row carrying [id], across networks. An id is only unique within its
   /// network, so an id that names more than one session is refused rather than
   /// resolved to whichever row happened to come back first.
-  Future<PayjoinModel?> _resolveById(String id) async {
+  /// With [network], only that network's session is considered.
+  Future<PayjoinModel?> _resolveById(
+    String id, {
+    primitives.BitcoinNetwork? network,
+  }) async {
     final receivers = await _localPayjoinDatasource.fetchReceiversAnyNetwork(
       id,
     );
     final senders = await _localPayjoinDatasource.fetchSendersAnyNetwork(id);
-    final matches = <PayjoinModel>[...receivers, ...senders];
+    final matches = <PayjoinModel>[
+      for (final model in <PayjoinModel>[...receivers, ...senders])
+        if (network == null || model.network == network) model,
+    ];
     if (matches.length > 1) {
       throw const PayjoinEngineException(
         'Payjoin session id is ambiguous across networks',
@@ -285,8 +292,11 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   }
 
   @override
-  Future<Payjoin?> getPayjoinById(String payjoinId) async {
-    final model = await _resolveById(payjoinId);
+  Future<Payjoin?> getPayjoinById(
+    String payjoinId, {
+    primitives.BitcoinNetwork? network,
+  }) async {
+    final model = await _resolveById(payjoinId, network: network);
     if (model == null) return null;
     if (model is PayjoinSenderModel && model.isAwaitingAdmission) return null;
     return model.toEntity();
@@ -752,8 +762,11 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   }
 
   @override
-  Future<bool> canManuallyBroadcastOriginal(String payjoinId) async {
-    final freshModel = await _resolveById(payjoinId);
+  Future<bool> canManuallyBroadcastOriginal(
+    String payjoinId, {
+    primitives.BitcoinNetwork? network,
+  }) async {
+    final freshModel = await _resolveById(payjoinId, network: network);
     if (freshModel == null ||
         (freshModel is PayjoinSenderModel && freshModel.isAwaitingAdmission)) {
       return false;
@@ -775,9 +788,10 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   /// fallback broadcast reached the network but its outcome was not
   /// recorded" before it offers the payment again.
   Future<Result<String?, api.PayjoinFailure>> visibleCompetingTransaction(
-    String payjoinId,
-  ) async {
-    final freshModel = await _resolveById(payjoinId);
+    String payjoinId, {
+    primitives.BitcoinNetwork? network,
+  }) async {
+    final freshModel = await _resolveById(payjoinId, network: network);
     if (freshModel == null ||
         (freshModel is PayjoinSenderModel && freshModel.isAwaitingAdmission)) {
       return const Ok(null);
@@ -993,11 +1007,16 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   });
 
   @override
-  Future<void> cancelReceiver(String payjoinId) async {
+  Future<void> cancelReceiver(
+    String payjoinId, {
+    primitives.BitcoinNetwork? network,
+  }) async {
     // An id names at most one session; refuse to guess when it names several.
-    final receivers = await _localPayjoinDatasource.fetchReceiversAnyNetwork(
-      payjoinId,
-    );
+    final receivers = [
+      for (final receiver
+          in await _localPayjoinDatasource.fetchReceiversAnyNetwork(payjoinId))
+        if (network == null || receiver.network == network) receiver,
+    ];
     if (receivers.length > 1) {
       throw const PayjoinEngineException(
         'Payjoin session id is ambiguous across networks',
@@ -1042,11 +1061,16 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   }) => policy.allows(isTrade ? PayjoinAction.buy : PayjoinAction.receive);
 
   @override
-  Future<void> settleReceiversNotPermittedBy(PayjoinPolicy policy) =>
+  Future<void> settleReceiversNotPermittedBy(
+    PayjoinPolicy policy, {
+    Set<String>? walletIds,
+  }) =>
       // Turning off receiving from users must leave a live buy order payout
       // alone, and the other way round.
       _settleReceivers(
-        (receiver) => !_isReceiverPermitted(policy, isTrade: receiver.isTrade),
+        (receiver) =>
+            (walletIds == null || walletIds.contains(receiver.walletId)) &&
+            !_isReceiverPermitted(policy, isTrade: receiver.isTrade),
       );
 
   @override
@@ -1538,10 +1562,13 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
     _payjoinStreamController.add(model.toEntity());
   }
 
-  Future<Result<Payjoin, api.PayjoinFailure>> retryProposal(String id) async {
+  Future<Result<Payjoin, api.PayjoinFailure>> retryProposal(
+    String id, {
+    primitives.BitcoinNetwork? network,
+  }) async {
     // This entry point only names a session: resolve it to the one network it
     // lives on before taking any per-session lock or retry state.
-    final located = await _resolveById(id);
+    final located = await _resolveById(id, network: network);
     if (located == null) {
       return const Err(api.PayjoinSessionNotFoundFailure('Session not found'));
     }
