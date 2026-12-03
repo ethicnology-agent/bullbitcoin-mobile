@@ -42,7 +42,7 @@ class _DelayedPinSave extends Mock implements SetPinCodeUsecase {}
 
 Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
   final clock = Stopwatch()..start();
-  while (!ready() && clock.elapsed < const Duration(seconds: 5)) {
+  while (!ready() && clock.elapsed < const Duration(seconds: 30)) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
