@@ -151,10 +151,14 @@ class SeedReferences {
     final released = await stores.release(
       intent.identity,
       intent.network,
-      stillReleased: () async => switch (await inventory.stillHeld(intent)) {
-        Ok(value: false) => true,
-        _ => false,
-      },
+      // Asked again under the store's writer lock: the memberships and every
+      // feature's dependencies, any of which may have come back meanwhile.
+      stillReleased: () async =>
+          switch (await inventory.stillHeld(intent)) {
+            Ok(value: false) => true,
+            _ => false,
+          } &&
+          await _dependencies.wallet(intent.identity) == CustodyHold.none,
     );
     if (released is! Ok) {
       log.fine('Wallet store deletion kept reason=native');

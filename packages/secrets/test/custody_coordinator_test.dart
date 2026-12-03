@@ -299,4 +299,20 @@ void main() {
     expect(stores.released, [mine.id]);
     expect(await pending(), isEmpty);
   });
+
+  test('a dependency that appears while the store waits for its writer '
+      'lock keeps the store', () async {
+    ok(await inventory.removeWallet(mine.id));
+    stores.during = () async => dependencies.hold = CustodyHold.held;
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, isEmpty);
+    expect(
+      await pending(),
+      contains((
+        kind: walletNativeDeletion,
+        identity: mine.id,
+        network: mine.network,
+      )),
+    );
+  });
 }
