@@ -94,7 +94,7 @@ void main() {
       defaultBitcoinFingerprint: (_) async =>
           throw StateError('open must not derive a key'),
       newAddressFor: (_) async => throw StateError('no address expected'),
-      recoveryAddressFor: (_) async => throw StateError('no address expected'),
+      recoveryAddressFor: (_) async => const Err(SwapsBusyFailure()),
       walletTx: (_, {required walletId}) async => null,
       walletTxs: (_, {bool sync = false}) async => const [],
     );
@@ -246,6 +246,67 @@ void main() {
       expect(() => (handle as dynamic).watcher, throwsNoSuchMethodError);
     }
   });
+
+  test(
+    'creation refuses every hidden wallet before consulting the provider',
+    () async {
+      final (:swaps, :database) = await open(
+        FakeSwapsViewScope(wallets: {'visible'}),
+      );
+      final boltz = swaps.boltz;
+      final commands = <Future<Result<Swap, SwapsFailure>> Function(String)>[
+        (id) => boltz.createBitcoinToLightningSwap(
+          walletId: id,
+          invoice: 'invoice',
+        ),
+        (id) =>
+            boltz.createLiquidToLightningSwap(walletId: id, invoice: 'invoice'),
+        (id) =>
+            boltz.createLightningToBitcoinSwap(walletId: id, amountSat: 100000),
+        (id) =>
+            boltz.createLightningToLiquidSwap(walletId: id, amountSat: 100000),
+        (id) => boltz.createBitcoinToLiquidSwap(
+          sendWalletId: id,
+          amountSat: 100000,
+          destination: const ToWallet('visible'),
+        ),
+        (id) => boltz.createLiquidToBitcoinSwap(
+          sendWalletId: id,
+          amountSat: 100000,
+          destination: const ToWallet('visible'),
+        ),
+        (id) => boltz.createBitcoinToLiquidSwap(
+          sendWalletId: 'visible',
+          amountSat: 100000,
+          destination: ToWallet(id),
+        ),
+        (id) => boltz.createLiquidToBitcoinSwap(
+          sendWalletId: 'visible',
+          amountSat: 100000,
+          destination: ToWallet(id),
+        ),
+      ];
+      for (final command in commands) {
+        expect(
+          await command('hidden'),
+          isA<Err<Swap, SwapsFailure>>().having(
+            (result) => result.failure,
+            'failure',
+            isA<SwapsAuthorizationFailure>(),
+          ),
+        );
+        expect(
+          await command('unknown'),
+          isA<Err<Swap, SwapsFailure>>().having(
+            (result) => result.failure,
+            'failure',
+            isA<SwapsAuthorizationFailure>(),
+          ),
+        );
+      }
+      expect(await database.managers.swaps.get(), isEmpty);
+    },
+  );
 
   test('the consumer Boltz handle exposes only Boltz operations', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());

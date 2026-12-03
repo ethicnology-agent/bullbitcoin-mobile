@@ -131,7 +131,7 @@ final class Swaps
     this._views,
   ) : store = ViewScopedSwapStore(_engine, _engine, _views),
       resolver = _SwapResolver(_engine, _views, _watcher),
-      boltz = _BoltzSwaps(_engine, _watcher);
+      boltz = _BoltzSwaps(_engine, _watcher, _views);
 
   @override
   @useResult
@@ -509,18 +509,41 @@ final class _SwapResolver implements SwapLockupRecorder {
 
 /// Exposes the Boltz operations through their own capability.
 final class _BoltzSwaps implements BoltzSwaps {
-  final BoltzSwaps _delegate;
+  final SwitchableSwapEngine _delegate;
 
   final SwapWatcher _watcher;
 
-  const _BoltzSwaps(this._delegate, this._watcher);
+  final SwapsViewScope _views;
 
-  Future<Result<T, SwapsFailure>> _watch<T extends Swap>(
-    Future<Result<T, SwapsFailure>> creation,
-  ) async {
-    final result = await creation;
+  const _BoltzSwaps(this._delegate, this._watcher, this._views);
+
+  Future<Result<T, SwapsFailure>> _create<T extends Swap>(
+    List<String> walletIds,
+    Future<Result<T, SwapsFailure>> Function(bool Function()) create, {
+    bool Function()? isCurrent,
+  }) async {
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(_views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    for (final id in walletIds) {
+      switch (await view.holds(id)) {
+        case Ok(value: true):
+          break;
+        case Ok():
+          return const Err(SwapsAuthorizationFailure());
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+    bool authorized() => view.isCurrent && (isCurrent?.call() ?? true);
+    if (!authorized()) return const Err(SwapsAuthorizationFailure());
+    final result = await create(authorized);
     if (result case Ok()) _watcher.ensureRunning();
-    return result;
+    return authorized() ? result : const Err(SwapsAuthorizationFailure());
   }
 
   @override
@@ -535,10 +558,12 @@ final class _BoltzSwaps implements BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
     required String walletId,
     required String invoice,
-  }) => _watch(
-    _delegate.createBitcoinToLightningSwap(
+  }) => _create(
+    [walletId],
+    (current) => _delegate.createBitcoinToLightningSwap(
       walletId: walletId,
       invoice: invoice,
+      isCurrent: current,
     ),
   );
 
@@ -546,8 +571,13 @@ final class _BoltzSwaps implements BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
     required String walletId,
     required String invoice,
-  }) => _watch(
-    _delegate.createLiquidToLightningSwap(walletId: walletId, invoice: invoice),
+  }) => _create(
+    [walletId],
+    (current) => _delegate.createLiquidToLightningSwap(
+      walletId: walletId,
+      invoice: invoice,
+      isCurrent: current,
+    ),
   );
 
   @override
@@ -555,11 +585,13 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
-  }) => _watch(
-    _delegate.createLightningToBitcoinSwap(
+  }) => _create(
+    [walletId],
+    (current) => _delegate.createLightningToBitcoinSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: current,
     ),
   );
 
@@ -568,11 +600,13 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
-  }) => _watch(
-    _delegate.createLightningToLiquidSwap(
+  }) => _create(
+    [walletId],
+    (current) => _delegate.createLightningToLiquidSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: current,
     ),
   );
 
@@ -581,11 +615,13 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
-  }) => _watch(
-    _delegate.createBitcoinToLiquidSwap(
+  }) => _create(
+    [sendWalletId, if (destination case ToWallet(:final walletId)) walletId],
+    (current) => _delegate.createBitcoinToLiquidSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: current,
     ),
   );
 
@@ -595,13 +631,15 @@ final class _BoltzSwaps implements BoltzSwaps {
     required int amountSat,
     required ChainSwapDestination destination,
     bool Function()? isCurrent,
-  }) => _watch(
-    _delegate.createLiquidToBitcoinSwap(
+  }) => _create(
+    [sendWalletId, if (destination case ToWallet(:final walletId)) walletId],
+    (current) => _delegate.createLiquidToBitcoinSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
-      isCurrent: isCurrent,
+      isCurrent: current,
     ),
+    isCurrent: isCurrent,
   );
 
   @override

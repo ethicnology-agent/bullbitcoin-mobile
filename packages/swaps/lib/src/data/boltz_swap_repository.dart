@@ -233,9 +233,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ElectrumConnection electrum,
     required String claimAddress,
     String? description,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(1);
+      _requireCreationView(isCurrent);
       final btcLnSwap = await _acceptedCreation(
         () => _boltz.createBtcReverseSwap(
           walletId: walletId,
@@ -283,9 +286,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ElectrumConnection electrum,
     required String claimAddress,
     String? description,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(1);
+      _requireCreationView(isCurrent);
       final lbtcLnSwap = await _acceptedCreation(
         () => _boltz.createLBtcReverseSwap(
           walletId: walletId,
@@ -332,9 +338,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required String invoice,
     required ElectrumConnection electrum,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(1);
+      _requireCreationView(isCurrent);
       final btcLnSwap = await _acceptedCreation(
         () => _boltz.createBtcSubmarineSwap(
           walletId: walletId,
@@ -386,9 +395,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required String invoice,
     required ElectrumConnection electrum,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(1);
+      _requireCreationView(isCurrent);
       final lbtcLnSwap = await _acceptedCreation(
         () => _boltz.createLbtcSubmarineSwap(
           walletId: walletId,
@@ -441,9 +453,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ElectrumConnection lbtcElectrum,
     String? receiveWalletId,
     String? externalRecipientAddress,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(2);
+      _requireCreationView(isCurrent);
       final chainSwap = await _acceptedCreation(
         () => _boltz.createBtcToLbtcChainSwap(
           sendWalletId: sendWalletId,
@@ -471,8 +486,9 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
-      if (isCurrent?.call() == false) throw const SwapsAuthorizationFailure();
+      _requireCreationView(isCurrent);
       final index = await _reserveSwapKeyIndex(2);
+      _requireCreationView(isCurrent);
       final chainSwap = await _acceptedCreation(
         () => _boltz.createLbtcToBtcChainSwap(
           sendWalletId: sendWalletId,
@@ -2207,11 +2223,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _createLightningReceive(
     type: SwapType.lightningToBitcoin,
     walletId: walletId,
     amountSat: amountSat,
     description: description,
+    isCurrent: isCurrent,
   );
 
   @override
@@ -2219,11 +2237,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _createLightningReceive(
     type: SwapType.lightningToLiquid,
     walletId: walletId,
     amountSat: amountSat,
     description: description,
+    isCurrent: isCurrent,
   );
 
   Future<Result<LnReceiveSwap, SwapsFailure>> _createLightningReceive({
@@ -2231,13 +2251,16 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _guardResult(() async {
+    _requireCreationView(isCurrent);
     final toLiquid = type == SwapType.lightningToLiquid;
     await _requireWallet(walletId, isLiquid: toLiquid);
     await _requireWithinLimits(type, amountSat);
-    await _ensureMasterKey();
+    await _ensureMasterKey(isCurrent: isCurrent);
     final electrum = await _electrumConnection(isLiquid: toLiquid);
     final String claimAddress;
+    _requireCreationView(isCurrent);
     switch (await _newAddressFor(walletId)) {
       case Ok(:final value):
         claimAddress = value;
@@ -2253,6 +2276,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
                 electrum: electrum,
                 claimAddress: claimAddress,
                 description: description,
+                isCurrent: isCurrent,
               )
             : _boltzCreateLightningToBitcoinSwap(
                 walletId: walletId,
@@ -2260,6 +2284,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
                 electrum: electrum,
                 claimAddress: claimAddress,
                 description: description,
+                isCurrent: isCurrent,
               ),
       ),
     );
@@ -2269,27 +2294,33 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _createLightningSend(
     type: SwapType.bitcoinToLightning,
     walletId: walletId,
     invoice: invoice,
+    isCurrent: isCurrent,
   );
 
   @override
   Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _createLightningSend(
     type: SwapType.liquidToLightning,
     walletId: walletId,
     invoice: invoice,
+    isCurrent: isCurrent,
   );
 
   Future<Result<LnSendSwap, SwapsFailure>> _createLightningSend({
     required SwapType type,
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _guard(() async {
+    _requireCreationView(isCurrent);
     final fromLiquid = type == SwapType.liquidToLightning;
     await _requireWallet(walletId, isLiquid: fromLiquid);
     // Boltz refuses a second swap for the same invoice: reuse ours while
@@ -2300,6 +2331,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       type: type,
     );
     if (pending != null) {
+      _requireCreationView(isCurrent);
       await reconcileSwaps([pending.id]);
       final current = await getSwap(swapId: pending.id);
       if (current is LnSendSwap &&
@@ -2312,7 +2344,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     }
     final decoded = await decodeInvoice(invoice: invoice);
     await _requireWithinLimits(type, decoded.sats);
-    await _ensureMasterKey();
+    await _ensureMasterKey(isCurrent: isCurrent);
     final electrum = await _electrumConnection(isLiquid: fromLiquid);
     return _created(
       fromLiquid
@@ -2320,11 +2352,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
               walletId: walletId,
               invoice: invoice,
               electrum: electrum,
+              isCurrent: isCurrent,
             )
           : _boltzCreateBitcoinToLightningSwap(
               walletId: walletId,
               invoice: invoice,
               electrum: electrum,
+              isCurrent: isCurrent,
             ),
     );
   }, classify: classifySwapCreationFailure);
@@ -2334,11 +2368,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _createChain(
     type: SwapType.bitcoinToLiquid,
     sendWalletId: sendWalletId,
     amountSat: amountSat,
     destination: destination,
+    isCurrent: isCurrent,
   );
 
   @override
@@ -2362,14 +2398,14 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ChainSwapDestination destination,
     bool Function()? isCurrent,
   }) => _guard(() async {
-    if (isCurrent?.call() == false) throw const SwapsAuthorizationFailure();
+    _requireCreationView(isCurrent);
     final fromLiquid = type == SwapType.liquidToBitcoin;
     await _requireWallet(sendWalletId, isLiquid: fromLiquid);
     if (destination case ToWallet(:final walletId)) {
       await _requireWallet(walletId, isLiquid: !fromLiquid);
     }
     await _requireWithinLimits(type, amountSat);
-    await _ensureMasterKey();
+    await _ensureMasterKey(isCurrent: isCurrent);
     final btcElectrum = await _electrumConnection(isLiquid: false);
     final lbtcElectrum = await _electrumConnection(isLiquid: true);
     final (receiveWalletId, externalRecipientAddress) = switch (destination) {
@@ -2394,6 +2430,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
               lbtcElectrum: lbtcElectrum,
               receiveWalletId: receiveWalletId,
               externalRecipientAddress: externalRecipientAddress,
+              isCurrent: isCurrent,
             ),
     );
   }, classify: classifySwapCreationFailure);
@@ -3191,7 +3228,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// Every 6.13 build shipped with the key never bound — restore threw
   /// unconditionally; the engine now self-ensures instead of trusting a
   /// startup hook that can be refactored away.
-  Future<void> _ensureMasterKey() async {
+  static void _requireCreationView(bool Function()? isCurrent) {
+    if (isCurrent?.call() == false) throw const SwapsAuthorizationFailure();
+  }
+
+  Future<void> _ensureMasterKey({bool Function()? isCurrent}) async {
+    _requireCreationView(isCurrent);
     // Readiness is checked before asking the key source: deriving reads the
     // wallet seed, which must only happen on the one first derivation, never
     // on every create/restore/rescue.
@@ -3200,6 +3242,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
         await swapMasterKeyReady(walletFingerprint: fingerprint)) {
       return;
     }
+    _requireCreationView(isCurrent);
     final key = await _swapMasterKeySource(environment: _environment);
     if (key == null) {
       throw SwapsException(
@@ -3210,6 +3253,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (await swapMasterKeyReady(walletFingerprint: key.walletFingerprint)) {
       return;
     }
+    _requireCreationView(isCurrent);
     await storeSwapMasterKey(key);
     swapsLog.fine(
       'SWAPS: swap master key stored for wallet ${key.walletFingerprint}',

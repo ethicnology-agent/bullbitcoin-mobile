@@ -258,10 +258,12 @@ class SwitchableSwapEngine
   Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createBitcoinToLightningSwap(
       walletId: walletId,
       invoice: invoice,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -269,10 +271,12 @@ class SwitchableSwapEngine
   Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLiquidToLightningSwap(
       walletId: walletId,
       invoice: invoice,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -281,11 +285,13 @@ class SwitchableSwapEngine
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLightningToBitcoinSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -294,11 +300,13 @@ class SwitchableSwapEngine
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLightningToLiquidSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -307,11 +315,13 @@ class SwitchableSwapEngine
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createBitcoinToLiquidSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: isCurrent,
     ),
   );
 
