@@ -92,19 +92,22 @@ class EnsureSpSessionUsecase {
         });
     final result = await pending;
     // The view may have changed while the account opened: a session the
-    // active view does not own must not stay open behind it.
+    // active view does not own, or cannot be shown to own, never stays open
+    // behind it, inside a teardown or not.
     if (result case Ok(value: _?)) {
       switch (await _instances.execute()) {
         case Ok(value: SpInstanceOwned(:final owner))
             when owner == instance.owner:
           break;
-        case _:
-          if (!allowDuringTeardown) {
-            if (await _repository.dispose() case Err(:final failure)) {
-              return Err(failure);
-            }
+        case final other:
+          if (await _repository.dispose() case Err(:final failure)) {
+            return Err(failure);
           }
-          return const Ok(null);
+          // An unreadable scope is a failure, never "not set up".
+          return switch (other) {
+            Err(:final failure) => Err(failure),
+            Ok() => const Ok(null),
+          };
       }
     }
     if (!await _getSpFeatureGateUsecase.execute(config: config)) {

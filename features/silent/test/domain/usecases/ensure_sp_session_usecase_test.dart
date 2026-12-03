@@ -316,6 +316,33 @@ void main() {
       verify(() => repository.dispose()).called(1);
     });
 
+    test('a scope read failure after opening closes it and fails', () async {
+      when(() => secrets.execute(any())).thenAnswer((_) async {
+        view.failReads = true;
+        return Ok(secret);
+      });
+
+      final result = await owned().execute();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      verify(() => repository.dispose()).called(1);
+    });
+
+    test(
+      'a view change while opening inside a teardown still closes it',
+      () async {
+        when(() => secrets.execute(any())).thenAnswer((_) async {
+          view.seeds = {};
+          return Ok(secret);
+        });
+
+        final result = await owned().execute(allowDuringTeardown: true);
+
+        expect((result as Ok<SilentWallet?, SilentFailure>).value, isNull);
+        verify(() => repository.dispose()).called(1);
+      },
+    );
+
     test('an unreadable view is a failure, never "not set up"', () async {
       view.failReads = true;
 
