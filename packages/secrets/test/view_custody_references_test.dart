@@ -121,7 +121,8 @@ void _suite() {
   test('a seed only the view in use held is still deleted with its last '
       'wallet', () async {
     ok(await inventory.removeWallet(mine.id));
-    ok(await references.deleteUnreferenced(secrets, seed));
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, [mine.id]);
     expect(
       (await secrets.fetch(seed) as Err).failure,
       isA<SecretNotFoundFailure>(),

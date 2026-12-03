@@ -235,8 +235,16 @@ void main() {
       final members = await database
           .customSelect('SELECT wallet_id FROM wallet_members')
           .get();
+      final intents = await database
+          .customSelect('SELECT identity FROM deletion_intents')
+          .get();
       await database.close();
-      expect(wallets, isEmpty);
+      expect(
+        wallets,
+        hasLength(1),
+        reason: 'the row waits for its store to be deleted',
+      );
+      expect(intents.map((row) => row.read<String>('identity')), ['w1']);
       expect(members, isEmpty);
       expect(returned, isA<Ok<void, SecretFailure>>());
     },

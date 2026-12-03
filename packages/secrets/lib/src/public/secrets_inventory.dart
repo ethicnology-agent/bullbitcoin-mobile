@@ -667,6 +667,18 @@ final class SecretsInventory implements WalletInventory {
     );
   }
 
+  /// The native store of [intent] is deleted: its shared row goes with the
+  /// intent, unless a view lists the wallet again.
+  @internal
+  Future<Result<void, SecretFailure>> finishWalletDeletion(
+    PendingDeletion intent,
+  ) => _inSession(
+    (_, _) => boundary(
+      () => DeletionIntentRepository(_store.database).finishWallet(intent),
+      orElse: StoreSecretFailure.new,
+    ),
+  );
+
   /// Forgets [intent]: its deletion is confirmed, or a holder came back.
   @internal
   Future<Result<void, SecretFailure>> forgetDeletion(PendingDeletion intent) =>

@@ -27,30 +27,35 @@ final class DeletionIntentRepository {
               .get())
           .isNotEmpty;
 
-  /// Whether any view holds the seed's membership or any locally signing
-  /// wallet row still names it.
+  /// Whether any view holds the seed's membership or lists a locally signing
+  /// wallet of it. A row no view lists any more waits for its own deletion
+  /// and holds nothing.
   Future<bool> seedHeld(String fingerprint) async =>
       (await _database
               .customSelect(
                 'SELECT 1 FROM view_members WHERE member = ? '
                 'UNION ALL '
-                "SELECT 1 FROM wallets WHERE signer = 'local' "
-                'AND secret_fingerprint = ? LIMIT 1',
+                "SELECT 1 FROM wallets w WHERE w.signer = 'local' "
+                'AND w.secret_fingerprint = ? AND EXISTS ('
+                'SELECT 1 FROM wallet_members m WHERE m.wallet_id = w.id) '
+                'LIMIT 1',
                 variables: [
                   Variable('secret:$fingerprint'),
                   Variable(fingerprint),
                 ],
-                readsFrom: {_database.viewMembers, _database.wallets},
+                readsFrom: {
+                  _database.viewMembers,
+                  _database.wallets,
+                  _database.walletMembers,
+                },
               )
               .get())
           .isNotEmpty;
 
-  /// Removes the wallet row no view lists any more and records the deletion
-  /// of its native store.
+  /// Records the deletion of the native store of a wallet no view lists any
+  /// more. The shared row stays, with its descriptors and signer data, until
+  /// the store is deleted: an interrupted deletion can always resume.
   Future<void> releaseWallet(String id, String network) async {
-    await (_database.delete(
-      _database.wallets,
-    )..where((row) => row.id.equals(id))).go();
     await _database
         .into(_database.deletionIntents)
         .insert(
@@ -94,15 +99,31 @@ final class DeletionIntentRepository {
           ))
           .go();
 
+  /// Native stores first: a wallet's row, which keeps its seed referenced,
+  /// goes before its seed is judged.
   Future<List<PendingDeletion>> pending() async => [
     for (final row
         in await (_database.select(_database.deletionIntents)..orderBy([
-              (row) => OrderingTerm(expression: row.kind),
+              (row) =>
+                  OrderingTerm(expression: row.kind, mode: OrderingMode.desc),
               (row) => OrderingTerm(expression: row.identity),
             ]))
             .get())
       (kind: row.kind, identity: row.identity, network: row.network),
   ];
+
+  /// The store of [intent] is deleted: its shared row goes, unless a view
+  /// lists the wallet again, and the deletion is forgotten, in one
+  /// transaction.
+  Future<void> finishWallet(PendingDeletion intent) =>
+      _database.transaction(() async {
+        if (!await walletHeld(intent.identity)) {
+          await (_database.delete(
+            _database.wallets,
+          )..where((row) => row.id.equals(intent.identity))).go();
+        }
+        await clear(intent);
+      });
 
   /// Forgets a deletion once it is confirmed.
   Future<void> clear(PendingDeletion intent) async =>

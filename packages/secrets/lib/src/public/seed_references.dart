@@ -164,7 +164,11 @@ class SeedReferences {
       log.fine('Wallet store deletion kept reason=native');
       return;
     }
-    final _ = await inventory.forgetDeletion(intent);
+    // The row goes last: until here it kept what a resume needs.
+    if (await inventory.finishWalletDeletion(intent) case Err()) {
+      log.warning('Wallet row cleanup deferred reason=storage');
+      return;
+    }
     for (final cleanup in List.of(_cleanups)) {
       if (await cleanup.walletReleased(intent.identity) case Err()) {
         log.warning('Released wallet cleanup failed reason=unavailable');

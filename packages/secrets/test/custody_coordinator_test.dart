@@ -124,9 +124,9 @@ void main() {
       'completing deletes both', () async {
     ok(await inventory.removeWallet(mine.id));
     expect(await pending(), [
-      (kind: seedDeletion, identity: seed.hex, network: ''),
       (kind: walletNativeDeletion, identity: mine.id, network: mine.network),
-    ]);
+      (kind: seedDeletion, identity: seed.hex, network: ''),
+    ], reason: 'a store goes before the seed its row still references');
     expect(stores.released, isEmpty, reason: 'nothing physical yet');
     expect(await stored(), isTrue);
 
@@ -236,9 +236,16 @@ void main() {
     test('after the native deletion, before the intent is forgotten', () async {
       stores.fail = true;
       ok(await references.completeDeletions(secrets));
-      expect(await pending(), [
-        (kind: walletNativeDeletion, identity: mine.id, network: mine.network),
-      ], reason: 'an unconfirmed native deletion stays recorded');
+      expect(
+        await pending(),
+        contains((
+          kind: walletNativeDeletion,
+          identity: mine.id,
+          network: mine.network,
+        )),
+        reason: 'an unconfirmed native deletion stays recorded',
+      );
+      expect(await stored(), isTrue, reason: 'its row still names the seed');
       stores.fail = false;
       ok(await references.completeDeletions(secrets));
       expect(stores.released, [mine.id]);
@@ -314,5 +321,38 @@ void main() {
         network: mine.network,
       )),
     );
+  });
+
+  test('the shared row keeps the wallet\'s descriptors until its store is '
+      'deleted, across a restart', () async {
+    ok(await inventory.removeWallet(mine.id));
+    dependencies.hold = CustodyHold.held;
+    ok(await references.completeDeletions(secrets));
+    expect(await fixture.walletRowIds(), [mine.id]);
+
+    await inventory.close();
+    inventory = ok(
+      await SecretsInventory.open(
+        file: fixture.file,
+        admission: fixture.admission,
+        backupVerification: proofs,
+        authority: authority,
+      ),
+    );
+    await inventory.lock();
+    ok(await inventory.authenticate(''));
+    dependencies.hold = CustodyHold.none;
+    final resumed = SeedReferences.forInventory(
+      inventory,
+      admission: admission,
+      backupVerification: proofs,
+      nativeStores: stores,
+      dependencies: dependencies,
+    );
+    ok(await resumed.completeDeletions(secrets));
+    expect(stores.released, [mine.id]);
+    expect(await fixture.walletRowIds(), isEmpty);
+    expect(await stored(), isFalse, reason: 'the seed goes in the same pass');
+    expect(await pending(), isEmpty);
   });
 }

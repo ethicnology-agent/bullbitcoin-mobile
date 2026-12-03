@@ -125,6 +125,23 @@ final class ViewFixture {
     }
   }
 
+  /// The ids of the shared wallet rows, listed by a view or not.
+  Future<List<String>> walletRowIds() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      return [
+        for (final row
+            in await store.database
+                .customSelect('SELECT id FROM wallets ORDER BY id')
+                .get())
+          row.read<String>('id'),
+      ];
+    } finally {
+      await store.close();
+    }
+  }
+
   /// The persisted lock deadline, in milliseconds since the epoch.
   Future<int?> lockedUntil() async {
     final opened = await InventoryStore.open(file, admission, existing: true);
