@@ -3,14 +3,17 @@ import 'package:primitives/primitives.dart';
 import 'entities/restored_swap.dart';
 import 'entities/swap.dart';
 import 'entities/swap_failure.dart';
+import 'view_scoped_swap_store.dart';
 
 /// The engine's provider restore and rescue, internal to the package:
 /// consumers reach them only through the view-scoped `SwapRestore` and
 /// `SwapRescue` commands of `Swaps`, which filter what the open view may see
 /// and supply the wallet authorization a rescue needs.
 abstract interface class SwapRescuer {
-  /// Swaps recoverable from the provider with our rescue key, unfiltered.
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
+  /// Provider entries for a rescue key owned by the captured wallet view.
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore({
+    SwapViewFilter? view,
+  });
 
   /// Stores a restored swap so it is driven again; funds land in
   /// [walletId] on the swap's acting chain. A swap already stored here is

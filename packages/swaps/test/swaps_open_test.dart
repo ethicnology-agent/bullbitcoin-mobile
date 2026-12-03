@@ -413,6 +413,18 @@ void main() {
     return swaps;
   }
 
+  test('restore refuses the hidden default rescue key', () async {
+    final swaps = await openWithKey(FakeSwapsViewScope(wallets: {}));
+    expect(
+      await swaps.restorableSwaps(),
+      isA<Err<List<RestorableSwap>, SwapsFailure>>().having(
+        (result) => result.failure,
+        'failure',
+        isA<SwapsAuthorizationFailure>(),
+      ),
+    );
+  });
+
   test(
     'metadata and deletion hide another wallet view’s stored rescue key',
     () async {

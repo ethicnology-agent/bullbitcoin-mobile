@@ -374,8 +374,9 @@ final class _EngineSwapRecovery implements SwapRescuer {
   const _EngineSwapRecovery(this._engine);
 
   @override
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
-      _engine._boltz.restore();
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore({
+    SwapViewFilter? view,
+  }) => _engine._boltz.restore(view: view);
 
   @override
   Future<Result<Swap?, SwapsFailure>> rescue(

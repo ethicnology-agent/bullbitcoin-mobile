@@ -5,6 +5,7 @@ import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_store.dart';
+import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:swaps/src/log.dart';
 
 /// The swaps the provider can restore from our rescue key, each marked
@@ -25,9 +26,11 @@ class RestoreSwapsUsecase {
 
   const RestoreSwapsUsecase(this._resolver, this._store, this._stored);
 
-  Future<Result<List<RestorableSwap>, SwapsFailure>> execute() async {
+  Future<Result<List<RestorableSwap>, SwapsFailure>> execute({
+    SwapViewFilter? view,
+  }) async {
     final List<RestoredSwap> restored;
-    switch (await _resolver.restore()) {
+    switch (await _resolver.restore(view: view)) {
       case Ok(:final value):
         restored = value;
       case Err(:final failure):

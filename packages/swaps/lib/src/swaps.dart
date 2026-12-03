@@ -163,7 +163,7 @@ final class Swaps
           _engine.recovery,
           store,
           _engine,
-        ).execute();
+        ).execute(view: view);
         return switch (await _stillOpen(view)) {
           Ok() => restored.map((entries) {
             for (final entry in entries) {

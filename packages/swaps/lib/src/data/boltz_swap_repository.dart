@@ -1219,13 +1219,16 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// them into local storage is handled separately.
   Future<List<RestoredSwap>> restoreSwaps({
     required NetworkEnv environment,
+    SwapMasterKeyModel? authorizedKey,
+    SwapViewFilter? view,
   }) async {
     if (environment != _environment) {
       throw SwapsException('Restore network does not match its engine');
     }
-    final swapMasterKey = await _boltz.getSwapMasterKey(
-      environment: environment,
-    );
+    final swapMasterKey =
+        authorizedKey ??
+        await _boltz.getSwapMasterKey(environment: environment);
+    _requireCurrentView(view);
     swapsLog.fine(
       'SWAP_RESTORE: master key ${swapMasterKey.fingerprint} '
       '(${swapMasterKey.network})',
@@ -2169,8 +2172,9 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
 
   @override
   @internal
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
-      _guard(_restore);
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore({
+    SwapViewFilter? view,
+  }) => _guard(() async => _restore(view ?? await _openKeyView()));
 
   @override
   @internal
@@ -3313,9 +3317,51 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     );
   }
 
-  Future<List<RestoredSwap>> _restore() async {
-    await _ensureMasterKey();
-    return restoreSwaps(environment: _environment);
+  Future<List<RestoredSwap>> _restore(SwapViewFilter? view) async {
+    _requireCurrentView(view);
+    final wallets = await _wallets(environment: _environment);
+    for (final wallet in wallets) {
+      if (!wallet.isDefault || wallet.isLiquid || wallet.fingerprint.isEmpty) {
+        continue;
+      }
+      if (view != null) {
+        switch (await view.holds(wallet.id)) {
+          case Ok(value: true):
+            break;
+          case Ok():
+            continue;
+          case Err(:final failure):
+            throw failure;
+        }
+      }
+      _requireCurrentView(view);
+      final fingerprint = wallet.fingerprint;
+      Future<SwapMasterKeyModel?> readKey() => _boltz.getSwapMasterKeyForWallet(
+        walletFingerprint: fingerprint,
+        environment: _environment,
+      );
+
+      var key = await readKey();
+      if (key == null) {
+        _requireCurrentView(view);
+        final derived = await _swapMasterKeySource(environment: _environment);
+        if (derived == null || derived.walletFingerprint != fingerprint) {
+          throw const SwapsAuthorizationFailure();
+        }
+        _requireCurrentView(view);
+        await storeSwapMasterKey(derived);
+        key = await readKey();
+      }
+      if (key == null) throw const SwapsAuthorizationFailure();
+      // Pass the exact authorized key, even if another operation rebinds
+      // the engine's default key while this restore is in flight.
+      return restoreSwaps(
+        environment: _environment,
+        authorizedKey: key,
+        view: view,
+      );
+    }
+    throw const SwapsAuthorizationFailure();
   }
 
   /// A swap already stored is left exactly as it is — row, wallets and blob —

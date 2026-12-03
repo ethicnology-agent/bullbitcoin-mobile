@@ -368,7 +368,7 @@ void main() {
           environment: NetworkEnv.mainnet,
         );
         final resolver = _Resolver();
-        when(resolver.restore)
+        when(() => resolver.restore(view: null))
             .thenAnswer((_) async => Ok([_restored(), bitcoinSide]));
 
         final listed =

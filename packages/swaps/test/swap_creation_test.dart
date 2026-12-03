@@ -293,7 +293,7 @@ void main() {
         sendTxid: 'lockup-txid',
       );
       when(
-        () => resolver.restore(),
+        () => resolver.restore(view: null),
       ).thenAnswer((_) async => Ok([_restored('missing'), _restored('stuck')]));
       when(() => store.all()).thenAnswer((_) async => Ok([stuck]));
       final stored = _MockSwapCandidates();
@@ -315,7 +315,7 @@ void main() {
     });
 
     test('a provider failure is returned', () async {
-      when(() => resolver.restore())
+      when(() => resolver.restore(view: null))
           .thenAnswer((_) async => const Err(SwapsBoltzUnavailableFailure()));
 
       final result = await RestoreSwapsUsecase(

@@ -350,7 +350,7 @@ void main() {
 
     setUp(() {
       resolver = _Resolver();
-      when(resolver.restore).thenAnswer(
+      when(() => resolver.restore(view: null)).thenAnswer(
         (_) async => Ok([
           _restored('internal'),
           _restored('crossview'),
