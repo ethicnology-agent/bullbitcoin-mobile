@@ -24,7 +24,7 @@ class SpAccountFilesDatasource {
 
   /// Backup dir a recreate moved the account aside to, so a failed create can
   /// be rolled back. Set by [backupAccountDir], cleared by restore/discard.
-  Directory? _recreateBackupDir;
+  ({Directory dir, String owner})? _recreateBackup;
 
   Future<String> dataDir() async {
     final appDocsDir = await getApplicationDocumentsDirectory();
@@ -111,7 +111,7 @@ class SpAccountFilesDatasource {
   Future<bool> backupAccountDir({required String owner}) async {
     final accountDir = await _accountDir();
     if (!await accountDir.exists()) {
-      _recreateBackupDir = null;
+      _recreateBackup = null;
       return false;
     }
     await File('${accountDir.path}/${SpStorageNames.ownerFile}')
@@ -120,7 +120,7 @@ class SpAccountFilesDatasource {
       '${accountDir.path}$_backupSuffix${DateTime.now().microsecondsSinceEpoch}',
     );
     await accountDir.rename(backupDir.path);
-    _recreateBackupDir = backupDir;
+    _recreateBackup = (dir: backupDir, owner: owner);
     return true;
   }
 
@@ -131,21 +131,22 @@ class SpAccountFilesDatasource {
     if (await accountDir.exists()) {
       await accountDir.delete(recursive: true);
     }
-    final backupDir = _recreateBackupDir;
+    final backupDir = _recreateBackup?.dir;
     if (backupDir == null || !await backupDir.exists()) return false;
     await backupDir.rename(accountDir.path);
-    _recreateBackupDir = null;
+    _recreateBackup = null;
     return true;
   }
 
   /// Drop the backup after a recreate succeeded. Returns whether the backup is
   /// gone; false when the delete failed, so the caller can report it.
   Future<bool> discardBackup() async {
-    final backupDir = _recreateBackupDir;
-    _recreateBackupDir = null;
-    if (backupDir == null || !await backupDir.exists()) return true;
+    final backup = _recreateBackup;
+    _recreateBackup = null;
+    if (backup == null || !await backup.dir.exists()) return true;
     try {
-      await backupDir.delete(recursive: true);
+      if (await _ownerOf(backup.dir) != backup.owner) return false;
+      await _deleteBackup(backup.dir, owner: backup.owner);
       return true;
     } on FileSystemException catch (e) {
       log.warning('SpAccountFiles: backup discard failed: $e');
@@ -194,9 +195,9 @@ class SpAccountFilesDatasource {
     final backups = await _backupsOf(owner);
     if (backups.isEmpty) return false;
     await backups.first.rename(accountDir.path);
-    _recreateBackupDir = null;
+    _recreateBackup = null;
     for (final stale in backups.skip(1)) {
-      await stale.delete(recursive: true);
+      await _deleteBackup(stale, owner: owner);
     }
     return true;
   }
@@ -232,19 +233,21 @@ class SpAccountFilesDatasource {
   /// so a delete cut short still says whose files remain. Backups without a
   /// matching owner record stay.
   Future<void> deleteOrphanBackups({required String owner}) async {
-    _recreateBackupDir = null;
-    final root = await dataDir();
+    _recreateBackup = null;
     for (final backup in await _backupsOf(owner)) {
-      final tombstone = Directory(
-        '$root/${SpStorageNames.accountName}$_tombstoneSuffix$owner-'
-        '${DateTime.now().microsecondsSinceEpoch}',
-      );
-      await backup.rename(tombstone.path);
-      await tombstone.delete(recursive: true);
+      await _deleteBackup(backup, owner: owner);
     }
     for (final (recorded, tombstone) in await _tombstones()) {
       if (recorded == owner) await tombstone.delete(recursive: true);
     }
+  }
+
+  Future<void> _deleteBackup(Directory backup, {required String owner}) async {
+    final tombstone = await backup.rename(
+      '${backup.parent.path}/${SpStorageNames.accountName}$_tombstoneSuffix$owner-'
+      '${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await tombstone.delete(recursive: true);
   }
 
   /// Delete every advisory lock left in the account dir. A lock that cannot be
