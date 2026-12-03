@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:background_tasks/background_tasks.dart';
-import 'package:ark/ark.dart' show ArkSnapshot;
+import 'package:ark/ark.dart' show ArkAccountId, ArkSnapshot;
 
 import 'ark_app_services.dart';
 import 'ark_foreground_runtime.dart';
@@ -156,11 +156,24 @@ final class ArkForegroundHost {
       ArkAccountsFacade((network) async {
         return switch (await host.current()) {
           Err(:final failure) => Err(failure),
-          Ok(:final value) => value.feature.facade.listEnabledAccounts(network),
+          Ok(:final value) => _listCurrent(value, network),
         };
       }),
     );
     await host.prepare();
+  }
+
+  /// The accounts of a runtime that is still current once they are listed:
+  /// a list from a runtime retired meanwhile is never returned.
+  static Future<Result<List<ArkAccountId>, ArkFailure>> _listCurrent(
+    ArkForegroundRuntime runtime,
+    BitcoinNetwork network,
+  ) async {
+    final listed = await runtime.feature.facade.listEnabledAccounts(network);
+    if (!await runtime.isCurrent()) {
+      return const Err(ArkServiceUnavailableFailure());
+    }
+    return listed;
   }
 
   /// Installs the fail-closed custody reference owner.

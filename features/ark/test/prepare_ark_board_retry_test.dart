@@ -36,8 +36,9 @@ final class _Answers implements ArkBoardFundingPort {
   Future<Result<ArkOperation, ArkFailure>> confirm(
     ArkAccountId account,
     String operationId,
-    String reviewBinding,
-  ) async => const Err(ArkServiceUnavailableFailure());
+    String reviewBinding, {
+    Future<bool> Function()? stillAdmitted,
+  }) async => const Err(ArkServiceUnavailableFailure());
 }
 
 void main() {

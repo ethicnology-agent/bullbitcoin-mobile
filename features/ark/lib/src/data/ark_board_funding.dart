@@ -582,12 +582,20 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
   Future<Result<ArkOperation, ArkFailure>> confirm(
     ArkAccountId account,
     String operationId,
-    String reviewBinding,
-  ) {
+    String reviewBinding, {
+    Future<bool> Function()? stillAdmitted,
+  }) {
     final key = (account, operationId, reviewBinding);
     final previous = _confirming[key];
     if (previous != null) return previous;
-    final action = _track(() => _confirm(account, operationId, reviewBinding));
+    final action = _track(
+      () => _confirm(
+        account,
+        operationId,
+        reviewBinding,
+        stillAdmitted ?? () async => true,
+      ),
+    );
     _confirming[key] = action;
     // Durable DB phase, not this map, arbitrates another engine/restart.
     unawaited(
@@ -607,6 +615,7 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
     ArkAccountId account,
     String operationId,
     String reviewBinding,
+    Future<bool> Function() stillAdmitted,
   ) async {
     bool admitted = false;
     try {
@@ -646,6 +655,11 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
           revision,
         ) async {
           _require(revision == loaded);
+          // The session that confirmed must still hold the seed: a lock or a
+          // view switch during the awaits above stops before any seal.
+          if (!await stillAdmitted()) {
+            throw const _HostFailure(ArkServiceUnavailableFailure());
+          }
           // A failed CAS may follow a durable irreversible seal.
           admitted = true;
           _sync(
@@ -658,6 +672,10 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
       );
       // The normal source lease is actually CLOSED before the first signer.
       _unexpired(review);
+      // Never read the seed for a session that no longer holds it.
+      if (!await stillAdmitted()) {
+        throw const _HostFailure(ArkServiceUnavailableFailure());
+      }
       final secret = _secret(await _secrets.fetch(entry.binding.sourceParent));
       _require(secret.info.isMnemonic);
       final signed = _secret(

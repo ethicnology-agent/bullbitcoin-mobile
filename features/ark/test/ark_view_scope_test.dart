@@ -224,4 +224,127 @@ void main() {
       );
     });
   });
+
+  group('a lock or a view switch during a suspended command', () {
+    test('a read in flight returns no stale snapshot', () async {
+      final gate = Completer<void>();
+      final suspended = _SuspendedClient(gate)
+        ..snapshot = Ok(snapshot(account()));
+      final scoped = createArkFacade(
+        client: suspended,
+        preferences: Preferences(),
+        provisioning: Provisioner(),
+        boardFunding: FakeArkBoardFunding(),
+        viewScope: scope,
+        registry: registry,
+      );
+
+      final reading = scoped.read(account());
+      await pumpEventQueue();
+      // The next view holds the seed too: still another session.
+      scope.switchView();
+      gate.complete();
+
+      expect(
+        await reading,
+        refused<ArkSnapshot>(isA<ArkServiceUnavailableFailure>()),
+      );
+    });
+
+    test('a list in flight is discarded', () async {
+      final gate = Completer<void>();
+      final scoped = createArkFacade(
+        client: client,
+        preferences: _SuspendedPreferences(gate),
+        provisioning: Provisioner(),
+        boardFunding: FakeArkBoardFunding(),
+        viewScope: scope,
+        registry: registry,
+      );
+
+      final listing = scoped.listEnabledAccounts(BitcoinNetwork.regtest);
+      await pumpEventQueue();
+      scope.switchView(held: {other.parent});
+      gate.complete();
+
+      expect(
+        await listing,
+        refused<List<ArkAccountId>>(isA<ArkServiceUnavailableFailure>()),
+      );
+    });
+
+    test('settings read in flight are discarded', () async {
+      final gate = Completer<void>();
+      final load = LoadArkSettingsUsecase(
+        Selection(),
+        _SuspendedPreferences(gate),
+        scope,
+      );
+
+      final loading = load.execute();
+      await pumpEventQueue();
+      scope.switchView(held: const {});
+      gate.complete();
+
+      expect(
+        await loading,
+        refused<ArkSettings>(isA<ArkServiceUnavailableFailure>()),
+      );
+    });
+
+    test('a Board confirmation never reaches its signing admission', () async {
+      final funding = FakeArkBoardFunding()..gate = Completer<void>();
+      final scoped = ViewScopedArkBoardFunding(funding, scope);
+
+      final confirming = scoped.confirm(account(), 'board', 'binding');
+      await pumpEventQueue();
+      scope.switchView(held: const {});
+      funding.gate?.complete();
+
+      expect(
+        await confirming,
+        refused<ArkOperation>(isA<ArkServiceUnavailableFailure>()),
+      );
+      expect(funding.signing, ['refused']);
+    });
+
+    test('an uninterrupted Board confirmation is admitted to sign', () async {
+      final funding = FakeArkBoardFunding();
+      final scoped = ViewScopedArkBoardFunding(funding, scope);
+
+      await scoped.confirm(account(), 'board', 'binding');
+
+      expect(funding.signing, ['admitted']);
+    });
+  });
+}
+
+final class _SuspendedClient extends FakeArkClient {
+  final Completer<void> gate;
+  _SuspendedClient(this.gate);
+
+  @override
+  Future<Result<ArkSnapshot, ArkWalletFailure>> read(
+    ArkAccountId account,
+  ) async {
+    await gate.future;
+    return super.read(account);
+  }
+}
+
+final class _SuspendedPreferences implements ArkPreferencesRepository {
+  final Completer<void> gate;
+  _SuspendedPreferences(this.gate);
+
+  @override
+  Future<Result<bool, ArkFailure>> isEnabled(ArkAccountId account) async {
+    await gate.future;
+    return const Ok(true);
+  }
+
+  @override
+  Future<Result<void, ArkFailure>> setEnabled(
+    ArkAccountId account,
+    bool enabled,
+  ) async => const Ok(null);
 }

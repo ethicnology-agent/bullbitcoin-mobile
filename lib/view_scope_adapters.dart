@@ -31,6 +31,9 @@ final class _HoldsEverySeed implements ArkViewScope {
   const _HoldsEverySeed();
 
   @override
+  Future<Result<Object, ArkFailure>> session() async => const Ok(0);
+
+  @override
   Future<Result<bool, ArkFailure>> holdsSeed(Fingerprint parent) async =>
       const Ok(true);
 }

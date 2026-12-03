@@ -24,11 +24,19 @@ final class LoadArkSettingsUsecase {
       case Err(:final failure):
         return Err(failure);
       case Ok(:final value):
-        if (await admitArkAccount(_scope, value.id) case Err(:final failure)) {
-          return Err(failure);
+        final ArkViewAdmission admission;
+        switch (await admitArkAccount(_scope, value.id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: final admitted):
+            admission = admitted;
         }
-        return (await _preferences.isEnabled(value.id))
-            .map((enabled) => ArkSettings(value, enabled));
+        final enabled = await _preferences.isEnabled(value.id);
+        // A lock or a view switch during the read makes it stale.
+        if (!await admission.isCurrent()) {
+          return const Err(ArkServiceUnavailableFailure());
+        }
+        return enabled.map((enabled) => ArkSettings(value, enabled));
     }
   }
 }

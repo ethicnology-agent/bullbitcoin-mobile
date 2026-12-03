@@ -17,26 +17,41 @@ import '../domain/repositories/ark_repository.dart';
 Future<Result<T, ArkFailure>> _admitted<T>(
   ArkViewScope scope,
   ArkAccountId account,
-  Future<Result<T, ArkFailure>> Function() run,
-) async => switch (await admitArkAccount(scope, account)) {
-  Err(:final failure) => Err(failure),
-  Ok() => await run(),
-};
+  Future<Result<T, ArkFailure>> Function(ArkViewAdmission admission) run,
+) async {
+  final ArkViewAdmission admission;
+  switch (await admitArkAccount(scope, account)) {
+    case Err(:final failure):
+      return Err(failure);
+    case Ok(:final value):
+      admission = value;
+  }
+  final result = await run(admission);
+  // A lock or a view switch while it ran: its result is stale, never shown.
+  if (!await admission.isCurrent()) {
+    return const Err(ArkServiceUnavailableFailure());
+  }
+  return result;
+}
 
-/// Ends with the refusal when the view stops holding [account]; events are
-/// admitted one by one, before each is published.
+/// Ends with the refusal when the admitting session ends or stops holding
+/// [account]; each event is checked before it is published.
 Stream<Result<T, ArkFailure>> _watchAdmitted<T>(
   ArkViewScope scope,
   ArkAccountId account,
   Stream<Result<T, ArkFailure>> Function() source,
 ) async* {
-  if (await admitArkAccount(scope, account) case Err(:final failure)) {
-    yield Err(failure);
-    return;
+  final ArkViewAdmission admission;
+  switch (await admitArkAccount(scope, account)) {
+    case Err(:final failure):
+      yield Err(failure);
+      return;
+    case Ok(:final value):
+      admission = value;
   }
   await for (final event in source()) {
-    if (await admitArkAccount(scope, account) case Err(:final failure)) {
-      yield Err(failure);
+    if (!await admission.isCurrent()) {
+      yield const Err(ArkServiceUnavailableFailure());
       return;
     }
     yield event;
@@ -51,11 +66,11 @@ final class ViewScopedArkRepository implements ArkRepository {
 
   @override
   Future<Result<ArkSnapshot, ArkFailure>> create(ArkAccountConfig config) =>
-      _admitted(_scope, config.id, () => _repository.create(config));
+      _admitted(_scope, config.id, (_) => _repository.create(config));
 
   @override
   Future<Result<ArkSnapshot, ArkFailure>> read(ArkAccountId account) =>
-      _admitted(_scope, account, () => _repository.read(account));
+      _admitted(_scope, account, (_) => _repository.read(account));
 
   @override
   Stream<Result<ArkSnapshot, ArkFailure>> watch(ArkAccountId account) =>
@@ -68,21 +83,24 @@ final class ViewScopedArkRepository implements ArkRepository {
   }) => _admitted(
     _scope,
     account,
-    () => _repository.synchronize(account, renew: renew),
+    (_) => _repository.synchronize(account, renew: renew),
   );
 
   @override
   Future<Result<ArkQuote, ArkFailure>> quote(
     ArkAccountId account,
     ArkQuoteRequest request,
-  ) => _admitted(_scope, account, () => _repository.quote(account, request));
+  ) => _admitted(_scope, account, (_) => _repository.quote(account, request));
 
   @override
   Future<Result<ArkOperation, ArkFailure>> submit(
     ArkAccountId account,
     ArkSubmission submission,
-  ) =>
-      _admitted(_scope, account, () => _repository.submit(account, submission));
+  ) => _admitted(
+    _scope,
+    account,
+    (_) => _repository.submit(account, submission),
+  );
 
   @override
   Future<Result<ArkOperation?, ArkFailure>> progressStartedExits(
@@ -90,23 +108,23 @@ final class ViewScopedArkRepository implements ArkRepository {
   ) => _admitted(
     _scope,
     account,
-    () => _repository.progressStartedExits(account),
+    (_) => _repository.progressStartedExits(account),
   );
 
   @override
   Future<Result<List<ArkOperation>, ArkFailure>> claimAuthorized(
     ArkAccountId account,
-  ) => _admitted(_scope, account, () => _repository.claimAuthorized(account));
+  ) => _admitted(_scope, account, (_) => _repository.claimAuthorized(account));
 
   @override
   Future<Result<ArkReceiveDestination, ArkFailure>> receive(
     ArkAccountId account,
     ArkReceiveRequest request,
-  ) => _admitted(_scope, account, () => _repository.receive(account, request));
+  ) => _admitted(_scope, account, (_) => _repository.receive(account, request));
 
   @override
   Future<Result<DateTime, ArkFailure>> nextRound(ArkAccountId account) =>
-      _admitted(_scope, account, () => _repository.nextRound(account));
+      _admitted(_scope, account, (_) => _repository.nextRound(account));
 }
 
 final class ViewScopedArkPreferences implements ArkPreferencesRepository {
@@ -117,7 +135,7 @@ final class ViewScopedArkPreferences implements ArkPreferencesRepository {
 
   @override
   Future<Result<bool, ArkFailure>> isEnabled(ArkAccountId account) =>
-      _admitted(_scope, account, () => _preferences.isEnabled(account));
+      _admitted(_scope, account, (_) => _preferences.isEnabled(account));
 
   @override
   Future<Result<void, ArkFailure>> setEnabled(
@@ -126,7 +144,7 @@ final class ViewScopedArkPreferences implements ArkPreferencesRepository {
   ) => _admitted(
     _scope,
     account,
-    () => _preferences.setEnabled(account, enabled),
+    (_) => _preferences.setEnabled(account, enabled),
   );
 }
 
@@ -142,14 +160,14 @@ final class ViewScopedArkBoardFunding implements ArkTransferBoardFundingPort {
   Future<Result<ArkBoardPreparation, ArkFailure>> prepare(
     ArkAccountConfig config,
     Sats amount,
-  ) => _admitted(_scope, config.id, () => _funding.prepare(config, amount));
+  ) => _admitted(_scope, config.id, (_) => _funding.prepare(config, amount));
 
   @override
   Future<Result<ArkBoardPreparation, ArkFailure>> prepareFrom(
     ArkAccountConfig config,
     Sats amount, {
     required String sourceWalletId,
-  }) => _admitted(_scope, config.id, () async {
+  }) => _admitted(_scope, config.id, (_) async {
     final funding = _funding;
     if (funding is! ArkTransferBoardFundingPort) {
       return const Err(ArkServiceUnavailableFailure());
@@ -164,18 +182,27 @@ final class ViewScopedArkBoardFunding implements ArkTransferBoardFundingPort {
   ) => _admitted(
     _scope,
     account,
-    () => _funding.readPrepared(account, operationId),
+    (_) => _funding.readPrepared(account, operationId),
   );
 
   @override
   Future<Result<ArkOperation, ArkFailure>> confirm(
     ArkAccountId account,
     String operationId,
-    String reviewBinding,
-  ) => _admitted(
+    String reviewBinding, {
+    Future<bool> Function()? stillAdmitted,
+  }) => _admitted(
     _scope,
     account,
-    () => _funding.confirm(account, operationId, reviewBinding),
+    (admission) => _funding.confirm(
+      account,
+      operationId,
+      reviewBinding,
+      // Bound to the session that confirmed, asked again before signing.
+      stillAdmitted: () async =>
+          await admission.isCurrent() &&
+          (stillAdmitted == null || await stillAdmitted()),
+    ),
   );
 }
 
@@ -195,7 +222,7 @@ final class ViewScopedArkDisplayData implements ArkDisplayDataPort {
 
   @override
   Future<Result<ArkDisplayData, ArkFailure>> read(ArkAccountId account) =>
-      _admitted(_scope, account, () => _display.read(account));
+      _admitted(_scope, account, (_) => _display.read(account));
 }
 
 final class ViewScopedArkExitDestination implements ArkExitDestinationPort {
@@ -210,6 +237,6 @@ final class ViewScopedArkExitDestination implements ArkExitDestinationPort {
   ) => _admitted(
     _scope,
     account,
-    () => _destination.secureBitcoinAddress(account),
+    (_) => _destination.secureBitcoinAddress(account),
   );
 }

@@ -25,6 +25,15 @@ final class ListEnabledArkAccountsUsecase {
     if (!NetworkCapabilities.supports(network, NetworkCapability.ark)) {
       return const Err(ArkNetworkUnavailableFailure());
     }
+    // The list belongs to the session in use when it started; a lock or a
+    // view switch meanwhile discards it.
+    final Object session;
+    switch (await _scope.session()) {
+      case Err():
+        return const Err(ArkFeatureStorageFailure());
+      case Ok(:final value):
+        session = value;
+    }
     switch (await _registry.list()) {
       case Err(:final failure):
         return Err(failure);
@@ -50,7 +59,11 @@ final class ListEnabledArkAccountsUsecase {
               break;
           }
         }
-        return Ok(List.unmodifiable(accounts));
+        final now = await _scope.session();
+        if (now case Ok(:final value) when value == session) {
+          return Ok(List.unmodifiable(accounts));
+        }
+        return const Err(ArkServiceUnavailableFailure());
     }
   }
 }
