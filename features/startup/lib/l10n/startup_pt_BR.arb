@@ -3,6 +3,7 @@
   "@appStartupErrorMessage": {
     "description": "Error message shown when app startup fails"
   },
+  "oopsSomethingWentWrong": "Oops! Algo correu mal",
   "retry": "Repito",
   "@retry": {
     "description": "Generic retry button label"

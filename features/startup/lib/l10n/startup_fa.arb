@@ -24,6 +24,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "Oops! چیزی اشتباه کرد",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

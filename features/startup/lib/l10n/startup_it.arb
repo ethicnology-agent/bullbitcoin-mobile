@@ -12,6 +12,7 @@
   "appStartupErrorTitle": "Errore di avvio",
   "appStartupContactSupportButton": "Supporto di contatto",
   "coreScreensPageNotFound": "Pagina non trovata",
+  "oopsSomethingWentWrong": "Ops! Qualcosa non va",
   "retry": "Riprova",
   "@retry": {
     "description": "Generic retry button label"

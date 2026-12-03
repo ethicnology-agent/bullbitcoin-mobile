@@ -12,6 +12,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "! شيء ما حدث",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

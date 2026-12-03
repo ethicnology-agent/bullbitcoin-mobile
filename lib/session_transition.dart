@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:bb_mobile/localizations.dart';
-import 'package:bull_ui/app_theme.dart';
-import 'package:bull_ui/bull_ui.dart' show BullErrorState, BullSpacing;
 import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ForegroundSession, SessionToken;
+import 'package:startup/startup.dart' show SessionRetirementErrorScreen;
 
 /// Unmounts the entire session subtree before allowing its replacement to
 /// render. Each retirement completes its hooks even if another grant arrives
@@ -82,7 +80,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
           return const SizedBox.shrink();
         }
         if (snapshot.hasError) {
-          return _RetirementError(
+          return SessionRetirementErrorScreen(
             onRetry: () {
               if (identical(_retirement, retirement)) _startRetirement();
             },
@@ -109,38 +107,4 @@ final class _SessionTransitionState extends State<SessionTransition> {
     unawaited(_subscription.cancel());
     super.dispose();
   }
-}
-
-final class _RetirementError extends StatelessWidget {
-  final VoidCallback onRetry;
-
-  const _RetirementError({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    localizationsDelegates: appLocalizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    theme: AppTheme.themeData(AppThemeType.light),
-    darkTheme: AppTheme.themeData(AppThemeType.dark),
-    home: Builder(
-      builder: (context) {
-        final loc = AppLocalizations.of(context);
-        return Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(BullSpacing.lg),
-                child: BullErrorState(
-                  message: loc.oopsSomethingWentWrong,
-                  retryLabel: loc.retry,
-                  onRetry: onRetry,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }

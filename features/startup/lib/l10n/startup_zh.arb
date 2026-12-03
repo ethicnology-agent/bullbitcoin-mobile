@@ -12,6 +12,7 @@
   "appStartupErrorTitle": "1. 启动",
   "appStartupContactSupportButton": "联络支助",
   "coreScreensPageNotFound": "页 次",
+  "oopsSomethingWentWrong": "Oops! 某些错误",
   "retry": "学历",
   "@retry": {
     "description": "Generic retry button label"

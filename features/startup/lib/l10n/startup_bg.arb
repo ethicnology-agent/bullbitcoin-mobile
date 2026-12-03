@@ -8,6 +8,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "Опа! Нещо се обърка",
   "retry": "Повтори",
   "@retry": {
     "description": "Generic retry button label"

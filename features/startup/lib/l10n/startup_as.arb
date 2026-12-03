@@ -32,6 +32,7 @@
     "description": "Label on the collapsed section that reveals the raw exception text"
   },
   "appStartupErrorMessage": "এপটো আৰম্ভ হ'বলৈ বিফল হৈছে। এপটো সম্পূৰ্ণৰূপে বন্ধ কৰি পুনৰ আৰম্ভ কৰক। সমস্যাটো অব্যাহত থাকিলে, সহায়লৈ প্ৰতিবেদন দিয়ক আৰু আপোনাৰ লগ শ্বেয়াৰ কৰক।",
+  "oopsSomethingWentWrong": "উফ্! কিবা এটা ভুল হৈছে",
   "retry": "পুনৰ চেষ্টা কৰক",
   "onboardingRecover": "পুনৰুদ্ধাৰ কৰক",
   "deleteLogsTitle": "লগ মচক",

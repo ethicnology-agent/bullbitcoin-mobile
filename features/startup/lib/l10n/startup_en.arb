@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "oopsSomethingWentWrong": "Oops! Something went wrong",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

@@ -36,6 +36,7 @@
   "logsShareOptionExport": "Xuất",
   "logsExportedMessage": "Nhật ký đã được xuất thành công",
   "logsExportFailedMessage": "Xuất nhật ký thất bại",
+  "oopsSomethingWentWrong": "Rất tiếc! Đã xảy ra lỗi",
   "retry": "Thử lại",
   "onboardingRecover": "Khôi phục",
   "deleteLogsTitle": "Xóa nhật ký",

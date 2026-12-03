@@ -1,5 +1,6 @@
 {
   "@@locale": "hi_Latn",
+  "oopsSomethingWentWrong": "Oops! Kuch galat ho gaya",
   "retry": "Dobara Try Karo",
   "@retry": {
     "description": "Generic retry button label"

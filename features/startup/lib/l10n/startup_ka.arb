@@ -36,6 +36,7 @@
   "logsShareOptionExport": "ექსპორტი",
   "logsExportedMessage": "ჟურნალები წარმატებით ექსპორტირებულია",
   "logsExportFailedMessage": "ჟურნალების ექსპორტი ვერ მოხერხდა",
+  "oopsSomethingWentWrong": "უპს! რაღაც ვერ მოხერხდა",
   "retry": "ხელახლა ცდა",
   "onboardingRecover": "აღდგენა",
   "deleteLogsTitle": "ჟურნალების წაშლა",

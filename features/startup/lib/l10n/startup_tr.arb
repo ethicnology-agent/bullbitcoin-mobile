@@ -12,6 +12,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "Oops! Bir şey ters gitti yanlış bir şey gitti",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

@@ -12,6 +12,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "Oops! Něco šlo špatně",
   "retry": "Hledat",
   "@retry": {
     "description": "Generic retry button label"

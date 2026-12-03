@@ -13,6 +13,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "ওহ! কিছু ভুল হয়েছে",
   "retry": "পুনরায় চেষ্টা করুন",
   "@retry": {
     "description": "Generic retry button label"

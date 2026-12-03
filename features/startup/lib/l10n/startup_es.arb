@@ -13,6 +13,7 @@
   "appStartupErrorMessage": "La aplicación no pudo iniciarse. Intenta cerrarla completamente y reiniciarla. Si el error persiste, contacta con soporte y comparte tus registros.",
   "appStartupContactSupportButton": "Contactar Soporte",
   "coreScreensPageNotFound": "Página no encontrada",
+  "oopsSomethingWentWrong": "¡Ups! Algo salió mal",
   "retry": "Reintentar",
   "@retry": {
     "description": "Generic retry button label"

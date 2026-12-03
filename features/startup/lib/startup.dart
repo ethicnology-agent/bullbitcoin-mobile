@@ -13,3 +13,5 @@ export 'src/ui/screens/inventory_unreadable_screen.dart'
 export 'src/inventory_recovery_for.dart' show inventoryRecoveryFor;
 export 'src/inventory_admission.dart' show AdmittedInventory, admitInventory;
 export 'src/setup_progress.dart' show StartupProgressController;
+export 'src/ui/screens/session_retirement_error_screen.dart'
+    show SessionRetirementErrorScreen;

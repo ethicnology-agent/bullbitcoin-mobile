@@ -12,6 +12,7 @@
   "appStartupErrorTitle": "Ошибка запуска",
   "appStartupContactSupportButton": "Контактная поддержка",
   "coreScreensPageNotFound": "Страница не найдена",
+  "oopsSomethingWentWrong": "Упс! Что-то не так",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

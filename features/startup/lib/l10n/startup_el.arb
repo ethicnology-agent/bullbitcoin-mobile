@@ -12,6 +12,7 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "Oops! Κάτι πήγε στραβά",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

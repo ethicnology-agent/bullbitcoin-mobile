@@ -1,0 +1,42 @@
+import 'package:bull_ui/app_theme.dart';
+import 'package:bull_ui/bull_ui.dart' show BullErrorState, BullSpacing;
+import 'package:material_ui/material_ui.dart';
+import 'package:startup/generated/l10n/startup_localizations.dart';
+
+/// Shown while replacing the previous wallet session is unsafe.
+final class SessionRetirementErrorScreen extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const SessionRetirementErrorScreen({super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    localizationsDelegates: [
+      StartupLocalizations.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: StartupLocalizations.supportedLocales,
+    theme: AppTheme.themeData(AppThemeType.light),
+    darkTheme: AppTheme.themeData(AppThemeType.dark),
+    home: Builder(
+      builder: (context) {
+        final loc = StartupLocalizations.of(context);
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(BullSpacing.lg),
+                child: BullErrorState(
+                  message: loc.oopsSomethingWentWrong,
+                  retryLabel: loc.retry,
+                  onRetry: onRetry,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
