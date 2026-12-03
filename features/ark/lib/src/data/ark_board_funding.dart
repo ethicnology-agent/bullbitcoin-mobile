@@ -656,7 +656,8 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
         ) async {
           _require(revision == loaded);
           // The session that confirmed must still hold the seed: a lock or a
-          // view switch during the awaits above stops before any seal.
+          // view switch during the awaits above stops here, before the seal,
+          // with the journal still 'prepared'. Never asked after the seal.
           if (!await stillAdmitted()) {
             throw const _HostFailure(ArkServiceUnavailableFailure());
           }
@@ -672,10 +673,9 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
       );
       // The normal source lease is actually CLOSED before the first signer.
       _unexpired(review);
-      // Never read the seed for a session that no longer holds it.
-      if (!await stillAdmitted()) {
-        throw const _HostFailure(ArkServiceUnavailableFailure());
-      }
+      // No session check past the seal: a refusal between the signing
+      // admission and the signature would leave the journal in 'signing',
+      // and its reserved coins stuck. The admission above is the last check.
       final secret = _secret(await _secrets.fetch(entry.binding.sourceParent));
       _require(secret.info.isMnemonic);
       final signed = _secret(

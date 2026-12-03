@@ -686,6 +686,126 @@ void main() {
       }
     },
   );
+  group('view session at the signing admission', () {
+    /// A fresh native pass and quote matching the review, so confirm reaches
+    /// the signing admission.
+    Future<(ArkFundingBinding, String)> reachable() async {
+      registerFallbackValue(ArkQuoteRequest.renewal(ids: const ['fallback']));
+      await openNativeSource();
+      final data = await review();
+      final facts = sourceOk(inspectBitcoinPsbt(publicFundingPsbt));
+      final address = sourceOk(
+        bitcoinScriptAddress(
+          facts.outputs.single.scriptPubkey,
+          BitcoinNetwork.regtest,
+        ),
+      );
+      final chain = Uri.parse('http://chain.invalid');
+      when(() => client.synchronize(account, renew: false)).thenAnswer(
+        (_) async => Ok(
+          ArkPassOutcome(
+            snapshot: ArkSnapshot(
+              account: account,
+              revision: 3,
+              observedAt: DateTime.now().toUtc(),
+              tipHeight: 100,
+              stale: false,
+              operations: [
+                ArkOperation(
+                  id: 'operation',
+                  kind: ArkOperationKind.board,
+                  status: ArkOperationStatus.pending,
+                  chainSource: chain,
+                  configGeneration: 1,
+                  nativeReference: data.$1.unsignedTxid,
+                  boardFunding: ArkBoardFundingDetails(
+                    address: address,
+                    keypairIndex: 7,
+                    expiryHeight: 10000,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      when(() => client.quote(account, any())).thenAnswer(
+        (_) async => Ok(
+          ArkQuote(
+            id: 'fresh',
+            account: account,
+            generation: 3,
+            kind: ArkOperationKind.board,
+            amount: Sats.fromInt(100000),
+            fee: Sats.fromInt(330),
+            net: Sats.fromInt(99670),
+            observedTip: 100,
+            validUntil: DateTime.now().toUtc().add(const Duration(minutes: 5)),
+            chainSource: chain,
+            configGeneration: 1,
+          ),
+        ),
+      );
+      return data;
+    }
+
+    test('a lock before the seal stops with the journal still prepared, '
+        'and the Board can be confirmed again', () async {
+      final data = await reachable();
+      var asked = 0;
+
+      final refused = await actor.confirm(
+        account,
+        'operation',
+        data.$2,
+        stillAdmitted: () async {
+          asked++;
+          return false;
+        },
+      );
+
+      expect(
+        refused,
+        isA<Err<ArkOperation, ArkFailure>>().having(
+          (e) => e.failure,
+          'failure',
+          isA<ArkServiceUnavailableFailure>(),
+        ),
+      );
+      expect(asked, 1);
+      expect(keystore.reads, 0);
+      expect(
+        sourceOk(await fixture.store.readBoardReview('operation')).phase,
+        'prepared',
+      );
+      expect(sourceOk(await fixture.store.reservations()), isNotEmpty);
+
+      // Nothing is stuck: the owning view confirms it again up to the seal.
+      await actor.confirm(account, 'operation', data.$2);
+      expect(
+        sourceOk(await fixture.store.readBoardReview('operation')).phase,
+        isNot('prepared'),
+      );
+    });
+
+    test('a lock landing after the seal is never asked: signing goes on '
+        'instead of leaving the journal sealed', () async {
+      final data = await reachable();
+      var asked = 0;
+
+      await actor.confirm(
+        account,
+        'operation',
+        data.$2,
+        stillAdmitted: () async => asked++ == 0,
+      );
+
+      // Asked once, before the seal; the seed read that follows the seal
+      // happened although the session ended right after it.
+      expect(asked, 1);
+      expect(keystore.reads, greaterThan(0));
+    });
+  });
   test(
     'an expired original review refuses before any provider or signer stage',
     () async {

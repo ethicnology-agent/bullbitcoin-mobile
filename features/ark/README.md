@@ -6,6 +6,16 @@ The Android Regtest Ark worker may notify when a fresh, complete exit observatio
 
 The foreground creates the ledger and the headless worker opens only an existing ledger. A missing initialized ledger, a damaged marker or invalid stored state is refused rather than silently resetting deduplication. SQLite and Android effects are not atomic: a crash after claim admission can leave an alert visible until a later observation, and a crash after showing can replay the same ID without an intervening cancellation. A notification the user has dismissed can still be shown again after an interruption. These alerts do not prove that a claim has been signed, broadcast or confirmed.
 
+Exit notices and expiry reminders also follow the host's notification policy (`package:notifications/setup.dart`): each is decided and shown, or scheduled, within the notification outbox's exclusive section, so a withdrawal on lock, Mirage activation or view switch never races them.
+
+## Wallet views
+
+An Ark account follows the seed it derives from (`ArkAccountId.parent`): the foreground shows it only in views holding that seed, through `ArkViewScope`. Lists, the selected account, reads, streams and commands are admitted by the session in use and discard a result once that session ends. Background renewals, claims and exits keep every account, whatever the view.
+
+A Board confirmation asks its admitting session once, right before the signing admission. It is never asked past the seal: refusing between the seal and the signature would leave the journal in `signing` and its reserved coins stuck.
+
+A command already handed to Bark is not cancelled by a lock or a view switch. A payment the user started in one view may complete after the switch: the user intended it there, and its result is hidden from the new session. It surfaces again in a view holding the seed.
+
 ## Dependencies
 
 - `sync` supplies funding, wallet display data and the native runtime used by Ark journeys.
