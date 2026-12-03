@@ -6,13 +6,35 @@ Published standalone rows retain their current status and pending signed lockup 
 
 The unpublished Boltz and public-order schema-1 snapshots were amended in place before release. A development install that already created an intermediate version of either schema has no supported in-place upgrade: export any required backup first, then clear app data with `adb shell pm clear <applicationId>` or reinstall the app before opening this revision.
 
-The app opens the engine with `Swaps.open` after the single database has been admitted. One set of `store`, `resolver` and `boltz` handles follows provider and environment changes without reopening storage; `followEnvironment` does not start polling by itself. The package reads and updates the Boltz server and autoswap settings, with a typed failure for unsupported environments. Before the app wallet catalogue is retired, composition supplies the wallet choice and wallet-relative address and history projections.
+The app opens `Swaps` after the owner admits the database. Its foreground handles follow provider and environment changes without reopening storage. Composition supplies the wallet catalogue, address issuance and wallet-relative transaction history.
 
-## Wallet views
+## Public surface and wallet views
 
-`Swaps.store` is the view-scoped read: a swap is visible only when the open view holds every wallet it moves funds between, a hidden swap reads as one that is not stored, and an unreadable view is a failure. Retry and rescue are limited to the open view. A rescue never replaces or merges into a stored row, readable or not, whichever view holds it; the stored swap is handed to the watcher, whose existing reopen logic decides whether a settlement recorded without proof is reopened, so a claim or refund goes to its original wallets. The restore list omits a swap stored for a view that is not open, where a fresh installation with the same seed would list it as restorable: a view can notice that difference only by comparing against such an installation. The watcher reads every stored swap, so funds are claimed or refunded whichever view is open.
+A stored swap is visible only when the open view holds every required wallet side. External destinations have no receiving wallet to authorize. Missing links hide the row. Storage and view failures are modeled failures. The settlement engine continues to claim and refund across the installation.
 
-Changing the Boltz server is refused while any stored swap, including one hidden from the open view, may still need its provider: switching would cut that swap off from its funds. The refusal is the same "Finish your ongoing swaps before changing the swap server." an ordinary installation shows, but a view with no visible swap in progress that gets it can infer that another view holds one. This residual hint is accepted for funds safety.
+| Surface | Classification | Boundary |
+| --- | --- | --- |
+| `store.get`, `store.byTxId`, `store.all`, `store.ongoing` | (a) View-scoped | Capture the open view before reading. Filter the stored wallets before resolving ambiguity or returning any row. Hidden matches read as absent. |
+| `store.watch` | (a) View-scoped | Bind the watch to its opening view and recheck wallet membership on each change. Unknown ids and hidden updates emit no swap. |
+| `resolver.recordPendingLockup`, `resolver.dropPendingLockup`, `resolver.recordLockup` | (a) View-scoped | Authorize the stored wallets under the by-id write locks. Hidden and unknown ids receive the same refusal. An accepted receipt wakes settlement. |
+| `retry.execute` | (a) View-scoped | Look up the requested swap in the open view and reauthorize the exact stored identity at the engine. The caller's wallet fields never authorize an action. |
+| `refresh.execute` | (a) View-scoped | Clear backoff and drive pending lockups, claims and refunds only for visible swaps. The installation's heartbeat continues provider reconciliation. |
+| `restorableSwaps` | (a) View-scoped | Use the open view's default recovery key and omit stored identities whose wallets are hidden or unreadable. |
+| `rescueSwap` | (a) View-scoped | Accept a rescue entry issued to this view opening. Check destination and counterpart wallets, recheck before storing, and preserve any stored row and its original wallets. Unissued and hidden ids receive the same refusal. |
+| `readAutoSwap`, `saveAutoSwap` | (a) View-scoped | Key settings by network and view. Mask an unheld recipient on read and refuse it on save. |
+| `boltz.createBitcoinToLightningSwap`, `boltz.createLiquidToLightningSwap`, `boltz.createLightningToBitcoinSwap`, `boltz.createLightningToLiquidSwap` | (a) View-scoped | Authorize the funding or receiving wallet before lookup or creation and check the captured view before provider admission. Invoice reuse is constrained to the authorized funding wallet and swap type. |
+| `boltz.createBitcoinToLiquidSwap`, `boltz.createLiquidToBitcoinSwap` | (a) View-scoped | Authorize the funding wallet and any wallet destination. An external address supplies only a destination. |
+| `boltz.masterKeyInfo`, `boltz.masterKeyView`, `boltz.deleteMasterKey` | (a) View-scoped | Require a held Bitcoin wallet for the key's fingerprint in the current environment. The widget renders words internally. Deletion checks the confirmed key fingerprint and view again at the write. |
+| `boltz.limitsAndFees`, `boltz.checkServer` | (c) Installation-wide | Query provider terms and connectivity for the current environment. Neither operation queries stored swaps or wallets. |
+| `resolveRoute`, `readRouteSettings`, `setExchangeFallbackEnabled`, `setRouteOverride` | (c) Installation-wide | Select the provider policy for future requests. These preferences contain no swap, wallet or view identifiers. |
+| `readServer`, `setServer` | (c) Installation-wide | Configure the shared provider endpoint and its credentials. A host change has the funds-safety guard described below. |
+| `Swaps.open`, `SwapSettlement.startSettlement`, `SwapSettlement.startup`, `SwapSettlement.close` | (b) Composition | Open against the database and view scope supplied by the owner. The extension is available through `setup.dart`. Startup logs the visible census and ensures settlement runs. |
+| Watcher, engine, raw row and blob stores, provider updates, reconciler, effect controls and logger | (b) Engine-internal | Retained inside the owner. Consumer handles contain private delegates and expose only the operations above. The database type in `setup.dart` is for composition supplying the admitted database. |
+| Returned swaps, fees, settings, server configuration, restore entries and failures | Value data | Their fields, projections, copies and formatting operate on the delivered data. They grant no access to stored rows or settlement. |
+
+Consumer use cases forward these capabilities. Lockup verification works on the caller's supplied swap and transaction decoder. `Autoswap.open` uses the host's callbacks and their session checks. `SwapServiceDefaults` contains static endpoints, and `SwapsViewScope` and `SwapsView` are composition inputs. Order swaps and test fixtures have separate entry points.
+
+Changing the Boltz host is refused while any stored swap may still need its provider. Switching would cut that swap off from its funds. The generic busy refusal can distinguish a hidden in-flight dependency and is retained for funds safety. The restore list also omits a hidden stored identity where another installation using the same recovery key could offer it for rescue. The engine still refuses to drive an id shared by two chains in one environment.
 
 ## Dependencies
 
