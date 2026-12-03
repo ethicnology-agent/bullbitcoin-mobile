@@ -576,6 +576,14 @@ void main() {
       await tester.pumpAndSettle();
       await tapText(tester, 'Delete this view');
       expect(find.text('Delete'), findsOneWidget);
+      expect(
+        find.text(
+          'Delete “Cold storage”? Wallets of this view that no other view '
+          'holds are removed from this phone. Make sure their backups are '
+          'tested.',
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(BullButton, 'Cancel'));
       await tester.pumpAndSettle();
       expect(port.calls.where((call) => call.startsWith('delete')), isEmpty);

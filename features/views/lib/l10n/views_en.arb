@@ -388,9 +388,9 @@
   "@viewsDeleteThisView": {
     "description": "Deletes the view"
   },
-  "viewsDeleteConfirm": "Delete “{name}”? Its wallets stay in the other views that hold them.",
+  "viewsDeleteConfirm": "Delete “{name}”? Wallets of this view that no other view holds are removed from this phone. Make sure their backups are tested.",
   "@viewsDeleteConfirm": {
-    "description": "Confirmation before deleting a view",
+    "description": "Confirmation before deleting a view; the same whatever other views hold, so it reveals none",
     "placeholders": {
       "name": {
         "type": "String"

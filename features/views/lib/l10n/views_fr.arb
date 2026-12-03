@@ -14,5 +14,6 @@
   "viewNameInvalid": "Saisissez un nom de 64 caractères au plus.",
   "viewBackgroundTitle": "Synchroniser en arrière-plan",
   "viewsUnavailable": "Les vues ne sont pas disponibles pour l’instant. Déverrouillez l’app et réessayez.",
-  "viewsSomethingWentWrong": "Une erreur est survenue."
+  "viewsSomethingWentWrong": "Une erreur est survenue.",
+  "viewsDeleteConfirm": "Supprimer « {name} » ? Les wallets de cette vue qu’aucune autre vue ne contient sont retirés de ce téléphone. Vérifiez que leurs sauvegardes sont testées."
 }

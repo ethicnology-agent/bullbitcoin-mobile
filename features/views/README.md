@@ -37,4 +37,4 @@ The screens use `ViewsPort` (`lib/src/domain/views_port.dart`). `SecretsViewsPor
 
 Inventory failures map in `viewsFailureOf`: every refused PIN proposal to `ViewsPinRefusedFailure`, a cooldown to `ViewsPinCooldownFailure`, a missing backup to `ViewsBackupRequiredFailure`, and any storage fault to the generic `ViewsUnexpectedFailure`, which stays visible: a failed read is never shown as an empty list.
 
-Not in this member yet: the Settings entry and its developer-mode route check, the switcher in the home header, the return from the backup test, and the wallets of a view other than the one in use (the inventory does not publish them).
+Not in this member yet: the Settings entry and its developer-mode route check, the switcher in the home header, the return from the backup test, and the wallets of a view other than the one in use (the inventory does not publish them), so the deletion warning cannot list the wallets it removes yet. It says the same thing whatever other views hold: wallets of the view that no other view holds are removed from this phone.
