@@ -8,6 +8,10 @@ The unpublished Boltz and public-order schema-1 snapshots were amended in place 
 
 The app opens the engine with `Swaps.open` after the single database has been admitted. One set of `store`, `resolver` and `boltz` handles follows provider and environment changes without reopening storage; `followEnvironment` does not start polling by itself. The package reads and updates the Boltz server and autoswap settings, with a typed failure for unsupported environments. Before the app wallet catalogue is retired, composition supplies the wallet choice and wallet-relative address and history projections.
 
+## Wallet views
+
+`Swaps.store` is the view-scoped read: a swap is visible only when the open view holds every wallet it moves funds between, a hidden swap reads as one that is not stored, and an unreadable view is a failure. Retry and rescue are limited to the open view, and a rescue never rewrites a swap that is already stored, whichever view holds it. The watcher reads every stored swap, so funds are claimed or refunded whichever view is open.
+
 ## Dependencies
 
 Composition supplies fresh receive addresses for claim and refund destinations, and wallet-relative transaction evidence for swap reconciliation. These callbacks avoid importing either feature owner from the package.

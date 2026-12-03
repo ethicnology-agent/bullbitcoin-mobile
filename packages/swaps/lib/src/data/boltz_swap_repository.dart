@@ -3107,6 +3107,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
     }
+    // A stored swap is never rewritten, whichever wallet view holds it: its
+    // row keeps its wallets and the watcher drives its funds.
+    if (await _fetchModel(restored.id) case final stored?) {
+      swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
+      return stored.toEntity();
+    }
     final wallets = await _wallets(environment: _environment);
     final selected = wallets.where((w) => w.id == walletId).firstOrNull;
     if (selected == null || selected.isLiquid != restored.actsOnLiquid) {

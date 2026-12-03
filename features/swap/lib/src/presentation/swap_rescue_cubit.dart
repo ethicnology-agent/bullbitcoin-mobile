@@ -92,11 +92,8 @@ class SwapRescueCubit extends Cubit<SwapRescueState> {
     );
     if (isClosed) return;
     switch (result) {
-      case Ok(:final value):
-        log.fine(
-          'SWAPS: rescue of ${value.id} finished with status '
-          '${value.status.name}',
-        );
+      case Ok():
+        log.fine('SWAPS: rescue of ${_restored.id} finished');
         emit(state.copyWith(status: SwapRescueStatus.success));
       case Err(:final failure):
         emit(state.copyWith(status: SwapRescueStatus.error, error: failure));

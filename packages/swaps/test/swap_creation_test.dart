@@ -326,25 +326,23 @@ void main() {
   });
 
   group('RescueSwapUsecase', () {
-    test('drives the rescued swap and returns its stored row', () async {
+    test('drives the rescued swap and reports success', () async {
       final rescued = _MockChainSwap();
-      final stored = _MockChainSwap();
       when(() => rescued.id).thenReturn('r1');
       final restored = _restored('r1');
       when(() => resolver.rescue(restored, walletId: 'w-liquid'))
           .thenAnswer((_) async => Ok(rescued));
-      when(() => store.get('r1')).thenAnswer((_) async => Ok(stored));
 
       final result = await RescueSwapUsecase(
         resolver,
-        store,
         watcher,
         FakeSwapsViewScope(),
       ).execute(restored: restored, selectedWalletId: 'w-liquid');
 
-      expect((result as Ok).value, same(stored));
+      expect(result, isA<Ok<void, SwapsFailure>>());
       verify(() => watcher.ensureRunning()).called(1);
       verify(() => watcher.processSwap(rescued)).called(1);
+      verifyNever(() => store.get(any()));
     });
 
     test('a refused rescue drives nothing', () async {
@@ -354,7 +352,6 @@ void main() {
 
       final result = await RescueSwapUsecase(
         resolver,
-        store,
         watcher,
         FakeSwapsViewScope(),
       ).execute(restored: restored, selectedWalletId: 'w-btc');
@@ -368,7 +365,6 @@ void main() {
 
       final result = await RescueSwapUsecase(
         resolver,
-        store,
         watcher,
         FakeSwapsViewScope(wallets: {'w-btc'}),
       ).execute(restored: restored, selectedWalletId: 'w-liquid');
@@ -383,7 +379,6 @@ void main() {
     test('an unreadable view refuses the rescue', () async {
       final result = await RescueSwapUsecase(
         resolver,
-        store,
         watcher,
         FakeSwapsViewScope(failure: const SwapsStorageFailure()),
       ).execute(restored: _restored('r1'), selectedWalletId: 'w-liquid');

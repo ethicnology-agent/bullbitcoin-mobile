@@ -220,7 +220,6 @@ abstract interface class SwapFeature implements SwapActivity {
         createRescue: (restorable) => SwapRescueCubit(
           rescueSwapUsecase: RescueSwapUsecase(
             swaps.resolver,
-            swaps.store,
             swaps.watcher,
             swaps.views,
           ),

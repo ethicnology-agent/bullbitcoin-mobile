@@ -160,6 +160,50 @@ void main() {
     },
   );
 
+  test('rescue never rewrites a swap stored for a hidden view', () async {
+    final views = FakeSwapsViewScope(wallets: {'liquid'});
+    final (:swaps, :database) = await open(views);
+    final rows = DriftSwapRowStore(database);
+    final stored = SwapModel.chain(
+      id: 'hiddenswap01',
+      type: SwapType.liquidToBitcoin.name,
+      status: SwapStatus.refundable.name,
+      network: LiquidNetwork.mainnet.persistenceCode,
+      keyIndex: 3,
+      creationTime: DateTime(2026, 12).millisecondsSinceEpoch,
+      sendWalletId: 'hidden-liquid',
+      receiveWalletId: 'hidden-bitcoin',
+      paymentAddress: 'lq1lockup',
+      paymentAmount: 100000,
+      sendTxid: 'lockup',
+    );
+    await rows.store(stored);
+
+    // The engine's own read of the wallets would throw: an already stored
+    // swap returns before any wallet, key or provider is touched.
+    final rescued = await swaps.resolver.rescue(
+      RestoredSwap(
+        environment: NetworkEnv.mainnet,
+        id: 'hiddenswap01',
+        kind: RestoredSwapKind.crossChain,
+        status: SwapStatus.refundable,
+        recoverable: true,
+        amountSat: 100000,
+        createdAt: DateTime(2026, 12),
+        fromAsset: 'L-BTC',
+        toAsset: 'BTC',
+      ),
+      walletId: 'liquid',
+    );
+
+    expect(rescued, isA<Ok<Swap, SwapsFailure>>());
+    expect(
+      (await rows.fetch(LiquidNetwork.mainnet, 'hiddenswap01'))?.toJson(),
+      stored.toJson(),
+    );
+    expect(await swaps.store.get('hiddenswap01'), isA<Err>());
+  });
+
   test('autoswap settings belong to the open view', () async {
     final views = FakeSwapsViewScope(id: 'a', wallets: {'btc-a'});
     final (:swaps, database: _) = await open(views);
