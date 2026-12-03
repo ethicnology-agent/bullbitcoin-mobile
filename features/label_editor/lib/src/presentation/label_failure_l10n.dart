@@ -28,6 +28,7 @@ extension LabelFailureL10n on LabelFailure {
     LabelBackupRevokedFailure() ||
     LabelBackupStalePlanFailure() ||
     LabelsSessionFailure() ||
+    LabelsFreezesNotAppliedFailure() ||
     LabelUnexpectedFailure() ||
     LabelsStorageNotReadyFailure() => context.labelLoc.oopsSomethingWentWrong,
   };

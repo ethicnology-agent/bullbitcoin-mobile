@@ -70,6 +70,15 @@ final class LabelsStorageNotReadyFailure extends LabelFailure {
   const LabelsStorageNotReadyFailure();
 }
 
+/// The labels of an import were stored, but its freezes were not applied.
+/// Freezes protect coins from being spent, so this is never reported as a
+/// success: the user must not believe a coin is frozen when it is not.
+final class LabelsFreezesNotAppliedFailure extends LabelFailure {
+  final int labelsStored;
+
+  const LabelsFreezesNotAppliedFailure({required this.labelsStored});
+}
+
 /// No view session is open, or the view in use changed (lock or switch)
 /// while the operation ran. Nothing the operation would have written was
 /// kept, and nothing it read was returned.

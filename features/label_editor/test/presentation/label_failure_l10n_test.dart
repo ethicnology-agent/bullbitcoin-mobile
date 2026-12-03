@@ -22,6 +22,8 @@ final _everyFailure = <LabelFailure>[
   const LabelsFileReservedNameFailure(_rawReason),
   const LabelsExportFailure(_rawReason),
   const LabelUnexpectedFailure(_rawReason),
+  const LabelsSessionFailure(),
+  const LabelsFreezesNotAppliedFailure(labelsStored: 3),
 ];
 
 Future<String> _translate(WidgetTester tester, LabelFailure failure) async {
@@ -79,6 +81,17 @@ void main() {
       };
 
       expect(messages, hasLength(4));
+    });
+
+    testWidgets('freezes that were not applied are a visible failure, never '
+        'a silent success', (tester) async {
+      expect(
+        await _translate(
+          tester,
+          const LabelsFreezesNotAppliedFailure(labelsStored: 3),
+        ),
+        await _translate(tester, const LabelUnexpectedFailure()),
+      );
     });
 
     testWidgets('a note failure names the limit and the character, so the '

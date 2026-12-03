@@ -164,8 +164,8 @@ void main() {
     });
   });
 
-  test('a freeze failure after the labels committed still reports the '
-      'stored labels', () async {
+  test('a freeze failure after the labels committed says the labels were '
+      'stored and the freezes were not', () async {
     when(() => walletFreeze.getOwnedOutpoints(walletId: any(named: 'walletId')))
         .thenThrow(Exception('wallet unavailable'));
     final file = [
@@ -184,7 +184,19 @@ void main() {
       importFreezes: true,
     );
 
-    expect((result as Ok<int, LabelFailure>).value, 1);
+    expect(
+      result,
+      isA<Err<int, LabelFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<LabelsFreezesNotAppliedFailure>().having(
+          (f) => f.labelsStored,
+          'labels stored',
+          1,
+        ),
+      ),
+    );
+    // The labels stay committed.
     verify(() => repository.storeAll(any())).called(1);
     verifyNever(() => walletFreeze.freeze(any()));
   });

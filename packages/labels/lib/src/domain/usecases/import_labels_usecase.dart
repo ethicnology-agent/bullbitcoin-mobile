@@ -22,9 +22,10 @@ class ImportLabelsUsecase {
   });
 
   /// Number of labels imported. With [importFreezes], freezes are applied
-  /// after the labels committed and on a best-effort basis: a freeze that
-  /// cannot be verified or written is logged and does not turn the committed
-  /// labels into a failure.
+  /// after the labels committed: when they cannot be verified or written the
+  /// result is [LabelsFreezesNotAppliedFailure], which says the labels were
+  /// stored and the freezes were not. A freeze is coin-safety state, so its
+  /// failure is never reported as a success.
   @useResult
   Future<Result<int, LabelFailure>> call(
     FormattedLabels labels, {
@@ -36,7 +37,19 @@ class ImportLabelsUsecase {
       // Freeze state imported as a separate channel (never a label row). An
       // `spendable: false` adopted here becomes a durable freeze the user owns;
       // matched by outpoint, so it applies to whichever wallet holds the coin.
-      if (importFreezes) await _freezeOwnedOnly(decoded.frozen);
+      try {
+        if (importFreezes) await _freezeOwnedOnly(decoded.frozen);
+      } on Object catch (e, st) {
+        // warning, not severe: the reason can name outpoints of the user.
+        log.warning(
+          'Imported labels; freezes not applied',
+          error: e,
+          trace: st,
+        );
+        return Err(
+          LabelsFreezesNotAppliedFailure(labelsStored: decoded.labels.length),
+        );
+      }
       return Ok(decoded.labels.length);
     } on LabelSessionException {
       return const Err(LabelsSessionFailure());
@@ -76,21 +89,8 @@ class ImportLabelsUsecase {
   /// currently owns: a labels file must never freeze coins the wallet does
   /// not hold, and unattributed records cannot be ownership-verified, so
   /// they are dropped instead of entering the global frozen set
-  /// (issue #2605). Runs after the labels committed, so a failure here is
-  /// logged rather than reported: the result counts the labels that are
-  /// stored.
+  /// (issue #2605).
   Future<void> _freezeOwnedOnly(
-    List<({String? walletId, String txId, int vout})> frozen,
-  ) async {
-    try {
-      await _freezeVerified(frozen);
-    } on Object catch (e, st) {
-      // warning, not severe: the reason can name outpoints of the user.
-      log.warning('Imported labels; freezes not applied', error: e, trace: st);
-    }
-  }
-
-  Future<void> _freezeVerified(
     List<({String? walletId, String txId, int vout})> frozen,
   ) async {
     final byWallet =
