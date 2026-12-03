@@ -10,6 +10,7 @@ import '../tool/native_write_gate.dart';
 
 void main() {
   late Directory fixture;
+  late Directory repository;
   late AnalysisContextCollection collection;
   setUpAll(() {
     var root = Directory.current;
@@ -17,6 +18,7 @@ void main() {
       if (root.path == root.parent.path) throw StateError('No repository');
       root = root.parent;
     }
+    repository = root;
     fixture = Directory.systemTemp.createTempSync('native-write-gate-');
     final source = File('${root.path}/.dart_tool/package_config.json');
     final config = jsonDecode(source.readAsStringSync()) as Map;
@@ -168,6 +170,22 @@ void bypass(WalletPropertyStore store, WalletPropertyDraft draft) {
       contains(contains('WalletPropertyStore.prepareWallet')),
     );
   });
+
+  test(
+    'serialized provisioning can prepare properties inside registration',
+    () async {
+      const relative = 'packages/provisioning/lib/src/wallet_provisioning.dart';
+      final path = '${repository.path}/$relative';
+      final production = AnalysisContextCollection(
+        includedPaths: [path],
+        sdkPath: dartSdkPath(repository.path),
+      );
+      addTearDown(production.dispose);
+      final resolved = await resolveProductionUnit(production, path);
+      if (resolved == null) fail('Provisioning source must resolve');
+      expect(checkUnit(resolved.unit, relative), isEmpty);
+    },
+  );
 
   test('dynamic preparation cannot avoid symbol checks', () async {
     final violations = await inspect('dynamic_preparation', '''
