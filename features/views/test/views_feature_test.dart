@@ -355,6 +355,41 @@ void main() {
       expect(port.calls.where((call) => call.startsWith('create')), isEmpty);
     });
 
+    testWidgets('a failed re-read after the backup test shows the failure '
+        'and a retry instead of the old list', (tester) async {
+      port.unbackedSeeds = [seedA];
+      await pumpMirage(tester);
+      await startCreation(tester, 'Secure Bitcoin');
+      await tester.enterText(find.byType(TextField), 'Everyday');
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(BullButton, 'Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Seed a3f2 91c0'), findsOneWidget);
+      port.unbackedFailure = const ViewsUnexpectedFailure();
+      await tester.tap(find.widgetWithText(BullButton, 'Test your backups'));
+      await tester.pumpAndSettle();
+      expect(backups, 1);
+      expect(find.text('Something went wrong.'), findsOneWidget);
+      expect(find.text('Seed a3f2 91c0'), findsNothing);
+      expect(
+        tester
+            .widget<BullButton>(find.widgetWithText(BullButton, 'Continue'))
+            .disabled,
+        isTrue,
+      );
+      port
+        ..unbackedFailure = null
+        ..unbackedSeeds = const [];
+      await tester.tap(find.widgetWithText(BullButton, 'Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Something went wrong.'), findsNothing);
+      expect(find.text('Every backup listed is tested.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(BullButton, 'Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose the PIN of every view'), findsOneWidget);
+    });
+
     testWidgets('without the host backup flow the check offers no test', (
       tester,
     ) async {

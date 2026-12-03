@@ -103,6 +103,11 @@ final class _CreateViewFlowState extends State<CreateViewFlow> {
           onBack: _back,
           onTestBackup: widget.host.onBackUp == null ? null : _testBackup,
           onContinue: () => unawaited(_cubit.continueAfterBackup()),
+          onRetry: () => unawaited(_cubit.recheckBackups()),
+          error: switch (state.failure) {
+            final ViewsFailure failure => failure.toTranslated(context),
+            null => null,
+          },
         );
       case CreateViewStep.newPins:
         return ChoosePinSteps(

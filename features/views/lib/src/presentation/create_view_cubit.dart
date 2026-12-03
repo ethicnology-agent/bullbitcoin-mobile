@@ -68,9 +68,12 @@ final class CreateViewCubit extends Cubit<CreateViewState> {
     emit(state.copyWith(missing: missing, busy: false));
   }
 
-  /// Leaves the backup step once every listed seed has a tested backup.
+  /// Leaves the backup step once every listed seed has a tested backup and
+  /// the last reading of the backups succeeded.
   Future<void> continueAfterBackup() async {
-    if (state.busy || state.missing.isNotEmpty) return;
+    if (state.busy || state.failure != null || state.missing.isNotEmpty) {
+      return;
+    }
     await _afterBackup();
   }
 

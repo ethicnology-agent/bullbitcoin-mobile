@@ -193,4 +193,27 @@ void main() {
     expect(port.calls.last, 'create:Work:${seedA.hex}:w4:inherit()');
     await flow.close();
   });
+
+  test('a failed re-read of the backups is kept visible and blocks the next '
+      'step until a retry succeeds', () async {
+    port.unbackedSeeds = [seedA];
+    final flow = cubit()..setProtect(true);
+    await flow.proceed('Everyday');
+    expect(flow.state.step, CreateViewStep.backup);
+    port
+      ..unbackedSeeds = const []
+      ..unbackedFailure = const ViewsUnexpectedFailure();
+    await flow.recheckBackups();
+    expect(flow.state.step, CreateViewStep.backup);
+    expect(flow.state.failure, isA<ViewsUnexpectedFailure>());
+    await flow.continueAfterBackup();
+    expect(flow.state.step, CreateViewStep.backup);
+    port.unbackedFailure = null;
+    await flow.recheckBackups();
+    expect(flow.state.failure, isNull);
+    expect(flow.state.missing, isEmpty);
+    await flow.continueAfterBackup();
+    expect(flow.state.step, CreateViewStep.newPins);
+    await flow.close();
+  });
 }

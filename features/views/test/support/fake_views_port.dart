@@ -27,6 +27,9 @@ final class FakeViewsPort implements ViewsPort {
   /// What [unbacked] answers, before it keeps only the asked seeds.
   List<Fingerprint> unbackedSeeds = const [];
 
+  /// What [unbacked] answers when set, instead of [unbackedSeeds].
+  ViewsFailure? unbackedFailure;
+
   /// What [wallets] answers when set, instead of [walletList].
   ViewsFailure? walletsFailure;
 
@@ -98,6 +101,7 @@ final class FakeViewsPort implements ViewsPort {
   }) async {
     final asked = secrets.map((seed) => seed.hex).toList()..sort();
     calls.add('unbacked:${asked.join(',')}:$everyView');
+    if (unbackedFailure case final failure?) return Err(failure);
     return Ok([
       for (final seed in unbackedSeeds)
         if (everyView || secrets.contains(seed)) seed,
