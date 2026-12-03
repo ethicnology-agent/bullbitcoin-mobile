@@ -17,6 +17,10 @@ abstract interface class TransactionsView {
   /// false for good; a result built under it is then refused.
   bool get isCurrent;
 
+  /// The ids of every wallet the view holds, on every network.
+  @useResult
+  Future<Result<List<String>, TransactionFailure>> walletIds();
+
   /// Whether the view holds [walletId]. `false` hides the wallet's data as
   /// absent; an [Err] is a storage failure, never an answer.
   @useResult

@@ -28,11 +28,30 @@ final class _FakeViewScope implements TransactionsViewScope, TransactionsView {
   bool get isCurrent => _current;
 
   @override
+  Future<Result<List<String>, TransactionFailure>> walletIds() async => Ok([
+    for (final walletId in _wallets)
+      if (held?.contains(walletId) ?? true) walletId,
+  ]);
+
+  @override
   Future<Result<bool, TransactionFailure>> holdsWallet(String walletId) async {
     if (broken) return const Err(TransactionUnexpectedFailure());
     return Ok(held?.contains(walletId) ?? true);
   }
 }
+
+/// Every wallet the fake installation knows.
+const _wallets = ['w1', 'w2', 'hidden'];
+
+/// The wallets a row names.
+Set<String?> _named(Transaction tx) => {
+  tx.walletTransaction?.walletId,
+  tx.swap?.walletId,
+  if (tx.swap case ChainSwap(:final receiveWalletId)) receiveWalletId,
+  tx.orderSwap?.sourceWalletId,
+  tx.orderSwap?.destinationWalletId,
+  tx.payjoin?.walletId,
+}..remove(null);
 
 WalletTransaction _walletTx({
   String walletId = 'w1',
@@ -133,15 +152,22 @@ void main() {
     usecase = inView(_FakeViewScope());
   });
 
-  void stub(List<Transaction> txs) {
-    when(() => getTransactions.execute()).thenAnswer(
-      (_) async => Ok<TransactionHistory, TransactionFailure>(
-        TransactionHistory(
-          transactions: txs,
-          exchangeOrders: const ExchangeOrdersMerged(),
-        ),
-      ),
-    );
+  /// Each wallet's history holds the rows that name it.
+  void stub(List<Transaction> txs, {void Function()? whileReading}) {
+    when(() => getTransactions.execute(walletId: any(named: 'walletId')))
+        .thenAnswer((invocation) async {
+          whileReading?.call();
+          final walletId = invocation.namedArguments[#walletId] as String?;
+          return Ok<TransactionHistory, TransactionFailure>(
+            TransactionHistory(
+              transactions: [
+                for (final tx in txs)
+                  if (_named(tx).contains(walletId)) tx,
+              ],
+              exchangeOrders: const ExchangeOrdersMerged(),
+            ),
+          );
+        });
   }
 
   /// Unwraps the `Result` for the tests that assert on CSV content: there a
@@ -779,23 +805,15 @@ void main() {
 
     test('a view switch before delivery refuses the file', () async {
       final view = _FakeViewScope();
-      when(() => getTransactions.execute()).thenAnswer((_) async {
-        view.switchView();
-        return Ok<TransactionHistory, TransactionFailure>(
-          TransactionHistory(
-            transactions: [
-              Transaction(
-                walletTransaction: _walletTx(
-                  txId: 'held',
-                  amountSat: 1000,
-                  confirmationTime: at,
-                ),
-              ),
-            ],
-            exchangeOrders: const ExchangeOrdersMerged(),
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
           ),
-        );
-      });
+        ),
+      ], whileReading: view.switchView);
 
       final result = await inView(view).execute();
 
@@ -803,6 +821,29 @@ void main() {
         (result as Err<String, TransactionFailure>).failure,
         isA<TransactionExportFailure>(),
       );
+    });
+
+    test('a hidden wallet whose history fails is never read', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+      when(() => getTransactions.execute(walletId: 'hidden')).thenAnswer(
+        (_) async => const Err(TransactionAggregationFailure('unreadable')),
+      );
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      expect(
+        (result as Ok<String, TransactionFailure>).value,
+        contains('held'),
+      );
+      verifyNever(() => getTransactions.execute(walletId: 'hidden'));
     });
   });
 }

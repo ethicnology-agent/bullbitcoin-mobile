@@ -39,12 +39,24 @@ class ExportTransactionsCsvUsecase {
         return Err(failure);
     }
 
-    final List<Transaction> transactions;
-    switch (await _getTransactionsUsecase.execute()) {
+    // Only the view's own wallets are read, so a wallet outside it can
+    // neither add rows nor fail the export.
+    final List<String> walletIds;
+    switch (await view.walletIds()) {
       case Ok(:final value):
-        transactions = value.transactions;
+        walletIds = value;
       case Err(:final failure):
         return Err(failure);
+    }
+    // A swap between two held wallets is read through both; keep it once.
+    final transactions = <Transaction>{};
+    for (final walletId in walletIds) {
+      switch (await _getTransactionsUsecase.execute(walletId: walletId)) {
+        case Ok(:final value):
+          transactions.addAll(value.transactions);
+        case Err(:final failure):
+          return Err(failure);
+      }
     }
 
     // Preserve the input's UTC-ness when rounding up to the next day:
