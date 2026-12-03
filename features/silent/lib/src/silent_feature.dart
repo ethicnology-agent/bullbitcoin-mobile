@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/custody.dart' show CustodyHold;
+import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
 import 'package:silent/src/domain/ports/silent_view_scope.dart';
 import 'package:silent/src/domain/usecases/close_sp_for_view_change_usecase.dart';
@@ -100,6 +102,16 @@ final class SilentFeature {
   }
 
   SilentMetadata get metadata => _services<SilentMetadata>();
+
+  /// Installation-owned custody decision. Legacy ownership ambiguity keeps
+  /// the seed until ownership is proved or the instance is removed.
+  Future<CustodyHold> seedDeletionHold(Fingerprint seed) async =>
+      switch (await _services<SpBackendConfigRepository>().fetchStored()) {
+        Ok(value: null) => CustodyHold.none,
+        Ok(value: (owner: final owner?, config: _, revoked: _)) =>
+          owner == seed ? CustodyHold.held : CustodyHold.none,
+        _ => CustodyHold.unknown,
+      };
 
   Silent get silent => _services<SilentCapability>();
 

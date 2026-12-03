@@ -25,3 +25,6 @@ export 'src/public/secrets_inventory.dart'
         ViewAuthentication,
         WalletCatalogueSignal,
         WalletCatalogueStamp;
+
+export 'src/data/inventory_import.dart' show defaultViewId;
+export 'src/public/secrets_inventory.dart' show ActiveView, ActiveViewScope;

@@ -34,8 +34,8 @@ class ExportLabelsUsecase {
     switch (await _views.current()) {
       case Ok(:final value):
         view = value;
-      case Err():
-        return const Err(LabelsExportFailure());
+      case Err(:final failure):
+        return Err(failure);
     }
     // One captured view for the whole export: a lock or view switch while
     // the freezes are read refuses the export rather than returning the
@@ -78,7 +78,9 @@ class ExportLabelsUsecase {
             return const Err(LabelsExportFailure());
           }
         });
-    if (!view.isCurrent) return const Err(LabelsExportFailure());
+    if (!view.isCurrent && exported is Ok) {
+      return const Err(LabelsExportFailure());
+    }
     return switch (exported) {
       Ok(:final value) => value,
       Err(failure: LabelUnexpectedFailure()) => const Err(

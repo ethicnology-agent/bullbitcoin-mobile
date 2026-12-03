@@ -38,6 +38,7 @@ import '../domain/boot_clock.dart';
 import '../data/view_administration_repository.dart';
 export '../data/ready_inventory_store.dart' show inventoryReadinessFailure;
 import '../data/secrets_database.drift.dart' show DerivationsCompanion;
+import '../data/secrets_database.dart' show SecretsDatabase;
 import '../domain/access_attempt.dart';
 import '../domain/backup_candidate.dart';
 import '../domain/domain.dart';
@@ -54,6 +55,7 @@ import 'custody_ports.dart';
 import 'seed_reference_port.dart';
 import 'wallet_inventory.dart';
 
+part 'active_view_scope.dart';
 part 'bip85_derivations.dart';
 part 'derivation_signal.dart';
 part 'opened_views.dart';
@@ -509,6 +511,23 @@ final class SecretsInventory implements WalletInventory {
   @useResult
   Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>>
   listRecoveryDescriptors() => _wallets.descriptors(installationWide: true);
+
+  /// Installation-owned settlement of an already recorded session.
+  Future<Result<WalletRegistration, SecretFailure>> readRecoveryWallet(
+    String id,
+  ) => _wallets.readRecoveryWallet(id);
+
+  /// Installed wallets whose local signing seed may still be needed by settlement.
+  Future<Result<Set<String>, SecretFailure>> recoveryWalletIdsForSeed(
+    Fingerprint seed,
+  ) => _wallets.recoveryWalletIdsForSeed(seed);
+
+  /// The destination views for a system write about a stored wallet.
+  Future<Result<List<String>, SecretFailure>> systemLabelDestinations(
+    String id,
+  ) => _wallets.walletHolderIds(id);
+
+  late final ActiveViewScope viewScope = ActiveViewScope._(this);
 
   /// Read-only access to this inventory's foreground grant.
   ForegroundSession get foregroundSession => _authority.foreground;
@@ -1350,6 +1369,10 @@ final class BackgroundWalletDescriptors {
   @useResult
   Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>> list() =>
       _wallets.descriptors();
+
+  /// Persisted notification policy, read without opening a foreground session.
+  Future<Result<bool, SecretFailure>> mirageActive() =>
+      _readMirageActive(_store.database);
 
   Future<void> close() => _store.close();
 }

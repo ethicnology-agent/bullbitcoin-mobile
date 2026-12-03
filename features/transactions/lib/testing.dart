@@ -2,6 +2,9 @@ import 'package:sync/sync.dart';
 
 import 'src/domain/usecases/wallet_history_events.dart';
 
+export 'src/data/secrets_payjoin_view_scope.dart' show SecretsPayjoinView;
+export 'src/data/secrets_transactions_view_scope.dart'
+    show SecretsTransactionsViewScope;
 export 'transactions.dart';
 export 'src/data/payjoin_blockchain_adapter.dart'
     show AppPayjoinBlockchainAdapter;

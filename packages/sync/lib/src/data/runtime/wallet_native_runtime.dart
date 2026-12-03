@@ -17,6 +17,7 @@ import '../freeze_authority.dart';
 import '../input_reservations.dart';
 import '../read/native_frame_source.dart';
 import '../../public/sync.dart' show SyncForegroundStores;
+import '../../domain/spend.dart' show signedForGeneration;
 import 'foreground_lifetime.dart';
 
 typedef _RevisionMount = ({Sync sync, WalletCatalogPort catalog});
@@ -280,8 +281,9 @@ final class WalletNativeRuntime
 
   Future<Result<bool, SyncFailure>> protectObservedSpend(
     WalletKey key,
-    String txid,
-  ) => _result(() => _protectObservedSpend(key, txid));
+    String txid, {
+    WalletCatalogPort? recoveryCatalog,
+  }) => _result(() => _protectObservedSpend(key, txid, recoveryCatalog));
   Future<Result<sync.Wallet, SyncFailure>> loadWallet(WalletKey key) {
     final signal = _walletCatalogue;
     final stamp = signal?.capture();
@@ -1001,12 +1003,52 @@ final class WalletNativeRuntime
     );
   }
 
+  /// Rebroadcasts a stored Payjoin transaction using the installation's
+  /// settlement catalog, with normal reservation and writer admission.
+  Future<Result<SpendReceipt, SyncFailure>> broadcastPayjoinRecovery(
+    WalletKey key,
+    SignedTransaction transaction, {
+    required Network network,
+    required SpendOwner owner,
+    required WalletCatalogPort recoveryCatalog,
+  }) async {
+    if (key.network is! BitcoinNetwork ||
+        key.network != network ||
+        owner.protocol != 'payjoin') {
+      return const Err(SyncNotFoundFailure());
+    }
+    try {
+      final stores = (await _services).stores;
+      return switch (stores.retainedRevision(key)) {
+        Ok(:final value) => await stores.spend.broadcast(
+          signedForGeneration(
+            key: key,
+            generation: value.stamp.generation,
+            transaction: transaction,
+            owner: owner,
+          ),
+          recoveryCatalog: recoveryCatalog,
+        ),
+        Err(:final failure) => Err(failure),
+      };
+    } on Exception {
+      return const Err(SyncStorageFailure());
+    }
+  }
+
   /// Called before a Payjoin terminal transition releases owned-input guards.
-  Future<bool> _protectObservedSpend(WalletKey key, String txid) async {
+  Future<bool> _protectObservedSpend(
+    WalletKey key,
+    String txid,
+    WalletCatalogPort? recoveryCatalog,
+  ) async {
     try {
       if (key.network is! BitcoinNetwork) return false;
-      _value(await _catalog.find(key));
-      final admission = await (await _spendGate).acquire(key, handoff: true);
+      final admission = await (await _spendGate).acquire(
+        key,
+        handoff: true,
+        recoveryCatalog: recoveryCatalog,
+      );
       if (admission is! BitcoinSpendAdmission) return false;
       try {
         return admission.accepted(txid).durable;

@@ -7,12 +7,13 @@ import 'package:fees/fees.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:labels/labels.dart';
 import 'package:labels/migration.dart';
-import 'package:labels/setup.dart';
+import 'package:labels/testing.dart';
+import 'package:labels/setup.dart' show LabelsSetup;
 import 'package:legacy_storage/coordination.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart' show SecretsInventory, SessionAuthority;
+import 'package:secrets/storage.dart' show SecretsInventory;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spend/spend.dart';
 import 'package:sync/sync.dart' as sync;
@@ -127,7 +128,7 @@ Future<void> main({bool isInitialized = false}) async {
             readInSession: (_) async =>
                 fail('no ownership read needed for freezes'),
             // Freezes are installation-wide: no session is needed for them.
-            views: SessionLabelViews(SessionAuthority()),
+            views: LabelViewsForTesting(null),
           );
           final labels = switch (opened) {
             Ok(:final value) => value,

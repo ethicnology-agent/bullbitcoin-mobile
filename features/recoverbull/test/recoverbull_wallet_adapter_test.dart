@@ -8,7 +8,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:provisioning/provisioning.dart' show DefaultWalletProvisioning;
 import 'package:secrets/secrets.dart' show Language, Secrets, WalletInventory;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -52,7 +53,7 @@ void main() {
           fingerprint: Fingerprint('73c5da0a'),
           network: BitcoinNetwork.regtest,
         ),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       );
       expect(result, isA<Err<VaultContext, RecoverBullFailure>>());
       expect(
@@ -139,7 +140,7 @@ void main() {
           expect(
             await adapter.restoreDefaults(
               captured,
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             isA<Err<VaultContext, RecoverBullFailure>>().having(
               (result) => result.failure,
@@ -184,7 +185,7 @@ void main() {
           fingerprint: Fingerprint('73c5da0a'),
           network: BitcoinNetwork.regtest,
         ),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       );
       expect(result, isA<Err<VaultContext, RecoverBullFailure>>());
       if (enabled) {

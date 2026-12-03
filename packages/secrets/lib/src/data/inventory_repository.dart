@@ -421,6 +421,61 @@ final class InventoryRepository {
       )
       .get();
 
+  Future<Result<List<String>, SecretFailure>> walletIds(
+    String view, {
+    String? walletId,
+  }) => boundary(() async {
+    final rows =
+        await (_database.select(_database.walletMembers)
+              ..where(
+                (row) =>
+                    row.viewId.equals(view) &
+                    (walletId == null
+                        ? const Constant(true)
+                        : row.walletId.equals(walletId)),
+              )
+              ..orderBy([(row) => OrderingTerm.asc(row.walletId)]))
+            .get();
+    return [for (final row in rows) row.walletId];
+  }, orElse: FetchSecretFailure.new);
+
+  Future<Result<Set<String>, SecretFailure>> recoveryWalletIdsForSeed(
+    Fingerprint seed,
+  ) => boundary(() async {
+    final rows = await (_database.select(
+      _database.wallets,
+    )..where((row) => row.secretFingerprint.equals(seed.hex))).get();
+    return {for (final row in rows) row.id};
+  }, orElse: FetchSecretFailure.new);
+
+  Future<Result<List<String>, SecretFailure>> walletHolderIds(String id) =>
+      boundary(() async {
+        final rows = await (_database.select(
+          _database.walletMembers,
+        )..where((row) => row.walletId.equals(id))).get();
+        return [for (final row in rows) row.viewId];
+      }, orElse: FetchSecretFailure.new);
+
+  Future<Result<WalletRegistration, SecretFailure>> readRecoveryWallet(
+    String id,
+  ) async {
+    final result = await boundary(
+      () => _database
+          .customSelect(
+            'SELECT * FROM wallets WHERE id = ?',
+            variables: [Variable(id)],
+            readsFrom: {_database.wallets},
+          )
+          .getSingleOrNull(),
+      orElse: FetchSecretFailure.new,
+    );
+    return result.fold((row) {
+      if (row == null) return const Err(WalletRegistrationNotFoundFailure());
+      final wallet = decodeWalletRegistration(row.data);
+      return wallet == null ? const Err(UnreadableWalletFailure()) : Ok(wallet);
+    }, Err.new);
+  }
+
   Future<Result<RegisteredWallet?, SecretFailure>> find(
     String view,
     String id,

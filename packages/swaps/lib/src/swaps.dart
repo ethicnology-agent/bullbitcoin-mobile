@@ -180,6 +180,18 @@ final class Swaps
     OrderSwaps orders,
     Set<String> visibleWalletIds,
     Set<String> departingWalletIds,
+  ) => _deletionHold(orders, visibleWalletIds, departingWalletIds);
+
+  /// Installation-wide dependencies, used only by deferred physical deletion.
+  Future<CustodyHold> installationDeletionHold(
+    OrderSwaps orders,
+    Set<String> walletIds,
+  ) => _deletionHold(orders, null, walletIds);
+
+  Future<CustodyHold> _deletionHold(
+    OrderSwaps orders,
+    Set<String>? visibleWalletIds,
+    Set<String> departingWalletIds,
   ) => viewWalletDependencies(
     [
       for (final environment in [

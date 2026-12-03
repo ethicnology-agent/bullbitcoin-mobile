@@ -11,22 +11,23 @@ import 'src/data/database/recoverbull_cutover.dart';
 import 'src/data/database/recoverbull_database.dart';
 import 'src/data/database/recoverbull_storage.dart';
 import 'src/data/key_server_repository_impl.dart';
-import 'src/data/whole_installation_view_scope.dart';
+import 'src/testing_whole_installation_view_scope.dart';
 import 'src/domain/entities/encrypted_vault.dart';
 import 'src/domain/recoverbull_environment_port.dart';
 import 'src/domain/recoverbull_failure.dart';
 import 'src/domain/recoverbull_permission_port.dart';
 import 'src/domain/recoverbull_route_port.dart';
-import 'src/domain/recoverbull_view_scope.dart';
 import 'src/domain/recoverbull_wallet_port.dart';
 import 'src/domain/usecases/manage_backup_settings_usecase.dart';
 import 'src/public/recoverbull_runtime.dart';
 
+export 'src/data/secrets_recoverbull_view_scope.dart'
+    show SecretsRecoverBullViewScope;
 export 'src/data/database/recoverbull_wallet_backups.dart'
     show writeWalletBackupForTesting, removeWalletBackupForTesting;
 
 /// Grants every seed to an isolated test fixture.
-RecoverBullViewScope wholeInstallationViewForTesting() =>
+WholeInstallationViewScope wholeInstallationViewForTesting() =>
     const WholeInstallationViewScope();
 
 /// Composes an isolated runtime for integration tests without changing the

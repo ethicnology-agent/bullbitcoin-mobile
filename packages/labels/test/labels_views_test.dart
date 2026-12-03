@@ -1,3 +1,4 @@
+import 'package:bull_payjoin/bull_payjoin.dart' show PayjoinLabelsPort;
 import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +14,6 @@ import 'package:labels/src/domain/usecases/import_labels_usecase.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/testing.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/storage.dart' show SessionAuthority;
-import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:sync/sync.dart';
 
 import 'support/labels_test_database.dart';
@@ -63,6 +62,33 @@ void main() {
             .get())
       row.read<String>('label'),
   ];
+
+  test(
+    'a locked Payjoin system write reaches only the wallet holders',
+    () async {
+      final services = GetIt.asNewInstance();
+      addTearDown(services.reset);
+      setupLabels(
+        services,
+        labels,
+        systemLabelDestinations: (walletId) async {
+          expect(walletId, _wallet);
+          return const Ok(['a', 'c']);
+        },
+      );
+      views.view = null;
+      await services<PayjoinLabelsPort>().labelTransaction(
+        walletId: _wallet,
+        transactionId: _tx,
+      );
+      for (final id in ['a', 'c']) {
+        views.view = id;
+        expect((await fetched(reference: _tx)).single.origin, _wallet);
+      }
+      views.view = 'b';
+      expect(await fetched(reference: _tx), isEmpty);
+    },
+  );
 
   group('every operation reads and writes only the view in use', () {
     test('fetch, lookup and suggestions show only the view labels', () async {
@@ -468,15 +494,6 @@ void main() {
         expect(await rowsOf('a'), ['hidden']);
       },
     );
-  });
-
-  group('session views', () {
-    test('no view while locked; the granted view while unlocked', () {
-      expect(SessionLabelViews(SessionAuthority()).capture(), isNull);
-      final view = SessionLabelViews(unlockedSessionAuthority()).capture();
-      expect(view?.id, 'all');
-      expect(view?.isCurrent, isTrue);
-    });
   });
 }
 

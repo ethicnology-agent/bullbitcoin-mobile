@@ -10,7 +10,6 @@ import 'package:bull_tor/tor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 import 'support/inventory.dart';
 
@@ -54,7 +53,7 @@ void main() {
         secrets: secrets,
         inventory: inventory.inventory,
         wallets: owners,
-        view: const WholeInstallationViewScope(),
+        view: wholeInstallationViewForTesting(),
         environment: owners,
         permission: owners,
         routes: routes,

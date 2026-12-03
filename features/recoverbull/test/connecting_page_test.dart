@@ -34,7 +34,8 @@ import 'package:bull_ui/bull_ui.dart' show BullButton;
 import 'package:bull_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 const _filtered = 'Connection appears filtered';
 const _censored =
@@ -59,12 +60,12 @@ void main() {
       TestVaultUsecase(
         _Vaults(),
         _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       RestoreVaultUsecase(
         _Vaults(),
         _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       null,
       null,
@@ -80,20 +81,20 @@ void main() {
           pick: PickVaultUsecase(_Files()),
           list: ListDriveVaultsUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           select: ReadDriveVaultUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           delete: DeleteDriveVaultUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           export: ExportDriveVaultUsecase(
             _Files(),
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
         ),
         ManageVaultSessionUsecase(
@@ -104,7 +105,7 @@ void main() {
             CreateVaultUsecase(
               _Vaults(),
               _Wallets(),
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             SaveVaultUsecase(_Files(), _Drive()),
             metadata,

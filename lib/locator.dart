@@ -573,6 +573,7 @@ class AppLocator {
       TransactionsFeature.mount(
         locator,
         inventory: inventory,
+        captureView: inventory.viewScope.capture,
         loadWallet: (key) => locator<WalletNativeRuntime>().loadWallet(key),
         findDescriptor: (key) => locator<WalletCatalogPort>().find(key),
         synchronize: (descriptor) =>

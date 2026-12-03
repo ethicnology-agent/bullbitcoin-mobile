@@ -1,5 +1,6 @@
 import 'package:background_tasks/background_tasks.dart';
 import 'package:bb_mobile/view_scope_adapters.dart';
+import 'package:bb_mobile/custody_dependencies_setup.dart';
 import 'package:background_tasks/wallet_jobs.dart' show WalletPaymentObserver;
 import 'package:bull_ark/ark_wallet_setup.dart';
 import 'package:bull_recoverbull/storage.dart'
@@ -91,21 +92,21 @@ void registerNativeRuntime(
           (await getApplicationDocumentsDirectory()).path,
     ),
   );
+  locator.registerLazySingleton<PaymentNotificationStore>(
+    () => PaymentNotificationStore(
+      () async => (await getApplicationDocumentsDirectory()).path,
+      () async {
+        final settings = (await locator<Preferences>().fetch()).fold(
+          (value) => value,
+          (_) => throw Exception('Preferences read failed'),
+        );
+        return PaymentNotifications.gateway(settings.language?.locale);
+      },
+      ViewNotificationPolicy(locator<SecretsInventory>().viewScope),
+    ),
+    dispose: (store) => store.close(),
+  );
   if (backgroundSyncAvailable) {
-    locator.registerLazySingleton<PaymentNotificationStore>(
-      () => PaymentNotificationStore(
-        () async => (await getApplicationDocumentsDirectory()).path,
-        () async {
-          final settings = (await locator<Preferences>().fetch()).fold(
-            (value) => value,
-            (_) => throw Exception('Preferences read failed'),
-          );
-          return PaymentNotifications.gateway(settings.language?.locale);
-        },
-        viewNotificationPolicy,
-      ),
-      dispose: (store) => store.close(),
-    );
     locator.registerLazySingleton<WalletPaymentObserver>(
       () => WalletPaymentObserver.foreground(
         locator<PaymentNotificationStore>().open,
@@ -133,8 +134,7 @@ void registerNativeRuntime(
       // The same verifier the inventory opened with: deletion and protection
       // judge one proof, never two.
       backupVerification: locator<RecoverBullBackupVerification>(),
-      // Physical deletions wait for every feature to answer for its own
-      // dependencies; until then the default keeps everything.
+      dependencies: AppCustodyDependencies(locator),
       nativeStores: locator<WalletNativeRuntime>(),
     )..registerCleanup(locator<SignerDevices>());
     // Ark funding holds keep their source seed referenced.

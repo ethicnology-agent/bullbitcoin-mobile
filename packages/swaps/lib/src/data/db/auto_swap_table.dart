@@ -1,8 +1,6 @@
 import 'package:drift/drift.dart';
 
-/// The legacy settings rows belong to the view holding every legacy wallet.
-// TODO(mirage): use the default view id published by secrets.
-const legacyAutoSwapView = 'all';
+import 'package:secrets/storage.dart' show defaultViewId;
 
 @DataClassName('AutoSwapRow')
 @TableIndex(
@@ -20,8 +18,7 @@ class AutoSwap extends Table {
   /// The wallet view that owns these settings: each view reads and writes
   /// only its own row per network. Imported and seeded rows take the legacy
   /// view.
-  TextColumn get viewId =>
-      text().withDefault(const Constant(legacyAutoSwapView))();
+  TextColumn get viewId => text().withDefault(const Constant(defaultViewId))();
 
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
   IntColumn get balanceThresholdSats => integer()();

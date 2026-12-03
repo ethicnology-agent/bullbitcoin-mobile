@@ -12,6 +12,7 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 import 'package:sync/sync.dart';
+import 'package:sync/inventory.dart' show SecretsWalletCatalog;
 import 'package:sync/write.dart';
 
 import '../../transactions.dart';
@@ -19,6 +20,7 @@ import 'payjoin_blockchain_adapter.dart';
 import 'payjoin_broadcast_wallet.dart';
 import 'payjoin_transaction_adapter.dart';
 import 'payjoin_wallet_adapter.dart';
+import 'secrets_payjoin_view_scope.dart';
 
 void mountPayjoin(
   GetIt locator, {
@@ -50,9 +52,12 @@ void mountPayjoin(
           locator<ElectrumSync>(),
           native: locator<WalletNativeRuntime>(),
         );
+    final recoveryCatalog = SecretsWalletCatalog.recovery(
+      locator<SecretsInventory>(),
+    );
     Future<Result<PublicWalletDescriptor, SyncFailure>> descriptorOf(
       WalletKey key,
-    ) async => locator<WalletCatalogPort>().find(key);
+    ) => recoveryCatalog.find(key);
     return openPayjoin(
       regtestHostProfile: regtestHostProfile,
       admission: locator<RuntimeAdmission>(),
@@ -77,16 +82,18 @@ void mountPayjoin(
             owner,
             replacing,
           }) async => switch (payjoinBroadcastWallet(
-            await locator<SecretsInventory>().readWallet(id),
+            await locator<SecretsInventory>().readRecoveryWallet(id),
           )) {
-            Ok(:final value) => locator<WalletNativeRuntime>().broadcast(
-              value,
-              transaction,
-              network: network,
-              built: built,
-              owner: owner,
-              replacing: replacing,
-            ),
+            Ok(:final value)
+                when owner != null && built == null && replacing == null =>
+              locator<WalletNativeRuntime>().broadcastPayjoinRecovery(
+                value,
+                transaction,
+                network: network,
+                owner: owner,
+                recoveryCatalog: recoveryCatalog,
+              ),
+            Ok() => const Err(SyncNotFoundFailure()),
             Err(:final failure) => Err(failure),
           },
         ),
@@ -95,6 +102,18 @@ void mountPayjoin(
       transactions: AppPayjoinTransactionAdapter(
         locator<SecretsInventory>(),
         locator<Transactions>(),
+        readWallet: locator<SecretsInventory>().readRecoveryWallet,
+        readRecoveryTransaction: (key, id) async {
+          final history = await locator<WalletNativeRuntime>().recoveryHistory(
+            key,
+            recoveryCatalog,
+          );
+          return history.fold(
+            (transactions) =>
+                transactions.any((transaction) => transaction.txid == id),
+            (_) => null,
+          );
+        },
         synchronize: (key) async => switch (await descriptorOf(key)) {
           Ok(:final value) => walletSync().execute(value),
           Err(:final failure) => Err(failure),
@@ -109,11 +128,12 @@ void mountPayjoin(
             },
         finished: locator<ElectrumSync>().finished.map((event) => event.key),
         protectSpend: (id, txid) async =>
-            switch (await locator<SecretsInventory>().readWallet(id)) {
+            switch (await locator<SecretsInventory>().readRecoveryWallet(id)) {
               Ok(:final value) =>
                 (await locator<WalletNativeRuntime>().protectObservedSpend(
                   WalletKey(id: value.id, network: value.network),
                   txid,
+                  recoveryCatalog: recoveryCatalog,
                 )).fold((protected) => protected, (_) => false),
               Err() => false,
             },
@@ -164,7 +184,13 @@ void mountPayjoin(
 void _registerRoles(GetIt locator, Payjoin payjoin) {
   // Callers see the sessions of the open view's wallets only; the engine,
   // its poller and its recovery keep every session running.
-  final scoped = payjoin.scopedTo(const _EveryWalletPayjoinView());
+  final scoped = payjoin.scopedTo(
+    SecretsPayjoinView(
+      () => locator.isRegistered<SecretsInventory>()
+          ? locator<SecretsInventory>().viewScope.capture()
+          : null,
+    ),
+  );
   locator.registerSingleton<Payjoin>(scoped);
   locator.registerSingleton<PayjoinSender>(scoped.sender);
   locator.registerSingleton<PayjoinReceiver>(scoped.receiver);
@@ -176,13 +202,4 @@ void _registerRoles(GetIt locator, Payjoin payjoin) {
   locator.registerSingleton<InputReservationPort>(
     PayjoinInputReservationAdapter(payjoin.sessions),
   );
-}
-
-// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
-final class _EveryWalletPayjoinView implements PayjoinViewScope {
-  const _EveryWalletPayjoinView();
-
-  @override
-  Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async =>
-      const Ok(true);
 }

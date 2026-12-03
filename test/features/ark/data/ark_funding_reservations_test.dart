@@ -770,6 +770,7 @@ void main() {
     'tombstone is durable idempotent and ends only its source pin',
     () async {
       final binding = await prepared();
+      expect(ok(await store.holdsSourceWallet(key.id)), isTrue);
       ok(
         await store.tombstoneNeverSigned(
           expected: binding,
@@ -805,6 +806,7 @@ void main() {
       );
       expect(ok(await store.reservations()), isEmpty);
       expect(await pins(), isEmpty);
+      expect(ok(await store.holdsSourceWallet(key.id)), isFalse);
       final retained = ok(await store.readBinding('op'));
       expect(retained.unsignedPsbt, psbt);
       expect(retained.sourceParent, parent);

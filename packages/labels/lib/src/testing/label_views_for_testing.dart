@@ -1,3 +1,5 @@
+import 'package:primitives/primitives.dart';
+
 import '../domain/label_view.dart';
 
 /// A view source a test drives. [view] names the view in use, null while
@@ -27,6 +29,7 @@ final class LabelViewsForTesting implements LabelViews {
     final generation = _generation;
     final captured = LabelView(
       id,
+      holdsWallet: (_) async => const Ok(true),
       isCurrent: () => _view == id && _generation == generation,
     );
     onCapture?.call();

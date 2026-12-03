@@ -9,7 +9,8 @@ import '../data/labels_store.dart';
 import '../data/frozen_utxos_freeze_store.dart';
 import '../data/label_backup_repository.dart';
 import '../data/reserved_address_port_impl.dart';
-import '../data/whole_installation_labels_view_scope.dart';
+import '../domain/labels_view_scope.dart';
+import '../domain/new_label.dart' as domain;
 import '../domain/label_backup_scope.dart';
 import '../domain/label_view.dart';
 import '../domain/wallet_freeze_port.dart';
@@ -51,6 +52,7 @@ import 'package:sync/sync.dart';
 /// view.
 class Labels {
   final LabelsStore? _store;
+  final DriftLabelsRepository _repository;
   final LabelBackups backup;
   final FreezeStorePort _freezes;
   final ReservedAddressPort _reservedAddresses;
@@ -67,6 +69,7 @@ class Labels {
     required this.backup,
     required this._reservedAddresses,
     this._store,
+    required this._repository,
     required this._fetchLabels,
     required this._storeLabelsUsecase,
     required this._trashLabelUsecase,
@@ -159,6 +162,7 @@ class Labels {
     );
     return Labels._(
       store: store,
+      repository: repository,
       backup: LabelBackups._(
         LabelBackupRepository(
           database: database,
@@ -177,7 +181,7 @@ class Labels {
           LabelFormat.bip329: converter,
         }),
         walletFreeze: freezes,
-        views: const WholeInstallationLabelsViewScope(),
+        views: _LabelExportScope(views),
       ),
       importLabels: ImportLabelsUsecase(
         labelRepository: repository,
@@ -276,10 +280,34 @@ Label _toLabel(ApplicationLabel label) => Label(
   origin: label.origin,
 );
 
+final class _LabelExportScope implements LabelsViewScope {
+  final LabelViews _views;
+  const _LabelExportScope(this._views);
+
+  @override
+  Future<Result<LabelsView, LabelFailure>> current() async {
+    final view = _views.capture();
+    return view == null ? const Err(LabelsSessionFailure()) : Ok(view);
+  }
+}
+
 /// Owner-built ports, exposed only through the composition entry library.
 extension LabelsSetup on Labels {
   FreezeStorePort get freezes => _freezes;
   ReservedAddressPort get reservedAddresses => _reservedAddresses;
+
+  Future<Result<void, LabelFailure>> storeSystemLabel(
+    NewLabel label,
+    List<String> destinationViews,
+  ) => _repository.storeSystemLabel(
+    domain.NewLabel(
+      type: label.type,
+      reference: label.reference,
+      label: label.label,
+      origin: label.origin,
+    ),
+    destinationViews,
+  );
 }
 
 @visibleForTesting

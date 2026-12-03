@@ -1,3 +1,5 @@
+import 'package:secrets/storage.dart' show defaultViewId;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,7 +20,6 @@ const labelsFreshReceipt = 'fresh-v1/labels';
 
 /// The view legacy labels belong to: the default view that the custody
 /// inventory creates for every imported or fresh installation.
-const legacyLabelsView = 'all';
 
 final class LabelsImport implements LegacyImportParticipant {
   final File file;
@@ -120,7 +121,7 @@ const _columns = {
 };
 
 /// Tables whose rows belong to a view; their legacy rows go to
-/// [legacyLabelsView]. Freezes stay installation-wide.
+/// [defaultViewId]. Freezes stay installation-wide.
 const _viewScoped = {'labels'};
 
 final class _PreparedLabels implements PreparedOwner {
@@ -170,7 +171,7 @@ final class _PreparedLabels implements PreparedOwner {
                   scoped
                       ? 'INSERT INTO ${entry.key} (view_id,$columns) VALUES (?,$placeholders)'
                       : 'INSERT INTO ${entry.key} ($columns) VALUES ($placeholders)',
-                  [if (scoped) legacyLabelsView, ...row.values],
+                  [if (scoped) defaultViewId, ...row.values],
                 );
               }
               await checkpoint?.call('import-rows');
@@ -178,7 +179,7 @@ final class _PreparedLabels implements PreparedOwner {
                   (await store.database
                           .customSelect(
                             'SELECT 1 FROM ${entry.key} WHERE view_id IS NOT ? LIMIT 1',
-                            variables: [Variable<String>(legacyLabelsView)],
+                            variables: [Variable<String>(defaultViewId)],
                           )
                           .get())
                       .isNotEmpty) {

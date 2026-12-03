@@ -43,7 +43,8 @@ import 'package:primitives/primitives.dart' show Failure;
 import 'package:screen_privacy/screen_privacy.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -90,15 +91,15 @@ void main() {
     ok(await metadata.acceptServer(settings.server));
     settings = ok(await metadata.settings());
     create = CreateAndStoreVaultUsecase(
-      CreateVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
+      CreateVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       SaveVaultUsecase(files, _Drive()),
       metadata,
       monitoring,
       FetchVaultKeyUsecase(monitoring),
     );
     complete = CompleteVaultUsecase(
-      TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
-      RestoreVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
+      TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       metadata,
       monitoring,
     );
@@ -218,20 +219,20 @@ void main() {
           pick: PickVaultUsecase(files),
           list: ListDriveVaultsUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           select: ReadDriveVaultUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           delete: DeleteDriveVaultUsecase(
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
           export: ExportDriveVaultUsecase(
             files,
             _Drive(),
-            const WholeInstallationViewScope(),
+            wholeInstallationViewForTesting(),
           ),
         ),
         session,
@@ -391,12 +392,8 @@ void main() {
     () async {
       final backup = ok(await vaults.create(context));
       final manual = CompleteVaultUsecase(
-        TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
-        RestoreVaultUsecase(
-          vaults,
-          wallets,
-          const WholeInstallationViewScope(),
-        ),
+        TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+        RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
         null,
         null,
         unavailableFailure: const VaultStorageFailure(),

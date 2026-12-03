@@ -13,7 +13,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart' show Secrets;
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 import 'package:secrets/testing.dart' show FakeSecureStoragePlatform;
 
 import 'support/inventory.dart';
@@ -51,7 +52,7 @@ void main() {
       vaults,
       metadata,
       monitoring,
-      const WholeInstallationViewScope(),
+      wholeInstallationViewForTesting(),
     );
   });
   tearDown(() => database.close());

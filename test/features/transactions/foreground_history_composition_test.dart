@@ -83,6 +83,7 @@ void main() {
     TransactionsFeature.mount(
       services,
       inventory: inventory,
+      captureView: () => null,
       loadWallet: (requested) async {
         reads.add('history');
         expect(requested, key);

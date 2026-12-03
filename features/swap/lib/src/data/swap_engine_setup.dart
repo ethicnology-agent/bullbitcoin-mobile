@@ -5,7 +5,8 @@ import 'package:get_it/get_it.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart' show SecretsInventory, SessionToken;
+import 'package:secrets/storage.dart'
+    show SecretsInventory, ActiveView, ActiveViewScope;
 import 'package:swaps/setup.dart'
     show BoltzSwapsDatabase, SwapSettlement, SwapsView, SwapsViewScope;
 import 'package:swaps/swaps.dart';
@@ -26,7 +27,7 @@ class SwapEngineSetup {
     );
     final opened = await Swaps.open(
       database: locator<BoltzSwapsDatabase>(),
-      views: _ForegroundSwapsViewScope(inventory),
+      views: SecretsSwapsViewScope(inventory.viewScope),
       secrets: locator<Secrets>(),
       preferences: locator<settings.Preferences>(),
       electrum: locator<ElectrumServersPort>(),
@@ -147,51 +148,36 @@ class SwapEngineSetup {
   }
 }
 
-final class _ForegroundSwapsViewScope implements SwapsViewScope {
-  final SecretsInventory _inventory;
+final class SecretsSwapsViewScope implements SwapsViewScope {
+  final ActiveViewScope _scope;
 
-  const _ForegroundSwapsViewScope(this._inventory);
+  const SecretsSwapsViewScope(this._scope);
 
   @override
   Future<Result<SwapsView, SwapsFailure>> current() async {
-    final token = _inventory.foregroundSession.capture();
-    return token == null
-        ? const Err(SwapsStorageFailure('No open wallet view'))
-        : Ok(_ForegroundSwapsView(_inventory, token));
+    final view = _scope.capture();
+    return view == null
+        ? const Err(_viewUnavailable)
+        : Ok(_ForegroundSwapsView(view));
   }
 }
 
+const _viewUnavailable = SwapsStorageFailure('Wallet view unavailable');
+
 final class _ForegroundSwapsView implements SwapsView {
-  final SecretsInventory _inventory;
-  final SessionToken _token;
+  final ActiveView _view;
 
-  const _ForegroundSwapsView(this._inventory, this._token);
-
-  @override
-  String get id => _token.activeView;
+  const _ForegroundSwapsView(this._view);
 
   @override
-  bool get isCurrent => _inventory.foregroundSession.isCurrent(_token);
+  String get id => _view.id.value;
 
   @override
-  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async {
-    if (!isCurrent) {
-      return const Err(SwapsStorageFailure('Wallet view changed'));
-    }
-    final wallet = await _inventory.readWallet(walletId);
-    if (!isCurrent) {
-      return const Err(SwapsStorageFailure('Wallet view changed'));
-    }
-    return switch (wallet) {
-      Ok() => const Ok(true),
-      Err(
-        failure: WalletRegistrationNotFoundFailure() ||
-            UnreadableWalletFailure(),
-      ) =>
-        const Ok(false),
-      Err() => const Err(SwapsStorageFailure('Wallet inventory unavailable')),
-    };
-  }
+  bool get isCurrent => _view.isCurrent;
+
+  @override
+  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async =>
+      (await _view.holdsWallet(walletId)).mapErr((_) => _viewUnavailable);
 }
 
 /// The engine settles a stored swap against its exact wallet identities.

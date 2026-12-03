@@ -9,21 +9,29 @@ import 'swap_store.dart';
 Future<CustodyHold> viewWalletDependencies(
   Iterable<SwapStore> stores,
   OrderSwaps orders,
-  Set<String> visibleWalletIds,
+  Set<String>? visibleWalletIds,
   Set<String> departingWalletIds,
 ) async {
   for (final store in stores) {
-    switch (await store.ongoing()) {
+    switch (await (visibleWalletIds == null ? store.all() : store.ongoing())) {
       case Err():
         return CustodyHold.unknown;
       case Ok(:final value):
         for (final swap in value) {
+          if (visibleWalletIds == null &&
+              swap.status.isTerminal &&
+              !swap.hasPendingLockup &&
+              swap.nextAction == SwapAction.none) {
+            continue;
+          }
           final receive = switch (swap) {
             ChainSwap(:final receiveWalletId) => receiveWalletId,
             _ => null,
           };
-          if (visibleWalletIds.contains(swap.walletId) &&
-              (receive == null || visibleWalletIds.contains(receive)) &&
+          if ((visibleWalletIds == null ||
+                  (visibleWalletIds.contains(swap.walletId) &&
+                      (receive == null ||
+                          visibleWalletIds.contains(receive)))) &&
               (departingWalletIds.contains(swap.walletId) ||
                   departingWalletIds.contains(receive))) {
             return CustodyHold.held;
@@ -40,8 +48,10 @@ Future<CustodyHold> viewWalletDependencies(
         final destination = order.destinationWalletId;
         if ((departingWalletIds.contains(source) ||
                 departingWalletIds.contains(destination)) &&
-            (source == null || visibleWalletIds.contains(source)) &&
-            (destination == null || visibleWalletIds.contains(destination))) {
+            (visibleWalletIds == null ||
+                ((source == null || visibleWalletIds.contains(source)) &&
+                    (destination == null ||
+                        visibleWalletIds.contains(destination))))) {
           return CustodyHold.held;
         }
       }

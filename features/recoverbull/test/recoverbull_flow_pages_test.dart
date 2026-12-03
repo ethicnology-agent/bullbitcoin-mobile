@@ -41,7 +41,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_privacy/screen_privacy.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 const _channel = MethodChannel('com.flutterplaza.no_screenshot_methods');
 
@@ -94,22 +95,19 @@ VaultFlowPresentation flow({
     const ManageBackupSettingsUsecase(null, RecoverBullStorageFullFailure()),
     (
       pick: PickVaultUsecase(_Files()),
-      list: ListDriveVaultsUsecase(
-        _Drive(),
-        const WholeInstallationViewScope(),
-      ),
+      list: ListDriveVaultsUsecase(_Drive(), wholeInstallationViewForTesting()),
       select: ReadDriveVaultUsecase(
         _Drive(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       delete: DeleteDriveVaultUsecase(
         _Drive(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       export: ExportDriveVaultUsecase(
         _Files(),
         _Drive(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
     ),
     session,
@@ -117,12 +115,12 @@ VaultFlowPresentation flow({
       TestVaultUsecase(
         vaults ?? _Vaults(),
         wallets ?? _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       RestoreVaultUsecase(
         vaults ?? _Vaults(),
         wallets ?? _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       metadata,
       monitoring,
@@ -160,12 +158,12 @@ void main() {
       TestVaultUsecase(
         _Vaults(),
         _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       RestoreVaultUsecase(
         _Vaults(),
         _Wallets(),
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       null,
       null,
@@ -178,7 +176,7 @@ void main() {
         CreateVaultUsecase(
           _Vaults(),
           _Wallets(),
-          const WholeInstallationViewScope(),
+          wholeInstallationViewForTesting(),
         ),
         SaveVaultUsecase(_Files(), _Drive()),
         metadata,

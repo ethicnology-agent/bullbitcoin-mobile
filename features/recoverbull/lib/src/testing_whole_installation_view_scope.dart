@@ -1,9 +1,8 @@
 import 'package:primitives/primitives.dart';
 
-import '../domain/recoverbull_failure.dart';
-import '../domain/recoverbull_view_scope.dart';
+import 'domain/recoverbull_failure.dart';
+import 'domain/recoverbull_view_scope.dart';
 
-// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
 /// One view holding every seed and the whole installation, as before views
 /// existed.
 final class WholeInstallationViewScope

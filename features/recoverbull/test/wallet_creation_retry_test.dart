@@ -7,7 +7,8 @@ import 'package:bull_recoverbull/src/domain/usecases/complete_vault_usecase.dart
 import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 void main() {
   final secret = Fingerprint('73c5da0a');
@@ -30,12 +31,12 @@ void main() {
             TestVaultUsecase(
               vaults,
               wallets,
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             RestoreVaultUsecase(
               vaults,
               wallets,
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             metadata,
             _Monitoring(),
@@ -97,8 +98,8 @@ void main() {
     final vaults = _ImportedVaults();
     final wallets = _Wallets()..failures = 1;
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
-      RestoreVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
+      TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       null,
       null,
     );
@@ -123,15 +124,11 @@ void main() {
       final wallets = _Wallets();
       final metadata = _Metadata();
       final complete = CompleteVaultUsecase(
-        TestVaultUsecase(
-          _Vaults(),
-          wallets,
-          const WholeInstallationViewScope(),
-        ),
+        TestVaultUsecase(_Vaults(), wallets, wholeInstallationViewForTesting()),
         RestoreVaultUsecase(
           _Vaults(),
           wallets,
-          const WholeInstallationViewScope(),
+          wholeInstallationViewForTesting(),
         ),
         metadata,
         _Monitoring(),
@@ -157,11 +154,11 @@ void main() {
   test('a retry creates the wallets an import left missing', () async {
     final wallets = _Wallets()..failures = 1;
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), wallets, const WholeInstallationViewScope()),
+      TestVaultUsecase(_Vaults(), wallets, wholeInstallationViewForTesting()),
       RestoreVaultUsecase(
         _Vaults(),
         wallets,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       null,
       null,

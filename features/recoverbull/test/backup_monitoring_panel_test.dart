@@ -15,7 +15,8 @@ import 'package:bull_ui/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 void main() {
   _alarmOverlayTest();
@@ -26,11 +27,11 @@ void main() {
       final cubit = BackupMonitoringCubit(
         WatchBackupMonitoringUsecase(
           repository,
-          const WholeInstallationViewScope(),
+          wholeInstallationViewForTesting(),
         ),
         AcknowledgeBackupAlertsUsecase(
           repository,
-          const WholeInstallationViewScope(),
+          wholeInstallationViewForTesting(),
         ),
       );
       addTearDown(() async {
@@ -85,11 +86,11 @@ void _alarmOverlayTest() => testWidgets(
     final cubit = BackupMonitoringCubit(
       WatchBackupMonitoringUsecase(
         repository,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       AcknowledgeBackupAlertsUsecase(
         repository,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
     );
     // The overlay closes the cubit it was given when it is disposed.

@@ -1,3 +1,4 @@
+import 'package:secrets/storage.dart' show SecretsInventory;
 import 'package:labels/labels.dart';
 import 'package:sync/sync.dart'
     show FrozenOutpoint, SyncFailure, Wallet, WalletConnectionPort;
@@ -75,7 +76,12 @@ class CoreLocator {
       ).open,
     );
     if (labels case Err(:final failure)) return Err(failure);
-    setupLabels(locator, (labels as Ok<Labels, LabelFailure>).value);
+    setupLabels(
+      locator,
+      (labels as Ok<Labels, LabelFailure>).value,
+      systemLabelDestinations: (walletId) =>
+          locator<SecretsInventory>().systemLabelDestinations(walletId),
+    );
     return const Ok(null);
   }
 

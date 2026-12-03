@@ -703,6 +703,17 @@ final class SqliteArkFundingReservations
         });
   }
 
+  /// A funding operation may still need its source before it reserves inputs.
+  Future<Result<bool, SyncFailure>> holdsSourceWallet(String walletId) async =>
+      _run(() {
+        _inventory();
+        return _db
+            .select('SELECT * FROM ark_funding_operations WHERE wallet = ?', [
+              walletId,
+            ])
+            .any((row) => !_terminal.contains(_state(row)));
+      });
+
   @override
   Future<Result<Set<Fingerprint>, Failure>> getCustodyFingerprints() async =>
       _run(() {

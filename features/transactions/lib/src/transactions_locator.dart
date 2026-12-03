@@ -1,4 +1,5 @@
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show ActiveView;
 import 'package:sync/sync.dart';
 import 'package:primitives/primitives.dart';
 
@@ -17,7 +18,7 @@ import 'package:transactions/src/domain/usecases/get_wallet_transaction_usecase.
 import 'package:transactions/src/domain/usecases/watch_wallet_transaction_by_tx_id_usecase.dart';
 import 'package:labels/labels.dart';
 import 'package:transactions/src/data/csv_transaction_export_formatter.dart';
-import 'package:transactions/src/data/whole_installation_transactions_view_scope.dart';
+import 'package:transactions/src/data/secrets_transactions_view_scope.dart';
 import 'package:transactions/src/domain/transactions_view_scope.dart';
 import 'package:transactions/src/domain/transaction_export_formatter.dart';
 import 'package:transactions/src/domain/usecases/save_transactions_csv_usecase.dart';
@@ -58,6 +59,7 @@ class TransactionsLocator {
   static void registerHistory(
     GetIt locator, {
     required WalletInventory inventory,
+    required ActiveView? Function() captureView,
     required Future<Result<Wallet, SyncFailure>> Function(WalletKey) loadWallet,
     required Future<Result<PublicWalletDescriptor, SyncFailure>> Function(
       WalletKey,
@@ -75,7 +77,7 @@ class TransactionsLocator {
     }
 
     locator.registerLazySingleton<TransactionsViewScope>(
-      () => WholeInstallationTransactionsViewScope(inventory),
+      () => SecretsTransactionsViewScope(captureView),
     );
 
     locator.registerLazySingleton<WalletTransactionRepository>(

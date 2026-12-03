@@ -23,7 +23,8 @@ import 'package:convert/convert.dart' as convert;
 import 'package:recoverbull/recoverbull.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -266,7 +267,7 @@ void main() {
     final create = CreateVaultUsecase(
       vaults,
       wallets,
-      const WholeInstallationViewScope(),
+      wholeInstallationViewForTesting(),
     );
     final result = await create.execute();
     expect(
@@ -289,13 +290,13 @@ void main() {
       CreateVaultUsecase(
         repository,
         wallets,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
-      TestVaultUsecase(repository, wallets, const WholeInstallationViewScope()),
+      TestVaultUsecase(repository, wallets, wholeInstallationViewForTesting()),
       RestoreVaultUsecase(
         repository,
         wallets,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
     );
     expect(
@@ -338,11 +339,11 @@ void main() {
     );
     final metadata = _Metadata(settings);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(repository, wallets, const WholeInstallationViewScope()),
+      TestVaultUsecase(repository, wallets, wholeInstallationViewForTesting()),
       RestoreVaultUsecase(
         repository,
         wallets,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ),
       metadata,
       monitoring,

@@ -7,7 +7,8 @@ import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -43,7 +44,7 @@ void main() {
       final backup = await CreateVaultUsecase(
         vaults,
         scoped,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ).execute();
       final vault = (backup as Ok<VaultBackup, RecoverBullFailure>).value;
       // A settings/default change while a file or a key is being retrieved.
@@ -54,7 +55,7 @@ void main() {
       final tested = await TestVaultUsecase(
         vaults,
         scoped,
-        const WholeInstallationViewScope(),
+        wholeInstallationViewForTesting(),
       ).execute(vault: vault.vault, key: vault.key);
       expect(tested, isA<Ok<VaultContext, RecoverBullFailure>>());
       expect(

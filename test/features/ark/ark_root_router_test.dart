@@ -355,7 +355,9 @@ void main() {
             scratchDirectory: () async => directory.path,
           ),
           readDefaultFingerprint: (_) async => const Ok(null),
-          viewScope: const SilentUnscopedView(),
+          viewScope: SecretsSilentViewScope(
+            inventoryFixture.inventory.viewScope,
+          ),
           readRouteAccess: (_) =>
               (environment: null, isSuperuser: false, isDevModeEnabled: false),
           walletHomePath: '/wallet-home',
@@ -480,6 +482,7 @@ void main() {
         TransactionsFeature.mount(
           transactionServices,
           inventory: inventoryFixture.inventory,
+          captureView: inventoryFixture.inventory.viewScope.capture,
           loadWallet: (_) =>
               throw StateError('Unexpected transaction history read'),
           findDescriptor: (_) => throw StateError('Unexpected descriptor read'),

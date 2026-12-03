@@ -6,6 +6,8 @@ import 'package:bull_payjoin/src/domain/payjoin_view_scope.dart';
 import 'package:bull_payjoin/src/public/payjoin_roles.dart';
 import 'package:primitives/primitives.dart';
 
+const _viewUnavailable = PayjoinStorageFailure('Wallet view unavailable');
+
 final _payjoinNetworks = [
   for (final network in BitcoinNetwork.values)
     if (NetworkCapabilities.supports(network, NetworkCapability.payjoin))
@@ -66,6 +68,7 @@ Future<Result<List<T>, PayjoinFailure>> _visibleOf<T>(
         return Err(failure);
     }
   }
+  if (!view.isCurrent) return const Err(_viewUnavailable);
   return Ok([
     for (final value in values)
       if (held[wallet(value)] ?? false) value,
@@ -114,9 +117,11 @@ final class ViewScopedPayjoinSender implements PayjoinSender {
   Future<Result<PayjoinSenderSession, PayjoinFailure>> start(
     StartPayjoinSender request,
   ) async {
-    final refused = await _refuseHiddenWallet(_view, request.walletId);
+    final view = _view.capture();
+    final refused = await _refuseHiddenWallet(view, request.walletId);
     if (refused != null) return Err(refused);
-    return _sender.start(request);
+    final result = await _sender.start(request);
+    return view.isCurrent ? result : const Err(_viewUnavailable);
   }
 
   @override
@@ -125,7 +130,7 @@ final class ViewScopedPayjoinSender implements PayjoinSender {
     BitcoinNetwork? network,
   }) async => switch (await _visibleById(
     _sessions,
-    _view,
+    _view.capture(),
     sessionId,
     network: network,
   )) {
@@ -145,7 +150,7 @@ final class ViewScopedPayjoinSender implements PayjoinSender {
     BitcoinNetwork? network,
   }) async => switch (await _visibleById(
     _sessions,
-    _view,
+    _view.capture(),
     sessionId,
     network: network,
   )) {
@@ -165,7 +170,7 @@ final class ViewScopedPayjoinSender implements PayjoinSender {
     BitcoinNetwork? network,
   }) async => switch (await _visibleById(
     _sessions,
-    _view,
+    _view.capture(),
     sessionId,
     network: network,
   )) {
@@ -191,9 +196,11 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
   Future<Result<PayjoinReceiverSession, PayjoinFailure>> start(
     StartPayjoinReceiver request,
   ) async {
-    final refused = await _refuseHiddenWallet(_view, request.walletId);
+    final view = _view.capture();
+    final refused = await _refuseHiddenWallet(view, request.walletId);
     if (refused != null) return Err(refused);
-    return _receiver.start(request);
+    final result = await _receiver.start(request);
+    return view.isCurrent ? result : const Err(_viewUnavailable);
   }
 
   /// Cancelling an absent session is a no-op; a hidden one is left running,
@@ -204,8 +211,9 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
     BitcoinNetwork? network,
     PayjoinSettleAdmission? admit,
   }) async {
+    final view = _view.capture();
     final PayjoinSession session;
-    switch (await _visibleById(_sessions, _view, sessionId, network: network)) {
+    switch (await _visibleById(_sessions, view, sessionId, network: network)) {
       case Ok(value: final found?):
         session = found;
       case Ok():
@@ -213,7 +221,7 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
       case Err(:final failure):
         return Err(failure);
     }
-    final admission = _StillHeld(_view, {session.walletId}, admit);
+    final admission = _StillHeld(view, {session.walletId}, admit);
     final result = await _receiver.cancel(
       sessionId,
       network: session.network,
@@ -228,14 +236,15 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
   /// holds; otherwise the first failure is reported after trying them all.
   @override
   Future<Result<void, PayjoinFailure>> disableAll() async {
+    final view = _view.capture();
     final List<PayjoinReceiverSession> receivers;
-    switch (await _visibleReceivers(_sessions, _view)) {
+    switch (await _visibleReceivers(_sessions, view)) {
       case Ok(:final value):
         receivers = value;
       case Err(:final failure):
         return Err(failure);
     }
-    final admission = _StillHeld(_view, {
+    final admission = _StillHeld(view, {
       for (final receiver in receivers) receiver.walletId,
     }, null);
     PayjoinFailure? first;
@@ -311,8 +320,9 @@ final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
     Set<String>? settleWalletIds,
     PayjoinSettleAdmission? admitSettle,
   }) async {
+    final view = _view.capture();
     final Set<String> held;
-    switch (await _visibleReceivers(_sessions, _view)) {
+    switch (await _visibleReceivers(_sessions, view)) {
       case Ok(:final value):
         held = {
           for (final receiver in value)
@@ -323,7 +333,7 @@ final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
       case Err(:final failure):
         return Err(failure);
     }
-    final admission = _StillHeld(_view, held, admitSettle);
+    final admission = _StillHeld(view, held, admitSettle);
     final result = await _policy.setActionEnabled(
       action,
       enabled: enabled,
@@ -355,9 +365,10 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
 
   @override
   Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async {
+    final view = _view.capture();
     final visible = <String>{};
     for (final walletId in walletIds) {
-      switch (await _view.holdsWallet(walletId)) {
+      switch (await view.holdsWallet(walletId)) {
         case Ok(value: true):
           visible.add(walletId);
         case Ok(value: false):
@@ -367,30 +378,35 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
       }
     }
     if (visible.isEmpty) return PayjoinWalletHold.none;
-    return _sessions.walletDeletionHold(visible);
+    final hold = await _sessions.walletDeletionHold(visible);
+    return view.isCurrent ? hold : PayjoinWalletHold.unknown;
   }
 
   @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(
     String sessionId, {
     BitcoinNetwork? network,
-  }) => _visibleById(_sessions, _view, sessionId, network: network);
+  }) => _visibleById(_sessions, _view.capture(), sessionId, network: network);
 
   @override
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
     String transactionId,
-  ) async => switch (await _sessions.byTransactionId(transactionId)) {
-    Ok(:final value) => await _visibleOf(_view, value),
-    Err(:final failure) => Err(failure),
-  };
+  ) async {
+    final view = _view.capture();
+    return switch (await _sessions.byTransactionId(transactionId)) {
+      Ok(:final value) => await _visibleOf(view, value),
+      Err(:final failure) => Err(failure),
+    };
+  }
 
   @override
   Future<Result<List<PayjoinSession>, PayjoinFailure>> list(
     PayjoinSessionFilter filter,
   ) async {
+    final view = _view.capture();
     final walletId = filter.walletId;
     if (walletId != null) {
-      switch (await _view.holdsWallet(walletId)) {
+      switch (await view.holdsWallet(walletId)) {
         case Ok(value: false):
           return const Ok([]);
         case Err(:final failure):
@@ -400,7 +416,7 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
       }
     }
     return switch (await _sessions.list(filter)) {
-      Ok(:final value) => await _visibleOf(_view, value),
+      Ok(:final value) => await _visibleOf(view, value),
       Err(:final failure) => Err(failure),
     };
   }
@@ -411,20 +427,25 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
   Stream<Result<PayjoinSession, PayjoinFailure>> watch({
     Set<String>? sessionIds,
     BitcoinNetwork? network,
-  }) => _sessions
-      .watch(sessionIds: sessionIds, network: network)
-      .asyncMap<Result<PayjoinSession, PayjoinFailure>?>(
-        (event) async => switch (event) {
-          Ok(:final value) => switch (await _view.holdsWallet(value.walletId)) {
-            Ok(value: true) => event,
-            Ok(value: false) => null,
-            Err(:final failure) => Err(failure),
+  }) {
+    final view = _view.capture();
+    return _sessions
+        .watch(sessionIds: sessionIds, network: network)
+        .asyncMap<Result<PayjoinSession, PayjoinFailure>?>(
+          (event) async => switch (event) {
+            Ok(:final value) => switch (await view.holdsWallet(
+              value.walletId,
+            )) {
+              Ok(value: true) => event,
+              Ok(value: false) => null,
+              Err(:final failure) => Err(failure),
+            },
+            Err() => event,
           },
-          Err() => event,
-        },
-      )
-      .where((event) => event != null)
-      .cast<Result<PayjoinSession, PayjoinFailure>>();
+        )
+        .where((event) => event != null)
+        .cast<Result<PayjoinSession, PayjoinFailure>>();
+  }
 
   /// The outpoints held on [network] by sessions of the view's wallets.
   @override
@@ -444,7 +465,7 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
     BitcoinNetwork? network,
   }) async => switch (await _visibleById(
     _sessions,
-    _view,
+    _view.capture(),
     sessionId,
     network: network,
   )) {
@@ -459,12 +480,15 @@ final class ViewScopedPayjoinSessions implements PayjoinSessions {
   /// The reservations of the view's wallets only.
   @override
   Future<Result<List<PayjoinInputReservation>, PayjoinFailure>>
-  inputReservations() async => switch (await _sessions.inputReservations()) {
-    Ok(:final value) => await _visibleOf(
-      _view,
-      value,
-      walletOf: (reservation) => reservation.walletId,
-    ),
-    Err(:final failure) => Err(failure),
-  };
+  inputReservations() async {
+    final view = _view.capture();
+    return switch (await _sessions.inputReservations()) {
+      Ok(:final value) => await _visibleOf(
+        view,
+        value,
+        walletOf: (reservation) => reservation.walletId,
+      ),
+      Err(:final failure) => Err(failure),
+    };
+  }
 }

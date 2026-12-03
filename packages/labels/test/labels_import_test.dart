@@ -1,3 +1,5 @@
+import 'package:secrets/storage.dart' show defaultViewId;
+
 import 'dart:io';
 
 import 'package:bull_payjoin/bull_payjoin.dart' show PayjoinLabelsPort;
@@ -137,9 +139,9 @@ void main() {
                 .customSelect('SELECT DISTINCT view_id FROM labels')
                 .get())
             .map((row) => row.read<String>('view_id')),
-        [legacyLabelsView],
+        [defaultViewId],
       );
-      expect(legacyLabelsView, 'all');
+      expect(defaultViewId, 'all');
       expect(await readLabelsSequence(current.database), 99);
       final labels = createLabelsForTesting(
         database: current.database,
@@ -354,7 +356,11 @@ void main() {
         openWallet: (_) async => throw StateError('Wallet must remain lazy'),
         views: LabelViewsForTesting('all'),
       );
-      setupLabels(services, labels);
+      setupLabels(
+        services,
+        labels,
+        systemLabelDestinations: (_) async => const Ok(['all']),
+      );
       final key = WalletKey(
         id: 'different-wallet',
         network: BitcoinNetwork.mainnet,

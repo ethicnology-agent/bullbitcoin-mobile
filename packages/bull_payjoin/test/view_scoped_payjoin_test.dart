@@ -259,6 +259,12 @@ final class _SwitchingView implements PayjoinViewScope {
   _SwitchingView({required this.heldChecks});
 
   @override
+  PayjoinViewScope capture() => this;
+
+  @override
+  bool get isCurrent => true;
+
+  @override
   Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async =>
       Ok(heldChecks-- > 0);
 }

@@ -83,6 +83,22 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   Future<Result<LabelEntity, LabelFailure>> store(NewLabel newLabel) =>
       _write((view) => storeInView(view, newLabel));
 
+  Future<Result<void, LabelFailure>> storeSystemLabel(
+    NewLabel label,
+    List<String> destinationViews,
+  ) async {
+    try {
+      await transaction(() async {
+        for (final view in destinationViews) {
+          await storeInView(view, label);
+        }
+      });
+      return const Ok(null);
+    } on Exception {
+      return const Err(LabelUnexpectedFailure());
+    }
+  }
+
   /// Stores [newLabel] in [view], for a caller that already captured the view
   /// and checks its session before committing.
   Future<LabelEntity> storeInView(String view, NewLabel newLabel) async {

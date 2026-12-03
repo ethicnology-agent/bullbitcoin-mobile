@@ -81,6 +81,12 @@ final class FakePayjoinViewScope implements PayjoinViewScope {
     : wallets = {...wallets};
 
   @override
+  PayjoinViewScope capture() => this;
+
+  @override
+  bool get isCurrent => true;
+
+  @override
   Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async {
     final failure = this.failure;
     if (failure != null) return Err(failure);

@@ -17,6 +17,7 @@ void main() {
     swaps = _Store();
     orders = _Orders();
     when(() => swaps.ongoing()).thenAnswer((_) async => const Ok([]));
+    when(() => swaps.all()).thenAnswer((_) async => const Ok([]));
     when(() => orders.getPendingOrders(recoverInterruptedCreations: false))
         .thenAnswer((_) async => const Ok([]));
   });
@@ -38,7 +39,12 @@ void main() {
       paymentAmount: 1000,
     );
     when(() => swaps.ongoing()).thenAnswer((_) async => Ok([swap]));
+    when(() => swaps.all()).thenAnswer((_) async => Ok([swap]));
     expect(await hold({'source', 'unrelated'}), CustodyHold.none);
+    expect(
+      await viewWalletDependencies([swaps], orders, null, {'source'}),
+      CustodyHold.held,
+    );
     expect(await hold({'destination'}), CustodyHold.none);
     expect(await hold({'source', 'destination'}), CustodyHold.held);
     expect(
@@ -82,6 +88,36 @@ void main() {
     );
     expect(
       await hold({'source', 'destination', 'other'}, departing: {'other'}),
+      CustodyHold.none,
+    );
+  });
+
+  test('physical deletion sees a pending order until it settles', () async {
+    final order = OrderSwapRecord(
+      localId: 'pending',
+      purpose: OrderSwapPurpose.sendLightning,
+      network: LiquidNetwork.testnet,
+      inNetwork: OrderSwapNetwork.liquid,
+      outNetwork: OrderSwapNetwork.lightning,
+      isInAmountFixed: false,
+      requestedAmountSat: BigInt.one,
+      sourceWalletId: 'source',
+      destinationWalletId: 'hidden',
+      destination: 'unused',
+      fallback: 'unused',
+      createdAt: DateTime.utc(2026),
+      localStatus: OrderSwapLocalStatus.creationUnknown,
+    );
+    final pending = [order];
+    when(() => orders.getPendingOrders(recoverInterruptedCreations: false))
+        .thenAnswer((_) async => Ok(pending));
+    expect(
+      await viewWalletDependencies([swaps], orders, null, {'source'}),
+      CustodyHold.held,
+    );
+    pending.clear();
+    expect(
+      await viewWalletDependencies([swaps], orders, null, {'source'}),
       CustodyHold.none,
     );
   });

@@ -283,6 +283,11 @@ class Bull {
             .value;
     var initialized = false;
     try {
+      final notificationPolicy = ViewNotificationPolicy(inventory.viewScope);
+      locator.registerSingleton(
+        ForegroundNotificationPolicyBridge(notificationPolicy),
+        dispose: (bridge) => bridge.close(),
+      );
       final protection = await inventory.isProtected();
       if (protection case Err(:final failure)) return Err(failure);
       final pinProtected = (protection as Ok<bool, SecretFailure>).value;
@@ -345,7 +350,7 @@ class Bull {
           readInSession: (read) => inventory.readInSession(read),
           // Labels follow the view the session authority granted, captured
           // per operation; no session means no labels, never a default view.
-          views: SessionLabelViews(sessionAuthority),
+          views: SessionLabelViews(inventory.viewScope),
         ),
         openElectrum: (readPreferences, tor) => Electrum.open(
           file: electrumFile,
@@ -384,6 +389,15 @@ class Bull {
               },
       );
       if (setup case Err()) return setup;
+      if (locator.isRegistered<PaymentNotificationStore>()) {
+        final withdrawal = inventory.viewScope.changes.listen((_) {
+          unawaited(locator<PaymentNotificationStore>().withdrawAll());
+        });
+        locator.registerSingleton<StreamSubscription<void>>(
+          withdrawal,
+          dispose: (subscription) => subscription.cancel(),
+        );
+      }
       if (!pinProtected) await locator<ForegroundWalletStartup>().start();
       // Custody inventory is already installed, independently of this profile.
       await _setupArkRegtestProfile();
@@ -495,8 +509,10 @@ Future<void> _setupArkRegtestProfile() async {
   await ArkForegroundHost.setup(
     locator,
     inventory: locator<SecretsInventory>(),
-    notificationPolicy: viewNotificationPolicy,
-    viewScope: arkViewScope,
+    notificationPolicy: ViewNotificationPolicy(
+      locator<SecretsInventory>().viewScope,
+    ),
+    viewScope: SecretsArkViewScope(locator<SecretsInventory>().viewScope),
     boardFunding: () => arkBoardFundingBinding(
       authority: locator<SqliteArkFundingReservations>(),
       runtime: locator<WalletNativeRuntime>(),

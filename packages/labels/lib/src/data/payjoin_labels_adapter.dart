@@ -3,7 +3,7 @@ import 'package:labels/src/domain/primitive/label_system.dart';
 import 'package:labels/src/public/new_label.dart';
 
 final class AppPayjoinLabelsAdapter implements PayjoinLabelsPort {
-  final Future<void> Function(NewLabel) _store;
+  final Future<void> Function(String walletId, NewLabel) _store;
 
   const AppPayjoinLabelsAdapter(this._store);
 
@@ -13,6 +13,7 @@ final class AppPayjoinLabelsAdapter implements PayjoinLabelsPort {
     required String transactionId,
   }) async {
     await _store(
+      walletId,
       NewLabel.tx(
         transactionId: transactionId,
         label: LabelSystem.payjoin.label,

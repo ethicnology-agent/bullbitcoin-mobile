@@ -38,7 +38,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_privacy/screen_privacy.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -112,12 +113,12 @@ void main() {
             TestVaultUsecase(
               vaults,
               wallets,
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             RestoreVaultUsecase(
               vaults,
               wallets,
-              const WholeInstallationViewScope(),
+              wholeInstallationViewForTesting(),
             ),
             metadata,
             monitoring,
@@ -132,7 +133,7 @@ void main() {
               CreateVaultUsecase(
                 vaults,
                 wallets,
-                const WholeInstallationViewScope(),
+                wholeInstallationViewForTesting(),
               ),
               SaveVaultUsecase(files, drive),
               metadata,
@@ -151,20 +152,20 @@ void main() {
                 pick: PickVaultUsecase(files),
                 list: ListDriveVaultsUsecase(
                   drive,
-                  const WholeInstallationViewScope(),
+                  wholeInstallationViewForTesting(),
                 ),
                 select: ReadDriveVaultUsecase(
                   drive,
-                  const WholeInstallationViewScope(),
+                  wholeInstallationViewForTesting(),
                 ),
                 delete: DeleteDriveVaultUsecase(
                   drive,
-                  const WholeInstallationViewScope(),
+                  wholeInstallationViewForTesting(),
                 ),
                 export: ExportDriveVaultUsecase(
                   files,
                   drive,
-                  const WholeInstallationViewScope(),
+                  wholeInstallationViewForTesting(),
                 ),
               ),
               session,

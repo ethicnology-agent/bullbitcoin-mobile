@@ -1,39 +1,149 @@
-/// Temporary view-scope adapters for the features scoped to wallet views.
-///
-/// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
-/// Until then the active view holds everything and every notification may
-/// surface, so behaviour is unchanged. Every composition root takes its
-/// adapter from this file and nowhere else.
-library;
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui';
 
 import 'package:bull_ark/ark_setup.dart' show ArkViewScope;
-import 'package:bull_ark/bull_ark.dart' show ArkFailure;
+import 'package:bull_ark/bull_ark.dart'
+    show ArkFailure, ArkFeatureStorageFailure;
 import 'package:notifications/notifications.dart';
 import 'package:notifications/setup.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart' show SecretFailure;
+import 'package:secrets/storage.dart';
 
-/// Lets every wallet and Ark notification surface.
-const NotificationPolicyPort viewNotificationPolicy = _AllowAllNotifications();
+final class ViewNotificationPolicy implements NotificationPolicyPort {
+  final ActiveViewScope _scope;
 
-final class _AllowAllNotifications implements NotificationPolicyPort {
-  const _AllowAllNotifications();
+  const ViewNotificationPolicy(this._scope);
 
   @override
   Future<Result<bool, NotificationsFailure>> mayNotify(
     NotificationOwner owner,
-  ) async => const Ok(true);
+  ) async {
+    final view = _scope.capture();
+    if (view != null) {
+      final membership = switch (owner) {
+        WalletNotificationOwner(:final walletId) => view.holdsWallet(walletId),
+        SeedNotificationOwner(:final parent) => view.holdsSeed(parent),
+      };
+      return (await membership).mapErr((_) => _unavailable);
+    }
+    final active = await _scope.mirageActive();
+    if (_scope.capture() != null) return const Ok(false);
+    return active.map((mirage) => !mirage).mapErr((_) => _unavailable);
+  }
 }
 
-/// Holds every seed: every Ark account is visible in the active view.
-const ArkViewScope arkViewScope = _HoldsEverySeed();
+const _unavailable = NotificationsPolicyUnavailableFailure();
+const _policyPortName = 'bull.foreground.notification_policy';
 
-final class _HoldsEverySeed implements ArkViewScope {
-  const _HoldsEverySeed();
+/// The foreground grant stays in its owning isolate. When that isolate dies,
+/// its port can no longer grant permission and the background defaults locked.
+final class ForegroundNotificationPolicyBridge {
+  final ReceivePort _port;
+
+  ForegroundNotificationPolicyBridge(NotificationPolicyPort policy)
+    : _port = ReceivePort() {
+    final registered = IsolateNameServer.registerPortWithName(
+      _port.sendPort,
+      _policyPortName,
+    );
+    if (!registered) {
+      _port.close();
+      throw StateError('Foreground notification policy already registered');
+    }
+    _port.listen((request) async {
+      if (request case [
+        final SendPort response,
+        final String kind,
+        final String id,
+      ]) {
+        final parent = kind == 'seed' ? Fingerprint.tryParse(id) : null;
+        final owner = switch (kind) {
+          'wallet' when id.isNotEmpty => WalletNotificationOwner(id),
+          'seed' when parent != null => SeedNotificationOwner(parent),
+          _ => null,
+        };
+        if (owner == null) {
+          response.send(null);
+          return;
+        }
+        final result = await policy.mayNotify(owner);
+        response.send(switch (result) {
+          Ok(:final value) => value,
+          Err() => null,
+        });
+      }
+    });
+  }
+
+  void close() {
+    IsolateNameServer.removePortNameMapping(_policyPortName);
+    _port.close();
+  }
+}
+
+final class BackgroundViewNotificationPolicy implements NotificationPolicyPort {
+  final Future<Result<bool, SecretFailure>> Function() _readMirageActive;
+
+  const BackgroundViewNotificationPolicy(this._readMirageActive);
 
   @override
-  Future<Result<Object, ArkFailure>> session() async => const Ok(0);
+  Future<Result<bool, NotificationsFailure>> mayNotify(
+    NotificationOwner owner,
+  ) async {
+    final foreground = IsolateNameServer.lookupPortByName(_policyPortName);
+    if (foreground == null) {
+      final active = await _readMirageActive();
+      if (IsolateNameServer.lookupPortByName(_policyPortName) != null) {
+        return const Ok(false);
+      }
+      return active.map((mirage) => !mirage).mapErr((_) => _unavailable);
+    }
+    final response = ReceivePort();
+    try {
+      foreground.send(switch (owner) {
+        WalletNotificationOwner(:final walletId) => [
+          response.sendPort,
+          'wallet',
+          walletId,
+        ],
+        SeedNotificationOwner(:final parent) => [
+          response.sendPort,
+          'seed',
+          parent.hex,
+        ],
+      });
+      return switch (await response.first.timeout(const Duration(seconds: 2))) {
+        final bool allowed => Ok(allowed),
+        _ => const Err(_unavailable),
+      };
+    } on TimeoutException {
+      return const Err(_unavailable);
+    } finally {
+      response.close();
+    }
+  }
+}
+
+final class SecretsArkViewScope implements ArkViewScope {
+  final ActiveViewScope _scope;
+
+  const SecretsArkViewScope(this._scope);
 
   @override
-  Future<Result<bool, ArkFailure>> holdsSeed(Fingerprint parent) async =>
-      const Ok(true);
+  Future<Result<Object, ArkFailure>> session() async {
+    final view = _scope.capture();
+    return view == null
+        ? const Err(ArkFeatureStorageFailure())
+        : Ok(view.token);
+  }
+
+  @override
+  Future<Result<bool, ArkFailure>> holdsSeed(Fingerprint parent) async {
+    final view = _scope.capture();
+    if (view == null) return const Err(ArkFeatureStorageFailure());
+    return (await view.holdsSeed(parent))
+        .mapErr((_) => const ArkFeatureStorageFailure());
+  }
 }

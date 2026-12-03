@@ -13,6 +13,9 @@ final class AppPayjoinTransactionAdapter implements PayjoinTransactionPort {
   static const _reconcileAttempts = 3;
 
   final WalletInventory _wallets;
+  final Future<Result<WalletRegistration, SecretFailure>> Function(String)?
+  _readWallet;
+  final Future<bool?> Function(WalletKey, String)? _readRecoveryTransaction;
   final Future<Result<void, SyncFailure>> Function(WalletKey) _synchronize;
   final Future<Result<SyncCompletion, SyncFailure>> Function(
     WalletKey,
@@ -32,6 +35,8 @@ final class AppPayjoinTransactionAdapter implements PayjoinTransactionPort {
     required this._synchronizeTargeted,
     required this._finished,
     required this._protectSpend,
+    this._readWallet,
+    this._readRecoveryTransaction,
     this.reconcileDelay = const Duration(seconds: 5),
   });
 
@@ -45,10 +50,11 @@ final class AppPayjoinTransactionAdapter implements PayjoinTransactionPort {
   Stream<void> watchWallet(String walletId) => _finished
       .where((key) => key.id == walletId && key.network is BitcoinNetwork)
       .asyncMap(
-        (key) async => switch (await _wallets.readWallet(key.id)) {
-          Ok(:final value) => value.network == key.network,
-          Err() => false,
-        },
+        (key) async =>
+            switch (await (_readWallet ?? _wallets.readWallet)(key.id)) {
+              Ok(:final value) => value.network == key.network,
+              Err() => false,
+            },
       )
       .where((admitted) => admitted)
       .map((_) {});
@@ -182,6 +188,10 @@ final class AppPayjoinTransactionAdapter implements PayjoinTransactionPort {
   }
 
   Future<bool?> _readTransaction(String walletId, String transactionId) async {
+    final recovery = _readRecoveryTransaction;
+    if (recovery != null) {
+      return recovery(await _readKey(walletId), transactionId);
+    }
     return switch (await _transactions.getWalletTransaction(
       transactionId,
       walletId: walletId,
@@ -205,7 +215,7 @@ final class AppPayjoinTransactionAdapter implements PayjoinTransactionPort {
   }
 
   Future<WalletKey> _readKey(String id) async =>
-      switch (await _wallets.readWallet(id)) {
+      switch (await (_readWallet ?? _wallets.readWallet)(id)) {
         Ok(:final value) => WalletKey(id: value.id, network: value.network),
         Err(:final failure) => throw Exception(
           'Payjoin wallet unavailable: ${failure.runtimeType}',
