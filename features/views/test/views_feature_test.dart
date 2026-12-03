@@ -533,15 +533,13 @@ void main() {
       await tester.tap(find.text('All wallets'));
       await tester.pumpAndSettle();
       expect(
-        find.text(
-          'Public wallet data only. Its notifications can appear on the lock '
-          'screen.',
-        ),
+        find.text('Public wallet data only. Seeds are never read.'),
         findsOneWidget,
       );
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       expect(port.calls.last, 'background:false');
+      expect(find.textContaining('notification'), findsNothing);
     });
 
     testWidgets('a refusal shown in a detail is gone when the detail opens '

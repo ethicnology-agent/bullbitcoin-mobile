@@ -372,9 +372,9 @@
   "@viewsDetailPinProtected": {
     "description": "PIN section of a protected view"
   },
-  "viewsBackgroundWarning": "Public wallet data only. Its notifications can appear on the lock screen.",
+  "viewsBackgroundWarning": "Public wallet data only. Seeds are never read.",
   "@viewsBackgroundWarning": {
-    "description": "Warning under the background sync switch"
+    "description": "Warning under the background sync switch; promises nothing about notifications, which other settings decide"
   },
   "viewsWallets": "Wallets",
   "@viewsWallets": {
