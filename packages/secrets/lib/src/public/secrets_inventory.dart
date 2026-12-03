@@ -503,6 +503,13 @@ final class SecretsInventory implements WalletInventory {
         : listDescriptorsFor(token);
   }
 
+  /// Descriptors for installation-owned recovery of already committed funds.
+  /// This uses the admitted inventory and works independently of a live grant
+  /// and of the opt-in for periodic background synchronization.
+  @useResult
+  Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>>
+  listRecoveryDescriptors() => _wallets.descriptors(installationWide: true);
+
   /// Read-only access to this inventory's foreground grant.
   ForegroundSession get foregroundSession => _authority.foreground;
 

@@ -74,6 +74,19 @@ final class ForegroundStores {
   WalletRevisionReaderPort get revisions => _revisions;
   WalletWriterRepository get writer => _writer;
 
+  /// Uses the same writer admission and revision store for a recovery command.
+  @internal
+  WalletWriterRepository recoveryWriter(
+    WalletCatalogPort catalog,
+    ReservedAddressPort reserved,
+  ) => NativeWalletWriterRepository(
+    documentsDirectory: documentsDirectory,
+    revisions: _store,
+    reader: _revisions,
+    catalog: catalog,
+    reservedAddresses: reserved,
+  );
+
   @internal
   Future<Result<ReadLease, SyncFailure>> acquireExistingRead(WalletKey key) =>
       _writer.acquire(key, existingOnly: true);

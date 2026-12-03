@@ -761,7 +761,6 @@ class AppLocator {
             watchOrders: startOrderSwapWatcher,
             watchAutoswap: startAutoswapWatcher,
           );
-          SwapEngineSetup.followEnvironment(locator);
         },
         payjoin: startPayjoinRecovery
             ? () => locator<PayjoinLifecycle>()
@@ -781,11 +780,7 @@ class AppLocator {
             suspend: () => Future<void>.value(),
             resume: () => unawaited(completeCustodyDeletions()),
           ),
-          SessionEngine(
-            name: 'swaps',
-            suspend: () => locator<Swaps>().suspend(),
-            resume: () => locator<Swaps>().resume(),
-          ),
+          // Boltz settlement keeps running independently of foreground grants.
           SessionEngine(
             name: 'swap-watchers',
             suspend: () => locator<SwapFeature>().suspend(),

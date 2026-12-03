@@ -84,6 +84,7 @@ void main() {
       defaultBitcoinFingerprint: (_) async =>
           throw StateError('open must not derive a key'),
       newAddressFor: (_) async => throw StateError('no address expected'),
+      recoveryAddressFor: (_) async => throw StateError('no address expected'),
       walletTx: (_, {required walletId}) async => null,
       walletTxs: (_, {bool sync = false}) async => const [],
     );

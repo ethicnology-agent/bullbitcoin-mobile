@@ -73,7 +73,9 @@ class RescueSwapUsecase {
       case Err(:final failure):
         return Err(failure);
     }
-    if (now.viewId != captured.viewId) return const Ok(false);
+    if (!captured.isCurrent || now.viewId != captured.viewId) {
+      return const Ok(false);
+    }
     for (final walletId in walletIds) {
       switch (await now.holds(walletId)) {
         case Ok(value: true):

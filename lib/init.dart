@@ -15,6 +15,7 @@ import 'package:bb_mobile/storage_owner_manifest.dart';
 import 'package:bull_payjoin/migration.dart';
 import 'package:bull_recoverbull/migration.dart';
 import 'package:swaps/migration.dart';
+import 'package:swap_feature/setup.dart' show SwapEngineSetup;
 import 'package:legacy_storage/coordination.dart';
 import 'package:secrets/migration.dart' show SecretsImport;
 import 'package:secrets/secrets.dart';
@@ -430,6 +431,7 @@ class Bull {
         // Statistics are optional and must not block wallet startup.
       }
       await Report.recordMigration();
+      SwapEngineSetup.startSettlement(locator);
       initialized = true;
       return const Ok(null);
     } finally {

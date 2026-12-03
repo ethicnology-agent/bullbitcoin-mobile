@@ -15,6 +15,9 @@ abstract interface class SwapsView {
   /// Opaque and stable identifier of the view.
   String get id;
 
+  /// Whether this exact opening is still current.
+  bool get isCurrent;
+
   /// Whether the view holds [walletId]. `false` hides the wallet's data as
   /// absent; an [Err] is a storage failure, never an answer.
   Future<Result<bool, SwapsFailure>> holdsWallet(String walletId);

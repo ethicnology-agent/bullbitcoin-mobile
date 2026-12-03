@@ -15,6 +15,7 @@ import '../../../sync.dart' as sync show Wallet;
 import '../../../write.dart';
 import '../freeze_authority.dart';
 import '../input_reservations.dart';
+import '../read/native_frame_source.dart';
 import '../../public/sync.dart' show SyncForegroundStores;
 import 'foreground_lifetime.dart';
 
@@ -204,6 +205,49 @@ final class WalletNativeRuntime
     WalletKey key, {
     bool advance = false,
   }) => _result(() => _receive(key, advance: advance));
+
+  /// Issues a destination for already committed funds using the recovery
+  /// catalog and the same native writer and address reservation rules.
+  @useResult
+  Future<Result<String, SyncFailure>> issueRecoveryAddress(
+    WalletKey key,
+    WalletCatalogPort catalog,
+  ) => _result(() async {
+    final services = await _services;
+    final state = await _state(services, key);
+    final issued = _value(
+      await services.stores
+          .recoveryWriter(catalog, _reserved)
+          .receive(
+            key,
+            expectedGeneration: state?.stamp.generation ?? 0,
+            advance: true,
+          ),
+    );
+    return issued.address;
+  });
+
+  /// Reads installed wallet history for settlement without the foreground
+  /// projections, optionally refreshing through the existing sync engine.
+  @useResult
+  Future<Result<ChainTransactionList, SyncFailure>> recoveryHistory(
+    WalletKey key,
+    WalletCatalogPort catalog, {
+    bool sync = false,
+  }) => _result(() async {
+    final descriptor = _value(await catalog.find(key));
+    final stores = (await _services).stores;
+    if (sync) {
+      _value(await _sync.execute(descriptor, allowInitialScan: false));
+    }
+    final source = NativeFrameSource(stores.reader, catalog);
+    final loaded = _value(await source.load(key, null));
+    if (sync && (!loaded.admitted || loaded.frame.stale)) {
+      throw const WalletSnapshotException(SyncBusyFailure());
+    }
+    return loaded.frame.data.transactions;
+  });
+
   @override
   Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key) =>
       _result(() => _issuedReceiveIndex(key));

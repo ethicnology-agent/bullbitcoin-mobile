@@ -27,8 +27,13 @@ final class SwapViewFilter {
 
   String get viewId => _view.id;
 
+  bool get isCurrent => _view.isCurrent;
+
   @useResult
   Future<Result<bool, SwapsFailure>> holds(String walletId) async {
+    if (!isCurrent) {
+      return const Err(SwapsStorageFailure('Wallet view changed'));
+    }
     if (walletId.isEmpty) return const Ok(false);
     if (_held[walletId] case final known?) return Ok(known);
     final answer = await _view.holdsWallet(walletId);
@@ -62,7 +67,9 @@ final class SwapViewFilter {
           return Err(failure);
       }
     }
-    return Ok(shown);
+    return isCurrent
+        ? Ok(shown)
+        : const Err(SwapsStorageFailure('Wallet view changed'));
   }
 }
 

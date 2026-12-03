@@ -1,25 +1,33 @@
+import 'dart:async';
+
 import 'package:address_view/address_view.dart';
-import 'package:transactions/transactions.dart';
 import 'package:electrum/setup.dart';
 import 'package:fees/fees.dart';
 import 'package:get_it/get_it.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show SecretsInventory, SessionToken;
 import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/swaps.dart';
-import 'package:sync/sync.dart' show WalletConnectionPort;
+import 'package:sync/inventory.dart';
+import 'package:sync/sync.dart';
+import 'package:sync/write.dart' show WalletNativeRuntime;
 
 /// Opens the Boltz engine over the authorized inventory and registers the
 /// engine capabilities still resolved through the service locator.
 class SwapEngineSetup {
   static Future<Result<void, SwapsFailure>> open(
     GetIt locator, {
-    required WalletInventory inventory,
+    required SecretsInventory inventory,
   }) async {
+    final recovery = _SwapRecoveryWallets(
+      SecretsWalletCatalog.recovery(inventory),
+      () => locator<WalletNativeRuntime>(),
+    );
     final opened = await Swaps.open(
       database: locator<BoltzSwapsDatabase>(),
-      views: const _AllWalletsView(),
+      views: _ForegroundSwapsViewScope(inventory),
       secrets: locator<Secrets>(),
       preferences: locator<settings.Preferences>(),
       electrum: locator<ElectrumServersPort>(),
@@ -50,31 +58,9 @@ class SwapEngineSetup {
           SwapsUnexpectedFailure('Receive address unavailable'),
         ),
       },
-      walletTx: (txid, {required walletId}) async {
-        final result = await locator<Transactions>().getWalletTransaction(
-          txid,
-          walletId: walletId,
-        );
-        return switch (result) {
-          Ok(value: final tx?) => _swapTransaction(tx),
-          Ok(value: null) => null,
-          Err(:final failure) => throw SwapsException(
-            'wallet transaction read failed: ${failure.runtimeType}',
-          ),
-        };
-      },
-      walletTxs: (walletId, {bool sync = false}) async {
-        final result = await locator<Transactions>().getWalletTransactions(
-          walletId: walletId,
-          sync: sync,
-        );
-        return switch (result) {
-          Ok(:final value) => value.map(_swapTransaction).toList(),
-          Err(:final failure) => throw SwapsException(
-            'wallet transactions read failed: ${failure.runtimeType}',
-          ),
-        };
-      },
+      recoveryAddressFor: recovery.newAddress,
+      walletTx: recovery.transaction,
+      walletTxs: recovery.history,
     );
     switch (opened) {
       case Err(:final failure):
@@ -114,14 +100,11 @@ class SwapEngineSetup {
     return wallets;
   }
 
-  static void followEnvironment(GetIt locator) =>
-      locator<Swaps>().followEnvironment();
-
-  static SwapWalletTx _swapTransaction(WalletTransaction tx) => SwapWalletTx(
-    txId: tx.txId,
-    isIncoming: tx.isIncoming,
-    spendsTxIds: [for (final input in tx.inputs) input.previousTxId],
-  );
+  /// The installation owns settlement, even before a foreground unlock.
+  static void startSettlement(GetIt locator) {
+    final engine = locator<Swaps>()..followEnvironment();
+    unawaited(engine.watcher.start());
+  }
 
   static void _registerUsecases(GetIt locator) {
     locator.registerFactory<GetSwapUsecase>(
@@ -200,19 +183,120 @@ class SwapEngineSetup {
   }
 }
 
-// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
-/// Until then the open view holds every wallet, under the legacy view id, so
-/// swap behaviour is unchanged.
-final class _AllWalletsView implements SwapsViewScope, SwapsView {
-  const _AllWalletsView();
+final class _ForegroundSwapsViewScope implements SwapsViewScope {
+  final SecretsInventory _inventory;
+
+  const _ForegroundSwapsViewScope(this._inventory);
 
   @override
-  String get id => 'all';
+  Future<Result<SwapsView, SwapsFailure>> current() async {
+    final token = _inventory.foregroundSession.capture();
+    return token == null
+        ? const Err(SwapsStorageFailure('No open wallet view'))
+        : Ok(_ForegroundSwapsView(_inventory, token));
+  }
+}
+
+final class _ForegroundSwapsView implements SwapsView {
+  final SecretsInventory _inventory;
+  final SessionToken _token;
+
+  const _ForegroundSwapsView(this._inventory, this._token);
 
   @override
-  Future<Result<SwapsView, SwapsFailure>> current() async => Ok(this);
+  String get id => _token.activeView;
 
   @override
-  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async =>
-      const Ok(true);
+  bool get isCurrent => _inventory.foregroundSession.isCurrent(_token);
+
+  @override
+  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async {
+    if (!isCurrent) {
+      return const Err(SwapsStorageFailure('Wallet view changed'));
+    }
+    final wallet = await _inventory.readWallet(walletId);
+    if (!isCurrent) {
+      return const Err(SwapsStorageFailure('Wallet view changed'));
+    }
+    return switch (wallet) {
+      Ok() => const Ok(true),
+      Err(
+        failure: WalletRegistrationNotFoundFailure() ||
+            UnreadableWalletFailure(),
+      ) =>
+        const Ok(false),
+      Err() => const Err(SwapsStorageFailure('Wallet inventory unavailable')),
+    };
+  }
+}
+
+/// The engine settles a stored swap against its exact wallet identities.
+final class _SwapRecoveryWallets {
+  final WalletCatalogPort _catalog;
+  final WalletNativeRuntime Function() _runtime;
+
+  const _SwapRecoveryWallets(this._catalog, this._runtime);
+
+  Future<WalletKey?> _key(String walletId) async =>
+      switch (await _catalog.list()) {
+        Ok(:final value) =>
+          value
+              .where((descriptor) => descriptor.key.id == walletId)
+              .firstOrNull
+              ?.key,
+        Err(:final failure) => throw SwapsException(
+          'Recovery catalog unavailable: ${failure.logCode}',
+        ),
+      };
+
+  Future<Result<String, SwapsFailure>> newAddress(String walletId) async {
+    final key = await _key(walletId);
+    if (key == null) {
+      return const Err(SwapsUnexpectedFailure('Recovery wallet unavailable'));
+    }
+    return switch (await _runtime().issueRecoveryAddress(key, _catalog)) {
+      Ok(:final value) => Ok(value),
+      Err(failure: SyncBusyFailure()) => const Err(SwapsBusyFailure()),
+      Err() => const Err(
+        SwapsUnexpectedFailure('Recovery address unavailable'),
+      ),
+    };
+  }
+
+  Future<SwapWalletTx?> transaction(
+    String txid, {
+    required String walletId,
+  }) async =>
+      (await history(walletId)).where((tx) => tx.txId == txid).firstOrNull;
+
+  Future<List<SwapWalletTx>> history(
+    String walletId, {
+    bool sync = false,
+  }) async {
+    final key = await _key(walletId);
+    if (key == null) return const [];
+    return switch (await _runtime().recoveryHistory(
+      key,
+      _catalog,
+      sync: sync,
+    )) {
+      Ok(:final value) => value.map(_swapTransaction).toList(),
+      Err(:final failure) => throw SwapsException(
+        'Recovery history unavailable: ${failure.logCode}',
+      ),
+    };
+  }
+
+  static SwapWalletTx _swapTransaction(ChainTransaction tx) => switch (tx) {
+    BitcoinTransaction() => SwapWalletTx(
+      txId: tx.txid,
+      isIncoming: tx.receivedSat > tx.sentSat,
+      spendsTxIds: [for (final input in tx.inputs) input.previousOutput.txId],
+    ),
+    LiquidTransaction() => SwapWalletTx(
+      txId: tx.txid,
+      isIncoming: tx.kind == 'incoming',
+      spendsTxIds: [for (final input in tx.inputs) input.outpoint.txId],
+    ),
+  };
 }

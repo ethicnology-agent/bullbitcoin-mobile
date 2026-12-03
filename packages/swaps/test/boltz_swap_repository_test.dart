@@ -132,12 +132,14 @@ void main() {
     bool customElectrum = false,
     List<SwapWalletInfo> wallets = const [],
     NewAddressFor? newAddressFor,
+    NewAddressFor? recoveryAddressFor,
   }) => BoltzSwapRepository(
     boltz: boltz,
     environment: NetworkEnv.mainnet,
     electrum: _PassthroughElectrum(custom: customElectrum),
     lockupChain: lockupChain,
     newAddressFor: newAddressFor ?? (walletId) async => Ok('addr-of-$walletId'),
+    recoveryAddressFor: recoveryAddressFor,
     walletTx: (txid, {required walletId}) async => walletTxs[txid],
     walletTxs: (walletId, {bool sync = false}) async =>
         sync && refreshedHistoryUnavailable ? null : walletTxs.values.toList(),
@@ -658,6 +660,50 @@ void main() {
               ),
             ).captured.single
             as int;
+
+    test('claims into a stored wallet hidden from the active view', () async {
+      const activeViewWallets = {'decoy-btc'};
+      when(
+        () => boltz.getChainClaimTxSize(
+          swapId: any(named: 'swapId'),
+          claimAddress: 'hidden-wallet-address',
+          isCooperative: any(named: 'isCooperative'),
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 200);
+      stubClaimBroadcast();
+
+      final repository = repo(
+        newAddressFor: (id) async => activeViewWallets.contains(id)
+            ? const Ok('decoy-address')
+            : const Err(SwapsUnexpectedFailure('wallet is hidden')),
+        recoveryAddressFor: (id) async => id == 'w-btc'
+            ? const Ok('hidden-wallet-address')
+            : const Err(SwapsUnexpectedFailure('wallet not found')),
+      );
+
+      final result = await repository.claim(chainSwap(status: 'claimable'));
+
+      expect(
+        result,
+        isA<Ok<String, SwapsFailure>>().having(
+          (result) => result.value,
+          'txid',
+          'claim-txid',
+        ),
+      );
+      verify(
+        () => boltz.claimLbtcToBtcChainSwap(
+          swapId: any(named: 'swapId'),
+          claimBitcoinAddress: 'hidden-wallet-address',
+          absoluteFees: any(named: 'absoluteFees'),
+          tryCooperate: any(named: 'tryCooperate'),
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).called(1);
+    });
 
     test('pays the live fee over the stored creation-time quote', () async {
       when(

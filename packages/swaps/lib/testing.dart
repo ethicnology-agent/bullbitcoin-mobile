@@ -83,6 +83,9 @@ final class FakeSwapsViewScope implements SwapsViewScope {
 final class _FakeSwapsView implements SwapsView {
   final FakeSwapsViewScope _scope;
   @override
+  bool get isCurrent => _scope.id == id && _scope.failure == null;
+
+  @override
   final String id;
 
   _FakeSwapsView(this._scope, this.id);

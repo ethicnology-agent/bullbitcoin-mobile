@@ -123,6 +123,28 @@ void main() {
     });
 
     test(
+      'recovery can resolve either view while the account is locked',
+      () async {
+        final recovery = SecretsWalletCatalog.recovery(inventory);
+        final bKey = WalletKey(
+          id: privateB.id,
+          network: BitcoinNetwork.testnet,
+        );
+        final views = present(inventory.openedViews);
+        ok(await views.activate(const ViewId('b')));
+
+        expect(await catalog.find(watchAKey), isA<Err>());
+        expect(ok(await recovery.find(watchAKey)).key, watchAKey);
+        expect(ok(await recovery.find(bKey)).key, bKey);
+
+        expect(await inventory.lock(), isTrue);
+        expectClosed(await catalog.list());
+        expect(ok(await recovery.find(watchAKey)).key, watchAKey);
+        expect(ok(await recovery.find(bKey)).key, bKey);
+      },
+    );
+
+    test(
       'foreground view selection and lock do not change background grants',
       () async {
         final background = ok(

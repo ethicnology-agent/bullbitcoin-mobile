@@ -270,6 +270,24 @@ void main() {
       final wallet = await loaded(row);
       expect(wallet.balances.now.data?.totalSat, BigInt.zero);
 
+      // Switch the foreground catalog to a view that no longer has this
+      // wallet. Recovery uses the same native writer and durable index.
+      final recovery = _Catalog({row.key.id: row});
+      rows.remove(row.key.id);
+      expect(await runtime.loadWallet(row.key), isA<Err>());
+      final recovered = _value(
+        await runtime.issueRecoveryAddress(row.key, recovery),
+      );
+      expect(recovered, isNot(address.address));
+      expect(
+        _value(await runtime.issuedReceiveIndex(row.key)),
+        address.index + 1,
+      );
+      expect(_value(await runtime.recoveryHistory(row.key, recovery)), isEmpty);
+      rows[row.key.id] = row;
+      address = _value(await runtime.receive(row.key));
+      expect(address.address, recovered);
+
       // A failed global enumeration does not hide a known wallet whose own
       // catalog entry and native stores remain available.
       catalog.failList = true;

@@ -71,6 +71,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   final NetworkEnv _environment;
   final ElectrumRunner _electrum;
   final NewAddressFor _newAddressFor;
+  final NewAddressFor _recoveryAddressFor;
   final WalletTxLookup _walletTx;
   final WalletTxsLookup _walletTxs;
   final FastestFee _fastestFee;
@@ -97,14 +98,16 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required this._boltz,
     required this._environment,
     required this._electrum,
-    required this._newAddressFor,
+    required NewAddressFor newAddressFor,
+    NewAddressFor? recoveryAddressFor,
     required this._walletTx,
     required this._walletTxs,
     required this._fastestFee,
     required this._wallets,
     required this._swapMasterKeySource,
     required this._lockupChain,
-  }) {
+  }) : _newAddressFor = newAddressFor,
+       _recoveryAddressFor = recoveryAddressFor ?? newAddressFor {
     if (_boltz.environment != _environment) {
       throw ArgumentError('Swap engine and storage network differ');
     }
@@ -147,6 +150,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ElectrumRunner electrum,
     required LockupChain lockupChain,
     required NewAddressFor newAddressFor,
+    NewAddressFor? recoveryAddressFor,
     required WalletTxLookup walletTx,
     required WalletTxsLookup walletTxs,
     required FastestFee fastestFee,
@@ -166,6 +170,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     electrum: electrum,
     lockupChain: lockupChain,
     newAddressFor: newAddressFor,
+    recoveryAddressFor: recoveryAddressFor,
     walletTx: walletTx,
     walletTxs: walletTxs,
     fastestFee: fastestFee,
@@ -2646,7 +2651,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (knownAddress != null) {
       refundAddress = knownAddress;
     } else {
-      switch (await _newAddressFor(sendWalletId)) {
+      switch (await _recoveryAddressFor(sendWalletId)) {
         case Ok(:final value):
           refundAddress = value;
           await updateSwapFields(swap.id, refundAddress: value);
@@ -2883,7 +2888,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       case LnSendSwap():
         throw SwapsException('submarine swaps have no claim address');
     }
-    final result = await _newAddressFor(walletId);
+    final result = await _recoveryAddressFor(walletId);
     if (result case Ok(:final value)) {
       await updateSwapFields(swap.id, receiveAddress: value);
     }
