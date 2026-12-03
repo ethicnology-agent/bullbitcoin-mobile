@@ -67,6 +67,23 @@ final class PaymentNotificationStore {
   static String _outboxPath(String documents) =>
       p.join(documents, paymentNotificationOutboxFilename);
 
+  /// Confirms withdrawal before the first wallet session renders when
+  /// Mirage is active or its state cannot be read.
+  Future<Result<void, NotificationsFailure>> withdrawAtStartup({
+    required Future<Result<bool, Failure>> Function() mirageActive,
+  }) async {
+    if (await mirageActive() case Ok(value: false)) return const Ok(null);
+
+    var result = await withdrawAll();
+    for (final delay in [250, 500]) {
+      if (result is Ok) return result;
+      await Future<void>.delayed(Duration(milliseconds: delay));
+      result = await withdrawAll();
+    }
+    if (result is Err) log.warning('Startup notification withdrawal failed');
+    return result;
+  }
+
   /// The hook to call once a lock, a Mirage activation or a view switch is
   /// visible to the policy: see [NotificationsFacade.withdrawAll].
   ///

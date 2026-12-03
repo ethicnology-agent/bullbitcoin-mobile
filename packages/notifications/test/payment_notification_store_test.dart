@@ -82,6 +82,87 @@ void main() {
     return (entered: entered.future, shown: shown.future, left: left.future);
   }
 
+  test('startup preserves notifications when Mirage is inactive', () async {
+    final platform = _Platform()..visible.add(7);
+    final store = PaymentNotificationStore(
+      () async => fail('Inactive Mirage must not open the outbox'),
+      () async => platform,
+      FakeNotificationPolicy(),
+    );
+
+    expect(
+      await store.withdrawAtStartup(mirageActive: () async => const Ok(false)),
+      isA<Ok>(),
+    );
+    expect(platform.visible, {7});
+    expect(platform.cancelledAll, 0);
+  });
+
+  test(
+    'startup withdraws after an unreadable Mirage state and retries',
+    () async {
+      await pending();
+      final platform = _Platform()..visible.add(7);
+      var reads = 0;
+      final store = PaymentNotificationStore(
+        () async {
+          if (++reads <= 2) throw const FileSystemException('unavailable');
+          return directory.path;
+        },
+        () async => platform,
+        FakeNotificationPolicy(),
+      );
+      addTearDown(store.close);
+
+      expect(
+        await store.withdrawAtStartup(
+          mirageActive: () async =>
+              const Err(NotificationsPolicyUnavailableFailure()),
+        ),
+        isA<Ok>(),
+      );
+      expect(reads, 4);
+      expect(platform.visible, isEmpty);
+      expect(await (await store.open()).deliverPending(), isA<Ok>());
+      expect(platform.shown, 0);
+    },
+  );
+
+  test(
+    'startup reports failure after three unsuccessful withdrawals',
+    () async {
+      final platform = _Platform();
+      var attempts = 0;
+      var available = false;
+      final store = PaymentNotificationStore(
+        () async {
+          if (available) return directory.path;
+          attempts++;
+          throw const FileSystemException('unavailable');
+        },
+        () async => platform,
+        FakeNotificationPolicy(),
+      );
+      try {
+        expect(
+          await store.withdrawAtStartup(
+            mirageActive: () async => const Ok(true),
+          ),
+          isA<Err<void, NotificationsFailure>>().having(
+            (result) => result.failure,
+            'failure',
+            isA<NotificationsStoreUnavailableFailure>(),
+          ),
+        );
+        expect(attempts, 3);
+      } finally {
+        available = true;
+        await store.withdrawAll();
+        await store.close();
+      }
+    },
+  );
+
   test('an unreadable outbox location still clears the screen', () async {
     final platform = _Platform()..visible.add(7);
     final store = PaymentNotificationStore(

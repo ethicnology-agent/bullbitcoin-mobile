@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:primitives/primitives.dart' show Err, Failure, Result;
 import 'package:secrets/storage.dart' show ForegroundSession, SessionToken;
 import 'package:startup/startup.dart'
     show SessionEngineRestartRequired, SessionRetirementErrorScreen;
@@ -10,7 +11,7 @@ import 'package:startup/startup.dart'
 /// while the old subtree is being disposed.
 final class SessionTransition extends StatefulWidget {
   final ForegroundSession session;
-  final Future<void> Function()? prepareInitialSession;
+  final Future<Result<void, Failure>> Function()? prepareInitialSession;
   final Future<void> Function() endSession;
   final void Function(bool locked) replace;
   final VoidCallback onUnlock;
@@ -33,7 +34,7 @@ final class SessionTransition extends StatefulWidget {
 final class _SessionTransitionState extends State<SessionTransition> {
   late SessionToken? _current;
   late final StreamSubscription<SessionToken?> _subscription;
-  Future<int>? _retirement;
+  Future<int?>? _retirement;
   var _sessionRevision = 0;
   var _initialSessionPrepared = false;
   var _replaceAfterRetirement = false;
@@ -44,7 +45,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
     _current = widget.session.capture();
     _subscription = widget.session.changes.listen(_changed);
     if (widget.prepareInitialSession != null) {
-      _retirement = Future<int>.microtask(_retire);
+      _retirement = Future<int?>.microtask(_retire);
     }
   }
 
@@ -62,13 +63,13 @@ final class _SessionTransitionState extends State<SessionTransition> {
 
   void _startRetirement() {
     setState(() {
-      _retirement = Future<int>.microtask(_retire);
+      _retirement = Future<int?>.microtask(_retire);
     });
   }
 
-  Future<int> _retire() async {
+  Future<int?> _retire() async {
     if (!_initialSessionPrepared) {
-      await widget.prepareInitialSession?.call();
+      if (await widget.prepareInitialSession?.call() case Err()) return null;
       _initialSessionPrepared = true;
     }
     if (!_replaceAfterRetirement || !mounted) return _sessionRevision;
@@ -89,14 +90,15 @@ final class _SessionTransitionState extends State<SessionTransition> {
   Widget build(BuildContext context) {
     final retirement = _retirement;
     if (retirement == null) return widget.builder(context);
-    return FutureBuilder<int>(
+    return FutureBuilder<int?>(
       future: retirement,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done ||
             !identical(_retirement, retirement)) {
           return const SizedBox.shrink();
         }
-        if (snapshot.hasError) {
+        final revision = snapshot.data;
+        if (revision == null) {
           return SessionRetirementErrorScreen(
             onRetry: snapshot.error is SessionEngineRestartRequired
                 ? null
@@ -107,7 +109,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !identical(_retirement, retirement)) return;
-          if (_sessionRevision != snapshot.data) {
+          if (_sessionRevision != revision) {
             _startRetirement();
             return;
           }

@@ -104,18 +104,6 @@ Future<void> retireSessionHooks({
   }
 }
 
-@visibleForTesting
-Future<void> confirmStartupNotificationWithdrawal({
-  required Future<Result<bool, Failure>> Function() mirageActive,
-  required Future<Result<void, Failure>> Function() withdrawAll,
-}) async {
-  if (await mirageActive() case Ok(value: false)) return;
-  await _confirmRetirement(
-    withdrawAll,
-    'Startup notification withdrawal failed',
-  );
-}
-
 Future<void> _confirmRetirement(
   Future<Result<void, Failure>> Function() operation,
   String failureMessage,
@@ -233,9 +221,8 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
   Widget build(BuildContext context) => SessionTransition(
     session: locator<SecretsInventory>().foregroundSession,
     prepareInitialSession: locator.isRegistered<PaymentNotificationStore>()
-        ? () => confirmStartupNotificationWithdrawal(
+        ? () => locator<PaymentNotificationStore>().withdrawAtStartup(
             mirageActive: locator<SecretsInventory>().viewScope.mirageActive,
-            withdrawAll: locator<PaymentNotificationStore>().withdrawAll,
           )
         : null,
     endSession: _retireSession,
