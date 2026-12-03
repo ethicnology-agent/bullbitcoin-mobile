@@ -1434,8 +1434,14 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
           lbtcElectrumUrl: lbtcElectrumUrl,
         );
         _logSkippedRestores(restoredSwaps.skipped);
+        // The scan returns both directions; the same id can name one of each.
+        // Only the object of the restored swap's own direction carries its
+        // recovery keys.
+        final direction = restored.fromAsset == 'BTC'
+            ? boltz.ChainSwapDirection.btcToLbtc
+            : boltz.ChainSwapDirection.lbtcToBtc;
         final obj = restoredSwaps.swaps.firstWhere(
-          (s) => s.id == id,
+          (s) => s.id == id && s.direction == direction,
           orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
         );
         storeBlob = () => _boltz.storage.storeChainSwap(

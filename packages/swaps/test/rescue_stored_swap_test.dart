@@ -208,6 +208,8 @@ void main() {
         when(() => swap.scriptAddress).thenReturn('lq1lockup');
         when(() => swap.outAmount).thenReturn(BigInt.from(100000));
         when(() => swap.refundIndex).thenReturn(BigInt.from(4));
+        when(() => swap.direction)
+            .thenReturn(native.ChainSwapDirection.lbtcToBtc);
         when(swap.toJson).thenAnswer((_) async => blob);
         return swap;
       }
@@ -322,6 +324,8 @@ void main() {
       when(() => swap.scriptAddress).thenReturn('bc1lockup');
       when(() => swap.outAmount).thenReturn(BigInt.from(100000));
       when(() => swap.refundIndex).thenReturn(BigInt.from(7));
+      when(() => swap.direction)
+          .thenReturn(native.ChainSwapDirection.btcToLbtc);
       when(swap.toJson).thenAnswer((_) async => blob);
       return swap;
     }
@@ -473,6 +477,8 @@ void main() {
       when(() => scanned.scriptAddress).thenReturn('lq1lockup');
       when(() => scanned.outAmount).thenReturn(BigInt.from(100000));
       when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
+      when(() => scanned.direction)
+          .thenReturn(native.ChainSwapDirection.lbtcToBtc);
       when(scanned.toJson).thenAnswer((_) async => 'claim-blob');
       when(
         () => boltz.restoreChainSwaps(
@@ -523,5 +529,61 @@ void main() {
       expect(result, isA<Err<Swap?, SwapsFailure>>());
       expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
     });
+  });
+
+  test('a rescue keeps the recovery keys of its own chain direction', () async {
+    native.ChainSwap scanned(native.ChainSwapDirection direction, String blob) {
+      final swap = _NativeChainSwap();
+      when(() => swap.id).thenReturn(_id);
+      when(() => swap.direction).thenReturn(direction);
+      when(() => swap.scriptAddress).thenReturn('lockup-$blob');
+      when(() => swap.outAmount).thenReturn(BigInt.from(100000));
+      when(() => swap.refundIndex).thenReturn(BigInt.from(9));
+      when(swap.toJson).thenAnswer((_) async => blob);
+      return swap;
+    }
+
+    // Unfavourable order: the other direction's object comes first.
+    when(
+      () => boltz.restoreChainSwaps(
+        swapMasterKey: any(named: 'swapMasterKey'),
+        btcElectrumUrl: any(named: 'btcElectrumUrl'),
+        lbtcElectrumUrl: any(named: 'lbtcElectrumUrl'),
+      ),
+    ).thenAnswer(
+      (_) async => native.RestoredChainSwaps(
+        swaps: [
+          scanned(native.ChainSwapDirection.lbtcToBtc, 'liquid-keys'),
+          scanned(native.ChainSwapDirection.btcToLbtc, 'bitcoin-keys'),
+        ],
+        skipped: const [],
+      ),
+    );
+    final bitcoinSide = RestoredSwap(
+      environment: NetworkEnv.mainnet,
+      id: _id,
+      kind: RestoredSwapKind.crossChain,
+      status: SwapStatus.failed,
+      recoverable: true,
+      amountSat: 100000,
+      createdAt: DateTime(2026, 12),
+      fromAsset: 'BTC',
+      toAsset: 'L-BTC',
+    );
+
+    final result = await repository.rescue(
+      bitcoinSide,
+      walletId: 'open-btc',
+      holds: _holdsAll,
+    );
+
+    expect(result, isA<Ok<Swap?, SwapsFailure>>());
+    final row =
+        (await rows.fetch(BitcoinNetwork.mainnet, _id)) as ChainSwapModel?;
+    expect(row?.paymentAddress, 'lockup-bitcoin-keys');
+    expect(
+      keychain.values.entries.where((e) => e.key.contains(_id)).single.value,
+      'bitcoin-keys',
+    );
   });
 }
