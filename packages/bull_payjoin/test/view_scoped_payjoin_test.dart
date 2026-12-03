@@ -782,6 +782,22 @@ void main() {
       });
     });
 
+    test(
+      'a switch during the caller\'s admission leaves the receiver',
+      () async {
+        final result = await scoped.receiver.cancel(
+          visibleReceiver.id,
+          admit: (_) async {
+            view.wallets.clear();
+            return true;
+          },
+        );
+
+        expect(result, isA<Ok>());
+        expect(installation.calls, ['cancel ${visibleReceiver.id} refused']);
+      },
+    );
+
     test('a switch while a cancel waits leaves the receiver', () async {
       // The view holds the wallet at the entry check, then switches away.
       final switching = _SwitchingView(heldChecks: 1);

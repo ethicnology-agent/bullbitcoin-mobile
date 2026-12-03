@@ -257,7 +257,8 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
 
 /// Admits settling a receiver only while the view still holds the wallets it
 /// held when the command began; the first refusal or unreadable membership
-/// refuses every later one.
+/// refuses every later one. The caller's own admission runs first, so the
+/// membership read is the last thing awaited before the engine's effect.
 final class _StillHeld {
   final PayjoinViewScope _view;
   final Set<String> _heldAtEntry;
@@ -268,16 +269,17 @@ final class _StillHeld {
   _StillHeld(this._view, this._heldAtEntry, this._caller);
 
   Future<bool> call(String walletId) async {
-    if (refused) return false;
-    if (_heldAtEntry.contains(walletId)) {
-      switch (await _view.holdsWallet(walletId)) {
-        case Ok(value: true):
-          final caller = _caller;
-          if (caller == null || await caller(walletId)) return true;
-        case Ok():
-          break;
-        case Err(failure: final error):
-          failure = error;
+    if (!refused && _heldAtEntry.contains(walletId)) {
+      final caller = _caller;
+      if (caller == null || await caller(walletId)) {
+        switch (await _view.holdsWallet(walletId)) {
+          case Ok(value: true):
+            return true;
+          case Ok():
+            break;
+          case Err(failure: final error):
+            failure = error;
+        }
       }
     }
     refused = true;
