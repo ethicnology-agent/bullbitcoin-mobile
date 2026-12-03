@@ -9,12 +9,15 @@ import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
 import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:drift/drift.dart' show TableUpdate;
 import 'package:drift/native.dart';
+import 'package:electrum/electrum.dart' show ElectrumServerNetwork;
 import 'package:electrum/setup.dart';
 import 'package:fees/fees.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
+import 'package:rust_bindings/boltz.dart' as boltz;
+import 'package:rust_bindings/testing.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,7 +27,7 @@ import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
 import 'package:swaps/src/switchable_swap_engine.dart'
     show SwitchableSwapEngine;
-import 'package:swaps/swaps.dart';
+import 'package:swaps/swaps.dart' hide ElectrumConnection;
 import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
 
@@ -37,6 +40,50 @@ class _Electrum extends Mock implements ElectrumServersPort {}
 class _Chain extends Mock implements WalletConnectionPort {}
 
 class _Fees extends Mock implements Fees {}
+
+class _StopAfterKeyBinding extends Fake implements ElectrumServersPort {
+  static const failure = SwapsNetworkFailure('test stops before Electrum');
+
+  @override
+  Future<T> runWithFallback<T>({
+    required ElectrumServerNetwork network,
+    required Future<T> Function(ElectrumConnection) operation,
+    bool Function(Object error)? isTransient,
+  }) async => throw failure;
+}
+
+class _RestoreApi extends Fake implements BullSdkApi {
+  final restoredWith = <String>[];
+
+  @override
+  Future<boltz.ReverseFeesAndLimits> boltzApiFeesFeesReverse({
+    required boltz.Fees that,
+  }) async {
+    final limits = boltz.SwapLimits(
+      minimal: BigInt.one,
+      maximal: BigInt.from(200000),
+    );
+    final fees = boltz.RevSwapFees(
+      percentage: 0,
+      minerFees: boltz.MinerFees(lockup: BigInt.zero, claim: BigInt.zero),
+    );
+    return boltz.ReverseFeesAndLimits(
+      btcLimits: limits,
+      lbtcLimits: limits,
+      btcFees: fees,
+      lbtcFees: fees,
+    );
+  }
+
+  @override
+  Future<List<boltz.RestoredSwapSummary>> boltzApiRestoreRestoreSwapSummaries({
+    required boltz.SwapMasterKey swapMasterKey,
+    required String boltzUrl,
+  }) async {
+    restoredWith.add(swapMasterKey.xpub);
+    return [];
+  }
+}
 
 final class _KnownLockupConnection implements WalletConnectionPort {
   @override
@@ -78,6 +125,7 @@ void main() {
     SwapsViewScope views, {
     List<SwapWalletInfo>? wallets,
     WalletConnectionPort? connections,
+    ElectrumServersPort? electrum,
     Future<void> Function(SwapStorage)? seedStorage,
   }) async {
     SharedPreferences.setMockInitialValues({});
@@ -110,7 +158,7 @@ void main() {
       views: views,
       preferences: prefs,
       secrets: secrets,
-      electrum: _Electrum(),
+      electrum: electrum ?? _Electrum(),
       connections: connections ?? _Chain(),
       fees: _Fees(),
       wallets: (_) async =>
@@ -450,6 +498,77 @@ void main() {
       ),
     );
   });
+
+  test(
+    'restore sends the open view key while the engine is bound to another',
+    () async {
+      final api = _RestoreApi();
+      BullSdk.initMock(api: api);
+      addTearDown(BullSdk.dispose);
+      final views = FakeSwapsViewScope(id: 'view-b', wallets: {'wallet-b'});
+      final (:swaps, database: _) = await open(
+        views,
+        electrum: _StopAfterKeyBinding(),
+        wallets: const [
+          SwapWalletInfo(
+            id: 'wallet-b',
+            isLiquid: false,
+            isDefault: true,
+            fingerprint: 'abcdef13',
+          ),
+          SwapWalletInfo(
+            id: 'wallet-a',
+            isLiquid: false,
+            isDefault: true,
+            fingerprint: 'abcdef12',
+          ),
+        ],
+        seedStorage: (storage) async {
+          for (final (fingerprint, xpub) in [
+            ('abcdef13', 'test-xpub-b'),
+            ('abcdef12', 'test-xpub-a'),
+          ]) {
+            await storage.storeSwapMasterKey(
+              SwapMasterKeyModel(
+                xprv: '',
+                xpub: xpub,
+                mnemonic: '',
+                network: 'mainnet',
+                fingerprint: xpub,
+              ),
+              walletFingerprint: fingerprint,
+            );
+          }
+        },
+      );
+
+      // Swap creation binds the engine to B before entering Electrum.
+      expect(
+        await swaps.boltz.createLightningToBitcoinSwap(
+          walletId: 'wallet-b',
+          amountSat: 100000,
+        ),
+        isA<Err<LnReceiveSwap, SwapsFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          same(_StopAfterKeyBinding.failure),
+        ),
+      );
+
+      views
+        ..id = 'view-a'
+        ..wallets = {'wallet-a'};
+      expect(
+        await swaps.restorableSwaps(),
+        isA<Ok<List<RestorableSwap>, SwapsFailure>>().having(
+          (result) => result.value,
+          'restorable swaps',
+          isEmpty,
+        ),
+      );
+      expect(api.restoredWith, ['test-xpub-a']);
+    },
+  );
 
   test(
     'metadata and deletion hide another wallet view’s stored rescue key',
