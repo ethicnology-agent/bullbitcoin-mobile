@@ -230,6 +230,7 @@ abstract interface class _PayjoinRuntimeContract {
   Future<Result<void, PayjoinFailure>> cancel(
     String id, {
     BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
   });
   Future<Result<void, PayjoinFailure>> disableAll();
   Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds);
@@ -258,6 +259,7 @@ abstract interface class _PayjoinRuntimeContract {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   });
   Future<Result<PayjoinPolicy, PayjoinFailure>> setMinimumAmount(Sats amount);
   Future<Result<PayjoinPolicy, PayjoinFailure>> setSessionLifetime(
@@ -597,9 +599,10 @@ final class _PayjoinRoles implements _PayjoinRuntimeContract {
   Future<Result<void, PayjoinFailure>> cancel(
     String sessionId, {
     BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
   }) async {
     try {
-      await _engine.cancelReceiver(sessionId, network: network);
+      await _engine.cancelReceiver(sessionId, network: network, admit: admit);
       return const Ok(null);
     } catch (_) {
       return const Err(PayjoinInvalidSessionTransitionFailure('Cancel failed'));
@@ -738,6 +741,7 @@ final class _PayjoinRoles implements _PayjoinRuntimeContract {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async {
     return _policyMutationLock.synchronized(() async {
       late final PayjoinPolicy saved;
@@ -756,6 +760,7 @@ final class _PayjoinRoles implements _PayjoinRuntimeContract {
           await _engine.settleReceiversNotPermittedBy(
             saved,
             walletIds: settleWalletIds,
+            admit: admitSettle,
           );
         } catch (_) {
           return const Err(
@@ -900,7 +905,8 @@ final class _ReceiverRole implements PayjoinReceiver {
   Future<Result<void, PayjoinFailure>> cancel(
     String id, {
     BitcoinNetwork? network,
-  }) => _runtime.cancel(id, network: network);
+    PayjoinSettleAdmission? admit,
+  }) => _runtime.cancel(id, network: network, admit: admit);
 
   @override
   Future<Result<void, PayjoinFailure>> disableAll() => _runtime.disableAll();
@@ -970,10 +976,12 @@ final class _PolicyRole implements PayjoinPolicyAccess {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) => _runtime.setActionEnabled(
     action,
     enabled: enabled,
     settleWalletIds: settleWalletIds,
+    admitSettle: admitSettle,
   );
 
   @override

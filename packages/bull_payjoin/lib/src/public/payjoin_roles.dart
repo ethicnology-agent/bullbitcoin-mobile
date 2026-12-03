@@ -40,10 +40,12 @@ abstract interface class PayjoinReceiver {
     StartPayjoinReceiver request,
   );
 
+  /// [admit] is asked just before the session is settled; `false` leaves it.
   @useResult
   Future<Result<void, PayjoinFailure>> cancel(
     String sessionId, {
     BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
   });
 
   @useResult
@@ -115,12 +117,14 @@ abstract interface class PayjoinPolicyAccess {
   Stream<Result<PayjoinPolicy, PayjoinFailure>> watch();
 
   /// Turning off receive or buy settles the receivers it no longer permits:
-  /// every one, or with [settleWalletIds] only those of these wallets.
+  /// every one, or with [settleWalletIds] only those of these wallets. A
+  /// refusal of [admitSettle], asked just before each one, ends the sweep.
   @useResult
   Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   });
 
   @useResult

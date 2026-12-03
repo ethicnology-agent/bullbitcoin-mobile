@@ -50,6 +50,7 @@ export 'src/domain/payjoin_requests.dart'
     show
         PreparedPayjoinOriginal,
         PayjoinOriginalAdmission,
+        PayjoinSettleAdmission,
         StartPayjoinSender,
         StartPayjoinReceiver,
         PayjoinSessionFilter;

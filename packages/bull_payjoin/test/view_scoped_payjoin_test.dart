@@ -46,6 +46,9 @@ PayjoinSenderSession _sender(String uri, String walletId) =>
 final class _Installation implements PayjoinSender, PayjoinSessions {
   final List<PayjoinSession> sessions;
   final calls = <String>[];
+
+  /// Runs after each settled receiver, to switch the view in between.
+  void Function()? afterSettle;
   final updates =
       StreamController<Result<PayjoinSession, PayjoinFailure>>.broadcast();
 
@@ -193,10 +196,28 @@ final class _Installation implements PayjoinSender, PayjoinSessions {
     BitcoinNetwork? network,
   }) async => _command('canBroadcast', id, network, (_) => true);
 
+  /// Like the engine, [admit] is asked just before the effect.
   Future<Result<void, PayjoinFailure>> cancel(
     String id, {
     BitcoinNetwork? network,
-  }) async => _command('cancel', id, network, (_) {});
+    PayjoinSettleAdmission? admit,
+  }) async {
+    final PayjoinSession? session;
+    try {
+      session = _find(id, network);
+    } on StateError {
+      calls.add('cancel $id ambiguous');
+      return const Err(PayjoinStorageFailure('Session lookup failed'));
+    }
+    if (session == null) return const Ok(null);
+    if (admit != null && !await admit(session.walletId)) {
+      calls.add('cancel $id refused');
+      return const Ok(null);
+    }
+    calls.add('cancel $id ${session.network.name}');
+    afterSettle?.call();
+    return const Ok(null);
+  }
 
   Future<Result<void, PayjoinFailure>> disableAll() async {
     calls.add('disableAll');
@@ -222,11 +243,24 @@ final class _ReceiverRole implements PayjoinReceiver {
   Future<Result<void, PayjoinFailure>> cancel(
     String id, {
     BitcoinNetwork? network,
-  }) => _installation.cancel(id, network: network);
+    PayjoinSettleAdmission? admit,
+  }) => _installation.cancel(id, network: network, admit: admit);
 
   @override
   Future<Result<void, PayjoinFailure>> disableAll() =>
       _installation.disableAll();
+}
+
+/// A view that holds every wallet for its first [heldChecks] membership
+/// checks, then none: a switch landing between two checks.
+final class _SwitchingView implements PayjoinViewScope {
+  int heldChecks;
+
+  _SwitchingView({required this.heldChecks});
+
+  @override
+  Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async =>
+      Ok(heldChecks-- > 0);
 }
 
 /// The policy over [_Installation]: records each switch and the wallets
@@ -249,11 +283,29 @@ final class _PolicyRole implements PayjoinPolicyAccess {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async {
     _installation.calls.add(
       'policy ${action.name} $enabled '
       '${settleWalletIds == null ? 'all' : (settleWalletIds.toList()..sort())}',
     );
+    // Like the engine's sweep: each receiver in turn, admitted just before
+    // it is settled, and a refusal ends the sweep.
+    if (!enabled) {
+      for (final receiver
+          in _installation.sessions.whereType<PayjoinReceiverSession>()) {
+        if (settleWalletIds != null &&
+            !settleWalletIds.contains(receiver.walletId)) {
+          continue;
+        }
+        if (admitSettle != null && !await admitSettle(receiver.walletId)) {
+          _installation.calls.add('settle ${receiver.id} refused');
+          break;
+        }
+        _installation.calls.add('settle ${receiver.id}');
+        _installation.afterSettle?.call();
+      }
+    }
     return Ok(PayjoinPolicy.defaults());
   }
 
@@ -676,9 +728,68 @@ void main() {
       expect(installation.calls.where((c) => c.startsWith('policy')), [
         'policy receive false [$_visibleWallet]',
       ]);
+      expect(installation.calls.where((c) => c.startsWith('settle')), [
+        'settle ${visibleReceiver.id}',
+      ]);
       expect(installation.calls.where((c) => c.startsWith('cancel')), isEmpty);
     });
 
+    group('a view switch between two receivers', () {
+      final second = _receiver('secondrecv000001', 'second-wallet');
+
+      setUp(() {
+        installation.sessions.add(second);
+        view.wallets.add('second-wallet');
+        // The user switches to another view once the first one is settled.
+        installation.afterSettle = () => view.wallets
+          ..clear()
+          ..add(_hiddenWallet);
+      });
+
+      test('stops disableAll before the next receiver', () async {
+        expect(await scoped.receiver.disableAll(), isA<Ok>());
+
+        expect(installation.calls.where((c) => c.startsWith('cancel')), [
+          'cancel ${visibleReceiver.id} testnet',
+          'cancel ${second.id} refused',
+        ]);
+      });
+
+      test('stops the policy sweep before the next receiver', () async {
+        expect(
+          await scoped.policy.setActionEnabled(
+            PayjoinAction.receive,
+            enabled: false,
+          ),
+          isA<Ok>(),
+        );
+
+        expect(installation.calls.where((c) => c.startsWith('settle')), [
+          'settle ${visibleReceiver.id}',
+          'settle ${second.id} refused',
+        ]);
+      });
+
+      test('an unreadable membership stops and fails the sweep', () async {
+        installation.afterSettle = () =>
+            view.failure = const PayjoinStorageFailure('membership');
+
+        expect(await scoped.receiver.disableAll(), isA<Err>());
+        expect(installation.calls.where((c) => c.startsWith('cancel')), [
+          'cancel ${visibleReceiver.id} testnet',
+          'cancel ${second.id} refused',
+        ]);
+      });
+    });
+
+    test('a switch while a cancel waits leaves the receiver', () async {
+      // The view holds the wallet at the entry check, then switches away.
+      final switching = _SwitchingView(heldChecks: 1);
+      final cancelling = installation.payjoin.scopedTo(switching);
+
+      expect(await cancelling.receiver.cancel(visibleReceiver.id), isA<Ok>());
+      expect(installation.calls, ['cancel ${visibleReceiver.id} refused']);
+    });
     test('a view without receivers settles none', () async {
       view.wallets.clear();
 

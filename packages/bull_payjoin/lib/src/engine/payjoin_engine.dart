@@ -1010,6 +1010,7 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   Future<void> cancelReceiver(
     String payjoinId, {
     primitives.BitcoinNetwork? network,
+    api.PayjoinSettleAdmission? admit,
   }) async {
     // An id names at most one session; refuse to guess when it names several.
     final receivers = [
@@ -1028,6 +1029,7 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
     return _withSessionLock(ref, () async {
       final fresh = await _fetchReceiver(ref);
       if (fresh == null || fresh.isCompleted || fresh.isAborted) return;
+      if (admit != null && !await admit(fresh.walletId)) return;
 
       // Same three outcomes as a global disable — drop an idle session,
       // decline and broadcast the sender's original when we already hold it,
@@ -1064,6 +1066,7 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
   Future<void> settleReceiversNotPermittedBy(
     PayjoinPolicy policy, {
     Set<String>? walletIds,
+    api.PayjoinSettleAdmission? admit,
   }) =>
       // Turning off receiving from users must leave a live buy order payout
       // alone, and the other way round.
@@ -1071,23 +1074,33 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
         (receiver) =>
             (walletIds == null || walletIds.contains(receiver.walletId)) &&
             !_isReceiverPermitted(policy, isTrade: receiver.isTrade),
+        admit: admit,
       );
 
   @override
   Future<void> settleAllReceivers() => _settleReceivers((_) => true);
 
+  /// A refusal of [admit], asked under each session's lock just before it is
+  /// settled, leaves that session and ends the sweep.
   Future<void> _settleReceivers(
-    bool Function(PayjoinReceiverModel receiver) shouldSettle,
-  ) async {
+    bool Function(PayjoinReceiverModel receiver) shouldSettle, {
+    api.PayjoinSettleAdmission? admit,
+  }) async {
     final receivers = await _localPayjoinDatasource.fetchReceivers();
     Object? firstError;
     StackTrace? firstStackTrace;
+    var refused = false;
     for (final receiver in receivers) {
+      if (refused) break;
       if (!shouldSettle(receiver)) continue;
       try {
         await _withSessionLock(_refOf(receiver), () async {
           final fresh = await _fetchReceiver(_refOf(receiver));
           if (fresh == null || fresh.isCompleted || fresh.isAborted) return;
+          if (admit != null && !await admit(fresh.walletId)) {
+            refused = true;
+            return;
+          }
           await _settleReceiverAfterDisable(fresh);
         });
       } catch (e, st) {

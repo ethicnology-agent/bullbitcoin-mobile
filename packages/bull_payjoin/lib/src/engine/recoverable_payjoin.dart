@@ -305,9 +305,10 @@ final class _RecoverablePayjoinReceiver implements PayjoinReceiver {
   Future<Result<void, PayjoinFailure>> cancel(
     String sessionId, {
     BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
   }) async {
     final payjoin = await _owner._admit();
-    return payjoin.receiver.cancel(sessionId, network: network);
+    return payjoin.receiver.cancel(sessionId, network: network, admit: admit);
   }
 
   @override
@@ -411,12 +412,14 @@ final class _RecoverablePayjoinPolicy implements PayjoinPolicyAccess {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async {
     final payjoin = await _owner._admit();
     return payjoin.policy.setActionEnabled(
       action,
       enabled: enabled,
       settleWalletIds: settleWalletIds,
+      admitSettle: admitSettle,
     );
   }
 

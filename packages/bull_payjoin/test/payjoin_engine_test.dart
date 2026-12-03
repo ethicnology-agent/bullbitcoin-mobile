@@ -1026,6 +1026,43 @@ void main() {
       );
     });
 
+    test('a refused admission ends the policy sweep', () async {
+      final first = receiver(id: 'first');
+      final second = receiver(id: 'second');
+      await local.storeReceiver(first);
+      await local.storeReceiver(second);
+      final disabled = await policy.setActionEnabled(
+        PayjoinAction.receive,
+        enabled: false,
+      );
+      var asked = 0;
+
+      // The view switches once the first receiver is settled.
+      await engine.settleReceiversNotPermittedBy(
+        disabled,
+        admit: (_) async => ++asked == 1,
+      );
+
+      final remaining = [
+        await local.fetchReceiver(network: first.network, id: first.id),
+        await local.fetchReceiver(network: second.network, id: second.id),
+      ];
+      expect(remaining.whereType<PayjoinReceiverModel>(), hasLength(1));
+      expect(asked, 2);
+    });
+
+    test('a refused admission leaves a cancelled receiver', () async {
+      final kept = receiver(id: 'kept');
+      await local.storeReceiver(kept);
+
+      await engine.cancelReceiver(kept.id, admit: (_) async => false);
+
+      expect(
+        await local.fetchReceiver(network: kept.network, id: kept.id),
+        isNotNull,
+      );
+    });
+
     test('startup resumes a buy receiver while receiving is off', () async {
       final trade = receiver(id: 'trade', isTrade: true);
       await local.storeReceiver(trade);

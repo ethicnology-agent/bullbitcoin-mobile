@@ -95,15 +95,20 @@ abstract class PayjoinRepository {
   /// left alone and watched: the sender owns the outcome from that point.
   ///
   /// Does nothing when the session is unknown or already terminal.
-  Future<void> cancelReceiver(String payjoinId, {BitcoinNetwork? network});
+  Future<void> cancelReceiver(
+    String payjoinId, {
+    BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
+  });
 
   /// Stops the receivers [policy] does not permit that have not committed a
   /// proposal yet: a buy order payout survives turning off receiving from
   /// users, and the other way round. With [walletIds], only the receivers of
-  /// those wallets are stopped.
+  /// those wallets are stopped; a refusal of [admit] ends the sweep.
   Future<void> settleReceiversNotPermittedBy(
     PayjoinPolicy policy, {
     Set<String>? walletIds,
+    PayjoinSettleAdmission? admit,
   });
 
   /// Stops every receiver that has not committed a proposal yet, whatever the

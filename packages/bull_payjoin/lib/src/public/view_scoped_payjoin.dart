@@ -196,27 +196,36 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
     return _receiver.start(request);
   }
 
-  /// Cancelling an absent session is a no-op; a hidden one is left running.
+  /// Cancelling an absent session is a no-op; a hidden one is left running,
+  /// including one hidden by a view switch while the cancel waits.
   @override
   Future<Result<void, PayjoinFailure>> cancel(
     String sessionId, {
     BitcoinNetwork? network,
-  }) async => switch (await _visibleById(
-    _sessions,
-    _view,
-    sessionId,
-    network: network,
-  )) {
-    Ok(value: null) => const Ok(null),
-    Ok(value: final session?) => await _receiver.cancel(
+    PayjoinSettleAdmission? admit,
+  }) async {
+    final PayjoinSession session;
+    switch (await _visibleById(_sessions, _view, sessionId, network: network)) {
+      case Ok(value: final found?):
+        session = found;
+      case Ok():
+        return const Ok(null);
+      case Err(:final failure):
+        return Err(failure);
+    }
+    final admission = _StillHeld(_view, {session.walletId}, admit);
+    final result = await _receiver.cancel(
       sessionId,
       network: session.network,
-    ),
-    Err(:final failure) => Err(failure),
-  };
+      admit: admission.call,
+    );
+    final failure = admission.failure;
+    return failure == null ? result : Err(failure);
+  }
 
-  /// Settles every receiver of the view's wallets, each on its own network,
-  /// and reports the first failure after trying them all.
+  /// Settles the receivers the view held when called, each on its own
+  /// network. A view switch stops it before the first receiver it no longer
+  /// holds; otherwise the first failure is reported after trying them all.
   @override
   Future<Result<void, PayjoinFailure>> disableAll() async {
     final List<PayjoinReceiverSession> receivers;
@@ -226,19 +235,59 @@ final class ViewScopedPayjoinReceiver implements PayjoinReceiver {
       case Err(:final failure):
         return Err(failure);
     }
+    final admission = _StillHeld(_view, {
+      for (final receiver in receivers) receiver.walletId,
+    }, null);
     PayjoinFailure? first;
     for (final receiver in receivers) {
-      if (await _receiver.cancel(receiver.id, network: receiver.network)
+      if (admission.refused) break;
+      if (await _receiver.cancel(
+            receiver.id,
+            network: receiver.network,
+            admit: admission.call,
+          )
           case Err(:final failure)) {
         first ??= failure;
       }
     }
+    first ??= admission.failure;
     return first == null ? const Ok(null) : Err(first);
   }
 }
 
+/// Admits settling a receiver only while the view still holds the wallets it
+/// held when the command began; the first refusal or unreadable membership
+/// refuses every later one.
+final class _StillHeld {
+  final PayjoinViewScope _view;
+  final Set<String> _heldAtEntry;
+  final PayjoinSettleAdmission? _caller;
+  bool refused = false;
+  PayjoinFailure? failure;
+
+  _StillHeld(this._view, this._heldAtEntry, this._caller);
+
+  Future<bool> call(String walletId) async {
+    if (refused) return false;
+    if (_heldAtEntry.contains(walletId)) {
+      switch (await _view.holdsWallet(walletId)) {
+        case Ok(value: true):
+          final caller = _caller;
+          if (caller == null || await caller(walletId)) return true;
+        case Ok():
+          break;
+        case Err(failure: final error):
+          failure = error;
+      }
+    }
+    refused = true;
+    return false;
+  }
+}
+
 /// The policy as the open view uses it. The switches stay installation-wide,
-/// but turning one off settles only the receivers of the view's wallets.
+/// but turning one off settles only the receivers of the view's wallets, and
+/// a view switch during the sweep stops it.
 final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
   final PayjoinPolicyAccess _policy;
   final PayjoinSessions _sessions;
@@ -258,6 +307,7 @@ final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async {
     final Set<String> held;
     switch (await _visibleReceivers(_sessions, _view)) {
@@ -271,11 +321,15 @@ final class ViewScopedPayjoinPolicy implements PayjoinPolicyAccess {
       case Err(:final failure):
         return Err(failure);
     }
-    return _policy.setActionEnabled(
+    final admission = _StillHeld(_view, held, admitSettle);
+    final result = await _policy.setActionEnabled(
       action,
       enabled: enabled,
       settleWalletIds: held,
+      admitSettle: admission.call,
     );
+    final failure = admission.failure;
+    return failure == null ? result : Err(failure);
   }
 
   @override

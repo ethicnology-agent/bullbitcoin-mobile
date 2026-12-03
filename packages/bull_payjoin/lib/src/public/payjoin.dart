@@ -84,6 +84,7 @@ final class _UnavailablePayjoinReceiver implements PayjoinReceiver {
   Future<Result<void, PayjoinFailure>> cancel(
     String sessionId, {
     BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
   }) async => Err(_failure);
 
   @override
@@ -155,6 +156,7 @@ final class _UnavailablePayjoinPolicy implements PayjoinPolicyAccess {
     PayjoinAction action, {
     required bool enabled,
     Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async => Err(_failure);
 
   @override
