@@ -27,6 +27,10 @@ final class FakeViewsPort implements ViewsPort {
   /// What [unbacked] answers, before it keeps only the asked seeds.
   List<Fingerprint> unbackedSeeds = const [];
 
+  /// Seeds that views this session did not open also hold. The port never
+  /// lets them change a visible outcome.
+  Set<Fingerprint> hiddenHolders = const {};
+
   /// While set, [delete] waits for it before answering.
   Completer<void>? holdDeletion;
 

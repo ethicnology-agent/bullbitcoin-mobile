@@ -32,7 +32,8 @@ The screens use `ViewsPort` (`lib/src/domain/views_port.dart`). `SecretsViewsPor
 | `create(protection: own)` | `ViewAdministration.create` with `ViewProtection.pin`. |
 | `create(protection: everyView / split)` | Unsupported: the first PIN on every view and the creation must commit in one transaction, with the backup check of every seed it protects. |
 | `setPin(id, pin)` | Unsupported: `SecretsInventory.setCredential` changes the PIN of the view in use together with the views sharing it, never of one opened view alone. |
-| `activate`, `rename`, `delete` | `OpenedViews.activate`, `ViewAdministration.rename` and `delete`, taken from the live session at each command. |
+| `activate`, `rename` | `OpenedViews.activate` and `ViewAdministration.rename`, taken from the live session at each command. |
+| `delete` | `ViewAdministration.delete`. The contract (`test/support/views_port_contract.dart`) requires the same visible outcome whether or not a view the session did not open holds the deleted view's seeds. Today the inventory refuses deleting a view that alone shows a seed only when no hidden view holds it; this relies on slice 2 making deletion uniform, with physical deletion deferred, and `SecretsViewsPort` joins the contract suite then. The screens add no workaround. |
 | `setBackground` | `SecretsInventory.setBackgroundEnabled`. |
 
 Inventory failures map in `viewsFailureOf`: every refused PIN proposal to `ViewsPinRefusedFailure`, a cooldown to `ViewsPinCooldownFailure`, a missing backup to `ViewsBackupRequiredFailure`, and any storage fault to the generic `ViewsUnexpectedFailure`, which stays visible: a failed read is never shown as an empty list.
