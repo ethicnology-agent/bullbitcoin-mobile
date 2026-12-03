@@ -70,6 +70,18 @@ void main() {
     amountSent: Sats.fromInt(2_499_500),
   );
   final signed = SpendFixtures.signedLiquid('signed-pset');
+  final createdSwap = Swap.chain(
+    id: 'swap-id',
+    keyIndex: 0,
+    type: SwapType.liquidToBitcoin,
+    status: SwapStatus.pending,
+    network: LiquidNetwork.testnet,
+    creationTime: DateTime.utc(2026),
+    sendWalletId: 'liquid-wallet',
+    paymentAddress: 'tlq1payin',
+    paymentAmount: 2_499_500,
+    receiveWalletId: 'bitcoin-wallet',
+  ) as ChainSwap;
 
   const settings = AutoSwap(
     enabled: true,
@@ -187,22 +199,7 @@ void main() {
           that: _toWallet('bitcoin-wallet'),
         ),
       ),
-    ).thenAnswer(
-      (_) async => Ok(
-        Swap.chain(
-          id: 'swap-id',
-          keyIndex: 0,
-          type: SwapType.liquidToBitcoin,
-          status: SwapStatus.pending,
-          network: LiquidNetwork.testnet,
-          creationTime: DateTime.utc(2026),
-          sendWalletId: 'liquid-wallet',
-          paymentAddress: 'tlq1payin',
-          paymentAmount: 2_499_500,
-          receiveWalletId: 'bitcoin-wallet',
-        ) as ChainSwap,
-      ),
-    );
+    ).thenAnswer((_) async => Ok(createdSwap));
     when(() => spend.signLiquid(prepared: prepared))
         .thenAnswer((_) async => Ok(signed));
     when(() => spend.broadcastLiquid(signed)).thenAnswer(
@@ -230,22 +227,19 @@ void main() {
           ));
         });
 
-    expect(
-      await execute(
-        settings,
-        network: LiquidNetwork.testnet,
-        isCurrent: () => sessionCurrent,
-      ),
-      isA<Err<String, AutoswapFailure>>().having(
-        (result) => result.failure,
-        'failure',
-        same(autoswapSessionChanged),
-      ),
+    final result = await execute(
+      settings,
+      network: LiquidNetwork.testnet,
+      isCurrent: () => sessionCurrent,
     );
     verifyZeroInteractions(createLiquidToBitcoinSwap);
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      same(autoswapSessionChanged),
+    );
   });
 
-  test('a switch after creation prevents signing the lockup', () async {
+  test('a switch while preparing the lockup prevents signing', () async {
     var sessionCurrent = true;
     when(
       () => spend.prepareLiquid(
@@ -265,10 +259,76 @@ void main() {
       isCurrent: () => sessionCurrent,
     );
 
-    expect((result as Err).failure, same(autoswapSessionChanged));
     verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
     verifyNever(() => spend.broadcastLiquid(any()));
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      same(autoswapSessionChanged),
+    );
   });
+
+  test(
+    'a switch while creating the swap prevents lockup preparation',
+    () async {
+      var sessionCurrent = true;
+      when(
+        () => createLiquidToBitcoinSwap.execute(
+          isCurrent: any(named: 'isCurrent'),
+          sendWalletId: any(named: 'sendWalletId'),
+          amountSat: 2_499_500,
+          destination: any(named: 'destination'),
+        ),
+      ).thenAnswer((_) async {
+        sessionCurrent = false;
+        return Ok(createdSwap);
+      });
+
+      final result = await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      );
+
+      verifyNever(
+        () => spend.prepareLiquid(
+          walletId: 'liquid-wallet',
+          address: 'tlq1payin',
+          amountSat: 2_499_500,
+          feeRate: any(named: 'feeRate'),
+        ),
+      );
+      verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+      verifyNever(() => spend.broadcastLiquid(any()));
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        same(autoswapSessionChanged),
+      );
+    },
+  );
+
+  test(
+    'a switch while signing prevents admitting the lockup broadcast',
+    () async {
+      var sessionCurrent = true;
+      when(() => spend.signLiquid(prepared: prepared)).thenAnswer((_) async {
+        sessionCurrent = false;
+        return Ok(signed);
+      });
+
+      final result = await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      );
+
+      verifyZeroInteractions(recordPendingLockup);
+      verifyNever(() => spend.broadcastLiquid(any()));
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        same(autoswapSessionChanged),
+      );
+    },
+  );
 
   test('stops before signing when Liquid build 1 returns Err', () async {
     var builds = 0;

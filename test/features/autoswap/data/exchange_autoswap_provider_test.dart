@@ -120,6 +120,30 @@ void main() {
         amount: Sats.fromInt(2499500),
       );
 
+  Future<Result<PreparedLiquidSpend, SpendFailure>> prepare() =>
+      spend.prepareLiquid(
+        walletId: 'liquid-wallet',
+        address: any(named: 'address'),
+        amountSat: any(named: 'amountSat'),
+        feeRate: any(named: 'feeRate'),
+      );
+
+  Future<Result<OrderSwapRecord, SwapFailure>> createOrder() =>
+      swapFacade.createOrder(
+        amountSat: any(named: 'amountSat'),
+        isInAmountFixed: true,
+        inNetwork: OrderSwapNetwork.liquid,
+        outNetwork: OrderSwapNetwork.bitcoin,
+        destinationAddress: any(named: 'destinationAddress'),
+        fallbackAddress: any(named: 'fallbackAddress'),
+        purpose: OrderSwapPurpose.autoswap,
+        network: LiquidNetwork.testnet,
+        sourceWalletId: 'liquid-wallet',
+        destinationWalletId: 'bitcoin-wallet',
+        note: LabelSystem.autoSwap.label,
+        quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
+      );
+
   setUpAll(() {
     registerFallbackValue(preparedPset);
     registerFallbackValue(signedPset);
@@ -265,6 +289,190 @@ void main() {
     },
   );
 
+  test('a switch while quoting prevents order creation', () async {
+    var sessionCurrent = true;
+    when(prepare).thenAnswer((_) async => Ok(preparedPset));
+    when(
+      () => swapFacade.getQuote(
+        network: LiquidNetwork.testnet,
+        amountSat: BigInt.from(2499500),
+        isInAmountFixed: true,
+        inNetwork: OrderSwapNetwork.liquid,
+        outNetwork: OrderSwapNetwork.bitcoin,
+      ),
+    ).thenAnswer((_) async {
+      sessionCurrent = false;
+      return Ok(
+        OrderSwapQuote(
+          inAmountSat: BigInt.from(2499500),
+          outAmountSat: BigInt.from(2479500),
+          inNetwork: OrderSwapNetwork.liquid,
+          outNetwork: OrderSwapNetwork.bitcoin,
+          inCurrency: 'LBTC',
+          outCurrency: 'BTC',
+          feeBasisPoints: 80,
+          warnings: const [],
+        ),
+      );
+    });
+
+    final result = await execute(
+      settings,
+      network: LiquidNetwork.testnet,
+      isCurrent: () => sessionCurrent,
+    );
+
+    verifyNever(createOrder);
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      same(autoswapSessionChanged),
+    );
+  });
+
+  test(
+    'a switch while loading an unpaid order prevents payin preparation',
+    () async {
+      var sessionCurrent = true;
+      when(() => swapFacade.getPendingOrders()).thenAnswer((_) async {
+        sessionCurrent = false;
+        return Ok([_record()]);
+      });
+
+      final result = await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      );
+
+      verifyNever(prepare);
+      verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+      verifyNever(resume);
+      verifyNever(() => spend.broadcastLiquid(any()));
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        same(autoswapSessionChanged),
+      );
+    },
+  );
+
+  test('a switch while preparing the payin prevents signing', () async {
+    var sessionCurrent = true;
+    when(() => swapFacade.getPendingOrders())
+        .thenAnswer((_) async => Ok([_record()]));
+    when(prepare).thenAnswer((_) async {
+      sessionCurrent = false;
+      return Ok(preparedPset);
+    });
+
+    final result = await execute(
+      settings,
+      network: LiquidNetwork.testnet,
+      isCurrent: () => sessionCurrent,
+    );
+
+    verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+    verifyNever(resume);
+    verifyNever(() => spend.broadcastLiquid(any()));
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      same(autoswapSessionChanged),
+    );
+  });
+
+  test('a switch while signing prevents saving the signed payin', () async {
+    var sessionCurrent = true;
+    when(() => swapFacade.getPendingOrders())
+        .thenAnswer((_) async => Ok([_record()]));
+    when(prepare).thenAnswer((_) async => Ok(preparedPset));
+    when(() => spend.signLiquid(prepared: preparedPset)).thenAnswer((_) async {
+      sessionCurrent = false;
+      return Ok(signedPset);
+    });
+
+    final result = await execute(
+      settings,
+      network: LiquidNetwork.testnet,
+      isCurrent: () => sessionCurrent,
+    );
+
+    verifyNever(
+      () => swapFacade.savePreparedPayin(
+        localId: any(named: 'localId'),
+        signedTransaction: any(named: 'signedTransaction'),
+        isPsbt: false,
+      ),
+    );
+    verifyNever(resume);
+    verifyNever(() => spend.broadcastLiquid(any()));
+    expect(
+      (result as Err<String, AutoswapFailure>).failure,
+      same(autoswapSessionChanged),
+    );
+  });
+
+  test(
+    'a switch while loading a signed order prevents marking it for broadcast',
+    () async {
+      var sessionCurrent = true;
+      final record = _record(
+        status: OrderSwapLocalStatus.readyToBroadcast,
+        signedTransaction: 'signed-pset',
+      );
+      when(() => swapFacade.getPendingOrders()).thenAnswer((_) async {
+        sessionCurrent = false;
+        return Ok([record]);
+      });
+
+      final result = await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      );
+
+      verifyNever(() => swapFacade.markBroadcastUnknown(any()));
+      verifyNever(resume);
+      verifyNever(() => spend.broadcastLiquid(any()));
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        same(autoswapSessionChanged),
+      );
+    },
+  );
+
+  test(
+    'a switch while marking a signed order prevents its broadcast',
+    () async {
+      var sessionCurrent = true;
+      final record = _record(
+        status: OrderSwapLocalStatus.readyToBroadcast,
+        signedTransaction: 'signed-pset',
+      );
+      when(() => swapFacade.getPendingOrders())
+          .thenAnswer((_) async => Ok([record]));
+      when(() => swapFacade.markBroadcastUnknown('local-id')).thenAnswer((
+        _,
+      ) async {
+        sessionCurrent = false;
+        return Ok(
+          record.withPayinState(status: OrderSwapLocalStatus.broadcastUnknown),
+        );
+      });
+
+      final result = await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      );
+
+      verifyNever(resume);
+      verifyNever(() => spend.broadcastLiquid(any()));
+      expect(
+        (result as Err<String, AutoswapFailure>).failure,
+        same(autoswapSessionChanged),
+      );
+    },
+  );
+
   test('persists the signed payin before broadcasting it', () async {
     final record = _record();
     final prepared = _record(
@@ -305,22 +513,7 @@ void main() {
         ),
       ),
     );
-    when(
-      () => swapFacade.createOrder(
-        amountSat: any(named: 'amountSat'),
-        isInAmountFixed: true,
-        inNetwork: OrderSwapNetwork.liquid,
-        outNetwork: OrderSwapNetwork.bitcoin,
-        destinationAddress: any(named: 'destinationAddress'),
-        fallbackAddress: any(named: 'fallbackAddress'),
-        purpose: OrderSwapPurpose.autoswap,
-        network: LiquidNetwork.testnet,
-        sourceWalletId: 'liquid-wallet',
-        destinationWalletId: 'bitcoin-wallet',
-        note: LabelSystem.autoSwap.label,
-        quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
-      ),
-    ).thenAnswer((_) async => Ok(record));
+    when(createOrder).thenAnswer((_) async => Ok(record));
     when(() => spend.signLiquid(prepared: any(named: 'prepared')))
         .thenAnswer((_) async => Ok(signedPset));
     when(
@@ -647,22 +840,7 @@ void main() {
         ),
       );
       final remaining = [...creates];
-      when(
-        () => swapFacade.createOrder(
-          amountSat: any(named: 'amountSat'),
-          isInAmountFixed: true,
-          inNetwork: OrderSwapNetwork.liquid,
-          outNetwork: OrderSwapNetwork.bitcoin,
-          destinationAddress: any(named: 'destinationAddress'),
-          fallbackAddress: any(named: 'fallbackAddress'),
-          purpose: OrderSwapPurpose.autoswap,
-          network: LiquidNetwork.testnet,
-          sourceWalletId: 'liquid-wallet',
-          destinationWalletId: 'bitcoin-wallet',
-          note: LabelSystem.autoSwap.label,
-          quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
-        ),
-      ).thenAnswer((_) async => remaining.removeAt(0));
+      when(createOrder).thenAnswer((_) async => remaining.removeAt(0));
     }
 
     test('is retried once after the delay the server asks for', () async {
@@ -679,23 +857,31 @@ void main() {
         (result as Err<String, AutoswapFailure>).failure,
         isA<AutoswapProviderFailure>(),
       );
-      verify(
-        () => swapFacade.createOrder(
-          amountSat: any(named: 'amountSat'),
-          isInAmountFixed: true,
-          inNetwork: OrderSwapNetwork.liquid,
-          outNetwork: OrderSwapNetwork.bitcoin,
-          destinationAddress: any(named: 'destinationAddress'),
-          fallbackAddress: any(named: 'fallbackAddress'),
-          purpose: OrderSwapPurpose.autoswap,
-          network: LiquidNetwork.testnet,
-          sourceWalletId: 'liquid-wallet',
-          destinationWalletId: 'bitcoin-wallet',
-          note: LabelSystem.autoSwap.label,
-          quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
-        ),
-      ).called(2);
+      verify(createOrder).called(2);
     });
+
+    test(
+      'a switch during the retry delay prevents another order creation',
+      () async {
+        stubUpToCreate([
+          const Err(SwapRateLimitedFailure()),
+          const Err(SwapProviderFailure('second attempt')),
+        ]);
+
+        final result = await execute(
+          settings,
+          network: LiquidNetwork.testnet,
+          isCurrent: () => delays.isEmpty,
+        );
+
+        expect(delays, hasLength(1));
+        verify(createOrder).called(1);
+        expect(
+          (result as Err<String, AutoswapFailure>).failure,
+          same(autoswapSessionChanged),
+        );
+      },
+    );
 
     test('falls back to a short delay when none is supplied', () async {
       stubUpToCreate([
@@ -723,22 +909,7 @@ void main() {
         (result as Err<String, AutoswapFailure>).failure,
         isA<AutoswapProviderFailure>(),
       );
-      verify(
-        () => swapFacade.createOrder(
-          amountSat: any(named: 'amountSat'),
-          isInAmountFixed: true,
-          inNetwork: OrderSwapNetwork.liquid,
-          outNetwork: OrderSwapNetwork.bitcoin,
-          destinationAddress: any(named: 'destinationAddress'),
-          fallbackAddress: any(named: 'fallbackAddress'),
-          purpose: OrderSwapPurpose.autoswap,
-          network: LiquidNetwork.testnet,
-          sourceWalletId: 'liquid-wallet',
-          destinationWalletId: 'bitcoin-wallet',
-          note: LabelSystem.autoSwap.label,
-          quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
-        ),
-      ).called(1);
+      verify(createOrder).called(1);
     });
 
     test('other failures are not retried', () async {
@@ -747,22 +918,7 @@ void main() {
       await execute(settings, network: LiquidNetwork.testnet);
 
       expect(delays, isEmpty);
-      verify(
-        () => swapFacade.createOrder(
-          amountSat: any(named: 'amountSat'),
-          isInAmountFixed: true,
-          inNetwork: OrderSwapNetwork.liquid,
-          outNetwork: OrderSwapNetwork.bitcoin,
-          destinationAddress: any(named: 'destinationAddress'),
-          fallbackAddress: any(named: 'fallbackAddress'),
-          purpose: OrderSwapPurpose.autoswap,
-          network: LiquidNetwork.testnet,
-          sourceWalletId: 'liquid-wallet',
-          destinationWalletId: 'bitcoin-wallet',
-          note: LabelSystem.autoSwap.label,
-          quotedCounterpartAmountSat: any(named: 'quotedCounterpartAmountSat'),
-        ),
-      ).called(1);
+      verify(createOrder).called(1);
     });
   });
 }
