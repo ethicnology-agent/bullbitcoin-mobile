@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:notifications/notifications.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'package:notifications/src/data/notification_owner_mapper.dart';
 import 'package:notifications/testing.dart';
 
 import 'notifications_test.dart' show FakeGateway;
@@ -53,7 +56,7 @@ void main() {
     NotificationOwner owner,
     List<String> ids,
   ) async {
-    final topic = owner.encoded;
+    final topic = NotificationOwnerMapper.encode(owner);
     expect(await outbox.recordForeground(Observation(topic, [])), isA<Ok>());
     final result = await facade.recordBackground(
       Observation(topic, ids),
@@ -148,48 +151,78 @@ void main() {
       expect(gateway.shownIds, isEmpty);
     });
 
-    test('a change between the decision and the show removes it', () async {
+    test('a withdrawal waits for a show decided before it, then removes '
+        'it', () async {
       expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
-      var answers = 0;
-      // Allowed when claimed, refused by the time it is on screen.
-      policy.decide = (_) => Ok(answers++ == 0);
+      final ordered = _OrderedGateway();
+      facade = NotificationsFacade(
+        gateway: ordered,
+        outbox: outbox,
+        policy: policy,
+      );
+      ordered.holdShow = Completer<void>();
 
+      final delivering = facade.deliverPending();
+      await ordered.showing.future;
+      // The lock lands now: the policy changes, then the hook runs.
+      policy.decide = (_) => const Ok(false);
+      var withdrawn = false;
+      final withdrawal = facade.withdrawAll().whenComplete(
+        () => withdrawn = true,
+      );
+      await pumpEventQueue();
+      expect(withdrawn, isFalse, reason: 'the show in flight goes first');
+
+      ordered.holdShow?.complete();
+      expect(await delivering, isA<Ok>());
+      expect(await withdrawal, isA<Ok>());
+
+      expect(ordered.events, ['show', 'cancelAll']);
+      // Nothing authorized before the withdrawal is displayed after it.
+      expect(
+        await observe(alice, ['b']),
+        BackgroundObservation.recordedSilently,
+      );
       expect(await facade.deliverPending(), isA<Ok>());
-
-      expect(gateway.shownIds, hasLength(1));
-      expect(gateway.cancelledIds, gateway.shownIds);
-      expect((await outbox.claimNext() as Ok).value, isNull);
+      expect(ordered.events, ['show', 'cancelAll']);
     });
 
-    test('a withdrawal racing a delivery leaves nothing on screen', () async {
+    test('a decision taken while a withdrawal is queued reads the new '
+        'state', () async {
       expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
-      // The lock lands while the delivery reads the policy: it answers from
-      // the state before the lock, then the integrator's hook runs, then the
-      // delivery shows what it decided.
-      final racing = _RacingPolicy(() => facade.withdrawAll());
+      final ordered = _OrderedGateway();
       facade = NotificationsFacade(
-        gateway: gateway,
+        gateway: ordered,
         outbox: outbox,
-        policy: racing,
+        policy: policy,
       );
+      policy.decide = (_) => const Ok(false);
 
-      final delivered = await facade.deliverPending();
+      final withdrawal = facade.withdrawAll();
+      final delivering = facade.deliverPending();
 
-      expect(racing.withdrawn, isA<Ok>());
-      expect(gateway.cancelledAll, 1);
-      // Shown after the withdrawal, then removed by the re-read.
-      expect(gateway.shownIds, hasLength(1));
-      expect(gateway.cancelledIds, gateway.shownIds);
-      // The withdrawal took the claim: the delivery reports it lost.
-      expect(
-        delivered,
-        isA<Err<void, NotificationsFailure>>().having(
-          (r) => r.failure,
-          'failure',
-          isA<NotificationsClaimLostFailure>(),
-        ),
-      );
-      expect((await outbox.claimNext() as Ok).value, isNull);
+      expect(await withdrawal, isA<Ok>());
+      expect(await delivering, isA<Ok>());
+      expect(ordered.events, ['cancelAll']);
+    });
+
+    test('a withdrawal from another isolate waits for the section it '
+        'holds', () async {
+      final path = '${directory.path}/notifications.sqlite';
+      final messages = ReceivePort();
+      addTearDown(messages.close);
+      final events = StreamIterator(messages);
+      await Isolate.spawn(_holdSection, (path, messages.sendPort));
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, 'entered');
+
+      final withdrawn = await facade.withdrawAll();
+      final returnedAt = DateTime.now().microsecondsSinceEpoch;
+
+      expect(withdrawn, isA<Ok>());
+      expect(await events.moveNext(), isTrue);
+      final leftAt = events.current as int;
+      expect(returnedAt, greaterThanOrEqualTo(leftAt));
     });
 
     test('an aggregate whose owner is unreadable is never shown', () async {
@@ -223,9 +256,12 @@ void main() {
   });
 
   group('owners', () {
-    test('round-trip through their persisted form', () {
+    test('round-trip through their stored form', () {
       for (final owner in [alice, ark, WalletNotificationOwner('a:b')]) {
-        expect(NotificationOwner.decode(owner.encoded), owner);
+        expect(
+          NotificationOwnerMapper.decode(NotificationOwnerMapper.encode(owner)),
+          owner,
+        );
       }
     });
 
@@ -238,28 +274,68 @@ void main() {
         'seed:0A1B2C3D',
         'seed:0a1b',
       ]) {
-        expect(NotificationOwner.decode(value), isNull, reason: value);
+        expect(NotificationOwnerMapper.decode(value), isNull, reason: value);
       }
     });
   });
 }
 
-/// Answers yes once, as read before a lock, while the lock and its hook land;
-/// every later read sees the lock.
-final class _RacingPolicy implements NotificationPolicyPort {
-  final Future<Result<void, NotificationsFailure>> Function() _withdraw;
-  Result<void, NotificationsFailure>? withdrawn;
-  var _locked = false;
+/// Another isolate's delivery: holds the store's exclusive section for a
+/// while, then reports when it left it.
+Future<void> _holdSection((String, SendPort) args) async {
+  final (path, port) = args;
+  final store = (openExistingNotificationStore(
+    path,
+  ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
+  final held = await store.exclusive(() async {
+    port.send('entered');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  });
+  port.send(held is Ok ? DateTime.now().microsecondsSinceEpoch : 'failed');
+  await store.close();
+}
 
-  _RacingPolicy(this._withdraw);
+final class _OrderedGateway implements LocalNotificationPort {
+  final events = <String>[];
+  final showing = Completer<void>();
+  Completer<void>? holdShow;
 
   @override
-  Future<Result<bool, NotificationsFailure>> mayNotify(
-    NotificationOwner owner,
-  ) async {
-    if (_locked) return const Ok(false);
-    _locked = true;
-    withdrawn = await _withdraw();
-    return const Ok(true);
+  Future<Result<void, NotificationsFailure>> show(
+    LocalNotification notification, {
+    required int platformId,
+  }) async {
+    events.add('show');
+    if (!showing.isCompleted) showing.complete();
+    await holdShow?.future;
+    return const Ok(null);
   }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    events.add('cancel');
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    events.add('cancelAll');
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> initialize() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> isEnabled() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> requestPermission() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<void, NotificationsFailure>> openSystemSettings() async =>
+      const Ok(null);
 }

@@ -75,6 +75,14 @@ abstract interface class NotificationStoreRepository {
   @useResult
   Future<Result<void, NotificationsFailure>> release(ClaimedNotification claim);
 
+  /// Runs [body] as the store's exclusive section: no other connection, in
+  /// any isolate, enters one or writes the store until it ends. Writes of
+  /// this repository made by [body] belong to the section.
+  @useResult
+  Future<Result<T, NotificationsFailure>> exclusive<T>(
+    Future<T> Function() body,
+  );
+
   /// Deletes every aggregate, pending or being delivered, so none surfaces
   /// later. Their events stay observed. Returns how many were deleted.
   @useResult

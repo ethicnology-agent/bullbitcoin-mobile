@@ -22,7 +22,7 @@ import 'package:bull_ui/bull_ui.dart' show BullFadingLinearProgress;
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:notifications/notifications.dart' show NotificationPolicyPort;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:primitives/primitives.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

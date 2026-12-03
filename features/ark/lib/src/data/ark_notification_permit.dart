@@ -1,4 +1,9 @@
 import 'package:notifications/notifications.dart';
+import 'package:notifications/setup.dart';
+
+import '../domain/ark_failure.dart';
+import 'sqlite_ark_reminder_repository.dart' show ArkReminderExclusion;
+
 import 'package:primitives/primitives.dart';
 
 /// Whether an Ark notification about the seed [parent] may surface now: only
@@ -20,3 +25,21 @@ Future<bool> Function(Fingerprint parent) arkReminderPermit(
     (parent) async =>
         await inventory(parent) &&
         await arkNotificationPermitted(policy, parent);
+
+/// Reminders decided and scheduled as the outbox's exclusive section, shared
+/// with every withdrawal. Without an outbox nothing is scheduled.
+ArkReminderExclusion arkReminderExclusion(
+  Future<NotificationsFacade?> Function() outbox,
+) => (body) async {
+  final NotificationsFacade? facade;
+  try {
+    facade = await outbox();
+  } on Exception {
+    return const Err(ArkReminderUnavailableFailure());
+  }
+  if (facade == null) return const Err(ArkReminderUnavailableFailure());
+  return switch (await facade.exclusively(body)) {
+    Ok(:final value) => value,
+    Err() => const Err(ArkReminderUnavailableFailure()),
+  };
+};

@@ -10,16 +10,15 @@ import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/claimable_exit_groups.dart';
-import 'ark_notification_permit.dart';
 
 /// Persists notification identities, but never replays a show without a fresh
 /// observation. Ark's account writer serializes both callbacks. A notice the
-/// view policy refuses is settled unshown, so it never surfaces later.
+/// view policy of [NotificationsFacade.surface] refuses is settled unshown,
+/// so it never surfaces later.
 final class ArkExitNotifier implements ArkExitObserverPort {
   final Database _db;
   final NotificationsFacade _allocator;
   final ScheduledNotificationPort _notifications;
-  final NotificationPolicyPort _policy;
   final ArkStageBudget _budget;
   final String _title;
   final String _body;
@@ -28,7 +27,6 @@ final class ArkExitNotifier implements ArkExitObserverPort {
     this._db,
     this._allocator,
     this._notifications,
-    this._policy,
     this._budget,
     this._title,
     this._body,
@@ -39,7 +37,6 @@ final class ArkExitNotifier implements ArkExitObserverPort {
     required bool foreground,
     required NotificationsFacade allocator,
     required ScheduledNotificationPort notifications,
-    required NotificationPolicyPort policy,
     required ArkStageBudget budget,
     required String title,
     required String body,
@@ -130,7 +127,6 @@ final class ArkExitNotifier implements ArkExitObserverPort {
         db,
         allocator,
         notifications,
-        policy,
         budget,
         title,
         body,
@@ -200,45 +196,34 @@ final class ArkExitNotifier implements ArkExitObserverPort {
       if (platformId is! int) {
         throw const FormatException('Invalid exit notification identity');
       }
-      if (!await arkNotificationPermitted(_policy, account.parent)) {
-        // Recorded silently: a later pass never shows it.
-        _db.execute(
-          "UPDATE exit_notices SET state='shown' WHERE account=? AND group_id=?",
-          [account.canonical, group],
-        );
-        continue;
-      }
-      final result = await _notifications.schedule(
-        LocalNotification(
-          eventId: group,
-          title: _title,
-          body: _body,
-          createdAt: DateTime.now().toUtc(),
+      // Decided and shown within the outbox's exclusive section, so that no
+      // withdrawal runs in between, in any isolate. A refusal is recorded
+      // silently: a later pass never shows it.
+      final result = await _allocator.surface(
+        SeedNotificationOwner(account.parent),
+        () => _notifications.schedule(
+          LocalNotification(
+            eventId: group,
+            title: _title,
+            body: _body,
+            createdAt: DateTime.now().toUtc(),
+          ),
+          platformId: platformId,
+          at: DateTime.now().subtract(const Duration(seconds: 1)),
+          cancelExisting: false,
         ),
-        platformId: platformId,
-        at: DateTime.now().subtract(const Duration(seconds: 1)),
-        cancelExisting: false,
       );
       final settled = switch (result) {
         Ok() || Err(failure: NotificationsPermissionDeniedFailure()) => true,
         Err() => false,
       };
-      if (settled) {
-        _db.execute(
-          "UPDATE exit_notices SET state='shown' WHERE account=? AND group_id=?",
-          [account.canonical, group],
-        );
-      } else {
+      if (!settled) {
         throw const FormatException('Exit notification unavailable');
       }
-      // Asked again once shown: a lock or a view switch that landed after the
-      // decision, and after its withdrawal, must not leave it on screen.
-      if (!await arkNotificationPermitted(_policy, account.parent)) {
-        final removed = await _notifications.cancelScheduled(platformId);
-        if (removed is Err) {
-          throw const FormatException('Exit notification withdrawal failed');
-        }
-      }
+      _db.execute(
+        "UPDATE exit_notices SET state='shown' WHERE account=? AND group_id=?",
+        [account.canonical, group],
+      );
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:legacy_storage/coordination.dart';
 import 'package:notifications/notifications.dart'
-    show NotificationPolicyPort, ScheduledNotificationPort;
+    show NotificationsFacade, ScheduledNotificationPort;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:preferences/preferences.dart'
     show Preferences, PreferencesFailure;
 
@@ -103,6 +104,7 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
     Err() => null,
   };
   if (backgroundAccess != null) resources.onClose(backgroundAccess.close);
+  NotificationsFacade? reminderOutbox;
   final opened = openBackgroundReminders(
     path: '$directory/reminders.sqlite',
     notifications: notification,
@@ -110,6 +112,15 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
     body: copy.body,
     access: backgroundAccess,
     policy: notificationPolicy,
+    exclusive: arkReminderExclusion(
+      () async =>
+          reminderOutbox ??= await PaymentNotifications.initializeBackground(
+            documents.path,
+            locale,
+            resources.onClose,
+            policy: notificationPolicy,
+          ),
+    ),
   );
   ArkReminderRepository reminders = const _UnavailableReminders();
   var reminderFailure = initialized is Err;
@@ -215,7 +226,6 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
         foreground: false,
         allocator: allocator,
         notifications: notifications,
-        policy: policy,
         budget: budget,
         title: copy.title,
         body: copy.body,
@@ -335,6 +345,7 @@ Result<SqliteArkReminderRepository, ArkFailure> openBackgroundReminders({
   required String body,
   required ArkBackgroundAccess? access,
   required NotificationPolicyPort policy,
+  required ArkReminderExclusion exclusive,
 }) => SqliteArkReminderRepository.open(
   path: path,
   notifications: notifications,
@@ -344,4 +355,5 @@ Result<SqliteArkReminderRepository, ArkFailure> openBackgroundReminders({
   permitsParent: access == null
       ? (_) async => false
       : arkReminderPermit(access.mayNotify, policy),
+  exclusive: exclusive,
 );

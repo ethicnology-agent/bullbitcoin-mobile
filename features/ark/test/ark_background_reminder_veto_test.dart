@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ark/ark.dart';
 import 'package:bull_ark/src/ark_background_setup.dart'
     show openBackgroundReminders;
+import 'package:bull_ark/src/data/ark_notification_permit.dart';
 import 'package:bull_ark/src/data/ark_repository_impl.dart';
 import 'package:bull_ark/src/data/sqlite_ark_reminder_repository.dart';
 import 'package:bull_ark/src/domain/ark_failure.dart';
@@ -178,6 +180,7 @@ void main() {
         body: 'Open Ark',
         access: access,
         policy: FakeNotificationPolicy(),
+        exclusive: (body) => body(),
       ),
     );
     addTearDown(reminders.close);
@@ -230,6 +233,7 @@ void main() {
         body: 'Open Ark',
         access: null,
         policy: FakeNotificationPolicy(),
+        exclusive: (body) => body(),
       ),
     );
     addTearDown(reminders.close);
@@ -246,8 +250,9 @@ void main() {
     Future<SqliteArkReminderRepository> background(
       String path,
       Gateway gateway,
-      FakeNotificationPolicy policy,
-    ) async {
+      FakeNotificationPolicy policy, {
+      NotificationsFacade? outbox,
+    }) async {
       value(
         SqliteArkReminderRepository.open(
           path: path,
@@ -266,6 +271,9 @@ void main() {
           body: 'Open Ark',
           access: access,
           policy: policy,
+          exclusive: outbox == null
+              ? (body) => body()
+              : arkReminderExclusion(() async => outbox),
         ),
       );
       addTearDown(reminders.close);
@@ -293,25 +301,89 @@ void main() {
       expect(policy.asked, [SeedNotificationOwner(parent)]);
     });
 
-    test('a refusal landing while scheduling cancels the alarm', () async {
-      final gateway = Gateway();
-      var answers = 0;
-      final policy = FakeNotificationPolicy((_) => Ok(answers++ == 0));
+    test('a withdrawal waits for the alarm being scheduled, then removes '
+        'it', () async {
+      final store = value(
+        openForegroundNotificationStore('${directory.path}/outbox.sqlite'),
+      );
+      addTearDown(store.close);
+      final platform = _Platform();
+      final policy = FakeNotificationPolicy();
+      final outbox = NotificationsFacade(
+        gateway: platform,
+        outbox: store,
+        policy: policy,
+      );
+      final gateway = Gateway()..hold = Completer<void>();
       final reminders = await background(
         '${directory.path}/racing.sqlite',
         gateway,
         policy,
+        outbox: outbox,
       );
 
+      final scheduling = UpdateArkExpiryWarningUsecase(reminders)
+          .execute(observed(owner: owner, vtxos: [vtxo('v', 800)]));
+      await pumpEventQueue();
+      expect(gateway.actions.single, startsWith('schedule:'));
+      policy.decide = (_) => const Ok(false);
+      var withdrawn = false;
+      final withdrawal = outbox.withdrawAll().whenComplete(
+        () => withdrawn = true,
+      );
+      await pumpEventQueue();
+      expect(withdrawn, isFalse, reason: 'the alarm in flight goes first');
+
+      gateway.hold?.complete();
+      expect(await scheduling, isA<Ok>());
+      expect(await withdrawal, isA<Ok>());
+      expect(platform.cancelledAll, 1);
+
+      // Decided after the withdrawal: refused, nothing scheduled.
+      gateway.actions.clear();
       expect(
-        await UpdateArkExpiryWarningUsecase(reminders)
-            .execute(observed(owner: owner, vtxos: [vtxo('v', 800)])),
+        await UpdateArkExpiryWarningUsecase(
+          reminders,
+        ).execute(observed(owner: owner, revision: 9, vtxos: [vtxo('v', 700)])),
         isA<Ok>(),
       );
-
-      final scheduled = gateway.actions.first;
-      expect(scheduled, startsWith('schedule:'));
-      expect(gateway.actions.last, 'cancel:${scheduled.substring(9)}');
+      expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
     });
   });
+}
+
+final class _Platform implements LocalNotificationPort {
+  int cancelledAll = 0;
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async =>
+      const Ok(null);
+
+  @override
+  Future<Result<void, NotificationsFailure>> show(
+    LocalNotification notification, {
+    required int platformId,
+  }) async => const Ok(null);
+
+  @override
+  Future<Result<void, NotificationsFailure>> initialize() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> isEnabled() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> requestPermission() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<void, NotificationsFailure>> openSystemSettings() async =>
+      const Ok(null);
 }

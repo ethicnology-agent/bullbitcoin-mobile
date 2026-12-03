@@ -87,6 +87,7 @@ final class Scheduled implements ScheduledNotificationPort {
   final cancelled = <int>[];
   final cancelBeforeShow = <bool>[];
   bool failCancel = false;
+  Future<void> Function()? beforeSchedule;
   Completer<Result<void, NotificationsFailure>>? heldCancel;
   NotificationsFailure? showFailure;
   @override
@@ -96,6 +97,7 @@ final class Scheduled implements ScheduledNotificationPort {
     required DateTime at,
     bool cancelExisting = true,
   }) async {
+    await beforeSchedule?.call();
     final failure = showFailure;
     if (failure != null) return Err(failure);
     cancelBeforeShow.add(cancelExisting);
@@ -121,6 +123,7 @@ void main() {
   late NotificationsFacade allocator;
   late Scheduled scheduled;
   late FakeNotificationPolicy policy;
+  late Gateway gateway;
   late ArkExitNotifier notifier;
 
   ArkExitNotifier open({required bool foreground}) => ArkExitNotifier.open(
@@ -128,7 +131,6 @@ void main() {
     foreground: foreground,
     allocator: allocator,
     notifications: scheduled,
-    policy: policy,
     budget: const ArkUnlimitedStageBudget(),
     title: 'Ready',
     body: 'Open the app',
@@ -139,13 +141,14 @@ void main() {
     store = (openForegroundNotificationStore(
       '${directory.path}/outbox.sqlite',
     ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
+    policy = FakeNotificationPolicy();
+    gateway = Gateway();
     allocator = NotificationsFacade(
       outbox: store,
-      gateway: Gateway(),
-      policy: FakeNotificationPolicy(),
+      gateway: gateway,
+      policy: policy,
     );
     scheduled = Scheduled();
-    policy = FakeNotificationPolicy();
     notifier = open(foreground: true);
   });
 
@@ -199,14 +202,29 @@ void main() {
       expect(scheduled.shown, isEmpty);
     });
 
-    test('a change while showing removes what was shown', () async {
-      var answers = 0;
-      policy.decide = (_) => Ok(answers++ == 0);
+    test('a withdrawal waits for the notice being shown, then removes '
+        'it', () async {
+      final hold = Completer<void>();
+      final scheduling = Completer<void>();
+      scheduled.beforeSchedule = () async {
+        scheduling.complete();
+        await hold.future;
+      };
+      final observing = notifier.observe(ready);
+      await scheduling.future;
+      policy.decide = (_) => const Ok(false);
+      var withdrawn = false;
+      final withdrawal = allocator.withdrawAll().whenComplete(
+        () => withdrawn = true,
+      );
+      await pumpEventQueue();
+      expect(withdrawn, isFalse);
 
-      await notifier.observe(ready);
-
+      hold.complete();
+      await observing;
+      expect(await withdrawal, isA<Ok>());
+      expect(gateway.cancelledAll, 1);
       expect(scheduled.shown, hasLength(1));
-      expect(scheduled.cancelled, scheduled.shown);
     });
   });
 
@@ -217,7 +235,6 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
-      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',
@@ -230,7 +247,6 @@ void main() {
         foreground: true,
         allocator: allocator,
         notifications: scheduled,
-        policy: policy,
         budget: const ArkUnlimitedStageBudget(),
         title: 'Ready',
         body: 'Open the app',
@@ -247,7 +263,6 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
-      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',
@@ -259,7 +274,6 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
-      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',

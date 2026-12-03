@@ -5,10 +5,8 @@ import 'package:ark/ark_setup.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:notifications/notifications.dart'
-    show
-        NotificationPolicyPort,
-        NotificationsFailure,
-        ScheduledNotificationPort;
+    show NotificationsFailure, ScheduledNotificationPort;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:notifications/payment_store.dart';
 import 'package:primitives/primitives.dart';
 
@@ -68,7 +66,6 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
         foreground: true,
         allocator: outbox,
         notifications: gateway,
-        policy: policy,
         budget: const ArkUnlimitedStageBudget(),
         title: copy.title,
         body: copy.body,

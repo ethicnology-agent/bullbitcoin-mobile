@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/local_notification.dart';
 import '../domain/notification_owner.dart';
+import 'notification_owner_mapper.dart';
 import '../domain/notifications_failure.dart';
 import '../domain/observation.dart';
 import '../domain/repositories/notification_store_repository.dart';
@@ -27,9 +29,28 @@ final class SqliteNotificationStoreRepository
 
   final Database _database;
   final Duration claimLease;
+
+  /// How long a write waits for another isolate's section to end.
+  static const busyWait = Duration(seconds: 5);
+
+  /// The store file, shared by every connection of every isolate.
+  final String _file;
   bool _closed = false;
 
-  SqliteNotificationStoreRepository._(this._database, this.claimLease);
+  /// Marks the zone of this connection's exclusive section, so only the
+  /// section's own calls run inside it; concurrent callers wait their turn.
+  late final Object _section = Object();
+
+  /// One queue per store file and isolate: connections of one isolate wait
+  /// for each other here, never inside SQLite's busy handler, which would
+  /// block the isolate that holds the section.
+  static final Map<String, Future<void>> _queues = {};
+
+  SqliteNotificationStoreRepository._(
+    this._database,
+    this.claimLease,
+    String path,
+  ) : _file = File(path).absolute.path;
 
   /// Foreground only: creates the store on first use, or checks its version.
   static Result<SqliteNotificationStoreRepository, NotificationsFailure>
@@ -37,7 +58,8 @@ final class SqliteNotificationStoreRepository
     String path, {
     Duration claimLease = const Duration(minutes: 5),
   }) => _open(path, create: true).map(
-    (database) => SqliteNotificationStoreRepository._(database, claimLease),
+    (database) =>
+        SqliteNotificationStoreRepository._(database, claimLease, path),
   );
 
   /// Background: opens a store the foreground created, never creating or
@@ -47,7 +69,8 @@ final class SqliteNotificationStoreRepository
     String path, {
     Duration claimLease = const Duration(minutes: 5),
   }) => _open(path, create: false).map(
-    (database) => SqliteNotificationStoreRepository._(database, claimLease),
+    (database) =>
+        SqliteNotificationStoreRepository._(database, claimLease, path),
   );
 
   static Result<Database, NotificationsFailure> _open(
@@ -171,7 +194,7 @@ final class SqliteNotificationStoreRepository
       [
         notification.eventId,
         observation.topicId,
-        owner.encoded,
+        NotificationOwnerMapper.encode(owner),
         _allocatePlatformId(),
         notification.title,
         notification.body,
@@ -242,7 +265,7 @@ final class SqliteNotificationStoreRepository
     return ClaimedNotification(
       claimToken: token,
       platformId: row['platform_id'] as int,
-      owner: NotificationOwner.decode(row['owner'] as String),
+      owner: NotificationOwnerMapper.decode(row['owner'] as String),
       notification: LocalNotification(
         eventId: row['event_id'] as String,
         title: row['title'] as String,
@@ -278,26 +301,121 @@ final class SqliteNotificationStoreRepository
       });
 
   /// A claim taken over after its lease expired no longer matches its token.
-  Result<void, NotificationsFailure> _byClaim(
+  Future<Result<void, NotificationsFailure>> _byClaim(
     String sql,
     ClaimedNotification claim,
-  ) {
-    try {
+  ) async {
+    final updated = await _transaction(() {
       _database.execute(sql, [claim.notification.eventId, claim.claimToken]);
-      return _database.updatedRows == 1
-          ? const Ok(null)
-          : const Err(NotificationsClaimLostFailure());
-    } on SqliteException {
-      return const Err(NotificationsStorageFailure());
+      return _database.updatedRows;
+    });
+    return switch (updated) {
+      Err(:final failure) => Err(failure),
+      Ok(value: 1) => const Ok(null),
+      Ok() => const Err(NotificationsClaimLostFailure()),
+    };
+  }
+
+  @override
+  Future<Result<T, NotificationsFailure>> exclusive<T>(
+    Future<T> Function() body,
+  ) async {
+    // Reentrant: the section's own writes run as savepoints inside it.
+    if (_inSection) return Ok(await body());
+    return _inTurn(() async {
+      if (!await _begin()) return const Err(NotificationsStorageFailure());
+      try {
+        final value = await runZoned(body, zoneValues: {_section: true});
+        _database.execute('COMMIT');
+        return Ok(value);
+      } on SqliteException {
+        _rollback(_database);
+        return const Err(NotificationsStorageFailure());
+      } catch (_) {
+        _rollback(_database);
+        rethrow;
+      }
+    });
+  }
+
+  bool get _inSection => Zone.current[_section] == true;
+
+  /// Runs [body] after every earlier turn of this isolate on this store file.
+  Future<R> _inTurn<R>(Future<R> Function() body) async {
+    final previous = _queues[_file];
+    final turn = Completer<void>();
+    _queues[_file] = turn.future;
+    try {
+      if (previous != null) await previous;
+      return await body();
+    } finally {
+      turn.complete();
+      if (identical(_queues[_file], turn.future)) _queues.remove(_file);
     }
   }
 
-  Result<T, NotificationsFailure> _transaction<T>(T Function() body) {
+  Future<Result<T, NotificationsFailure>> _transaction<T>(
+    T Function() body,
+  ) async {
+    if (_inSection) return _savepoint(body);
+    return _inTurn(() => _immediate(body));
+  }
+
+  /// Takes the write lock, waiting while another isolate holds it. The wait
+  /// yields to the event loop: SQLite's own busy handler is not relied on,
+  /// and would block this isolate.
+  Future<bool> _begin() async {
+    final deadline = DateTime.now().add(busyWait);
+    while (true) {
+      try {
+        _database.execute('BEGIN IMMEDIATE');
+        return true;
+      } on SqliteException catch (error) {
+        if (error.resultCode != _busy || DateTime.now().isAfter(deadline)) {
+          return false;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  static const _busy = 5;
+
+  Result<T, NotificationsFailure> _savepoint<T>(T Function() body) {
     try {
-      _database.execute('BEGIN IMMEDIATE');
+      _database.execute('SAVEPOINT store_write');
     } on SqliteException {
       return const Err(NotificationsStorageFailure());
     }
+    try {
+      final value = body();
+      _database.execute('RELEASE store_write');
+      return Ok(value);
+    } on SqliteException {
+      _rollbackTo();
+      return const Err(NotificationsStorageFailure());
+    } on _Refused catch (refused) {
+      _rollbackTo();
+      return Err(refused.failure);
+    } catch (_) {
+      _rollbackTo();
+      rethrow;
+    }
+  }
+
+  void _rollbackTo() {
+    try {
+      _database.execute('ROLLBACK TO store_write');
+      _database.execute('RELEASE store_write');
+    } on SqliteException {
+      // Nothing is open.
+    }
+  }
+
+  Future<Result<T, NotificationsFailure>> _immediate<T>(
+    T Function() body,
+  ) async {
+    if (!await _begin()) return const Err(NotificationsStorageFailure());
     try {
       final value = body();
       _database.execute('COMMIT');

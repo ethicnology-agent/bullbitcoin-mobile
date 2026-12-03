@@ -60,16 +60,53 @@ final class NotificationsFacade {
   /// Withdraws every wallet and Ark notification: pending aggregates are
   /// deleted unshown, and every notification of the app already shown or
   /// scheduled is removed. Call it once a lock, a Mirage activation or a view
-  /// switch is visible to the policy. A delivery racing it re-reads the
-  /// policy after showing and removes what it showed.
+  /// switch is visible to the policy.
+  ///
+  /// It runs as the store's exclusive section, like every decision to show:
+  /// a show decided before it, in any isolate, ends before it removes
+  /// everything, and every show decided after it reads the new policy. Once
+  /// it returns, nothing authorized under the old state is displayed.
   Future<Result<void, NotificationsFailure>> withdrawAll() async {
-    final discarded = await _outbox.discardPending();
-    final cancelled = await _gateway.cancelAll();
-    if (discarded case Err(:final failure)) return Err(failure);
-    if (cancelled case Err(:final failure)) return Err(failure);
-    log.fine('Notifications withdrawn');
-    return const Ok(null);
+    final withdrawn = await _outbox.exclusive(() async {
+      final discarded = await _outbox.discardPending();
+      if (discarded case Err(:final failure)) {
+        return Err<void, NotificationsFailure>(failure);
+      }
+      return _gateway.cancelAll();
+    });
+    final result = switch (withdrawn) {
+      Err(:final failure) => Err<void, NotificationsFailure>(failure),
+      Ok(:final value) => value,
+    };
+    if (result is Ok) log.fine('Notifications withdrawn');
+    return result;
   }
+
+  /// Runs [show] only when the policy lets [owner] surface now, decided and
+  /// shown within the store's exclusive section, so that no withdrawal runs
+  /// in between, in any isolate. Ok(false) when refused, an unreadable policy
+  /// included; Err when the section or [show] failed.
+  Future<Result<bool, NotificationsFailure>> surface(
+    NotificationOwner owner,
+    Future<Result<void, NotificationsFailure>> Function() show,
+  ) async {
+    final surfaced = await _outbox.exclusive(() async {
+      if (!await _permits(owner)) {
+        return const Ok<bool, NotificationsFailure>(false);
+      }
+      return (await show()).map((_) => true);
+    });
+    return switch (surfaced) {
+      Err(:final failure) => Err(failure),
+      Ok(:final value) => value,
+    };
+  }
+
+  /// Runs [body] within the store's exclusive section, for a caller that
+  /// decides and schedules several notifications at once.
+  Future<Result<T, NotificationsFailure>> exclusively<T>(
+    Future<T> Function() body,
+  ) => _outbox.exclusive(body);
 
   Future<Result<void, NotificationsFailure>> deliverPending() async {
     final enabled = await _gateway.isEnabled();
@@ -93,8 +130,9 @@ final class NotificationsFacade {
   }
 
   /// One aggregate at a time: a failure leaves the others pending, unclaimed.
-  /// An aggregate the policy refuses is settled unshown, so it never surfaces
-  /// later; one shown while the policy changed is removed again.
+  /// Each is claimed, decided, shown and settled within the store's exclusive
+  /// section. An aggregate the policy refuses is settled unshown, so it never
+  /// surfaces later.
   Future<Result<void, NotificationsFailure>> _settlePending({
     required bool show,
   }) async {
@@ -102,11 +140,57 @@ final class NotificationsFacade {
     var withheld = 0;
     var unreadable = false;
     while (true) {
-      final ClaimedNotification claim;
-      switch (await _outbox.claimNext()) {
+      final step = await _outbox.exclusive(() async {
+        final ClaimedNotification claim;
+        switch (await _outbox.claimNext()) {
+          case Err(:final failure):
+            return Err<bool, NotificationsFailure>(failure);
+          case Ok(value: null):
+            return const Ok<bool, NotificationsFailure>(false);
+          case Ok(:final value?):
+            claim = value;
+        }
+        if (show) {
+          final owner = claim.owner;
+          final decision = owner == null
+              ? const Err<bool, NotificationsFailure>(
+                  NotificationsPolicyUnavailableFailure(),
+                )
+              : await _policy.mayNotify(owner);
+          if (decision is Err) {
+            unreadable = true;
+            log.warning('Notification policy unavailable');
+          }
+          if (decision case Ok(value: true)) {
+            final shown = await _gateway.show(
+              claim.notification,
+              platformId: claim.platformId,
+            );
+            if (shown case Err(:final failure)) {
+              final released = await _outbox.release(claim);
+              if (released case Err(:final failure)) {
+                return Err<bool, NotificationsFailure>(failure);
+              }
+              return Err<bool, NotificationsFailure>(failure);
+            }
+          } else {
+            withheld++;
+          }
+        }
+        final settled = await _outbox.settle(claim);
+        if (settled case Err(:final failure)) {
+          return Err<bool, NotificationsFailure>(failure);
+        }
+        count++;
+        return const Ok<bool, NotificationsFailure>(true);
+      });
+      switch (step) {
         case Err(:final failure):
+        case Ok(value: Err(:final failure)):
           return Err(failure);
-        case Ok(value: null):
+        case Ok(value: Ok(value: true)):
+          continue;
+        case Ok():
           if (count > 0) {
             log.fine(
               'Notifications settled shown=${show ? count - withheld : 0} denied=${show ? 0 : count} withheld=$withheld',
@@ -115,49 +199,7 @@ final class NotificationsFacade {
           return unreadable
               ? const Err(NotificationsPolicyUnavailableFailure())
               : const Ok(null);
-        case Ok(:final value?):
-          claim = value;
       }
-      if (show) {
-        final owner = claim.owner;
-        final decision = owner == null
-            ? const Err<bool, NotificationsFailure>(
-                NotificationsPolicyUnavailableFailure(),
-              )
-            : await _policy.mayNotify(owner);
-        if (decision is Err) {
-          unreadable = true;
-          log.warning('Notification policy unavailable');
-        }
-        if (decision case Ok(value: true)) {
-          final shown = await _gateway.show(
-            claim.notification,
-            platformId: claim.platformId,
-          );
-          if (shown case Err(:final failure)) {
-            final released = await _outbox.release(claim);
-            if (released case Err(:final failure)) return Err(failure);
-            return Err(failure);
-          }
-          // The policy may have changed while showing, after the withdrawal
-          // that followed the change: read it again and remove what it no
-          // longer lets surface.
-          if (owner == null || !await _permits(owner)) {
-            final removed = await _gateway.cancel(claim.platformId);
-            if (removed case Err(failure: final cancelFailure)) {
-              final settled = await _outbox.settle(claim);
-              if (settled case Err(:final failure)) return Err(failure);
-              return Err(cancelFailure);
-            }
-            withheld++;
-          }
-        } else {
-          withheld++;
-        }
-      }
-      final settled = await _outbox.settle(claim);
-      if (settled case Err(:final failure)) return Err(failure);
-      count++;
     }
   }
 

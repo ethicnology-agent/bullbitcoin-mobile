@@ -31,3 +31,14 @@ Rule P2 is the selected policy: a pending aggregate stays until it is delivered,
 - undetermined: keep everything pending (`NotificationsPermissionUndeterminedFailure`).
 
 A tap opens the app: notifications carry no destination. `initialize` never asks for the permission; `notificationPermissions` serves settings and the startup wizard without a store.
+
+## View policy
+
+The host provides a `NotificationPolicyPort` (published by `package:notifications/setup.dart`), asked per `NotificationOwner`: a wallet ID or, for Ark, a seed fingerprint. While the app is locked on an installation where Mirage is active nothing surfaces; once unlocked, only what the active view owns. Only an explicit yes surfaces; an unreadable policy refuses.
+
+- `recordBackground` asks the policy: a refusal stores the events silently, without an aggregate, so they never surface later. Each aggregate stores its owner (`outbox.owner`).
+- `deliverPending` claims, decides, shows and settles each aggregate within the store's exclusive section. A refused aggregate is settled unshown.
+- `surface` and `exclusively` give other notifications (Ark exit notices and expiry reminders) the same section.
+- `withdrawAll` (also `PaymentNotificationStore.withdrawAll`) deletes pending aggregates and cancels every shown or scheduled notification of the app, within the same section. The integrator calls it on Mirage activation, on every lock and on every view switch, once the new state is visible to the policy. Once it returns, nothing authorized under the old state is displayed, in any isolate.
+
+The exclusive section is a `BEGIN IMMEDIATE` transaction on the store file, shared by every isolate, plus one queue per file in each isolate so that connections of the same isolate wait asynchronously. A writer waits for another isolate's section by retrying with asynchronous delays for up to five seconds (`SqliteNotificationStoreRepository.busyWait`); SQLite's busy handler is not relied on.

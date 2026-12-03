@@ -26,7 +26,9 @@ import 'package:legacy_storage/coordination.dart'
 
 import 'package:sync/write.dart' show WalletNativeRuntime;
 import 'package:material_ui/material_ui.dart' show WidgetsBinding;
-import 'package:notifications/notifications.dart' show NotificationPolicyPort;
+import 'package:notifications/payment_store.dart'
+    show PaymentNotificationStore, PaymentNotifications;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 
 import 'ark_app_services.dart';
 import 'data/ark_board_funding.dart';
@@ -329,6 +331,12 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         Error.throwWithStackTrace(failure, stack);
       }
     }
+    // The outbox whose exclusive section reminders share with withdrawals.
+    final reminderOutbox = PaymentNotificationStore(
+      () async => documents.path,
+      () async => PaymentNotifications.gateway(locale),
+      notificationPolicy,
+    );
     final policy = _ForegroundPolicy(config.id);
     late final Secrets secrets;
     ArkClient? createdClient;
@@ -383,6 +391,7 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
           inventory.mayNotifyArk,
           notificationPolicy,
         ),
+        exclusive: arkReminderExclusion(reminderOutbox.open),
         // An exit's fees come from Secure Bitcoin when it needs them. Built
         // on first use: opening Ark never needs the send stack.
         exitTopUp: exitTopUp,
@@ -478,6 +487,7 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         () async {
           await _closeArkDisplayAndBoard(displayData, boardFunding.close);
           await exitFunding.close();
+          await reminderOutbox.close();
         },
         policy,
         maintenance,
@@ -500,6 +510,9 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
       policy.active = false;
       try {
         await maintenance?.close();
+      } catch (_) {}
+      try {
+        await reminderOutbox.close();
       } catch (_) {}
       try {
         await _closeArkDisplayAndBoard(displayData, boardFunding.close);

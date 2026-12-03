@@ -75,6 +75,7 @@ openArkForegroundMaintenance({
   required ArkAccountRegistryRepository accounts,
   required bool initializeNew,
   required Future<bool> Function(Fingerprint parent) permitsParent,
+  required ArkReminderExclusion exclusive,
   ArkReserveTopUpPort? exitTopUp,
   ArkExitFunding? exitFunding,
 }) async {
@@ -92,6 +93,7 @@ openArkForegroundMaintenance({
     foreground: true,
     initializeNew: initializeNew,
     permitsParent: permitsParent,
+    exclusive: exclusive,
   );
   SqliteArkReminderRepository? store;
   ArkReminderRepository reminders = const _UnavailableReminders();

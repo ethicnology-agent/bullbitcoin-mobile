@@ -26,6 +26,12 @@ typedef _Policy = ({
 /// A separate durable reminder ledger. Negative platform IDs cannot collide
 /// with the payment outbox's positive IDs. A permanent sibling guard serializes
 /// committed desired actions and their platform effects across all engines.
+/// Runs a decision to schedule, and its scheduling, as the notification
+/// outbox's exclusive section: no withdrawal runs in between, in any isolate.
+typedef ArkReminderExclusion = Future<Result<void, ArkFailure>> Function(
+  Future<Result<void, ArkFailure>> Function() body,
+);
+
 final class SqliteArkReminderRepository implements ArkReminderRepository {
   final Database _db;
   final ArkReminderGuard _guard;
@@ -33,6 +39,7 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
   final String title;
   final String body;
   final Future<bool> Function(Fingerprint parent)? _permitsParent;
+  final ArkReminderExclusion? _exclusive;
   bool _closed = false;
   Completer<void>? _active;
   SqliteArkReminderRepository._(
@@ -42,6 +49,7 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
     required this.title,
     required this.body,
     this._permitsParent,
+    this._exclusive,
   });
 
   /// Ordinary startup, including foreground, is existing-only. Set
@@ -58,6 +66,7 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
     bool initializeNew = false,
     bool migrateLegacy = false,
     Future<bool> Function(Fingerprint parent)? permitsParent,
+    ArkReminderExclusion? exclusive,
   }) {
     Database? opened;
     ArkReminderGuard? guard;
@@ -141,6 +150,7 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
           title: title,
           body: body,
           permitsParent: permitsParent,
+          exclusive: exclusive,
         ),
       );
     } on Exception catch (_) {
@@ -152,6 +162,32 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
 
   @override
   Future<Result<void, ArkFailure>> reconcile({
+    required ArkAccountId account,
+    required ArkExpiryWarning? warning,
+    required bool authoritativeEmpty,
+    required int revision,
+    required int tipHeight,
+    ArkReminderPolicyEvidence? policyEvidence,
+  }) => _exclusively(
+    () => _reconcile(
+      account: account,
+      warning: warning,
+      authoritativeEmpty: authoritativeEmpty,
+      revision: revision,
+      tipHeight: tipHeight,
+      policyEvidence: policyEvidence,
+    ),
+  );
+
+  /// The permission decision and the alarms it allows happen as one section.
+  Future<Result<void, ArkFailure>> _exclusively(
+    Future<Result<void, ArkFailure>> Function() body,
+  ) {
+    final exclusive = _exclusive;
+    return exclusive == null ? body() : exclusive(body);
+  }
+
+  Future<Result<void, ArkFailure>> _reconcile({
     required ArkAccountId account,
     required ArkExpiryWarning? warning,
     required bool authoritativeEmpty,
@@ -303,16 +339,9 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
       _validateRows(desired);
       _db.execute('COMMIT');
       admitted = false;
-      final replayed = await _replay(
+      return await _replay(
         desired.where((r) => _owner(r) == account.canonical).toList(),
       );
-      // The owner may stop permitting while its alarm is programmed, after
-      // the withdrawal that followed the change: ask again and cancel.
-      if (permit != null && !await permit(account.parent)) {
-        final cancelled = await _cancelAccountAlarms(account);
-        if (cancelled is Err) return cancelled;
-      }
-      return replayed;
     } on Exception catch (_) {
       return const Err(ArkFeatureStorageFailure());
     } finally {
@@ -580,8 +609,11 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
   /// cannot clear a warning or postpone an expiry from a cached observation.
   Future<Result<void, ArkFailure>> reapplyStored({
     Future<bool> Function(Fingerprint parent)? permitsParent,
-  }) async {
-    permitsParent ??= _permitsParent;
+  }) => _exclusively(() => _reapplyStored(permitsParent ?? _permitsParent));
+
+  Future<Result<void, ArkFailure>> _reapplyStored(
+    Future<bool> Function(Fingerprint parent)? permitsParent,
+  ) async {
     if (_closed) return const Err(ArkFeatureStorageFailure());
     if (_active != null) return const Err(ArkOperationBusyFailure());
     final settled = Completer<void>();
@@ -601,15 +633,11 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
       if (filter == null) return await _replay(desired);
       final split = await _splitByPermission(desired, filter);
       final replayed = await _replay(split.permitted);
-      // Asked again after programming: an owner that stopped permitting
-      // meanwhile, after the withdrawal that followed the change, gets its
-      // alarm cancelled too.
-      final again = await _splitByPermission(split.permitted, filter);
       // An alarm already programmed for a view that no longer permits it must
       // not fire: cancel it. The ledger row stays, so the foreground can
       // schedule it again once the view permits it.
       ArkFailure? cancelFailed;
-      for (final row in [...split.refused, ...again.refused]) {
+      for (final row in split.refused) {
         final cancelled = await _apply(row['platform_id'] as int, null);
         if (cancelled case Err(:final failure)) cancelFailed ??= failure;
       }

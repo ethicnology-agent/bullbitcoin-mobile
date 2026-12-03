@@ -10,5 +10,4 @@ export 'src/domain/observation.dart';
 export 'src/domain/ports/local_notification_port.dart';
 export 'src/domain/ports/scheduled_notification_port.dart';
 export 'src/domain/ports/notification_permission_port.dart';
-export 'src/domain/ports/notification_policy_port.dart';
 export 'src/domain/repositories/notification_store_repository.dart';

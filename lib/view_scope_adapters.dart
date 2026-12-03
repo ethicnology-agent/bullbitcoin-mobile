@@ -9,6 +9,7 @@ library;
 import 'package:bull_ark/ark_setup.dart' show ArkViewScope;
 import 'package:bull_ark/bull_ark.dart' show ArkFailure;
 import 'package:notifications/notifications.dart';
+import 'package:notifications/setup.dart';
 import 'package:primitives/primitives.dart';
 
 /// Lets every wallet and Ark notification surface.
