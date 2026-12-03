@@ -637,6 +637,7 @@ class BwkSpAccountRepository
   @override
   Future<Result<String, SilentFailure>> finalizeSignBroadcast({
     required SilentTxDraft draft,
+    required bool Function() mayBroadcast,
   }) async {
     final simulation = _ffi.pinnedSimulation(draft.id);
     if (simulation == null) {
@@ -647,7 +648,14 @@ class BwkSpAccountRepository
       );
     }
     try {
-      return Ok(await _finalizeSignBroadcast(simulation: simulation));
+      return Ok(
+        await _finalizeSignBroadcast(
+          simulation: simulation,
+          mayBroadcast: mayBroadcast,
+        ),
+      );
+    } on _BroadcastRefused {
+      return const Err(SilentUnexpected('SP broadcast refused before sending'));
     } on _BroadcastOutcomeUnknown catch (e) {
       return Err(SilentBroadcastUncertain('$e'));
     } catch (e) {
@@ -657,8 +665,11 @@ class BwkSpAccountRepository
 
   Future<String> _finalizeSignBroadcast({
     required TxSimulation simulation,
+    required bool Function() mayBroadcast,
   }) async {
     final txHex = await _ffi.finalizeAndSignToHex(simulation);
+    // Signing awaited: nothing is sent unless the caller still allows it.
+    if (!mayBroadcast()) throw const _BroadcastRefused();
     // Listen before broadcasting, and on the session stream itself rather than
     // the header-replay wrapper: that wrapper is an async generator, so it only
     // reaches the underlying stream a few microtasks after listen. An outcome
@@ -1000,6 +1011,11 @@ class BwkSpAccountRepository
 /// The tx was broadcast but its outcome never came back, so it may or may not
 /// have landed. Kept apart from a failure before the send, where nothing went
 /// out and the user can safely retry.
+/// The caller withdrew the payment after signing; nothing was sent.
+class _BroadcastRefused implements Exception {
+  const _BroadcastRefused();
+}
+
 class _BroadcastOutcomeUnknown implements Exception {
   final String message;
 

@@ -93,7 +93,10 @@ void main() {
 
     expect((result as Err).failure, isA<SilentUnexpected>());
     verifyNever(
-      () => payments.finalizeSignBroadcast(draft: any(named: 'draft')),
+      () => payments.finalizeSignBroadcast(
+        draft: any(named: 'draft'),
+        mayBroadcast: any(named: 'mayBroadcast'),
+      ),
     );
   });
 }

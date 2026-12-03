@@ -408,6 +408,7 @@ class FakeSpAccountRepository
   @override
   Future<Result<String, SilentFailure>> finalizeSignBroadcast({
     required SilentTxDraft draft,
+    required bool Function() mayBroadcast,
   }) async => const Err<String, SilentFailure>(
     SilentUnexpected('not supported in fake'),
   );

@@ -32,6 +32,9 @@ class SendSpPaymentUsecase {
     if (_getSpFeatureGateUsecase.viewGeneration != generation) {
       return const Err(SilentUnexpected('SP view changed before sending'));
     }
-    return _repository.finalizeSignBroadcast(draft: draft);
+    return _repository.finalizeSignBroadcast(
+      draft: draft,
+      mayBroadcast: () => _getSpFeatureGateUsecase.viewGeneration == generation,
+    );
   }
 }
