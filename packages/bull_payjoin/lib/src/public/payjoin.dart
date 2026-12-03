@@ -2,7 +2,9 @@ import 'package:bull_payjoin/src/domain/payjoin_failure.dart';
 import 'package:bull_payjoin/src/domain/payjoin_policy.dart';
 import 'package:bull_payjoin/src/domain/payjoin_requests.dart';
 import 'package:bull_payjoin/src/domain/payjoin_session.dart';
+import 'package:bull_payjoin/src/domain/payjoin_view_scope.dart';
 import 'package:bull_payjoin/src/public/payjoin_roles.dart';
+import 'package:bull_payjoin/src/public/view_scoped_payjoin.dart';
 import 'package:primitives/primitives.dart';
 
 final class Payjoin {
@@ -26,6 +28,19 @@ final class Payjoin {
     sessions: _UnavailablePayjoinSessions(failure),
     policy: _UnavailablePayjoinPolicy(failure),
     diagnostics: _UnavailablePayjoinDiagnostics(failure),
+  );
+
+  /// This capability as the open [view] sees it: a session is visible and
+  /// usable only while the view holds its wallet, and a hidden one answers as
+  /// an absent one. Only the roles change; the engine keeps polling, resuming
+  /// and recovering every session, and reservations, policy and diagnostics
+  /// stay installation-wide.
+  Payjoin scopedTo(PayjoinViewScope view) => Payjoin(
+    sender: ViewScopedPayjoinSender(sender, sessions, view),
+    receiver: ViewScopedPayjoinReceiver(receiver, sessions, view),
+    sessions: ViewScopedPayjoinSessions(sessions, view),
+    policy: policy,
+    diagnostics: diagnostics,
   );
 }
 

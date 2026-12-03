@@ -70,3 +70,20 @@ Future<Result<PayjoinLifecycle, PayjoinFailure>> openPayjoinForTesting({
   regtestHostProfile: regtestHostProfile,
   ohttpKeysFetcher: ohttpKeysFetcher,
 );
+
+/// A view holding exactly [wallets]. Changing [wallets] stands for a view
+/// switch; a set [failure] makes every membership read fail.
+final class FakePayjoinViewScope implements PayjoinViewScope {
+  final Set<String> wallets;
+  PayjoinFailure? failure;
+
+  FakePayjoinViewScope([Iterable<String> wallets = const []])
+    : wallets = {...wallets};
+
+  @override
+  Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async {
+    final failure = this.failure;
+    if (failure != null) return Err(failure);
+    return Ok(wallets.contains(walletId));
+  }
+}
