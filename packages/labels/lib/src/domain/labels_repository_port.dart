@@ -44,10 +44,11 @@ abstract class LabelsRepositoryPort {
 
   /// Stores every label or none, then runs [then] after the commit under the
   /// same captured view: a session change before [then] finished is
-  /// `LabelsSessionFailure`, and the labels stay stored.
+  /// `LabelsSessionFailure`, and the labels stay stored. [then] receives the
+  /// check of that view, to ask at each of its own writes.
   @useResult
   Future<Result<T, LabelFailure>> storeAll<T>(
     List<NewLabel> labels, {
-    required Future<T> Function() then,
+    required Future<T> Function(bool Function() isCurrent) then,
   });
 }

@@ -37,9 +37,10 @@ class ImportLabelsUsecase {
       // the coin. It runs after the labels commit, under the same view.
       final stored = await _labelRepository.storeAll<Result<int, LabelFailure>>(
         decoded.labels,
-        then: () async {
+        then: (live) async {
+          final frozen = decoded.frozen;
           try {
-            if (importFreezes) await _freezeOwnedOnly(decoded.frozen);
+            if (importFreezes) await _freezeOwnedOnly(frozen, live);
           } on Exception catch (e, st) {
             // Recoverable failures only: a programmer error (Error) propagates.
             // warning, not severe: the reason can name outpoints of the user.
@@ -97,9 +98,11 @@ class ImportLabelsUsecase {
   /// currently owns: a labels file must never freeze coins the wallet does
   /// not hold, and unattributed records cannot be ownership-verified, so
   /// they are dropped instead of entering the global frozen set
-  /// (issue #2605).
+  /// (issue #2605). The ownership checks take time: the session is asked
+  /// again at the write, and a lock or view switch writes no freeze.
   Future<void> _freezeOwnedOnly(
     List<({String? walletId, String txId, int vout})> frozen,
+    bool Function() isCurrent,
   ) async {
     final byWallet =
         <String, List<({String? walletId, String txId, int vout})>>{};
@@ -115,6 +118,7 @@ class ImportLabelsUsecase {
         await _walletFreeze.ownedImportedFreezes(entry.key, entry.value),
       );
     }
+    if (!isCurrent()) return;
     await _walletFreeze.freeze(verified);
   }
 }

@@ -214,37 +214,45 @@ void main() {
   });
 
   group('a session change during an operation discards it', () {
-    test('an import whose view changed during its freeze step reports the '
-        'session failure; its labels stay stored', () async {
-      final freezes = _SwitchingFreezes(() => views.view = 'b');
-      final usecase = ImportLabelsUsecase(
-        labelRepository: DriftLabelsRepository(
-          database: database,
-          views: views,
-        ),
-        labelConverter: LabelsConverterAdapter(Bip329LabelsCodec()),
-        walletFreeze: freezes,
-      );
-      final file = [
-        '{"type":"tx","ref":"$_tx","label":"imported"}',
-        '{"type":"output","ref":"$_otherTx:0","label":"",'
-            '"origin":"[aabbccdd/84h/0h/0h]","spendable":false}',
-      ].join('\n');
+    test(
+      'an import whose view changed during its freeze step writes no '
+      'freeze and reports the session failure; its labels stay stored',
+      () async {
+        final freezes = _SwitchingFreezes(
+          () => views.view = 'b',
+          held: {(txId: _otherTx, vout: 0)},
+        );
+        final usecase = ImportLabelsUsecase(
+          labelRepository: DriftLabelsRepository(
+            database: database,
+            views: views,
+          ),
+          labelConverter: LabelsConverterAdapter(Bip329LabelsCodec()),
+          walletFreeze: freezes,
+        );
+        final file = [
+          '{"type":"tx","ref":"$_tx","label":"imported"}',
+          '{"type":"output","ref":"$_otherTx:0","label":"",'
+              '"origin":"[aabbccdd/84h/0h/0h]","spendable":false}',
+        ].join('\n');
 
-      expect(
-        await usecase.call(
-          FormattedLabelsBIP329(jsonl: file),
-          importFreezes: true,
-        ),
-        isA<Err<int, LabelFailure>>().having(
-          (r) => r.failure,
-          'failure',
-          isA<LabelsSessionFailure>(),
-        ),
-      );
-      expect(freezes.asked, isTrue);
-      expect(await rowsOf('a'), ['imported']);
-    });
+        expect(
+          await usecase.call(
+            FormattedLabelsBIP329(jsonl: file),
+            importFreezes: true,
+          ),
+          isA<Err<int, LabelFailure>>().having(
+            (r) => r.failure,
+            'failure',
+            isA<LabelsSessionFailure>(),
+          ),
+        );
+        expect(freezes.asked, isTrue);
+        // The outpoint is held by the wallet, so only the switch kept it out.
+        expect(freezes.written, isEmpty);
+        expect(await rowsOf('a'), ['imported']);
+      },
+    );
 
     test('an export refuses labels once the view changed while freezes '
         'were read', () async {
@@ -472,16 +480,20 @@ void main() {
   });
 }
 
+/// Holds [held] for every wallet, switches the session during the ownership
+/// check and records every freeze written.
 final class _SwitchingFreezes implements WalletFreezePort {
   final void Function() _switch;
+  final Set<({String txId, int vout})> held;
+  final written = <({String? walletId, String txId, int vout})>[];
   var asked = false;
 
-  _SwitchingFreezes(this._switch);
+  _SwitchingFreezes(this._switch, {required this.held});
 
   @override
   Future<void> freeze(
     List<({String? walletId, String txId, int vout})> outputs,
-  ) async {}
+  ) async => written.addAll(outputs);
 
   @override
   Future<List<({String walletId, String txId, int vout})>>
@@ -493,6 +505,6 @@ final class _SwitchingFreezes implements WalletFreezePort {
   }) async {
     asked = true;
     _switch();
-    return [];
+    return held.toList();
   }
 }

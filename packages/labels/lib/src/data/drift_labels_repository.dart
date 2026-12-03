@@ -136,11 +136,11 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   /// same captured view. A label value its entity rejects (a bad txid,
   /// outpoint or xpub in an imported file) is [LabelsFileInvalidEntryFailure].
   /// A session change before [then] finished is [LabelsSessionFailure]; the
-  /// labels stay stored.
+  /// labels stay stored. [then] receives the view's check for its own writes.
   @override
   Future<Result<T, LabelFailure>> storeAll<T>(
     List<NewLabel> newLabels, {
-    required Future<T> Function() then,
+    required Future<T> Function(bool Function() isCurrent) then,
   }) async {
     final view = _views.capture();
     if (view == null) return const Err(LabelsSessionFailure());
@@ -151,7 +151,7 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     }, invalid: const LabelsFileInvalidEntryFailure());
     if (stored case Err(:final failure)) return Err(failure);
     try {
-      final value = await then();
+      final value = await then(() => view.isCurrent);
       if (!view.isCurrent) return const Err(LabelsSessionFailure());
       return Ok(value);
     } on Exception {

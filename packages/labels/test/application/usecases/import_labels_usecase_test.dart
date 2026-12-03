@@ -61,7 +61,9 @@ void main() {
     ).thenAnswer(
       (invocation) async => Ok(
         await (invocation.namedArguments[#then]
-            as Future<Result<int, LabelFailure>> Function())(),
+            as Future<Result<int, LabelFailure>> Function(bool Function()))(
+          () => true,
+        ),
       ),
     );
   });

@@ -60,7 +60,7 @@ void main() {
             label: 'test',
             reference: 'too-short',
           ),
-        ], then: () async => fail('must not run after a rejected batch')),
+        ], then: (_) async => fail('must not run after a rejected batch')),
         isA<Err<void, LabelFailure>>().having(
           (r) => r.failure,
           'failure',
@@ -169,7 +169,7 @@ void main() {
       expect(await adapter.store(note), unexpected);
       expect(await adapter.trash(1), unexpected);
       expect(
-        await adapter.storeAll<void>([note], then: () async {}),
+        await adapter.storeAll<void>([note], then: (_) async {}),
         unexpected,
       );
       expect(await adapter.withAll((labels) async => labels), unexpected);
@@ -188,7 +188,7 @@ void main() {
       await expectLater(
         adapter.storeAll<void>([
           note,
-        ], then: () async => throw StateError('bug')),
+        ], then: (_) async => throw StateError('bug')),
         throwsA(isA<StateError>()),
       );
       final broken = DriftLabelsRepository(database: db, views: _BrokenViews());
@@ -199,7 +199,7 @@ void main() {
         () => broken.fetchById(1),
         () => broken.store(note),
         () => broken.trash(1),
-        () => broken.storeAll<void>([note], then: () async {}),
+        () => broken.storeAll<void>([note], then: (_) async {}),
         () => broken.withAll((labels) async => labels),
       ]) {
         await expectLater(call(), throwsA(isA<StateError>()));
