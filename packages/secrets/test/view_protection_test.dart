@@ -4,7 +4,7 @@ import 'package:secrets/secrets.dart'
     show
         BackupRequiredFailure,
         PinCooldownFailure,
-        PinLimitFailure,
+        PinRejectedFailure,
         StoreSecretFailure;
 import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/storage.dart';
@@ -302,7 +302,7 @@ void _suite() {
       ok(await inventory.authenticate('417263'));
       final refused = await present(inventory.openedViews).administration
           .create(name: 'Work', protection: const ViewProtection.pin('258417'));
-      expect((refused as Err).failure, isA<PinLimitFailure>());
+      expect((refused as Err).failure, isA<PinRejectedFailure>());
       expect(await fixture.credentialRows(), 3);
       expect(
         present(inventory.openedViews).views.map((v) => v.name),

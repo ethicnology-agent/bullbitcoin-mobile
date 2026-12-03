@@ -29,7 +29,7 @@ export 'package:secrets/src/domain/domain.dart'
         KeystoreLockedFailure,
         MnemonicRequiredFailure,
         PinCooldownFailure,
-        PinLimitFailure,
+        PinRejectedFailure,
         PinTooLongFailure,
         PinTooShortFailure,
         SecretFailure,

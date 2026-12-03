@@ -313,9 +313,13 @@ void main() {
     }
 
     test('PIN protection defers Silent Payments and swap watchers', () async {
-      final pin = (DateTime.now().microsecondsSinceEpoch % 100000000)
+      var pin = (DateTime.now().microsecondsSinceEpoch % 100000000)
           .toString()
           .padLeft(8, '0');
+      // A weak PIN is never set; rotate the digits until it is not one.
+      while (PinStrength.isWeak(pin)) {
+        pin = '${pin.substring(1)}${(int.parse(pin[0]) + 3) % 10}';
+      }
       expect(await inventoryFixture.inventory.setCredential(pin), isA<Ok>());
       inventoryFixture.inventory.lock();
       await compose(startWatchers: true);

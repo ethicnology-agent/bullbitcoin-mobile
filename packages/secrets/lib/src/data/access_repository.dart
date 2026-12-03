@@ -317,11 +317,13 @@ final class AccessRepository {
   /// does not tell how many PINs exist.
   ///
   /// A proposal that matches an existing credential joins it instead of
-  /// writing a second row with the same PIN. Otherwise it gets a new row, the
-  /// verifier derived in a slot an unlock would spend on a placeholder; with
-  /// [maxCredentials] rows already, there is no slot and it is refused with
-  /// [PinLimitFailure]. Either way it opens nothing: the views of a matched
-  /// credential open only at the next unlock with that PIN.
+  /// writing a second row with the same PIN, even a weak one stored before
+  /// [PinStrength] judged new PINs. Otherwise it gets a new row, the verifier
+  /// derived in a slot an unlock would spend on a placeholder. A weak PIN, or
+  /// one with no slot left at [maxCredentials] rows, is refused with
+  /// [PinRejectedFailure] only here, after the charge and the derivations, so
+  /// the two refusals cannot be told apart. Either way it opens nothing: the
+  /// views of a matched credential open only at the next unlock with that PIN.
   ///
   /// [releasing] names the credentials the proposal leaves without a view.
   /// At the limit, a new PIN rewrites the first of them in place, with the
@@ -345,6 +347,10 @@ final class AccessRepository {
           return ProposalAdmitted._(matched: row.id);
         }
       }
+      // A new verifier only: refused like the limit, never earlier.
+      if (PinStrength.isWeak(pin)) {
+        return const ProposalRefused(PinRejectedFailure());
+      }
       // A slot an unlock spends on a placeholder: a new row.
       if (derived.placeholders.isNotEmpty) {
         handedOver = derived.outputs[rows.length];
@@ -360,7 +366,7 @@ final class AccessRepository {
           return ProposalAdmitted._(rewrite: row.id, verifier: handedOver);
         }
       }
-      return const ProposalRefused(PinLimitFailure());
+      return const ProposalRefused(PinRejectedFailure());
     } finally {
       for (final output in derived.outputs) {
         if (identical(output, handedOver)) continue;
@@ -442,7 +448,7 @@ final class AccessRepository {
 
   /// Spends the attempt of a new view's PIN and decides its credential, once
   /// [admitProposal] admitted it and the backup is proved, before the view is
-  /// written. A refusal at the credential limit keeps the attempt spent.
+  /// written. A [PinRejectedFailure] keeps the attempt spent.
   @internal
   Future<ProposalDecision> decideForNewView(String pin) async =>
       _decide(pin, await _decayedState());
@@ -570,6 +576,8 @@ final class AccessRepository {
   ) async {
     final refusal = await _guard.require(await everyViewSecrets(_database));
     if (refusal != null) return refusal;
+    // No other PIN exists to hide, and nothing is charged before the first.
+    if (PinStrength.isWeak(pin)) return const PinRejectedFailure();
     final id = await _insertCredential(pin);
     await _database
         .update(_database.views)

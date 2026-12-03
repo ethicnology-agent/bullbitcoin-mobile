@@ -237,7 +237,13 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final installation = await InventoryFixture.open(directory);
       addTearDown(installation.close);
-      pin = Random.secure().nextInt(1000000).toString().padLeft(6, '0');
+      String draw() =>
+          Random.secure().nextInt(1000000).toString().padLeft(6, '0');
+      var drawn = draw();
+      while (PinStrength.isWeak(drawn)) {
+        drawn = draw();
+      }
+      pin = drawn;
       expect(await installation.inventory.setCredential(pin), isA<Ok>());
       await installation.inventory.close();
       final opened = await SecretsInventory.open(

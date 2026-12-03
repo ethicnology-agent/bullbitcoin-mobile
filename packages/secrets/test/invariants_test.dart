@@ -449,7 +449,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'DatabaseKeyCorruptFailure', 'MnemonicRequiredFailure',
       'FirstPinRequiredFailure',
       'PinCooldownFailure',
-      'PinLimitFailure',
+      'PinRejectedFailure',
       'PinTooLongFailure',
       'PinTooShortFailure',
       'InvalidMnemonicFailure',

@@ -88,11 +88,11 @@ final class PinTooLongFailure extends SecretFailure {
   const PinTooLongFailure() : super('pin too long');
 }
 
-/// The installation already holds as many distinct PINs as it can, so a new
-/// PIN must be one already in use. The attempt was spent; nothing else
-/// changed.
-final class PinLimitFailure extends SecretFailure {
-  const PinLimitFailure() : super('pin limit');
+/// The proposed PIN cannot be set. One failure, whatever the reason (a weak
+/// PIN, or no room for another credential), so a refusal never tells whether
+/// other PINs exist. The attempt was spent; nothing else changed.
+final class PinRejectedFailure extends SecretFailure {
+  const PinRejectedFailure() : super('pin rejected');
 }
 
 sealed class SecretFailure extends Failure {
