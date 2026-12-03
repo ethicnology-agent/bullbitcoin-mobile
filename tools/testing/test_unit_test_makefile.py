@@ -9,15 +9,14 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 class UnitTestMakefileTest(unittest.TestCase):
-    def run_make(self, *, packages=None, total=3, index=0, multi_view="1"):
+    def run_make(self, *, packages=None, total=3, index=0):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fvm = root / "fvm"
-            fvm.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            fvm.write_text('#!/bin/sh\nprintf "fvm-call\\n"\nprintf "%s\\n" "$@"\n')
             fvm.chmod(0o755)
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}")
             env.pop("TEST_PACKAGES", None)
-            env["TEST_RUN_MULTIVIEW"] = multi_view
             if packages is not None:
                 env["TEST_PACKAGES"] = packages
             result = subprocess.run(
@@ -46,26 +45,12 @@ class UnitTestMakefileTest(unittest.TestCase):
     def test_full_suite_keeps_melos_unscoped(self):
         lines = self.run_make(total=1)
         self.assertFalse(any(line.startswith("--scope=") for line in lines))
-        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 2)
+        self.assertEqual(lines.count("fvm-call"), 2)
 
-    def test_unrelated_selection_skips_multiple_view_suites(self):
-        lines = self.run_make(packages="bull_exchange,settings,wizard,bb_mobile")
-        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 0)
-        self.assertIn("Skipping multiple-view tests: neither secrets nor sync is impacted.", lines)
-
-    def test_multiple_view_suites_run_once_in_shard_zero(self):
-        zero = self.run_make(packages="secrets,sync,bb_mobile", index=0)
-        one = self.run_make(packages="secrets,sync,bb_mobile", index=1)
-        self.assertEqual(zero.count("--dart-define=BULL_MULTI_VIEW=true"), 2)
-        self.assertEqual(one.count("--dart-define=BULL_MULTI_VIEW=true"), 0)
-        self.assertIn("Skipping multiple-view tests: they run only in shard 0.", one)
-
-    def test_per_member_jobs_leave_multiple_view_to_the_dedicated_job(self):
-        lines = self.run_make(packages="secrets", multi_view="0")
-        self.assertEqual(lines.count("--dart-define=BULL_MULTI_VIEW=true"), 0)
-        self.assertIn(
-            "Skipping multiple-view tests: disabled for this per-member job.", lines
-        )
+    def test_secrets_and_sync_use_the_regular_member_runner(self):
+        lines = self.run_make(packages="secrets,sync")
+        self.assertEqual(lines.count("--scope=secrets,sync"), 2)
+        self.assertEqual(lines.count("fvm-call"), 2)
 
 
 if __name__ == "__main__":

@@ -44,8 +44,7 @@ class MatrixWorkspace(unittest.TestCase):
         )
 
     def test_full_mode_shards_only_the_root_application(self):
-        jobs, multi_view = self.jobs(mode=tool.FULL, packages="")
-        self.assertTrue(multi_view)
+        jobs = self.jobs(mode=tool.FULL, packages="")
         self.assertEqual(len(jobs), 6)
         self.assertEqual(
             [(job["package"], job["shard"], job["shards"]) for job in jobs[:3]],
@@ -56,8 +55,7 @@ class MatrixWorkspace(unittest.TestCase):
             self.assertTrue(job["run"])
 
     def test_impacted_mode_has_one_rerunnable_job_per_selected_member(self):
-        jobs, multi_view = self.jobs(packages="exchange,without_tests")
-        self.assertFalse(multi_view)
+        jobs = self.jobs(packages="exchange,without_tests")
         self.assertEqual(
             jobs,
             [
@@ -72,21 +70,20 @@ class MatrixWorkspace(unittest.TestCase):
         )
 
     def test_empty_impacted_scope_produces_an_explicit_noop(self):
-        jobs, multi_view = self.jobs(packages="")
-        self.assertFalse(multi_view)
+        jobs = self.jobs(packages="")
         self.assertEqual(len(jobs), 1)
         self.assertFalse(jobs[0]["run"])
         self.assertEqual(jobs[0]["name"], "Unit tests / no impacted test suites")
 
-    def test_selected_member_without_tests_can_still_require_multi_view(self):
-        jobs, multi_view = self.jobs(packages="without_tests,sync")
-        self.assertTrue(multi_view)
+    def test_members_without_tests_are_excluded(self):
+        jobs = self.jobs(packages="without_tests,sync")
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["package"], "sync")
 
-    def test_selected_secrets_and_sync_have_one_separate_multi_view_gate(self):
-        _, multi_view = self.jobs(packages="secrets,sync")
-        self.assertTrue(multi_view)
+    def test_secrets_and_sync_each_run_once(self):
+        jobs = self.jobs(packages="secrets,sync")
+        self.assertEqual([(job["package"], job["shards"]) for job in jobs],
+                         [("secrets", 1), ("sync", 1)])
 
     def test_invalid_input_never_becomes_an_empty_or_silent_full_run(self):
         cases = (
@@ -102,12 +99,12 @@ class MatrixWorkspace(unittest.TestCase):
                     self.jobs(mode=mode, packages=packages)
 
     def test_github_output_uses_one_compact_json_include_array(self):
-        jobs, _ = self.jobs(packages="exchange")
-        lines = tool.github_output(jobs, False).splitlines()
+        jobs = self.jobs(packages="exchange")
+        lines = tool.github_output(jobs).splitlines()
         self.assertEqual(lines[0], "jobs<<BULL_UNIT_TEST_MATRIX")
         self.assertEqual(json.loads(lines[1]), jobs)
         self.assertEqual(lines[1], json.dumps(jobs, separators=(",", ":")))
-        self.assertEqual(lines[2:], ["BULL_UNIT_TEST_MATRIX", "multi_view=false"])
+        self.assertEqual(lines[2:], ["BULL_UNIT_TEST_MATRIX"])
 
     def test_main_uses_the_live_melos_members_and_writes_outputs(self):
         payload = json.dumps(
@@ -145,8 +142,9 @@ class MatrixWorkspace(unittest.TestCase):
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertEqual(len(calls), 1)
         self.assertIn("melos", calls[0])
-        self.assertIn('"package": "exchange"', stdout.getvalue())
-        self.assertIn("multi_view=false", text)
+        jobs = json.loads(stdout.getvalue())["jobs"]
+        self.assertEqual(text, tool.github_output(jobs))
+        self.assertEqual(jobs[0]["package"], "exchange")
 
 
 class WorkflowContractTest(unittest.TestCase):
@@ -156,18 +154,17 @@ class WorkflowContractTest(unittest.TestCase):
             WORKFLOW,
         )
         self.assertIn("strategy:\n      fail-fast: false", WORKFLOW)
-        self.assertIn("TEST_RUN_MULTIVIEW=0", WORKFLOW)
         self.assertIn("TEST_TOTAL_SHARDS=${{ matrix.shards }}", WORKFLOW)
         self.assertIn("TRACE_ACCESS_SHARD: ${{ matrix.package == 'access' && '1' || '0' }}", WORKFLOW)
 
     def test_every_matrix_expression_resolves_against_a_generated_job(self):
-        unit_tests = WORKFLOW.split("  unit-tests:\n", 1)[1].split("  unit-multiview:\n", 1)[0]
+        unit_tests = WORKFLOW.split("  unit-tests:\n", 1)[1].split("  integration:\n", 1)[0]
         paths = set(re.findall(r"\bmatrix\.([A-Za-z_][A-Za-z0-9_.]*)", unit_tests))
         self.assertEqual(paths, {"name", "package", "run", "shard", "shards"})
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
             (workspace / "test").mkdir()
-            jobs, _ = tool.build_jobs(
+            jobs = tool.build_jobs(
                 mode=tool.IMPACTED,
                 packages="bb_mobile",
                 members={"bb_mobile": "."},
@@ -190,15 +187,13 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_gate_depends_on_preparation_and_every_unit_test_result(self):
         self.assertIn(
-            "needs: [classification, action-pins, readiness, prepare-x64, checks, unit-tests, unit-multiview, integration]",
+            "needs: [classification, action-pins, readiness, prepare-x64, checks, unit-tests, integration]",
             WORKFLOW,
         )
         gate = WORKFLOW.split("  ci:\n", 1)[1]
         for name in (
             "PREPARE_RESULT",
             "UNIT_TESTS_RESULT",
-            "MULTI_VIEW_RESULT",
-            "MULTI_VIEW_REQUIRED",
             "INTEGRATION_RESULT",
         ):
             self.assertIn(name, gate)
