@@ -150,8 +150,9 @@ void main() {
       expect(configs.deleteCount, 0);
     });
 
-    test('the legacy view keeps the shipped "absent" reading', () async {
-      expect(await resolved(), isA<SpInstanceAbsent>());
+    test('the legacy view keeps it hidden too', () async {
+      expect(await resolved(), isA<SpInstanceHidden>());
+      expect(configs.deleteCount, 0);
     });
   });
 }

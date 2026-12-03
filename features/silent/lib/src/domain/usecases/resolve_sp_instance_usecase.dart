@@ -48,21 +48,13 @@ class ResolveSpInstanceUsecase {
         if (!adopt) return const Ok(SpInstanceHidden());
         return _adopt(config.network);
       case Err(failure: SilentConfigInvalid()):
-        return _unreadable();
+        // An unreadable record has no provable owner: it stays hidden and
+        // untouched in every view, the legacy one included.
+        return const Ok(SpInstanceHidden());
       case Err(:final failure):
         return Err(failure);
     }
   }
-
-  // An unreadable record has no provable owner. The legacy view keeps the
-  // shipped behaviour, where setup replaces it; every other view leaves it
-  // alone and hidden.
-  Future<Result<SpInstance, SilentFailure>> _unreadable() async =>
-      switch (await _view.isLegacyView()) {
-        Ok(value: true) => const Ok(SpInstanceAbsent()),
-        Ok() => const Ok(SpInstanceHidden()),
-        Err() => _failed,
-      };
 
   Future<Result<SpInstance, SilentFailure>> _adopt(
     BitcoinNetwork network,

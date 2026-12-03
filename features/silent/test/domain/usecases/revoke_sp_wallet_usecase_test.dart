@@ -254,4 +254,57 @@ void main() {
       expect(configs.deleteCount, 0);
     });
   });
+
+  group('RevokeSpWalletUsecase residue without a readable owner', () {
+    RevokeSpWalletUsecase build(
+      FakeSpAccountRepository account,
+      FakeSpBackendConfigRepository configs,
+      FakeSilentViewScope view,
+    ) => RevokeSpWalletUsecase(
+      repository: account,
+      files: account,
+      configRepository: configs,
+      instances: resolveSpInstances(configs, view: view),
+      guard: SpSessionGuard(),
+    );
+
+    test('an unreadable config in the legacy view keeps every file', () async {
+      final account = FakeSpAccountRepository(accountDir: true);
+      final configs = FakeSpBackendConfigRepository()..failFetch = true;
+
+      final result = await build(
+        account,
+        configs,
+        FakeSilentViewScope(),
+      ).execute();
+
+      expect(result, isA<Ok<void, SilentFailure>>());
+      expect(account.accountDir, isTrue);
+      expect(account.sentinel, isFalse);
+      expect(account.orphanBackupDeletes, 0);
+      expect(configs.deleteCount, 0);
+    });
+
+    for (final legacy in [true, false]) {
+      test(
+        'a missing config with files left keeps them (legacy: $legacy)',
+        () async {
+          final account = FakeSpAccountRepository(accountDir: true);
+          final configs = FakeSpBackendConfigRepository();
+
+          final result = await build(
+            account,
+            configs,
+            FakeSilentViewScope(legacy: legacy),
+          ).execute();
+
+          expect(result, isA<Ok<void, SilentFailure>>());
+          expect(account.accountDir, isTrue);
+          expect(account.sentinel, isFalse);
+          expect(account.orphanBackupDeletes, 0);
+          expect(configs.deleteCount, 0);
+        },
+      );
+    }
+  });
 }

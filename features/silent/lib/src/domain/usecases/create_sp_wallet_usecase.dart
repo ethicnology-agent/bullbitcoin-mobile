@@ -174,6 +174,9 @@ class CreateSpWalletUsecase {
         return err;
       }
       if (hasSentinel) {
+        // Clearing stale state deletes files: only an instance this view owns
+        // may be cleared, never residue without a readable owner.
+        if (stored is! SpInstanceOwned) return _createFailure();
         if (await _files.deleteAccountDir() case Err(:final failure)) {
           return Err(
             SilentSetupCleanupFailed(

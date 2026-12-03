@@ -49,9 +49,9 @@ class RevokeSpWalletUsecase {
   ///
   /// Idempotent: safe to re-run when already revoked or the dir is already gone.
   ///
-  /// An instance the active view does not own is left untouched and the revoke
-  /// succeeds as it does when nothing is set up: a view never destroys the
-  /// instance of a seed it does not hold.
+  /// Only an instance the active view owns is destroyed. Otherwise the revoke
+  /// succeeds as it does when nothing is set up and leaves every file in place:
+  /// a view never destroys an instance it cannot prove is its own.
   ///
   /// Returns `Err` when the on-disk delete failed; the `.revoked` sentinel is
   /// already written and observers already dropped the SP card, so the caller
@@ -60,10 +60,15 @@ class RevokeSpWalletUsecase {
     switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
+      case Ok(value: SpInstanceOwned()):
+        break;
+      case Ok(value: SpInstanceAbsent()):
+        // Nothing this view owns is set up. Files left without a readable
+        // owner are not provably this view's to destroy, so they stay.
+        _configRepository.setIsSetUpNow(isSetUp: false);
+        return const Ok(null);
       case Ok(value: SpInstanceHidden()):
         return const Ok(null);
-      case Ok():
-        break;
     }
     _repository.beginTeardown();
     try {

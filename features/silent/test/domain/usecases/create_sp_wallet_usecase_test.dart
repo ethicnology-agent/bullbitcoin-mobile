@@ -221,19 +221,28 @@ void main() {
     });
 
     test(
-      'a corrupt stored config does not block setup (counts as absent)',
+      'a corrupt stored config is not replaced: its owner is unprovable',
       () async {
         configRepo.failFetch = true;
 
         final result = await run();
 
-        expect(result, isA<Ok<void, SilentFailure>>());
-        expect(accountRepo.createCount, 1);
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(configRepo.deleteCount, 0);
       },
     );
   });
 
   group('CreateSpWalletUsecase stale-sentinel cleanup', () {
+    // A revoke whose config delete failed: the config and its owner remain.
+    setUp(
+      () => configRepo.saveOwned(
+        spBackendConfig(network: BitcoinNetwork.testnet),
+        testSpOwner,
+      ),
+    );
+
     test(
       'wipes the stale account dir, then creates and persists the config',
       () async {
@@ -460,5 +469,53 @@ void main() {
         verifyNever(() => secretUsecase.execute(any()));
       },
     );
+  });
+
+  group('CreateSpWalletUsecase exclusion', () {
+    test('two concurrent setups create one instance', () async {
+      final guard = SpSessionGuard();
+      CreateSpWalletUsecase shared() => CreateSpWalletUsecase(
+        getSpSecretUsecase: secretUsecase,
+        settingsRepository: settingsRepo,
+        repository: accountRepo,
+        files: accountRepo,
+        configRepository: configRepo,
+        instances: resolveSpInstances(configRepo),
+        scanSpWalletUsecase: ScanSpWalletUsecase(
+          getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+          repository: accountRepo,
+        ),
+        guard: guard,
+      );
+      Future<Result<void, SilentFailure>> start() => shared().execute(
+        network: BitcoinNetwork.testnet,
+        blindbitUrl: 'http://blindbit.example',
+        electrumUrl: 'tcp://electrum.example:50001',
+        scanFromNow: false,
+      );
+
+      final results = await Future.wait([start(), start()]);
+
+      expect(accountRepo.createCount, 1);
+      expect(results.whereType<Ok<void, SilentFailure>>(), hasLength(1));
+      expect(
+        results.whereType<Err<void, SilentFailure>>().single.failure,
+        isA<SilentAlreadySetUp>(),
+      );
+      expect(configRepo.owner, testSpOwner);
+    });
+
+    test('a stale sentinel without a readable owner is not cleared', () async {
+      accountRepo
+        ..sentinel = true
+        ..accountDir = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.sentinel, isTrue);
+      expect(accountRepo.accountDir, isTrue);
+      expect(accountRepo.createCount, 0);
+    });
   });
 }

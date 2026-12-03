@@ -255,9 +255,13 @@ class FakeSpAccountRepository
   Future<Result<bool, SilentFailure>> adoptNewestBackup() async =>
       const Ok(false);
 
+  int orphanBackupDeletes = 0;
+
   @override
-  Future<Result<void, SilentFailure>> deleteOrphanBackups() async =>
-      const Ok(null);
+  Future<Result<void, SilentFailure>> deleteOrphanBackups() async {
+    orphanBackupDeletes++;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<bool, SilentFailure>> hasRevokedSentinel() async =>
