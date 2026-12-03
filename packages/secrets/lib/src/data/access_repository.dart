@@ -600,12 +600,16 @@ final class AccessRepository {
   /// every view and credential untouched.
   Future<SecretFailure?> checkFirstProtection(FirstViewPin protection) async {
     if (await _anyCredential()) return const PinRejectedFailure();
-    for (final pin in [protection.pin, ?protection.own]) {
+    final pins = [protection.pin, ?protection.own];
+    for (final pin in pins) {
       if (refuseNewPin(pin) case final refusal?) return refusal;
-      if (PinStrength.isWeak(pin)) return const PinRejectedFailure();
     }
-    if (protection.pin == protection.own) return const PinRejectedFailure();
-    return _guard.require(await everyViewSecrets(_database));
+    final missing = await _guard.require(await everyViewSecrets(_database));
+    if (missing != null) return missing;
+    if (pins.any(PinStrength.isWeak) || protection.pin == protection.own) {
+      return const PinRejectedFailure();
+    }
+    return null;
   }
 
   /// Applies a validated first protection in the same transaction.

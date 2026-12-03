@@ -164,6 +164,20 @@ void _suite() {
     },
   );
 
+  test(
+    'first view creation reports missing backup before weak protection',
+    () async {
+      proofs.missing.add(seed);
+      final denied = await administration().create(
+        name: 'Work',
+        protection: const ViewProtection.first('111111'),
+      );
+      expect(refusal(denied), isA<BackupRequiredFailure>());
+      expect(await viewCount(), 1);
+      expect(await fixture.credentialRows(), 0);
+    },
+  );
+
   group('with a PIN', () {
     setUp(() async => ok(await inventory.setCredential('582039')));
 
