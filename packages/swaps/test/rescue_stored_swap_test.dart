@@ -13,7 +13,12 @@ import 'package:swaps/src/data/models/swap_master_key_model.dart';
 import 'package:swaps/src/data/models/swap_model.dart';
 import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/data/swap_store_impl.dart';
+import 'package:swaps/src/domain/swap_resolver.dart';
 import 'package:swaps/src/domain/swap_watcher.dart';
+import 'package:swaps/src/domain/usecases/rescue_swap_usecase.dart';
+import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
+import 'package:swaps/src/domain/view_scoped_swap_store.dart';
+import 'package:swaps/testing.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
@@ -24,6 +29,10 @@ import 'support/real_swap_backends.dart';
 class _Datasource extends Mock implements BoltzDatasource {}
 
 class _NativeChainSwap extends Mock implements native.ChainSwap {}
+
+class _Resolver extends Mock implements SwapResolver {}
+
+class _Watcher extends Mock implements SwapWatcher {}
 
 const _id = 'storedswap01';
 
@@ -65,6 +74,7 @@ void main() {
     registerFallbackValue(SwapType.liquidToBitcoin);
     registerFallbackValue(NetworkEnv.mainnet);
     registerFallbackValue(_NativeChainSwap());
+    registerFallbackValue(_chain().toEntity());
     registerFallbackValue(
       const SwapMasterKeyModel(
         xprv: 'x',
@@ -83,6 +93,7 @@ void main() {
   late _Datasource boltz;
   late BoltzSwapRepository repository;
   var walletReads = 0;
+  var wallets = <SwapWalletInfo>[];
 
   setUp(() {
     database = BoltzSwapsDatabase(NativeDatabase.memory());
@@ -97,6 +108,34 @@ void main() {
     when(() => boltz.subscribeToSwaps(any())).thenAnswer((_) {});
     when(() => boltz.reconcileSwaps(any())).thenAnswer((_) async {});
     walletReads = 0;
+    wallets = const [
+      SwapWalletInfo(
+        id: 'open-btc',
+        isLiquid: false,
+        isDefault: true,
+        fingerprint: 'f00dbabe',
+      ),
+      SwapWalletInfo(id: 'open-liquid', isLiquid: true, isDefault: true),
+    ];
+    when(
+      () => boltz.swapMasterKeyReady(
+        walletFingerprint: any(named: 'walletFingerprint'),
+        environment: any(named: 'environment'),
+      ),
+    ).thenAnswer((_) async => true);
+    when(() => boltz.getSwapMasterKey(environment: any(named: 'environment')))
+        .thenAnswer(
+          (_) async => const SwapMasterKeyModel(
+            xprv: 'xprv',
+            xpub: 'xpub',
+            network: 'mainnet',
+            mnemonic: 'ab cd',
+            fingerprint: 'cafe0001',
+          ),
+        );
+    when(() => boltz.chainSwapUserLockupTxid(any()))
+        .thenAnswer((_) async => 'lockup');
+    when(() => boltz.getSwapFees(any())).thenThrow(StateError('no fees'));
     repository = BoltzSwapRepository(
       boltz: boltz,
       environment: NetworkEnv.mainnet,
@@ -113,10 +152,7 @@ void main() {
       }) async => 1,
       wallets: ({required environment}) async {
         walletReads++;
-        return const [
-          SwapWalletInfo(id: 'open-btc', isLiquid: false, isDefault: true),
-          SwapWalletInfo(id: 'open-liquid', isLiquid: true, isDefault: true),
-        ];
+        return wallets;
       },
       swapMasterKeySource: ({required environment}) async =>
           throw StateError('no key expected'),
@@ -262,5 +298,102 @@ void main() {
       settled.toJson(),
     );
     verifyNever(() => boltz.reconcileSwaps(any()));
+  });
+
+  group('two swaps sharing an id on both chains', () {
+    native.ChainSwap scanned(String blob) {
+      final swap = _NativeChainSwap();
+      when(() => swap.id).thenReturn(_id);
+      when(() => swap.scriptAddress).thenReturn('bc1lockup');
+      when(() => swap.outAmount).thenReturn(BigInt.from(100000));
+      when(() => swap.refundIndex).thenReturn(BigInt.from(7));
+      when(swap.toJson).thenAnswer((_) async => blob);
+      return swap;
+    }
+
+    // The Bitcoin-side swap: it locks BTC, and refunds there.
+    final bitcoinSide = RestoredSwap(
+      environment: NetworkEnv.mainnet,
+      id: _id,
+      kind: RestoredSwapKind.crossChain,
+      status: SwapStatus.failed,
+      recoverable: true,
+      amountSat: 100000,
+      createdAt: DateTime(2026, 12),
+      fromAsset: 'BTC',
+      toAsset: 'L-BTC',
+    );
+
+    test(
+      'the list offers it and the rescue stores it on its own chain',
+      () async {
+        final liquidRow = _chain();
+        await rows.store(liquidRow);
+        final store = SwapStoreImpl(
+          storage: storage,
+          environment: NetworkEnv.mainnet,
+        );
+        final resolver = _Resolver();
+        when(resolver.restore)
+            .thenAnswer((_) async => Ok([_restored(), bitcoinSide]));
+
+        final listed =
+            (await RestoreSwapsUsecase(
+                      resolver,
+                      ViewScopedSwapStore(store, store, FakeSwapsViewScope()),
+                      store,
+                    ).execute()
+                    as Ok<List<RestorableSwap>, SwapsFailure>)
+                .value;
+        expect(
+          [for (final r in listed) (r.swap.fromAsset, r.existsLocally)],
+          [('L-BTC', true), ('BTC', false)],
+        );
+
+        when(
+          () => boltz.restoreChainSwaps(
+            swapMasterKey: any(named: 'swapMasterKey'),
+            btcElectrumUrl: any(named: 'btcElectrumUrl'),
+            lbtcElectrumUrl: any(named: 'lbtcElectrumUrl'),
+          ),
+        ).thenAnswer(
+          (_) async => native.RestoredChainSwaps(
+            swaps: [scanned('bitcoin-blob')],
+            skipped: const [],
+          ),
+        );
+        final watcher = _Watcher();
+        when(() => watcher.reevaluate(any())).thenAnswer((_) async {});
+
+        final rescued = await RescueSwapUsecase(
+          repository,
+          watcher,
+          FakeSwapsViewScope(),
+        ).execute(restored: bitcoinSide, selectedWalletId: 'open-btc');
+
+        expect(rescued, isA<Ok<void, SwapsFailure>>());
+        final driven =
+            verify(() => watcher.reevaluate(captureAny())).captured.single
+                as Swap;
+        expect(driven.network, BitcoinNetwork.mainnet);
+        expect(
+          (await rows.fetch(BitcoinNetwork.mainnet, _id))?.toEntity().walletId,
+          'open-btc',
+        );
+        expect(
+          (await rows.fetch(LiquidNetwork.mainnet, _id))?.toJson(),
+          liquidRow.toJson(),
+        );
+        expect(
+          keychain.values.entries
+              .where(
+                (e) => e.key.contains(BitcoinNetwork.mainnet.persistenceCode),
+              )
+              .single
+              .value,
+          'bitcoin-blob',
+        );
+      },
+    );
   });
 }

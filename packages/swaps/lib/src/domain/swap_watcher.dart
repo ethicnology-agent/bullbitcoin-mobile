@@ -299,13 +299,21 @@ class SwapWatcher {
     if (_stopped || _draining || _suspended) return;
     final resolver = _resolvers[swap.provider];
     if (resolver == null) return;
-    if (await resolver.verifyCompletions(swapId: swap.id) case Err(
-      :final failure,
-    )) {
+    final verified = await resolver.verifyCompletions(
+      swapId: swap.id,
+      network: swap.network,
+    );
+    if (verified case Err(:final failure)) {
       swapsLog.warning('SWAPS: ${swap.id} not re-verified: $failure');
     }
-    if (await _store.get(swap.id) case Ok(:final value)) {
-      await processSwap(value);
+    // Re-read by identity, `(network, id)`: a same-id swap on the other chain
+    // is never the one driven.
+    if (await _store.all() case Ok(:final value)) {
+      for (final stored in value) {
+        if (stored.id == swap.id && stored.network == swap.network) {
+          await processSwap(stored);
+        }
+      }
     }
   }
 

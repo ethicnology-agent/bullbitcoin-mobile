@@ -35,8 +35,11 @@ abstract interface class SwapResolver {
   Future<Result<void, SwapsFailure>> reconcile(List<String> swapIds);
 
   /// Reopens swaps recorded as resolved without proof on chain: every stored
-  /// swap, or only [swapId].
-  Future<Result<void, SwapsFailure>> verifyCompletions({String? swapId});
+  /// swap, or only the one of [swapId] (on [network] when given).
+  Future<Result<void, SwapsFailure>> verifyCompletions({
+    String? swapId,
+    Network? network,
+  });
 
   /// Stores our signed lockup before it is broadcast. Refuses a swap that
   /// already records a lockup or holds a different one being confirmed.

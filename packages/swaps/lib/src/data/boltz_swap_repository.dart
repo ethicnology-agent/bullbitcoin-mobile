@@ -1477,27 +1477,36 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
         );
     }
 
-    final inserted = await insertRescued(model, storeBlob: storeBlob);
+    final network = _restoredNetwork(restored);
+    if (model.network != network.persistenceCode) {
+      throw SwapsException('Restored swap rebuilt on another network');
+    }
+    final inserted = await insertRescued(
+      model,
+      network: network,
+      storeBlob: storeBlob,
+    );
     subscribeToSwaps([id]);
     await reconcileSwaps([id]);
     if (!inserted) {
       // A concurrent rescue stored it first: its row stays as written.
       swapsLog.fine('SWAP_RESTORE: $id was stored meanwhile, kept as is');
-      return (await _fetchModel(id))?.toEntity();
+      return (await _boltz.storage.fetch(network, id))?.toEntity();
     }
     swapsLog.fine('SWAP_RESTORE: rescued $id as ${model.runtimeType}');
     return model.toEntity();
   }
 
-  /// Stores a rescued swap's blob and row only if no row holds its id on this
-  /// environment, readable or not, with the check and both writes under the
-  /// same per-swap lock as every other writer: a rescue never replaces or
-  /// merges into an existing row, nor overwrites its blob.
+  /// Stores a rescued swap's blob and row only if no row holds its
+  /// `(network, id)`, readable or not, with the check and both writes under
+  /// that row's lock, which every by-id writer also takes: a rescue never
+  /// replaces or merges into an existing row, nor overwrites its blob.
   Future<bool> insertRescued(
     SwapModel model, {
+    required Network network,
     required Future<void> Function() storeBlob,
-  }) => _mutate(model.id, () async {
-    if (await _boltz.storage.holdsAny(_networks, model.id)) return false;
+  }) => _boltz.storage.mutate(network, model.id, () async {
+    if (await _boltz.storage.holdsAny({network}, model.id)) return false;
     await storeBlob();
     await _boltz.storage.store(model);
     return true;
@@ -2006,8 +2015,10 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       });
 
   @override
-  Future<Result<void, SwapsFailure>> verifyCompletions({String? swapId}) =>
-      _guard(() => _verifyCompletions(swapId: swapId));
+  Future<Result<void, SwapsFailure>> verifyCompletions({
+    String? swapId,
+    Network? network,
+  }) => _guard(() => _verifyCompletions(swapId: swapId, network: network));
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
@@ -3105,20 +3116,28 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
 
   /// A swap already stored is left exactly as it is — row, wallets and blob —
   /// whichever wallet view holds it, and even when the row can no longer be
-  /// read. Checked under the swap's write lock on the raw row, so an
-  /// unreadable row is never taken for an absent one. The stored swap is
-  /// returned for the watcher to re-evaluate: its own reopen logic decides
-  /// whether a settlement recorded without proof is reopened.
-  Future<({bool stored, Swap? swap})> _keepStored(RestoredSwap restored) =>
-      _mutate(restored.id, () async {
-        if (!await _boltz.storage.holdsAny(_networks, restored.id)) {
-          return (stored: false, swap: null);
-        }
-        return (
-          stored: true,
-          swap: (await _fetchModel(restored.id))?.toEntity(),
-        );
-      });
+  /// read. A swap's identity is `(network, id)`: only the row of the restored
+  /// swap's own network counts, checked raw under that row's write lock, so
+  /// an unreadable row is never taken for an absent one and a same-id swap on
+  /// the other chain is neither returned nor in the way. The stored swap is
+  /// returned for the watcher to re-evaluate.
+  Future<({bool stored, Swap? swap})> _keepStored(RestoredSwap restored) {
+    final network = _restoredNetwork(restored);
+    return _boltz.storage.mutate(network, restored.id, () async {
+      if (!await _boltz.storage.holdsAny({network}, restored.id)) {
+        return (stored: false, swap: null);
+      }
+      return (
+        stored: true,
+        swap: (await _boltz.storage.fetch(network, restored.id))?.toEntity(),
+      );
+    });
+  }
+
+  /// The network a restored swap's row and blob are keyed by.
+  Network _restoredNetwork(RestoredSwap restored) =>
+      restored.storedNetwork ??
+      (throw SwapsException('Restored swap names no environment'));
 
   Future<Swap?> _rescue(
     RestoredSwap restored, {
@@ -3196,11 +3215,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   /// Cache-first: the wallet is only force-synced when the recorded txid is
   /// MISSING from the cached view, so the common all-good launch does no
   /// network work per swap.
-  Future<void> _verifyCompletions({String? swapId}) async {
+  Future<void> _verifyCompletions({String? swapId, Network? network}) async {
     try {
       final swaps = await getAllSwaps();
       for (final swap in swaps) {
         if (swapId != null && swap.id != swapId) continue;
+        if (network != null && swap.network != network) continue;
         // (txid that proves the settlement, wallet it must have paid,
         // status to reopen as, whether the failed proof was a claim)
         final (
