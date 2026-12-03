@@ -34,6 +34,20 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "ever_had_account",
+            "getter_name": "everHadAccount",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"ever_had_account\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"ever_had_account\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -125,7 +139,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"exchange_api_credentials\" (\"environment\" TEXT NOT NULL CHECK (environment IN ('mainnet', 'testnet')), \"encoded_record\" TEXT NULL, PRIMARY KEY (\"environment\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"exchange_api_credentials\" (\"environment\" TEXT NOT NULL CHECK (environment IN ('mainnet', 'testnet')), \"encoded_record\" TEXT NULL, \"ever_had_account\" INTEGER NOT NULL DEFAULT 0 CHECK (\"ever_had_account\" IN (0, 1)), PRIMARY KEY (\"environment\"));"
         }
       ]
     },

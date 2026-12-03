@@ -44,24 +44,40 @@ class StoredExchangeCredentials implements ExchangeCredentials {
     return result;
   }
 
-  /// A stored but inactive credential cannot prove its orders settled.
+  /// Null means this environment has no history of a local account.
   Future<Result<String?, ExchangeFailure>> readCustodyApiKey({
     required bool isTestnet,
-  }) => _readActiveApiKey(isTestnet: isTestnet, requireActiveRecord: true);
-
-  Future<Result<String?, ExchangeFailure>> _readActiveApiKey({
-    required bool isTestnet,
-    bool requireActiveRecord = false,
   }) async {
-    final String? stored;
     try {
-      stored = await _storage.readApiKeyRecord(isTestnet: isTestnet);
+      final state = await _storage.readCustodyApiKeyRecord(
+        isTestnet: isTestnet,
+      );
+      final record = state.record;
+      if (record != null) return _decodeKey(record, requireActiveRecord: true);
+      return state.everHadAccount
+          ? const Err(ExchangeNotAuthenticatedFailure())
+          : const Ok(null);
     } on Exception {
       return const Err(ExchangeCredentialReadFailure());
     }
-    if (stored == null || (stored.isEmpty && !requireActiveRecord)) {
-      return const Ok(null);
+  }
+
+  Future<Result<String?, ExchangeFailure>> _readActiveApiKey({
+    required bool isTestnet,
+  }) async {
+    try {
+      final stored = await _storage.readApiKeyRecord(isTestnet: isTestnet);
+      if (stored == null || stored.isEmpty) return const Ok(null);
+      return _decodeKey(stored, requireActiveRecord: false);
+    } on Exception {
+      return const Err(ExchangeCredentialReadFailure());
     }
+  }
+
+  Result<String?, ExchangeFailure> _decodeKey(
+    String stored, {
+    required bool requireActiveRecord,
+  }) {
     try {
       // Authentication deliberately ignores account metadata and timestamps.
       return switch (jsonDecode(stored)) {

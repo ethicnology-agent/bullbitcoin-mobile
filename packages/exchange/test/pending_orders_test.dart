@@ -153,6 +153,29 @@ void main() {
   });
 
   test(
+    'settled mainnet orders and unused testnet allow custody deletion',
+    () async {
+      final unused = PendingOrders(
+        readSession: () async => const Ok(null),
+        openClient: (_, _) => fail('Unused testnet must not open a transport'),
+      );
+      final settled = _Pages([
+        _page([_order('settled', 'Completed')]),
+        _page([]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([build(settled), unused]),
+        isA<Ok<bool, ExchangeFailure>>().having(
+          (result) => result.value,
+          'custody',
+          isFalse,
+        ),
+      );
+      expect(settled.requestedPages, [1, 2]);
+    },
+  );
+
+  test(
     'a missing credential prevents proving all environments settled',
     () async {
       final signedOut = PendingOrders(

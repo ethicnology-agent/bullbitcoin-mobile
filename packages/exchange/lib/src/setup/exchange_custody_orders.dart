@@ -31,12 +31,14 @@ final class ExchangeCustodyOrders {
                   : ExchangeDefaults.bbApiUrl,
             );
             return credential.map(
-              (key) => (
-                endpoint: endpoint,
-                environment: environment,
-                epoch: 0,
-                apiKey: key,
-              ),
+              (key) => key == null
+                  ? null
+                  : (
+                      endpoint: endpoint,
+                      environment: environment,
+                      epoch: 0,
+                      apiKey: key,
+                    ),
             );
           },
           openClient: (endpoint, readKey) => Bbx.open(

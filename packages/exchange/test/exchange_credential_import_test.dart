@@ -157,10 +157,15 @@ void main() {
         );
         final api = await store.database
             .customSelect(
-              'SELECT encoded_record FROM exchange_api_credentials ORDER BY environment',
+              'SELECT encoded_record, ever_had_account '
+              'FROM exchange_api_credentials ORDER BY environment',
             )
             .get();
         expect(api.length, 2);
+        expect(api.map((row) => row.read<bool>('ever_had_account')), [
+          true,
+          true,
+        ]);
         expect(api[0].data['encoded_record'] == opaqueRecord, isTrue);
         expect(api[1].data['encoded_record'] == '', isTrue);
         final settings = await store.database

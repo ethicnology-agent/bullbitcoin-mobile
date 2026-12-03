@@ -45,6 +45,11 @@ abstract interface class ExchangeCredentialStorage {
   /// The stored record exactly as written, or null when none is stored.
   Future<String?> readApiKeyRecord({required bool isTestnet});
 
+  /// Reads the credential and its installation history in one snapshot.
+  Future<({String? record, bool everHadAccount})> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  });
+
   /// Replaces the record, or removes it when [record] is null.
   Future<void> writeApiKeyRecord(String? record, {required bool isTestnet});
 
@@ -87,16 +92,25 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
   ExchangeDatabase get _db => _store.database;
 
   @override
-  Future<String?> readApiKeyRecord({required bool isTestnet}) async {
+  Future<String?> readApiKeyRecord({required bool isTestnet}) async =>
+      (await readCustodyApiKeyRecord(isTestnet: isTestnet)).record;
+
+  @override
+  Future<({String? record, bool everHadAccount})> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  }) async {
     final row = await _db
         .customSelect(
-          'SELECT encoded_record FROM exchange_api_credentials '
+          'SELECT encoded_record, ever_had_account FROM exchange_api_credentials '
           'WHERE environment = ?',
           variables: [Variable<String>(_environment(isTestnet))],
         )
         .getSingleOrNull();
     if (row == null) throw const ExchangeStoreInvariantException();
-    return row.readNullable<String>('encoded_record');
+    return (
+      record: row.readNullable<String>('encoded_record'),
+      everHadAccount: row.read<bool>('ever_had_account'),
+    );
   }
 
   @override
@@ -105,10 +119,12 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
     required bool isTestnet,
   }) async {
     final changed = await _db.customUpdate(
-      'UPDATE exchange_api_credentials SET encoded_record = ? '
+      'UPDATE exchange_api_credentials SET encoded_record = ?, '
+      'ever_had_account = ever_had_account OR ? '
       'WHERE environment = ?',
       variables: [
         Variable<String>(record),
+        Variable<bool>(record != null),
         Variable<String>(_environment(isTestnet)),
       ],
     );

@@ -162,6 +162,67 @@ void main() {
     }
   });
 
+  test('custody clears environments that never held a credential', () async {
+    await provision();
+    final admission = await runtime();
+    final storage = await open(admission);
+    addTearDown(() async {
+      await storage.close();
+      await admission.close();
+    });
+
+    expect(
+      await ExchangeCustodyOrders.open(storage).hasPendingOrders(),
+      isA<Ok<bool, ExchangeFailure>>().having(
+        (ok) => ok.value,
+        'has pending orders',
+        isFalse,
+      ),
+    );
+  });
+
+  test(
+    'custody retains an environment after credential removal and reopen',
+    () async {
+      await provision();
+      final admission = await runtime();
+      final storage = await open(admission);
+      try {
+        expect(
+          await ExchangeCustodyOrders.open(storage).hasPendingOrders(),
+          isA<Ok<bool, ExchangeFailure>>(),
+        );
+        await storage.writeApiKeyRecord(
+          '{"key":"session-key","isActive":true}',
+          isTestnet: true,
+        );
+        expect(
+          await ExchangeCredentials.open(storage).deleteApiKey(isTestnet: true),
+          isA<Ok>(),
+        );
+      } finally {
+        await storage.close();
+        await admission.close();
+      }
+
+      final reopenedAdmission = await runtime();
+      final reopened = await open(reopenedAdmission);
+      addTearDown(() async {
+        await reopened.close();
+        await reopenedAdmission.close();
+      });
+      expect(await reopened.readApiKeyRecord(isTestnet: true), isNull);
+      expect(
+        await ExchangeCustodyOrders.open(reopened).hasPendingOrders(),
+        isA<Err<bool, ExchangeFailure>>().having(
+          (err) => err.failure,
+          'failure',
+          isA<ExchangeNotAuthenticatedFailure>(),
+        ),
+      );
+    },
+  );
+
   test('a write persists across a reopen', () async {
     await provision();
     var admission = await runtime();

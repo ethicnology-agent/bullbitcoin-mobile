@@ -20,7 +20,7 @@ typedef OpenInventoryClient = Bbx Function(
 final class PendingOrders {
   static const _maximumPages = 1000;
 
-  final Future<Result<InventorySession, ExchangeFailure>> Function()
+  final Future<Result<InventorySession?, ExchangeFailure>> Function()
   _readSession;
   final OpenInventoryClient _openClient;
 
@@ -29,7 +29,9 @@ final class PendingOrders {
   Future<Result<bool, ExchangeFailure>> hasPendingOrders() async {
     final initial = await _readSession();
     if (initial case Err(:final failure)) return Err(failure);
-    final session = (initial as Ok<InventorySession, ExchangeFailure>).value;
+    final session = (initial as Ok<InventorySession?, ExchangeFailure>).value;
+    // Only the custody binding can establish that no account has existed.
+    if (session == null) return const Ok(false);
     final key = session.apiKey;
     if (key == null || key.isEmpty) {
       return const Err(ExchangeNotAuthenticatedFailure());
@@ -98,7 +100,7 @@ final class PendingOrders {
 }
 
 /// Reads the installation's order inventories independently of UI access.
-/// A missing credential prevents proving that the environment has settled.
+/// A former account without a credential cannot prove its orders settled.
 Future<Result<bool, ExchangeFailure>> hasPendingCustodyOrders(
   Iterable<PendingOrders> inventories,
 ) async {

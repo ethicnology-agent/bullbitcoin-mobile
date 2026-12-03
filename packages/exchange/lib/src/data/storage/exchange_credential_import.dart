@@ -210,10 +210,16 @@ final class _PreparedExchange implements PreparedOwner {
   Future<bool> _insertAndVerify(_Records keys, List<_BasicAuth> rows) async {
     await _db.customStatement(
       '''
-      INSERT INTO exchange_api_credentials (environment, encoded_record)
-      VALUES ('mainnet', ?), ('testnet', ?)
+      INSERT INTO exchange_api_credentials
+        (environment, encoded_record, ever_had_account)
+      VALUES ('mainnet', ?, ?), ('testnet', ?, ?)
       ''',
-      [keys.mainnet, keys.testnet],
+      [
+        keys.mainnet,
+        keys.mainnet == null ? 0 : 1,
+        keys.testnet,
+        keys.testnet == null ? 0 : 1,
+      ],
     );
     for (final row in rows) {
       await _db.customStatement(

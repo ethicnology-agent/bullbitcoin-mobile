@@ -5,6 +5,7 @@ import '../domain/exchange_basic_auth.dart';
 class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
   /// Stored records by environment name, `mainnet` or `testnet`.
   final entries = <String, String>{};
+  final _accountHistory = <String>{};
 
   /// Outcomes served by [readApiKeyRecord], in order, before [entries]: a
   /// `String?` is returned as is and an [Exception] is thrown.
@@ -33,6 +34,18 @@ class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
   }
 
   @override
+  Future<({String? record, bool everHadAccount})> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  }) async {
+    final record = await readApiKeyRecord(isTestnet: isTestnet);
+    return (
+      record: record,
+      everHadAccount:
+          record != null || _accountHistory.contains(_name(isTestnet)),
+    );
+  }
+
+  @override
   Future<void> writeApiKeyRecord(
     String? record, {
     required bool isTestnet,
@@ -43,8 +56,9 @@ class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
     }
     final key = _name(isTestnet);
     if (record == null) {
-      entries.remove(key);
+      if (entries.remove(key) != null) _accountHistory.add(key);
     } else {
+      _accountHistory.add(key);
       entries[key] = record;
     }
   }
