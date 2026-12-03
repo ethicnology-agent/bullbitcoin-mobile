@@ -33,8 +33,10 @@ typedef _SqlKey = (String, String);
 /// Backup capture, preview and apply over the labels of the view in use. Each
 /// operation captures the view once at its start: it reads and writes only
 /// that view's labels, and a lock or view switch before it finishes reports a
-/// revoked backup and keeps nothing of its label transaction. Freezes stay
-/// global for coin safety and are attributed only to the scope's wallets.
+/// revoked backup: a label transaction still open is rolled back, labels
+/// committed before the freezes stay in their view, and no report is
+/// published. Freezes stay global for coin safety and are attributed only to
+/// the scope's wallets.
 final class LabelBackupRepository {
   final GeneratedDatabase _database;
   final WalletFreezePort _walletFreeze;

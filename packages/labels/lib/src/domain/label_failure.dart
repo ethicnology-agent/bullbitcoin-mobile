@@ -80,15 +80,22 @@ final class LabelsFreezesNotAppliedFailure extends LabelFailure {
 }
 
 /// No view session is open, or the view in use changed (lock or switch)
-/// while the operation ran. Nothing the operation would have written was
-/// kept, and nothing it read was returned.
+/// while the operation ran. Nothing it read is returned, and a write still
+/// open at the switch is rolled back. Writes that committed before the switch
+/// stay: the labels of an import, stored before its freeze step, remain in
+/// the view that imported them. If the view switches between two freezes of
+/// one import, freezes of the user's own wallets already written stay while
+/// the import reports this failure; freezes only protect coins and reveal
+/// nothing to the new view (accepted residual).
 final class LabelsSessionFailure extends LabelFailure {
   const LabelsSessionFailure();
 }
 
 /// The label inventory changed while the restore preview was open.
-/// The caller withdrew its authorization while a backup operation ran; nothing
-/// of the transaction was kept.
+/// The caller withdrew its authorization, or the view changed, while a backup
+/// operation ran. A label transaction still open is rolled back; labels that
+/// committed before freezes were applied stay in their view, and no report is
+/// published.
 final class LabelBackupRevokedFailure extends LabelFailure {
   const LabelBackupRevokedFailure();
 }

@@ -43,8 +43,11 @@ import 'package:sync/sync.dart';
 /// Every operation captures the view in use from [LabelViews] when it starts
 /// and reads, writes, removes, imports and exports only that view's labels.
 /// Without an open session, or when the session changes before the operation
-/// ends, it fails with [LabelsSessionFailure] and keeps nothing. User freezes
-/// are installation-wide for coin safety and are not scoped to a view.
+/// ends, it fails with [LabelsSessionFailure]: nothing read is returned and a
+/// write still open is rolled back, while writes committed before the switch
+/// (an import's labels, stored before its freeze step) stay in their view.
+/// User freezes are installation-wide for coin safety and are not scoped to a
+/// view.
 class Labels {
   final LabelsStore? _store;
   final LabelBackups backup;
