@@ -12,6 +12,8 @@ The app opens the engine with `Swaps.open` after the single database has been ad
 
 `Swaps.store` is the view-scoped read: a swap is visible only when the open view holds every wallet it moves funds between, a hidden swap reads as one that is not stored, and an unreadable view is a failure. Retry and rescue are limited to the open view, and a rescue never rewrites a swap that is already stored, whichever view holds it. The watcher reads every stored swap, so funds are claimed or refunded whichever view is open.
 
+Changing the Boltz server is refused while any stored swap, including one hidden from the open view, may still need its provider: switching would cut that swap off from its funds. The refusal is the same "Finish your ongoing swaps before changing the swap server." an ordinary installation shows, but a view with no visible swap in progress that gets it can infer that another view holds one. This residual hint is accepted for funds safety.
+
 ## Dependencies
 
 Composition supplies fresh receive addresses for claim and refund destinations, and wallet-relative transaction evidence for swap reconciliation. These callbacks avoid importing either feature owner from the package.

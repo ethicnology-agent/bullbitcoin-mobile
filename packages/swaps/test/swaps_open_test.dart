@@ -160,6 +160,33 @@ void main() {
     },
   );
 
+  test('a hidden swap still refuses a server change, generically', () async {
+    final views = FakeSwapsViewScope(wallets: {'liquid'});
+    final (:swaps, :database) = await open(views);
+    await DriftSwapRowStore(database).store(
+      SwapModel.chain(
+        id: 'hiddenswap02',
+        type: SwapType.liquidToBitcoin.name,
+        status: SwapStatus.pending.name,
+        network: LiquidNetwork.mainnet.persistenceCode,
+        keyIndex: 0,
+        creationTime: DateTime.now().millisecondsSinceEpoch,
+        sendWalletId: 'hidden-liquid',
+        receiveWalletId: 'hidden-bitcoin',
+        paymentAddress: 'lq1lockup',
+        paymentAmount: 100000,
+        sendTxid: 'lockup',
+      ),
+    );
+    expect((await swaps.store.ongoing() as Ok).value, isEmpty);
+
+    // The same busy refusal an installation with a visible swap gets.
+    expect(
+      (await swaps.setServer('https://boltz.example.com/v2') as Err).failure,
+      isA<SwapsBusyFailure>(),
+    );
+  });
+
   test('rescue never rewrites a swap stored for a hidden view', () async {
     final views = FakeSwapsViewScope(wallets: {'liquid'});
     final (:swaps, :database) = await open(views);
