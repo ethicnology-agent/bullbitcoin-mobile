@@ -407,11 +407,8 @@ final class _PreparedInventory implements PreparedOwner {
         await _database.customStatement(
           '''
           INSERT INTO view_members (view_id, member)
-          SELECT DISTINCT ?, CASE
-            WHEN secret_fingerprint IS NULL THEN 'wallet:' || id
-            ELSE 'secret:' || secret_fingerprint
-          END
-          FROM wallets
+          SELECT DISTINCT ?, 'secret:' || secret_fingerprint
+          FROM wallets WHERE secret_fingerprint IS NOT NULL
           UNION
           SELECT ?, 'secret:' || parent_fingerprint FROM derivations
         ''',

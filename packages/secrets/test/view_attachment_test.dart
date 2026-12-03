@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart'
-    show SecretFailure, SecretOwnedByAnotherViewFailure;
+import 'package:secrets/secrets.dart' show SecretFailure, SecretNotFoundFailure;
 import 'package:secrets/storage.dart';
 
 import 'support/view_fixture.dart';
@@ -18,9 +17,6 @@ void _suite() {
 
   setUp(() async {
     fixture = await ViewFixture.create();
-    await fixture.sql([
-      "INSERT INTO views (id, name, background_enabled) VALUES ('b', 'B', 1)",
-    ]);
     authority = SessionAuthority();
     inventory = ok(
       await SecretsInventory.open(
@@ -31,6 +27,9 @@ void _suite() {
     );
     authority.grant('all');
     ok(await inventory.registerWallet(owned));
+    await fixture.sqlWhileOpen(inventory, [
+      "INSERT INTO views (id, name, background_enabled) VALUES ('b', 'B', 1)",
+    ]);
   });
 
   tearDown(() async {
@@ -52,7 +51,7 @@ void _suite() {
     final result = await inventory.registerWallet(claim);
     expect(
       (result as Err<void, SecretFailure>).failure,
-      isA<SecretOwnedByAnotherViewFailure>(),
+      isA<SecretNotFoundFailure>(),
     );
     expect(ok(await inventory.listWallets()), isEmpty);
     expect(ok(await inventory.referencedFingerprints()), isEmpty);
@@ -73,15 +72,16 @@ void _suite() {
     expect(ok(await inventory.listWallets()), hasLength(2));
   });
 
-  test('a secret nobody holds registers in the active view', () async {
+  test('a secret nobody holds is refused alike without the words', () async {
     authority.grant('b');
-    ok(
-      await inventory.registerWallet(
-        viewWallet('fresh', signer: 'local', fingerprint: 'bbbbbbbb'),
-      ),
+    final result = await inventory.registerWallet(
+      viewWallet('fresh', signer: 'local', fingerprint: 'bbbbbbbb'),
     );
-    expect(ok(await inventory.referencedFingerprints()).map((f) => f.hex), [
-      'bbbbbbbb',
-    ]);
+    expect(
+      (result as Err<void, SecretFailure>).failure,
+      isA<SecretNotFoundFailure>(),
+      reason: 'the same outcome as for a seed another view holds',
+    );
+    expect(ok(await inventory.referencedFingerprints()), isEmpty);
   });
 }

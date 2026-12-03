@@ -183,7 +183,8 @@ void main() {
       "'x', 'e', 'i', NULL, NULL, 0)",
     );
     await database.customStatement(
-      "INSERT INTO view_members (view_id, member) VALUES ('all', 'wallet:w1')",
+      "INSERT INTO wallet_members (view_id, wallet_id, is_default) "
+      "VALUES ('all', 'w1', 0)",
     );
     return database;
   }
@@ -218,7 +219,7 @@ void main() {
           .customSelect('SELECT id FROM wallets')
           .get();
       final members = await database
-          .customSelect('SELECT member FROM view_members')
+          .customSelect('SELECT wallet_id FROM wallet_members')
           .get();
       await database.close();
       expect(wallets, isEmpty);
@@ -269,6 +270,7 @@ void main() {
         ),
         view: 'all',
         guard: BackupGuard(null, database),
+        seedProved: false,
       ),
     );
     final ids = await database.customSelect('SELECT id FROM wallets').get();
@@ -293,7 +295,7 @@ void main() {
         ),
       );
       final rows = await database
-          .customSelect('SELECT label, is_default FROM wallets')
+          .customSelect('SELECT label, is_default FROM wallet_members')
           .get();
       await database.close();
       expect(rows.single.read<String>('label'), 'savings');

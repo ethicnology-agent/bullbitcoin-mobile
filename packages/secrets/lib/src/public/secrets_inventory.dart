@@ -528,25 +528,64 @@ final class SecretsInventory implements WalletInventory {
     Network network,
   ) => _inSession((_, view) => _wallets.listForNetwork(view, network));
 
+  /// Lists [wallet] in this session's view with the properties it carries.
+  ///
   /// Reserve the ID before preparing properties owned by other stores. The
   /// callback must not call back into this inventory. If it fails, the wallet
   /// and its membership are not published; a retry prepares its properties.
   /// When passed true, the callback must preserve backup evidence belonging to
   /// the existing secret member and refuse a conflicting wallet identity.
+  ///
+  /// A wallet already registered is listed again once its whole identity
+  /// matches, with the same outcome whether or not another view lists it;
+  /// only one this view already lists is [WalletAlreadyRegisteredFailure]. A
+  /// seed this view does not hold is taken only when this session made or
+  /// proved its words.
   @useResult
   Future<Result<void, SecretFailure>> registerWallet(
     RegisteredWallet wallet, {
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
-  }) => _inSession(
-    (_, view) => _wallets.register(
-      wallet,
-      view: view,
-      guard: _guard,
-      prepareProperties: prepareProperties,
+  }) => _withSeedProof(
+    wallet,
+    (token, seedProved) => _inSession(
+      (_, view) => _wallets.register(
+        wallet,
+        view: view,
+        guard: _guard,
+        seedProved: seedProved,
+        prepareProperties: prepareProperties,
+      ),
+      preserveCommittedCommand: true,
+      expect: token,
     ),
-    preserveCommittedCommand: true,
   );
+
+  /// Whether the live session may take [wallet]'s seed: its view holds it, or
+  /// the session made or proved its words. Read before the write transaction,
+  /// which the membership read would otherwise wait on.
+  Future<Result<void, SecretFailure>> _withSeedProof(
+    RegisteredWallet wallet,
+    Future<Result<void, SecretFailure>> Function(
+      SessionToken? token,
+      bool seedProved,
+    )
+    run,
+  ) async {
+    final token = _authority.current;
+    final seed = Fingerprint.tryParse(wallet.secretFingerprint ?? '');
+    final bool seedProved;
+    if (token == null) {
+      seedProved = false;
+    } else if (seed == null) {
+      // A reference that names no seed is decided by the registration
+      // itself; only a file where every seed is visible lets it through.
+      seedProved = await _authority.visibleTo(token) == null;
+    } else {
+      seedProved = await _authority.mayUse(token, seed);
+    }
+    return run(token, seedProved);
+  }
 
   @useResult
   Future<Result<void, SecretFailure>> setWalletProperties({
@@ -565,11 +604,21 @@ final class SecretsInventory implements WalletInventory {
     preserveCommittedCommand: true,
   );
 
+  /// Removes the wallet from this session's view only, with the same outcome
+  /// whether or not another view lists it. Its native store and seed stay.
   @useResult
   Future<Result<void, SecretFailure>> removeWallet(String id) => _inSession(
     (_, view) => _wallets.remove(view: view, id: id),
     preserveCommittedCommand: true,
   );
+
+  /// Whether the native store of a wallet this view lists may be deleted now.
+  /// A file holding several views refuses every such deletion alike with
+  /// [ViewsUnsupportedFailure], whether or not another view lists the wallet,
+  /// until physical deletion waits for the last holder.
+  @useResult
+  Future<Result<void, SecretFailure>> admitNativeDeletion(String id) =>
+      _inSession((_, view) => _wallets.admitNativeDeletion(view: view, id: id));
 
   /// Operates on historical BIP85 children in the current foreground view.
   Bip85Derivations bip85(Secrets secrets) => Bip85Derivations._(this, secrets);
@@ -694,13 +743,22 @@ final class SecretsInventory implements WalletInventory {
         wallet.isDefault ? 1 : 0,
       ],
     );
+    final secret = wallet.secretFingerprint;
+    if (secret != null) {
+      await database.customStatement(
+        'INSERT OR IGNORE INTO view_members (view_id, member) VALUES (?, ?)',
+        [view, 'secret:$secret'],
+      );
+    }
     await database.customStatement(
-      'INSERT INTO view_members (view_id, member) VALUES (?, ?)',
+      'INSERT INTO wallet_members (view_id, wallet_id, label, birthday, '
+      'is_default) VALUES (?, ?, ?, ?, ?)',
       [
         view,
-        wallet.secretFingerprint == null
-            ? 'wallet:${wallet.id}'
-            : 'secret:${wallet.secretFingerprint}',
+        wallet.id,
+        wallet.label,
+        wallet.birthday,
+        wallet.isDefault ? 1 : 0,
       ],
     );
   }
@@ -717,8 +775,10 @@ final class SecretsInventory implements WalletInventory {
       [view, view],
     );
     await database.customStatement(
-      'INSERT INTO view_members (view_id, member) VALUES (?, ?)',
-      [view, 'wallet:$walletId'],
+      'INSERT INTO wallet_members (view_id, wallet_id, label, birthday, '
+      'is_default) SELECT ?, id, label, birthday, is_default FROM wallets '
+      'WHERE id = ?',
+      [view, walletId],
     );
   }
 

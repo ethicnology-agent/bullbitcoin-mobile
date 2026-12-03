@@ -278,7 +278,7 @@ void main() {
         isA<UnreadableWalletFailure>(),
       ),
     );
-    await storage.database.customStatement('DELETE FROM view_members');
+    await storage.database.customStatement('DELETE FROM wallet_members');
     expect(
       await inventory.readWallet(id),
       isA<Err<WalletRegistration, SecretFailure>>().having(
@@ -466,7 +466,7 @@ void main() {
         _wallet('wpkh([0a1b2c3d/84h/0h/0h])', '0a1b2c3d'),
       ),
     );
-    await storage.database.customStatement('DELETE FROM view_members');
+    await storage.database.customStatement('DELETE FROM wallet_members');
 
     expect(_value(await inventory.listWallets()), isEmpty);
     expect(

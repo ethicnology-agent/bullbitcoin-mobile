@@ -30,7 +30,9 @@ final class ViewAdministrationRepository {
   /// [protection] says, in one transaction: the view, its members and its
   /// PIN commit together or not at all. Each member must already belong to
   /// [source]: the source view is the authorized capability for what it
-  /// shares.
+  /// shares. The new view lists the wallets [source] lists of each seed and
+  /// each of [publicWallets], with [source]'s properties for them; later
+  /// changes in either view stay in that view.
   ///
   /// A protected new view needs a tested backup of the seeds it receives. A
   /// PIN of its own is refused before the first PIN, and otherwise is a
@@ -60,11 +62,21 @@ final class ViewAdministrationRepository {
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
         final held = await _members(source);
-        final wanted = [
-          for (final secret in secrets) 'secret:${secret.hex}',
-          for (final wallet in publicWallets) 'wallet:$wallet',
+        final wanted = [for (final secret in secrets) 'secret:${secret.hex}'];
+        final listed = await _listed(source);
+        final copied = [
+          for (final wallet in listed)
+            if (wallet.secret == null
+                ? publicWallets.contains(wallet.id)
+                : wanted.contains('secret:${wallet.secret}'))
+              wallet,
         ];
-        if (!wanted.every(held.contains)) {
+        final watchOnly = {
+          for (final wallet in listed)
+            if (wallet.secret == null) wallet.id,
+        };
+        if (!wanted.every(held.contains) ||
+            !publicWallets.every(watchOnly.contains)) {
           refused = secretNotInViewFailure;
           return false;
         }
@@ -102,6 +114,11 @@ final class ViewAdministrationRepository {
                   ViewMembersCompanion.insert(viewId: id, member: member),
                 );
           }
+          for (final wallet in copied) {
+            await _database
+                .into(_database.walletMembers)
+                .insert(wallet.member.copyWith(viewId: id).toCompanion(false));
+          }
           switch (protection) {
             case InheritedViewPin():
               await _access.inheritProtection(id, source);
@@ -113,7 +130,7 @@ final class ViewAdministrationRepository {
           // A decided verifier is wiped even if writing the view failed.
           admitted?.discard();
         }
-        return wanted.isNotEmpty;
+        return wanted.isNotEmpty || copied.isNotEmpty;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,
     );
@@ -141,8 +158,9 @@ final class ViewAdministrationRepository {
     );
   }
 
-  /// Deletes [id], its memberships and its public wallets. The last view stays,
-  /// and so does a view holding a seed no other view holds.
+  /// Deletes [id] and its memberships, and the watch-only wallets no other
+  /// view lists. The last view stays, and so does a view holding a seed no
+  /// other view holds.
   Future<Result<void, SecretFailure>> delete(String id) async {
     SecretFailure? refused;
     final result = await boundary(
@@ -166,11 +184,18 @@ final class ViewAdministrationRepository {
           refused = const ViewHoldsSecretsFailure();
           return false;
         }
-        for (final member in members.where((m) => m.startsWith('wallet:'))) {
-          if (others.contains(member)) continue;
+        final listed = await _listed(id);
+        await (_database.delete(
+          _database.walletMembers,
+        )..where((row) => row.viewId.equals(id))).go();
+        for (final wallet in listed.where((wallet) => wallet.secret == null)) {
+          final holders = await (_database.select(
+            _database.walletMembers,
+          )..where((row) => row.walletId.equals(wallet.id))).get();
+          if (holders.isNotEmpty) continue;
           await (_database.delete(
             _database.wallets,
-          )..where((wallet) => wallet.id.equals(member.substring(7)))).go();
+          )..where((row) => row.id.equals(wallet.id))).go();
         }
         await (_database.delete(
           _database.viewMembers,
@@ -193,7 +218,7 @@ final class ViewAdministrationRepository {
             )..where((row) => row.id.equals(credential))).go();
           }
         }
-        return members.isNotEmpty;
+        return members.isNotEmpty || listed.isNotEmpty;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,
     );
@@ -201,8 +226,12 @@ final class ViewAdministrationRepository {
     return refusal == null ? result.map((_) {}) : Err(refusal);
   }
 
-  /// Adds a seed held by [source] to [target]. A protected target takes it only
-  /// with a tested backup (D66, D97), decided under the same write lock.
+  /// Adds a seed held by [source] to [target], with the wallets [source] lists
+  /// of it and [source]'s properties for each. A wallet [target] already lists
+  /// keeps [target]'s properties, and a copied default flag yields to a
+  /// default [target] already has on that network. A protected target takes a
+  /// new seed only with a tested backup (D66, D97), decided under the same
+  /// write lock.
   Future<Result<void, SecretFailure>> attach({
     required String source,
     required String target,
@@ -222,8 +251,8 @@ final class ViewAdministrationRepository {
           _database.views,
         )..where((row) => row.id.equals(target))).getSingleOrNull();
         if (view == null) throw const _NoSuchView();
-        if ((await _members(target)).contains(member)) return false;
-        if (view.credentialId != null) {
+        final holds = (await _members(target)).contains(member);
+        if (!holds && view.credentialId != null) {
           final held = await viewSecrets(_database, target);
           refused = await _guard.require(
             [...held, secret],
@@ -236,7 +265,29 @@ final class ViewAdministrationRepository {
             .insertOnConflictUpdate(
               ViewMembersCompanion.insert(viewId: target, member: member),
             );
-        return true;
+        final present = await _listed(target);
+        final listedIds = {for (final wallet in present) wallet.id};
+        final defaults = {
+          for (final wallet in present)
+            if (wallet.member.isDefault) wallet.network,
+        };
+        var copied = false;
+        for (final wallet in await _listed(source)) {
+          if (wallet.secret != secret.hex || listedIds.contains(wallet.id)) {
+            continue;
+          }
+          final isDefault =
+              wallet.member.isDefault && defaults.add(wallet.network);
+          await _database
+              .into(_database.walletMembers)
+              .insert(
+                wallet.member
+                    .copyWith(viewId: target, isDefault: isDefault)
+                    .toCompanion(false),
+              );
+          copied = true;
+        }
+        return !holds || copied;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,
     );
@@ -244,8 +295,9 @@ final class ViewAdministrationRepository {
     return refusal == null ? result.map((_) {}) : Err(refusal);
   }
 
-  /// Removes [secret] from [view] without touching the seed or its wallets.
-  /// Refused when no other view would hold it.
+  /// Removes [secret] and the wallets of it from [view] without touching the
+  /// seed or the wallets' shared rows. Refused when no other view would hold
+  /// the seed.
   Future<Result<void, SecretFailure>> detach({
     required String view,
     required Fingerprint secret,
@@ -270,6 +322,14 @@ final class ViewAdministrationRepository {
                   (row) => row.member.equals(member) & row.viewId.equals(view),
                 ))
                 .go();
+        for (final wallet in await _listed(view)) {
+          if (wallet.secret != secret.hex) continue;
+          await (_database.delete(_database.walletMembers)..where(
+                (row) =>
+                    row.viewId.equals(view) & row.walletId.equals(wallet.id),
+              ))
+              .go();
+        }
         return removed > 0;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,
@@ -284,6 +344,25 @@ final class ViewAdministrationRepository {
     )..where((row) => row.viewId.equals(view))).get())
       row.member,
   };
+
+  /// The wallets [view] lists, each with its seed and [view]'s membership.
+  Future<List<_Listed>> _listed(String view) async {
+    final query = _database.select(_database.walletMembers).join([
+      innerJoin(
+        _database.wallets,
+        _database.wallets.id.equalsExp(_database.walletMembers.walletId),
+      ),
+    ])..where(_database.walletMembers.viewId.equals(view));
+    return [
+      for (final row in await query.get())
+        (
+          id: row.readTable(_database.wallets).id,
+          secret: row.readTable(_database.wallets).secretFingerprint,
+          network: row.readTable(_database.wallets).network,
+          member: row.readTable(_database.walletMembers),
+        ),
+    ];
+  }
 
   static String? _validName(String name) {
     final clean = name.trim();
@@ -300,6 +379,13 @@ final class ViewAdministrationRepository {
     return 'view-${[for (var i = 0; i < 8; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
   }
 }
+
+typedef _Listed = ({
+  String id,
+  String? secret,
+  String network,
+  WalletMember member,
+});
 
 final class _NoSuchView implements Exception {
   const _NoSuchView();

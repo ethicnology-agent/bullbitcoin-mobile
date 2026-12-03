@@ -383,6 +383,13 @@ void main() {
       isEmpty,
       reason: 'the table exists and holds nothing yet',
     );
+    expect(
+      await select(
+        "SELECT member FROM view_members WHERE member LIKE 'wallet:%'",
+      ),
+      isEmpty,
+      reason: 'view members keep custody only',
+    );
   });
 
   test('adapting again never overwrites a view property nor brings back a '

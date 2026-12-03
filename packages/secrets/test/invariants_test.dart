@@ -146,8 +146,6 @@ void main() {
       'UnreadableWalletFailure',
       'WalletRegistrationNotFoundFailure',
       'WalletAlreadyRegisteredFailure',
-      'SecretOwnedByAnotherViewFailure',
-      'SharedWithOtherViewFailure',
       'ViewsUnsupportedFailure',
     };
     final offenders = <String>[];
@@ -435,14 +433,12 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'LastViewFailure',
       'InvalidViewNameFailure',
       'ViewsUnsupportedFailure',
-      'SharedWithOtherViewFailure',
       // the failure family
       'SecretFailure',
       'BackupRequiredFailure',
       'BackupStateUnavailableFailure',
       'BackupVerifierUnboundFailure',
       'SecretAlreadyExistsFailure',
-      'SecretOwnedByAnotherViewFailure',
       'SecretNotFoundFailure',
       'FetchSecretFailure',
       'StoreSecretFailure', 'TrashSecretFailure', 'KeystoreLockedFailure',

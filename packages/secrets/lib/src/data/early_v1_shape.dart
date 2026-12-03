@@ -56,6 +56,21 @@ Future<void> adaptEarlyV1Shape(SecretsDatabase database) async {
       await database.customStatement(_projectMemberships);
     },
   );
+  // View members keep custody only: a watch-only wallet is listed through
+  // its wallet membership, projected above.
+  await _once(
+    database,
+    done: () async =>
+        (await database
+                .customSelect(
+                  "SELECT 1 FROM view_members WHERE member LIKE 'wallet:%' LIMIT 1",
+                )
+                .get())
+            .isEmpty,
+    apply: () => database.customStatement(
+      "DELETE FROM view_members WHERE member LIKE 'wallet:%'",
+    ),
+  );
   await _once(
     database,
     done: () => _hasTable(database, _deletionIntents),

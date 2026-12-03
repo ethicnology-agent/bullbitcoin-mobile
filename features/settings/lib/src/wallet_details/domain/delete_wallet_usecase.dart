@@ -79,6 +79,18 @@ class DeleteWalletUsecase {
       case Ok():
     }
 
+    // The native store is shared by every view listing the wallet. Until its
+    // deletion waits for the last holder, a file with several views refuses
+    // every deletion alike, so the refusal never tells another view exists.
+    switch (await _inventory.admitNativeDeletion(walletId)) {
+      case Ok():
+        break;
+      case Err(failure: WalletRegistrationNotFoundFailure()):
+        return const Err(WalletDetailsNotFoundFailure());
+      case Err(:final failure):
+        return Err(WalletDetailsUnavailableFailure('${failure.runtimeType}'));
+    }
+
     final key = WalletKey(id: wallet.id, network: wallet.network);
     if (await _native.delete(key) case Err(:final failure)) {
       return Err(WalletDetailsUnavailableFailure('native: ${failure.logCode}'));

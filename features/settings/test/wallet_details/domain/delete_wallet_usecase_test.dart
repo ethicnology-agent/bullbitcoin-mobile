@@ -48,7 +48,7 @@ final class _Proofs implements InventoryBackupVerification {
 /// product uses rather than on mocks that would agree with the usecase.
 ///
 /// Stage order, as asserted below: pending Exchange orders, inventory read,
-/// default refusal, ongoing swaps, native deletion, inventory removal, catalog
+/// default refusal, ongoing swaps, native deletion admission, native deletion, inventory removal, catalog
 /// confirmation, then signer-device cleanup and orphan-seed cleanup. Any
 /// failure before the confirmation leaves the association and the seed alone.
 void main() {
@@ -484,6 +484,31 @@ void main() {
       expect(native.deleted, hasLength(1));
       expect(native.catalogDeletedKeys, isEmpty);
       // The registration is untouched, so the wallet is still usable.
+      expect(await findWallet(walletId), isNotNull);
+      expect(storedSeeds(), [seedKey]);
+    });
+
+    test('alike for every wallet once the file holds several views, before '
+        'the native stage', () async {
+      await registerLocal(walletId);
+      // A second view that lists nothing of this one: the refusal must not
+      // depend on whether the wallet is shared.
+      await inventory.inventory.insertWalletInViewForTesting(
+        view: 'other',
+        wallet: walletRow(
+          id: walletIdFor('0badc0de'),
+          masterFingerprint: '0badc0de',
+          secretFingerprint: null,
+          signer: 'none',
+        ),
+      );
+
+      final result = await usecase.execute(walletId);
+
+      final failure = _failureOf(result);
+      expect(failure, isA<WalletDetailsUnavailableFailure>());
+      expect(failure.logMessage, 'ViewsUnsupportedFailure');
+      expect(native.deleted, isEmpty);
       expect(await findWallet(walletId), isNotNull);
       expect(storedSeeds(), [seedKey]);
     });

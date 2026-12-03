@@ -107,23 +107,21 @@ void _suite() {
     ok(await again.activate(const ViewId('all')));
   });
 
-  test('a wallet whose member another view holds cannot be deleted from '
-      'one of them', () async {
+  test('a wallet another view lists leaves only the view it is removed '
+      'from', () async {
     final work = ok(
       await opened.administration.create(name: 'Work', secrets: {seed}),
     );
     final local = viewWallet('mine', signer: 'local', fingerprint: seed.hex);
-    expect(
-      (await inventory.removeWallet(local.id) as Err).failure,
-      isA<SharedWithOtherViewFailure>(),
-    );
+    ok(await inventory.removeWallet(local.id));
+    expect(ok(await inventory.findWallet(local.id)), isNull);
     ok(await opened.activate(work.id));
     expect(ok(await inventory.findWallet(local.id)), isNotNull);
     ok(await opened.activate(const ViewId('all')));
     ok(await opened.administration.detach(seed));
-    expect(ok(await inventory.findWallet(local.id)), isNull);
     ok(await opened.activate(work.id));
     ok(await inventory.removeWallet(local.id));
+    expect(ok(await inventory.findWallet(local.id)), isNull);
   });
 
   test('detaching the only holder of a seed is refused', () async {

@@ -141,8 +141,7 @@ void main() {
       expect(members.map((row) => row.data['member']), [
         'secret:orphan-parent',
         'secret:owner',
-        'wallet:hardware',
-      ]);
+      ], reason: 'view members keep custody only');
       final listed = await store.database
           .customSelect(
             'SELECT view_id, wallet_id, label, birthday, is_default '

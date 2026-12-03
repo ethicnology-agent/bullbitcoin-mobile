@@ -37,8 +37,6 @@ export 'package:secrets/src/domain/domain.dart'
         SecretKind,
         SecretAlreadyExistsFailure,
         SecretNotFoundFailure,
-        SharedWithOtherViewFailure,
-        SecretOwnedByAnotherViewFailure,
         StoreSecretFailure,
         SwapMasterKey,
         TrashSecretFailure,
