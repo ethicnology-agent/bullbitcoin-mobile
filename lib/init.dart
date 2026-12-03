@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:announcements/migration.dart';
 import 'package:announcements/setup.dart' show AnnouncementDismissals;
+import 'package:bb_mobile/native_runtime_setup.dart'
+    show registerPaymentNotificationStore;
 import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:bb_mobile/storage_owner_manifest.dart';
 import 'package:bull_payjoin/migration.dart';
@@ -389,6 +391,10 @@ class Bull {
               },
       );
       if (setup case Err()) return setup;
+      if (_arkProfileAdmitted &&
+          !locator.isRegistered<PaymentNotificationStore>()) {
+        registerPaymentNotificationStore(locator);
+      }
       if (locator.isRegistered<PaymentNotificationStore>()) {
         final withdrawal = inventory.viewScope.changes.listen((_) {
           unawaited(locator<PaymentNotificationStore>().withdrawAll());

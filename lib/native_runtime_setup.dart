@@ -92,21 +92,8 @@ void registerNativeRuntime(
           (await getApplicationDocumentsDirectory()).path,
     ),
   );
-  locator.registerLazySingleton<PaymentNotificationStore>(
-    () => PaymentNotificationStore(
-      () async => (await getApplicationDocumentsDirectory()).path,
-      () async {
-        final settings = (await locator<Preferences>().fetch()).fold(
-          (value) => value,
-          (_) => throw Exception('Preferences read failed'),
-        );
-        return PaymentNotifications.gateway(settings.language?.locale);
-      },
-      ViewNotificationPolicy(locator<SecretsInventory>().viewScope),
-    ),
-    dispose: (store) => store.close(),
-  );
   if (backgroundSyncAvailable) {
+    registerPaymentNotificationStore(locator);
     locator.registerLazySingleton<WalletPaymentObserver>(
       () => WalletPaymentObserver.foreground(
         locator<PaymentNotificationStore>().open,
@@ -147,4 +134,22 @@ void registerNativeRuntime(
     }
     return references;
   });
+}
+
+/// Shared outbox for wallet payments and Ark notification withdrawal.
+void registerPaymentNotificationStore(GetIt locator) {
+  locator.registerLazySingleton<PaymentNotificationStore>(
+    () => PaymentNotificationStore(
+      () async => (await getApplicationDocumentsDirectory()).path,
+      () async {
+        final settings = (await locator<Preferences>().fetch()).fold(
+          (value) => value,
+          (_) => throw Exception('Preferences read failed'),
+        );
+        return PaymentNotifications.gateway(settings.language?.locale);
+      },
+      ViewNotificationPolicy(locator<SecretsInventory>().viewScope),
+    ),
+    dispose: (store) => store.close(),
+  );
 }
