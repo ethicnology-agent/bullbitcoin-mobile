@@ -95,6 +95,7 @@ final class _Inventory implements WalletInventory {
   final List<WalletRegistration> registrations = [];
   final Set<Network> incomplete = {};
   int reads = 0;
+  void Function(Network)? afterNetworkRead;
 
   @override
   Future<Result<List<Fingerprint>, SecretFailure>>
@@ -116,18 +117,19 @@ final class _Inventory implements WalletInventory {
     Network network,
   ) async {
     reads++;
-    return Ok(
-      walletSelectionForTesting(
-        registrations.where((wallet) => wallet.network == network).toList(),
-        isComplete: !incomplete.contains(network),
-      ),
+    final selection = walletSelectionForTesting(
+      registrations.where((wallet) => wallet.network == network).toList(),
+      isComplete: !incomplete.contains(network),
     );
+    afterNetworkRead?.call(network);
+    return Ok(selection);
   }
 }
 
 void main() {
   late FakeSecureStoragePlatform storage;
   late Secrets secrets;
+  late void Function() switchView;
   late SessionToken session;
   late _Inventory inventory;
   late _Accounts accounts;
@@ -150,8 +152,12 @@ void main() {
 
   setUp(() {
     storage = FakeSecureStoragePlatform()..install();
+    final authority = unlockedSessionAuthority();
+    // Simulate a successful view switch without an access UI.
+    // ignore: invalid_use_of_internal_member
+    switchView = () => authority.grant('other');
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => '/tmp',
     );
     session =
@@ -282,6 +288,70 @@ void main() {
       expect(events, isEmpty);
     },
   );
+
+  test('refuses to combine defaults across a view switch', () async {
+    final secret =
+        (await secrets.generate() as Ok<Secret, SecretFailure>).value;
+    addWallet(secret, BitcoinNetwork.mainnet);
+    inventory.afterNetworkRead = (network) {
+      if (network != BitcoinNetwork.mainnet) return;
+      switchView();
+      registrations.clear();
+      addWallet(secret, LiquidNetwork.mainnet);
+    };
+    final events = <DefaultWalletProgress>[];
+
+    final result = await provisioning.execute(
+      session: session,
+      observer: events.add,
+    );
+
+    expect(
+      result,
+      isA<Err>().having(
+        (error) => error.failure,
+        'failure',
+        isA<DefaultWalletSecretFailure>(),
+      ),
+    );
+    expect(events, isEmpty);
+    expect(inventory.reads, 1);
+    expect(accounts.created, isEmpty);
+  });
+
+  test('stops delivering defaults when an observer switches view', () async {
+    final secret =
+        (await secrets.generate() as Ok<Secret, SecretFailure>).value;
+    addWallet(secret, BitcoinNetwork.mainnet);
+    addWallet(secret, LiquidNetwork.mainnet);
+    final events = <DefaultWalletProgress>[];
+
+    final result = await provisioning.execute(
+      session: session,
+      observer: (event) {
+        events.add(event);
+        switchView();
+      },
+    );
+
+    expect(
+      result,
+      isA<Err>().having(
+        (error) => error.failure,
+        'failure',
+        isA<DefaultWalletSecretFailure>(),
+      ),
+    );
+    expect(events, hasLength(1));
+    expect(
+      events.single,
+      isA<DefaultWalletExisting>().having(
+        (event) => event.chain,
+        'chain',
+        DefaultWalletChain.bitcoin,
+      ),
+    );
+  });
 
   test('creation failure does not report a wallet ready', () async {
     accounts.resultFailure = const WalletProvisioningBackupRequiredFailure();

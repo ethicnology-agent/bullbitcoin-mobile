@@ -114,7 +114,13 @@ class DefaultWalletProvisioning {
       final liquid = LiquidNetwork.values.byName(environment.name);
       final existing = <WalletRegistration>[];
       for (final network in <Network>[bitcoin, liquid]) {
-        switch (await _inventory.walletsForNetwork(network)) {
+        // Inventory captures its grant synchronously. The caller's grant
+        // was checked before this read and must still be live on completion.
+        final result = await _inventory.walletsForNetwork(network);
+        if (!foreground.isCurrent(session)) {
+          return const Err(DefaultWalletSecretFailure());
+        }
+        switch (result) {
           case Ok(value: final selection) when selection.isComplete:
             if (selection.defaults.length > 1) {
               return const Err(DefaultWalletStorageFailure());
@@ -144,57 +150,48 @@ class DefaultWalletProvisioning {
           if (secret != null || mnemonicWords != null) {
             return const Err(DefaultWalletAlreadyExistsFailure());
           }
-          _notify(
-            observer,
-            const DefaultWalletExisting(DefaultWalletChain.bitcoin),
-          );
-          _notify(
-            observer,
-            const DefaultWalletExisting(DefaultWalletChain.liquid),
-          );
-          return Ok(existing);
-        }
-        resumedSecret =
-            secret ??
-            switch (await _secrets.fetch(fingerprint)) {
-              Ok(:final value) => value,
-              Err() => null,
-            };
-        if (resumedSecret == null) {
-          return const Err(DefaultWalletSecretFailure());
-        }
-        if (!resumedSecret.info.isMnemonic) {
-          return const Err(DefaultWalletMnemonicRequiredFailure());
-        }
-        if (mnemonicWords != null) {
-          final words = await resumedSecret.verify.mnemonic(mnemonicWords);
-          final phrase = await resumedSecret.verify.passphrase(passphrase);
-          if (words is! Ok<bool, SecretFailure> ||
-              !words.value ||
-              phrase is! Ok<bool, SecretFailure> ||
-              !phrase.value) {
-            return const Err(DefaultWalletAlreadyExistsFailure());
+        } else {
+          resumedSecret =
+              secret ??
+              switch (await _secrets.fetch(fingerprint)) {
+                Ok(:final value) => value,
+                Err() => null,
+              };
+          if (resumedSecret == null) {
+            return const Err(DefaultWalletSecretFailure());
+          }
+          if (!resumedSecret.info.isMnemonic) {
+            return const Err(DefaultWalletMnemonicRequiredFailure());
+          }
+          if (mnemonicWords != null) {
+            final words = await resumedSecret.verify.mnemonic(mnemonicWords);
+            final phrase = await resumedSecret.verify.passphrase(passphrase);
+            if (words is! Ok<bool, SecretFailure> ||
+                !words.value ||
+                phrase is! Ok<bool, SecretFailure> ||
+                !phrase.value) {
+              return const Err(DefaultWalletAlreadyExistsFailure());
+            }
           }
         }
       }
-      if (hasBitcoin) {
-        _notify(
-          observer,
-          const DefaultWalletExisting(DefaultWalletChain.bitcoin),
-        );
+      for (final chain in [
+        if (hasBitcoin) DefaultWalletChain.bitcoin,
+        if (hasLiquid) DefaultWalletChain.liquid,
+      ]) {
+        if (!foreground.isCurrent(session)) {
+          return const Err(DefaultWalletSecretFailure());
+        }
+        _notify(observer, DefaultWalletExisting(chain));
       }
-      if (hasLiquid) {
-        _notify(
-          observer,
-          const DefaultWalletExisting(DefaultWalletChain.liquid),
-        );
-      }
-      final generated =
-          resumedSecret == null && secret == null && mnemonicWords == null;
-      final birthday = generated ? DateTime.now().toUtc() : null;
       if (!foreground.isCurrent(session)) {
         return const Err(DefaultWalletSecretFailure());
       }
+      if (hasBitcoin && hasLiquid) return Ok(existing);
+
+      final generated =
+          resumedSecret == null && secret == null && mnemonicWords == null;
+      final birthday = generated ? DateTime.now().toUtc() : null;
       final current =
           resumedSecret ??
           secret ??
