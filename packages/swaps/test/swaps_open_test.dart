@@ -8,7 +8,7 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:swaps/setup.dart' show SwapsViewScope;
+import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
 import 'package:swaps/swaps.dart';
@@ -22,6 +22,27 @@ class _Electrum extends Mock implements ElectrumServersPort {}
 class _Chain extends Mock implements WalletConnectionPort {}
 
 class _Fees extends Mock implements Fees {}
+
+/// Once armed, switches to view 'b' right after handing out the view open
+/// at the start of the next operation.
+final class _SwitchingScope implements SwapsViewScope {
+  final FakeSwapsViewScope inner;
+  bool armed = false;
+
+  _SwitchingScope(this.inner);
+
+  @override
+  Future<Result<SwapsView, SwapsFailure>> current() async {
+    final open = await inner.current();
+    if (armed) {
+      armed = false;
+      inner
+        ..id = 'b'
+        ..wallets = {};
+    }
+    return open;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -300,6 +321,26 @@ void main() {
     expect(
       (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
       mine,
+    );
+  });
+
+  test('an autoswap read is not delivered across a view switch', () async {
+    final views = _SwitchingScope(FakeSwapsViewScope(id: 'a', wallets: {}));
+    final (:swaps, database: _) = await open(views);
+    const custom = AutoSwap(enabled: false, balanceThresholdSats: 123456);
+    expect(
+      await swaps.saveAutoSwap(custom, network: LiquidNetwork.mainnet),
+      isA<Ok>(),
+    );
+
+    views.armed = true;
+    final read = await swaps.readAutoSwap(network: LiquidNetwork.mainnet);
+
+    expect((read as Err).failure, isA<SwapsStorageFailure>());
+    // View 'b' then reads only its own (fresh) settings.
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      freshInstallAutoSwap,
     );
   });
 }

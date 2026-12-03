@@ -311,12 +311,25 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     } on Exception catch (error) {
       return Err(SwapsStorageFailure(error.runtimeType.toString()));
     }
-    final recipient = settings.recipientWalletId;
-    if (recipient == null) return Ok(settings);
-    // A recipient the view no longer holds is shown as unset, never named.
-    return (await view.holds(recipient)).map(
-      (held) => held ? settings : settings.copyWith(recipientWalletId: null),
-    );
+    var shown = settings;
+    if (settings.recipientWalletId case final recipient?) {
+      // A recipient the view no longer holds is shown as unset, never named.
+      switch (await view.holds(recipient)) {
+        case Ok(value: true):
+          break;
+        case Ok():
+          shown = settings.copyWith(recipientWalletId: null);
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+    // The settings belong to the view captured above: delivered only while
+    // that view is still the open one.
+    return switch (await views.current()) {
+      Ok(:final value) when value.id == view.viewId => Ok(shown),
+      Ok() => const Err(SwapsStorageFailure('view changed during the read')),
+      Err(:final failure) => Err(failure),
+    };
   }
 
   @override
