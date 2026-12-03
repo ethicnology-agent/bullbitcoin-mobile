@@ -52,6 +52,7 @@ void mountPayjoin(
           locator<ElectrumSync>(),
           native: locator<WalletNativeRuntime>(),
         );
+    final admission = locator<RuntimeAdmission>();
     final recoveryCatalog = SecretsWalletCatalog.recovery(
       locator<SecretsInventory>(),
     );
@@ -60,7 +61,7 @@ void mountPayjoin(
     ) => recoveryCatalog.find(key);
     return openPayjoin(
       regtestHostProfile: regtestHostProfile,
-      admission: locator<RuntimeAdmission>(),
+      admission: admission,
       cutover: locator<PayjoinCutover>(),
       wallet: PayjoinWalletAdapter(
         locator<Secrets>(),
