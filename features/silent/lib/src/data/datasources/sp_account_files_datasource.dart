@@ -145,7 +145,7 @@ class SpAccountFilesDatasource {
     _recreateBackup = null;
     if (backup == null || !await backup.dir.exists()) return true;
     try {
-      if (await _ownerOf(backup.dir) != backup.owner) return false;
+      if (!await _hasOwner(backup.dir, utf8.encode(backup.owner))) return false;
       await _deleteBackup(backup.dir, owner: backup.owner);
       return true;
     } on FileSystemException catch (e) {
@@ -172,23 +172,34 @@ class SpAccountFilesDatasource {
     return [for (final (_, dir) in found) dir];
   }
 
-  /// The seed recorded in [backup], or null when it has no record.
-  Future<String?> _ownerOf(Directory backup) async {
+  /// Only an exact, readable marker proves ownership of [backup].
+  Future<bool> _hasOwner(Directory backup, List<int> expectedOwner) async {
     final record = File('${backup.path}/${SpStorageNames.ownerFile}');
-    return await record.exists() ? record.readAsString() : null;
+    try {
+      final bytes = await record.readAsBytes();
+      if (bytes.length != expectedOwner.length) return false;
+      for (var i = 0; i < bytes.length; i++) {
+        if (bytes[i] != expectedOwner[i]) return false;
+      }
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
-  /// Backups recorded for [owner], newest first. Backups of another seed or
-  /// without a record are never part of it.
-  Future<List<Directory>> _backupsOf(String owner) async => [
-    for (final backup in await findOrphanBackups())
-      if (await _ownerOf(backup) == owner) backup,
-  ];
+  /// Backups with a readable marker for [owner], newest first.
+  Future<List<Directory>> _backupsOf(String owner) async {
+    final expectedOwner = utf8.encode(owner);
+    return [
+      for (final backup in await findOrphanBackups())
+        if (await _hasOwner(backup, expectedOwner)) backup,
+    ];
+  }
 
   /// Self-heal a recreate that died between the backup and the create: with no
   /// account dir, move the newest backup recorded for [owner] back into place
   /// and delete that owner's older ones. Returns whether one was adopted.
-  /// Backups of another seed or without a record are left untouched.
+  /// All other backups are left untouched.
   Future<bool> adoptNewestBackup({required String owner}) async {
     final accountDir = await _accountDir();
     if (await accountDir.exists()) return false;

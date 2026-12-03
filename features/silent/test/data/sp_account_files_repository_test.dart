@@ -570,6 +570,29 @@ void main() {
       expect(unknown.existsSync(), isTrue);
     });
 
+    test('restores the owner backup past an invalid owner marker', () async {
+      final mine = backupDirOf(1)..createSync();
+      File('${mine.path}/account.sqlite').writeAsStringSync('mine');
+      File('${mine.path}/.owner').writeAsStringSync(_owner.hex);
+      final unknown = backupDirOf(2)..createSync();
+      final unknownData = File('${unknown.path}/account.sqlite')
+        ..writeAsStringSync('unknown');
+      final unknownMarker = File('${unknown.path}/.owner')
+        ..writeAsBytesSync([0xff]);
+
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+      expect(adopted, isA<Ok<bool, SilentFailure>>());
+      expect((adopted as Ok<bool, SilentFailure>).value, isTrue);
+      expect(
+        File('${accountDirOf().path}/account.sqlite').readAsStringSync(),
+        'mine',
+      );
+      expect(mine.existsSync(), isFalse);
+      expect(unknownData.readAsStringSync(), 'unknown');
+      expect(unknownMarker.readAsBytesSync(), [0xff]);
+    });
+
     test('never reopens a backup without a recorded owner', () async {
       final backup = backupDirOf(1)..createSync();
 
