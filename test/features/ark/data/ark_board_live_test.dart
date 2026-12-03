@@ -335,6 +335,7 @@ void main() {
         expect(recovered, parent.id);
         _ok(
           await locator<DefaultWalletProvisioning>().execute(
+            session: parent.session,
             secret: parent,
             expectedNetwork: NetworkEnv.regtest,
           ),

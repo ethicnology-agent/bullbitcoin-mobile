@@ -22,11 +22,18 @@ class RecoverOnboardingWalletUsecase {
     required Language language,
     String passphrase = '',
   }) async {
+    final foreground = _defaultWallets.foregroundSession;
+    final session = foreground.capture();
+    if (session == null) return const Err(OnboardingWalletSetupFailure());
     final restored = await _defaultWallets.execute(
+      session: session,
       mnemonicWords: mnemonicWords,
       language: language,
       passphrase: passphrase,
     );
+    if (!foreground.isCurrent(session)) {
+      return const Err(OnboardingWalletSetupFailure());
+    }
     return switch (restored) {
       Err() => const Err(OnboardingWalletSetupFailure()),
       Ok(value: final wallets) =>

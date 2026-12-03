@@ -212,10 +212,17 @@ void main() {
           expect((after as Ok<Environment?, WizardFailure>).value, isNull);
           final result = recover
               ? await provisioning.execute(
+                  session:
+                      secrets.foregroundSession.capture() ??
+                      fail('Expected an open session'),
                   mnemonicWords: [...List.filled(11, 'abandon'), 'about'],
                   language: Language.english,
                 )
-              : await provisioning.execute();
+              : await provisioning.execute(
+                  session:
+                      secrets.foregroundSession.capture() ??
+                      fail('Expected an open session'),
+                );
           expect(
             result,
             isA<Ok<List<WalletRegistration>, DefaultWalletFailure>>(),

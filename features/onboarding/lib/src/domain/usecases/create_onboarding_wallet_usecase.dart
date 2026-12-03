@@ -11,7 +11,9 @@ class CreateOnboardingWalletUsecase {
 
   @useResult
   Future<Result<void, OnboardingFailure>> execute() async {
-    return switch (await _defaultWallets.execute()) {
+    final session = _defaultWallets.foregroundSession.capture();
+    if (session == null) return const Err(OnboardingWalletSetupFailure());
+    return switch (await _defaultWallets.execute(session: session)) {
       Ok() => const Ok(null),
       Err() => const Err(OnboardingWalletSetupFailure()),
     };

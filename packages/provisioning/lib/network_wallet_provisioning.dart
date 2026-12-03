@@ -89,6 +89,12 @@ final class NetworkWalletProvisioning {
     required NetworkEnv network,
     Fingerprint? reuse,
   }) async {
+    final foreground =
+        _secrets?.foregroundSession ?? _defaults.foregroundSession;
+    final session = foreground.capture();
+    if (session == null) {
+      return const Err(NetworkWalletSetupUnavailableFailure());
+    }
     try {
       final settings = (await _settings.readDeveloperEnvironment()).fold(
         (value) => value,
@@ -101,6 +107,9 @@ final class NetworkWalletProvisioning {
           settings.isSuperuser != true) {
         log.warning('Network wallet setup refused category=context');
         return const Err(NetworkWalletSetupContextFailure());
+      }
+      if (!foreground.isCurrent(session)) {
+        return const Err(NetworkWalletSetupUnavailableFailure());
       }
       Secret? secret;
       if (reuse != null) {
@@ -116,6 +125,9 @@ final class NetworkWalletProvisioning {
         if (secrets == null) {
           return const Err(NetworkWalletSetupUnavailableFailure());
         }
+        if (!foreground.isCurrent(session)) {
+          return const Err(NetworkWalletSetupUnavailableFailure());
+        }
         switch (await secrets.fetch(reuse)) {
           case Err():
             return const Err(NetworkWalletSetupUnavailableFailure());
@@ -128,7 +140,11 @@ final class NetworkWalletProvisioning {
           return Err(NetworkWalletSetupSecretFailure(refusal));
         }
       }
+      if (!foreground.isCurrent(session)) {
+        return const Err(NetworkWalletSetupUnavailableFailure());
+      }
       switch (await _defaults.execute(
+        session: session,
         secret: secret,
         expectedNetwork: network,
       )) {

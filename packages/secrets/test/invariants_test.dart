@@ -375,6 +375,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     const declared = {
       // lifecycle and handle
       'Secrets', 'Secret', 'SecretEntry', 'UnreadableSecret', 'RestoredVault',
+      'ForegroundSession', 'SessionToken',
       // scoped inventory reads expose wallet metadata, not descriptors
       'WalletInventory',
       'WalletRegistration',
@@ -541,12 +542,12 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     // 2026-09-16): matching `Future<Result<…>>` alone let a
     // `Future<String> exportMnemonic()` through all seven invariants. So
     // this reads each declaration at class-body indentation and keeps the
-    // ones that are not the constructor, the handle's two values, or
+    // ones that are not the constructor, the handle's metadata, or
     // `toString`; anything else must be inventoried with a verdict.
     // Read as Dart, not as text. Two regexes in a row let a
     // `Future<String>` and then a `dynamic exportMnemonic()` through
     // (Codex, M2/M3, 2026-09-16/17); the AST has no such blind spot. Every
-    // member of `Secret` that is not the constructor, the handle's two values
+    // member of `Secret` that is not the constructor, the handle's metadata
     // or `toString` is an operation: inventoried, with a verdict, returning
     // `Future<Result<…, SecretFailure>>`.
     final unit = parseString(
@@ -576,7 +577,12 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
         case MethodDeclaration(:final name, :final returnType, :final isGetter):
           if (name.lexeme.startsWith('_')) continue;
           if (isGetter) {
-            if (name.lexeme != 'id') others.add('getter ${name.lexeme}');
+            if (name.lexeme == 'id') continue;
+            if (name.lexeme == 'session' &&
+                returnType?.toSource() == 'SessionToken') {
+              continue;
+            }
+            others.add('getter ${name.lexeme}');
             continue;
           }
           if (name.lexeme == 'toString') continue;
@@ -597,7 +603,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     expect(
       others,
       isEmpty,
-      reason: 'Secret exposes only `info`, `id`, `toString` and its operations',
+      reason: 'Secret exposes only `info`, `id`, `session`, `toString` and its operations',
     );
     expect(
       operations.keys.toSet(),

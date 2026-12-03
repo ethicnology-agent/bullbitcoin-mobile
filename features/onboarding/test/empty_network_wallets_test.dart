@@ -57,6 +57,7 @@ void main() {
     var attempts = 0;
     when(
       () => defaults.execute(
+        session: fixture.session,
         expectedNetwork: NetworkEnv.regtest,
         secret: any(named: 'secret'),
       ),
@@ -113,6 +114,7 @@ void main() {
     expect(ready, 1);
     final used = verify(
       () => defaults.execute(
+        session: fixture.session,
         expectedNetwork: NetworkEnv.regtest,
         secret: captureAny(named: 'secret'),
       ),

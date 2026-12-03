@@ -25,10 +25,12 @@ final class DefaultWalletRepair {
     List<WalletRegistration> defaults, {
     required BitcoinNetwork bitcoin,
     required LiquidNetwork liquid,
+    required SessionToken session,
   }) async {
     if (defaults.isEmpty) return const Ok(false);
-    final session = _secrets.foregroundSession.capture();
-    if (session == null) return const Err(DefaultWalletRepairFailure());
+    if (!_secrets.foregroundSession.isCurrent(session)) {
+      return const Err(DefaultWalletRepairFailure());
+    }
     final bitcoinDefaults = defaults
         .where((wallet) => wallet.network == bitcoin)
         .toList();

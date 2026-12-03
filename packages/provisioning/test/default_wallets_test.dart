@@ -128,6 +128,7 @@ final class _Inventory implements WalletInventory {
 void main() {
   late FakeSecureStoragePlatform storage;
   late Secrets secrets;
+  late SessionToken session;
   late _Inventory inventory;
   late _Accounts accounts;
   late _Environment environment;
@@ -153,6 +154,8 @@ void main() {
       authority: unlockedSessionAuthority(),
       scratchDirectory: () async => '/tmp',
     );
+    session =
+        secrets.foregroundSession.capture() ?? fail('Expected an open session');
     inventory = _Inventory();
     accounts = _Accounts();
     environment = _Environment(NetworkEnv.mainnet);
@@ -167,7 +170,7 @@ void main() {
   });
 
   test('returns committed defaults with the same local secret', () async {
-    final result = await provisioning.execute();
+    final result = await provisioning.execute(session: session);
     expect(result, isA<Ok<List<WalletRegistration>, DefaultWalletFailure>>());
     final wallets =
         (result as Ok<List<WalletRegistration>, DefaultWalletFailure>).value;
@@ -180,10 +183,24 @@ void main() {
     expect(accounts.resumes, 1);
   });
 
+  test('a default wallet request cannot replace its caller session', () async {
+    final expired =
+        unlockedSessionAuthority().current ?? fail('Expected a separate grant');
+
+    final result = await provisioning.execute(session: expired);
+
+    expect(result, isA<Err<List<WalletRegistration>, DefaultWalletFailure>>());
+    expect((result as Err).failure, isA<DefaultWalletSecretFailure>());
+    expect(accounts.resumes, 0);
+    expect(accounts.created, isEmpty);
+    expect(registrations, isEmpty);
+    expect(storage.entries, isEmpty);
+  });
+
   test('preserves backup-required refusal from account provisioning', () async {
     accounts.resultFailure = const WalletProvisioningBackupRequiredFailure();
 
-    final result = await provisioning.execute();
+    final result = await provisioning.execute(session: session);
 
     expect((result as Err).failure, isA<DefaultWalletBackupRequiredFailure>());
     expect(accounts.created, [BitcoinNetwork.mainnet]);
@@ -194,7 +211,7 @@ void main() {
     'incomplete inventory prevents secret generation and account creation',
     () async {
       inventory.incomplete.add(BitcoinNetwork.mainnet);
-      final result = await provisioning.execute();
+      final result = await provisioning.execute(session: session);
       expect(
         result,
         isA<Err<List<WalletRegistration>, DefaultWalletFailure>>(),
@@ -213,12 +230,14 @@ void main() {
       final words = [...List.filled(11, 'abandon'), 'about'];
       accounts.failNetwork = failedNetwork;
       final first = await provisioning.execute(
+        session: session,
         mnemonicWords: words,
         language: Language.english,
       );
       expect((first as Err).failure, isA<DefaultWalletCreationFailure>());
       final before = Map<String, String>.of(storage.entries);
       final recovered = await provisioning.execute(
+        session: session,
         mnemonicWords: words,
         language: Language.english,
       );
@@ -250,13 +269,19 @@ void main() {
     ) as Ok<Secret, SecretFailure>).value;
     accounts.failNetwork = LiquidNetwork.mainnet;
     accounts.failure = StateError('synthetic failure');
-    final first = await provisioning.execute(secret: protected);
+    final first = await provisioning.execute(
+      session: session,
+      secret: protected,
+    );
     expect((first as Err).failure, isA<DefaultWalletCreationFailure>());
     expect(registrations.map((wallet) => wallet.network), [
       BitcoinNetwork.mainnet,
     ]);
     final before = Map<String, String>.of(storage.entries);
-    final resumed = await provisioning.execute(secret: protected);
+    final resumed = await provisioning.execute(
+      session: session,
+      secret: protected,
+    );
     final wallets =
         (resumed as Ok<List<WalletRegistration>, DefaultWalletFailure>).value;
     expect(wallets.map((wallet) => wallet.network), [
@@ -280,7 +305,7 @@ void main() {
     () async {
       environment.failure = StateError('synthetic failure');
       expect(
-        (await provisioning.execute() as Err).failure,
+        (await provisioning.execute(session: session) as Err).failure,
         isA<DefaultWalletUnexpectedFailure>(),
       );
       expect(storage.entries, isEmpty);
@@ -297,6 +322,7 @@ void main() {
       passphrase: 'synthetic-passphrase',
     ) as Ok<Secret, SecretFailure>).value;
     final wallets = (await provisioning.execute(
+      session: session,
       secret: protected,
     ) as Ok<List<WalletRegistration>, DefaultWalletFailure>).value;
     expect(wallets.map((wallet) => wallet.secretFingerprint), [
@@ -319,7 +345,11 @@ void main() {
       language: Language.english,
     ) as Ok<Secret, SecretFailure>).value;
     await expectLater(
-      provisioning.execute(secret: stored, passphrase: 'synthetic-passphrase'),
+      provisioning.execute(
+        session: session,
+        secret: stored,
+        passphrase: 'synthetic-passphrase',
+      ),
       throwsArgumentError,
     );
     expect(inventory.reads, 0);
@@ -348,6 +378,7 @@ void main() {
         );
         final before = Map<String, String>.of(storage.entries);
         final result = await provisioning.execute(
+          session: session,
           mnemonicWords: words,
           language: Language.english,
           passphrase: candidate,
@@ -385,7 +416,7 @@ void main() {
           secretFingerprint: fingerprint,
         ),
       );
-      final result = await provisioning.execute();
+      final result = await provisioning.execute(session: session);
       expect((result as Err).failure, isA<DefaultWalletSecretFailure>());
       expect(storage.entries, isEmpty);
       expect(accounts.created, isEmpty);
@@ -410,9 +441,13 @@ void main() {
       );
     }
     final reads = storage.reads;
-    expect((await provisioning.execute() as Ok).value, inventory.registrations);
+    expect(
+      (await provisioning.execute(session: session) as Ok).value,
+      inventory.registrations,
+    );
     expect(
       (await provisioning.execute(
+        session: session,
         mnemonicWords: [...List.filled(11, 'abandon'), 'about'],
         language: Language.english,
       ) as Err).failure,
@@ -426,15 +461,15 @@ void main() {
     'invalid recovery arguments fail before reading the inventory',
     () async {
       await expectLater(
-        provisioning.execute(passphrase: 'phrase'),
+        provisioning.execute(session: session, passphrase: 'phrase'),
         throwsArgumentError,
       );
       await expectLater(
-        provisioning.execute(mnemonicWords: ['abandon']),
+        provisioning.execute(session: session, mnemonicWords: ['abandon']),
         throwsArgumentError,
       );
       await expectLater(
-        provisioning.execute(language: Language.english),
+        provisioning.execute(session: session, language: Language.english),
         throwsArgumentError,
       );
       expect(inventory.reads, 0);
@@ -452,7 +487,10 @@ void main() {
         environment: _Environment(NetworkEnv.mainnet),
         accounts: accounts,
       );
-      final result = await fenced.execute(expectedNetwork: NetworkEnv.regtest);
+      final result = await fenced.execute(
+        session: session,
+        expectedNetwork: NetworkEnv.regtest,
+      );
       expect(
         (result as Err).failure,
         isA<DefaultWalletNetworkChangedFailure>(),
@@ -466,6 +504,7 @@ void main() {
   test('non-English mnemonic retains its language when restoring', () async {
     final words = [...List.filled(11, 'あいこくしん'), 'あおぞら'];
     final result = await provisioning.execute(
+      session: session,
       mnemonicWords: words,
       language: Language.japanese,
     );
@@ -488,7 +527,7 @@ void main() {
     final secret = (await secrets.fetch(
       Fingerprint('3442193e'),
     ) as Ok<Secret, SecretFailure>).value;
-    final result = await provisioning.execute(secret: secret);
+    final result = await provisioning.execute(session: session, secret: secret);
     expect(
       (result as Err).failure,
       isA<DefaultWalletMnemonicRequiredFailure>(),
@@ -515,7 +554,10 @@ void main() {
     );
     final before = Map<String, String>.of(storage.entries);
     expect(
-      (await provisioning.execute(secret: secret) as Err).failure,
+      (await provisioning.execute(
+        session: session,
+        secret: secret,
+      ) as Err).failure,
       isA<DefaultWalletAlreadyExistsFailure>(),
     );
     expect(storage.entries, before);
@@ -536,7 +578,10 @@ void main() {
         addWallet(secret, network);
       };
       expect(
-        await regtest.execute(expectedNetwork: NetworkEnv.regtest),
+        await regtest.execute(
+          session: session,
+          expectedNetwork: NetworkEnv.regtest,
+        ),
         isA<Ok>(),
       );
       expect(accounts.created, [BitcoinNetwork.regtest, LiquidNetwork.regtest]);
@@ -548,6 +593,7 @@ void main() {
     () async {
       final repair = DefaultWalletRepair(secrets, accounts);
       final result = await repair.execute(
+        session: session,
         [
           walletRegistrationForTesting(
             id: 'watch-only',

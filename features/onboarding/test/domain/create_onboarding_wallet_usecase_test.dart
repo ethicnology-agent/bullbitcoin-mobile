@@ -1,6 +1,8 @@
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
-import 'package:secrets/secrets.dart' show WalletRegistration;
+import 'package:secrets/secrets.dart'
+    show Secrets, SessionToken, WalletRegistration;
 import 'package:onboarding/onboarding.dart';
 import 'package:onboarding/src/domain/usecases/create_onboarding_wallet_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,11 +12,20 @@ class _MockCreateDefaultWalletsUsecase extends Mock
     implements DefaultWalletProvisioning {}
 
 void main() {
+  late SessionToken session;
   late _MockCreateDefaultWalletsUsecase createDefaultWalletsUsecase;
   late CreateOnboardingWalletUsecase usecase;
 
   setUp(() {
+    final secrets = Secrets(
+      authority: unlockedSessionAuthority(),
+      scratchDirectory: () async => throw StateError('Unexpected signing'),
+    );
+    session =
+        secrets.foregroundSession.capture() ?? fail('Expected an open session');
     createDefaultWalletsUsecase = _MockCreateDefaultWalletsUsecase();
+    when(() => createDefaultWalletsUsecase.foregroundSession)
+        .thenReturn(secrets.foregroundSession);
     usecase = CreateOnboardingWalletUsecase(
       defaultWallets: createDefaultWalletsUsecase,
     );
@@ -23,7 +34,7 @@ void main() {
   group('CreateOnboardingWalletUsecase', () {
     test('maps a foreign wallet-setup failure to OnboardingWalletSetupFailure '
         'without leaking the raw exception', () async {
-      when(() => createDefaultWalletsUsecase.execute())
+      when(() => createDefaultWalletsUsecase.execute(session: session))
           .thenAnswer((_) async => const Err(DefaultWalletCreationFailure()));
 
       final result = await usecase.execute();
@@ -37,7 +48,7 @@ void main() {
 
     test('reports success without exporting wallet objects', () async {
       final wallets = <WalletRegistration>[];
-      when(() => createDefaultWalletsUsecase.execute())
+      when(() => createDefaultWalletsUsecase.execute(session: session))
           .thenAnswer((_) async => Ok(wallets));
 
       final result = await usecase.execute();

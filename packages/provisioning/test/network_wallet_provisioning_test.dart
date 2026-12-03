@@ -55,6 +55,7 @@ void main() {
         .thenAnswer((_) async => Ok([secret.id]));
     when(
       () => create.execute(
+        session: secret.session,
         secret: any(named: 'secret'),
         expectedNetwork: NetworkEnv.regtest,
       ),
@@ -136,6 +137,7 @@ void main() {
     final forwarded =
         verify(
               () => create.execute(
+                session: secret.session,
                 secret: captureAny(named: 'secret'),
                 expectedNetwork: NetworkEnv.regtest,
               ),
@@ -204,6 +206,7 @@ void main() {
       final supplied =
           verify(
                 () => create.execute(
+                  session: secret.session,
                   secret: captureAny(named: 'secret'),
                   expectedNetwork: NetworkEnv.regtest,
                 ),
@@ -212,6 +215,7 @@ void main() {
       expect(supplied.id, secret.id);
       when(
         () => create.execute(
+          session: secret.session,
           secret: any(named: 'secret'),
           expectedNetwork: NetworkEnv.regtest,
         ),
@@ -231,7 +235,11 @@ void main() {
       final usecase = provisioning();
       expect(await usecase.create(network: NetworkEnv.regtest), isA<Ok>());
       verify(
-        () => create.execute(secret: null, expectedNetwork: NetworkEnv.regtest),
+        () => create.execute(
+          session: secret.session,
+          secret: null,
+          expectedNetwork: NetworkEnv.regtest,
+        ),
       ).called(1);
       verifyNever(() => references.referencedFingerprints());
       expect(storage.reads, reads);
@@ -246,6 +254,7 @@ void main() {
     );
     verifyNever(
       () => create.execute(
+        session: secret.session,
         secret: any(named: 'secret'),
         expectedNetwork: NetworkEnv.regtest,
       ),
@@ -255,6 +264,7 @@ void main() {
   test('backup required from default provisioning remains distinct', () async {
     when(
       () => create.execute(
+        session: secret.session,
         secret: any(named: 'secret'),
         expectedNetwork: NetworkEnv.regtest,
       ),
@@ -287,6 +297,7 @@ void main() {
       expect(storage.reads, reads);
       verifyNever(
         () => create.execute(
+          session: secret.session,
           secret: any(named: 'secret'),
           expectedNetwork: NetworkEnv.regtest,
         ),

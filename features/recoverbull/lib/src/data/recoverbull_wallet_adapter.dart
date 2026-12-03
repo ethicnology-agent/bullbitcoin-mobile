@@ -26,9 +26,11 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
   Future<Result<VaultContext, RecoverBullFailure>> _restoreDefaults(
     Secret secret,
     BitcoinNetwork network,
+    SessionToken session,
   ) async {
     final List<WalletRegistration> wallets;
     switch (await _provisioning.execute(
+      session: session,
       secret: secret,
       expectedNetwork: network.env,
     )) {
@@ -100,6 +102,9 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
   ) async {
+    final foreground = _secrets.foregroundSession;
+    final session = foreground.capture();
+    if (session == null) return const Err(VaultStorageFailure());
     try {
       if (requested.network == BitcoinNetwork.signet) {
         return const Err(VaultContextChangedFailure());
@@ -112,6 +117,9 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
           settings.environment.networkEnv != requested.network.env) {
         return const Err(VaultContextChangedFailure());
       }
+      if (!foreground.isCurrent(session)) {
+        return const Err(VaultContextChangedFailure());
+      }
       final fetched = await _secrets.fetch(requested.fingerprint);
       switch (fetched) {
         case Err(failure: KeystoreLockedFailure()):
@@ -119,10 +127,11 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
         case Err():
           return const Err(VaultStorageFailure());
         case Ok(:final value):
-          if (!await _stillSelected(settings.environment)) {
+          if (!await _stillSelected(settings.environment) ||
+              !foreground.isCurrent(session)) {
             return const Err(VaultContextChangedFailure());
           }
-          return await _restoreDefaults(value, requested.network);
+          return await _restoreDefaults(value, requested.network, session);
       }
     } on Exception {
       log.warning('recoverbull.wallet.restore.failed');

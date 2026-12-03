@@ -22,8 +22,12 @@ class DefaultWalletProvisioning {
     required this._accounts,
   });
 
+  /// The foreground grant callers use for the whole provisioning operation.
+  ForegroundSession get foregroundSession => _secrets.foregroundSession;
+
   @useResult
   Future<Result<List<WalletRegistration>, DefaultWalletFailure>> execute({
+    required SessionToken session,
     List<String>? mnemonicWords,
     Language? language,
     Secret? secret,
@@ -42,9 +46,9 @@ class DefaultWalletProvisioning {
     if (secret != null && !secret.info.isMnemonic) {
       return const Err(DefaultWalletMnemonicRequiredFailure());
     }
-    final foreground = _secrets.foregroundSession;
-    final session = secret?.session ?? foreground.capture();
-    if (session == null || !foreground.isCurrent(session)) {
+    final foreground = foregroundSession;
+    if (!foreground.isCurrent(session) ||
+        (secret != null && !identical(secret.session, session))) {
       return const Err(DefaultWalletSecretFailure());
     }
     try {
@@ -65,6 +69,9 @@ class DefaultWalletProvisioning {
       if (await _accounts.resume() case Err()) {
         log.warning('Default wallet setup failed: provisioning resume');
         return const Err(DefaultWalletUnexpectedFailure());
+      }
+      if (!foreground.isCurrent(session)) {
+        return const Err(DefaultWalletSecretFailure());
       }
       final bitcoin = BitcoinNetwork.values.byName(environment.name);
       final liquid = LiquidNetwork.values.byName(environment.name);
@@ -163,6 +170,9 @@ class DefaultWalletProvisioning {
                 'Default wallet creation failed: ${failure.runtimeType}',
               );
               return const Err(DefaultWalletCreationFailure());
+          }
+          if (!foreground.isCurrent(session)) {
+            return const Err(DefaultWalletSecretFailure());
           }
           final committed = await _inventory.readWallet(id);
           if (committed is! Ok<WalletRegistration, SecretFailure>) {

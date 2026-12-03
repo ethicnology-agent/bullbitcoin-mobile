@@ -190,6 +190,9 @@ final class _WalletProvisioning implements WalletProvisioning {
     String? label,
   }) => CustodyLock.run(
     () => admission.runExclusive<void>(parent, (lease) async {
+      if (!_inventory.foregroundSession.isCurrent(session)) {
+        return const Err(ParentCustodyInventoryFailure());
+      }
       final Secret secret;
       switch (await secrets.fetch(parent)) {
         case Ok(:final value):
