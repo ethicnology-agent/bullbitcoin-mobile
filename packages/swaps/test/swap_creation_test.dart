@@ -305,7 +305,11 @@ void main() {
       ).thenAnswer((_) async => Ok([_restored('missing'), _restored('stuck')]));
       when(() => store.all()).thenAnswer((_) async => Ok([stuck]));
 
-      final result = await RestoreSwapsUsecase(resolver, store).execute();
+      final result = await RestoreSwapsUsecase(
+        resolver,
+        store,
+        store,
+      ).execute();
 
       final restorable =
           (result as Ok<List<RestorableSwap>, SwapsFailure>).value;
@@ -318,7 +322,11 @@ void main() {
       when(() => resolver.restore())
           .thenAnswer((_) async => const Err(SwapsBoltzUnavailableFailure()));
 
-      final result = await RestoreSwapsUsecase(resolver, store).execute();
+      final result = await RestoreSwapsUsecase(
+        resolver,
+        store,
+        store,
+      ).execute();
 
       expect((result as Err).failure, isA<SwapsBoltzUnavailableFailure>());
       verifyNever(() => store.all());

@@ -214,9 +214,9 @@ abstract interface class SwapFeature implements SwapActivity {
     return _SwapFeature(
       List.unmodifiable(routes),
       swapRecoveryRoutes(
-        createRestore: () => SwapRestoreCubit(
-          restoreSwapsUsecase: RestoreSwapsUsecase(swaps.resolver, swaps.store),
-        )..restore(),
+        createRestore: () =>
+            SwapRestoreCubit(restoreSwapsUsecase: swaps.restoreSwaps())
+              ..restore(),
         createRescue: (restorable) => SwapRescueCubit(
           rescueSwapUsecase: RescueSwapUsecase(
             swaps.resolver,

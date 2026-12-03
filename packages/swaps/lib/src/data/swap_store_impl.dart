@@ -3,6 +3,7 @@ import 'package:swaps/src/data/models/swap_network.dart';
 import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
+import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/util.dart' show SwapsException;
 
@@ -11,7 +12,7 @@ import 'package:swaps/src/util.dart' show SwapsException;
 /// A swap's identity is `(network, id)`. This reader covers both networks of
 /// its environment and names them explicitly in every query, so a swap id
 /// shared by Bitcoin and Liquid is never read from the wrong chain.
-class SwapStoreImpl implements SwapStore {
+class SwapStoreImpl implements SwapStore, SwapCandidates {
   final SwapStorage _storage;
   final NetworkEnv _environment;
 
@@ -83,6 +84,34 @@ class SwapStoreImpl implements SwapStore {
               swap,
         ];
       });
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesById(String swapId) =>
+      _read(() async {
+        final candidates = <Swap>[];
+        for (final network in _networks) {
+          final model = await _storage.fetch(network, swapId);
+          if (model != null) candidates.add(model.toEntity());
+        }
+        return candidates;
+      });
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesByTxId(String txId) =>
+      _read(() async {
+        final models = await _storage.fetchAll(networks: _networks);
+        return [
+          for (final model in models)
+            if (model.toEntity() case final swap
+                when swap.sendTxId == txId ||
+                    swap.receiveTxId == txId ||
+                    swap.refundTxId == txId)
+              swap,
+        ];
+      });
+
+  @override
+  Stream<void> changes(String swapId) => _storage.changesAny(_networks, swapId);
 
   bool _involves(Swap swap, String? walletId) =>
       walletId == null ||

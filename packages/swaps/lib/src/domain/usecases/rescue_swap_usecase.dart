@@ -43,7 +43,7 @@ class RescueSwapUsecase {
       restored,
       walletId: selectedWalletId,
     );
-    final Swap swap;
+    final Swap? swap;
     switch (rescued) {
       case Ok(:final value):
         swap = value;
@@ -51,7 +51,7 @@ class RescueSwapUsecase {
         return Err(failure);
     }
     _swapWatcher.ensureRunning();
-    await _swapWatcher.processSwap(swap);
+    if (swap != null) await _swapWatcher.processSwap(swap);
     return const Ok(null);
   }
 }

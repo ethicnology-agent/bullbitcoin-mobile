@@ -1276,7 +1276,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   /// an orphaned claim/refund can be completed. [sendWalletId] funds the
   /// lockup/refund side; [receiveWalletId] receives the claim (required for
   /// reverse, optional for chain).
-  Future<Swap> rescueSwap({
+  Future<Swap?> rescueSwap({
     required RestoredSwap restored,
     required String sendWalletId,
     String? receiveWalletId,
@@ -1291,19 +1291,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       environment: _environment,
     );
     final creationTime = restored.createdAt.millisecondsSinceEpoch;
-    // A refund-action swap with funds still locked on-chain is stored as
-    // refundable (not the terminal failed/expired/refunded the restore status
-    // maps to) so the watcher actually drives the refund. If the lockup turns
-    // out to be already gone the refund attempt resolves it terminally.
-    // Only submarine and chain swaps are user-refundable; a reverse swap is
-    // claimed, never refunded, and the watcher has no refundable action for it.
-    final isUserRefundable =
-        restored.kind == RestoredSwapKind.lightningSend ||
-        restored.kind == RestoredSwapKind.crossChain;
-    final status =
-        isUserRefundable && restored.recoverable && restored.isRefundAction
-        ? SwapStatus.refundable.name
-        : restored.status.name;
+    final status = rescuedStatus(restored).name;
     final id = restored.id;
     final isLiquid = _lnSwapIsLiquid(restored);
 
@@ -1483,22 +1471,27 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
         );
     }
 
-    // Same per-swap lock as every other writer, so this store can't land in
-    // the middle of a concurrent fetch-merge-store of the same swap. An
-    // existing row keeps what it recorded; the rescue only fills the rest.
-    final stored = await _mutate(model.id, () async {
-      final existing = await _fetchModel(model.id);
-      final merged = existing == null
-          ? model
-          : mergeRescuedSwap(existing, model);
-      await _boltz.storage.store(merged);
-      return merged;
-    });
+    final inserted = await insertRescued(model);
     subscribeToSwaps([id]);
     await reconcileSwaps([id]);
-    swapsLog.fine('SWAP_RESTORE: rescued $id as ${stored.runtimeType}');
-    return stored.toEntity();
+    if (!inserted) {
+      // A concurrent rescue stored it first: its row stays as written.
+      swapsLog.fine('SWAP_RESTORE: $id was stored meanwhile, kept as is');
+      return (await _fetchModel(id))?.toEntity();
+    }
+    swapsLog.fine('SWAP_RESTORE: rescued $id as ${model.runtimeType}');
+    return model.toEntity();
   }
+
+  /// Stores a rescued row only if no row holds its id on this environment,
+  /// readable or not, under the same per-swap lock as every other writer: a
+  /// rescue never replaces or merges into an existing row.
+  @visibleForTesting
+  Future<bool> insertRescued(SwapModel model) => _mutate(model.id, () async {
+    if (await _boltz.storage.holdsAny(_networks, model.id)) return false;
+    await _boltz.storage.store(model);
+    return true;
+  });
 
   void _logSkippedRestores(List<boltz.SkippedRestoreSwap> skipped) {
     for (final s in skipped) {
@@ -2035,7 +2028,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       _guard(_restore);
 
   @override
-  Future<Result<Swap, SwapsFailure>> rescue(
+  Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
   }) => _guard(() => _rescue(restored, walletId: walletId));
@@ -3100,18 +3093,52 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     return restoreSwaps(environment: _environment);
   }
 
-  Future<Swap> _rescue(
+  /// A swap already stored keeps its row, wallets and blob, whichever wallet
+  /// view holds it, and even when the row can no longer be read. Checked
+  /// under the swap's write lock on the raw row, so an unreadable row is never
+  /// taken for an absent one. When the scan still finds funds locked for a row
+  /// that records a settlement it cannot prove, only its status is reopened,
+  /// so the watcher claims or refunds into the swap's original wallets.
+  Future<({bool stored, bool reopened, Swap? swap})> _keepStored(
+    RestoredSwap restored,
+  ) => _mutate(restored.id, () async {
+    if (!await _boltz.storage.holdsAny(_networks, restored.id)) {
+      return (stored: false, reopened: false, swap: null);
+    }
+    final model = await _fetchModel(restored.id);
+    if (model == null) return (stored: true, reopened: false, swap: null);
+    final swap = model.toEntity();
+    final reopenAs = rescuedStatus(restored);
+    if (restored.recoverable &&
+        swap.status.isTerminal &&
+        !reopenAs.isTerminal &&
+        !swap.isLocallySettled(onChainRecoverable: true)) {
+      swapsLog.warning(
+        'SWAPS: ${restored.id} ${swap.status.name} without proof while its '
+        'funds are still locked — reopening as ${reopenAs.name}',
+      );
+      final reopened = model.copyWith(status: reopenAs.name);
+      await _boltz.storage.store(reopened);
+      return (stored: true, reopened: true, swap: reopened.toEntity());
+    }
+    return (stored: true, reopened: false, swap: swap);
+  });
+
+  Future<Swap?> _rescue(
     RestoredSwap restored, {
     required String walletId,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
     }
-    // A stored swap is never rewritten, whichever wallet view holds it: its
-    // row keeps its wallets and the watcher drives its funds.
-    if (await _fetchModel(restored.id) case final stored?) {
+    final kept = await _keepStored(restored);
+    if (kept.stored) {
       swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
-      return stored.toEntity();
+      if (kept.reopened) {
+        subscribeToSwaps([restored.id]);
+        await reconcileSwaps([restored.id]);
+      }
+      return kept.swap;
     }
     final wallets = await _wallets(environment: _environment);
     final selected = wallets.where((w) => w.id == walletId).firstOrNull;
@@ -3279,41 +3306,17 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   }
 }
 
-/// A rescued swap written over [existing]: what the row already recorded
-/// (txids, addresses, a pending lockup, a settled status) is kept; the rescue
-/// only fills the rest.
-@visibleForTesting
-SwapModel mergeRescuedSwap(SwapModel existing, SwapModel rescued) => switch ((
-  existing,
-  rescued,
-)) {
-  (final ChainSwapModel e, final ChainSwapModel r) => r.copyWith(
-    status: e.receiveTxid != null || e.refundTxid != null ? e.status : r.status,
-    sendTxid: e.sendTxid ?? r.sendTxid,
-    receiveTxid: e.receiveTxid,
-    refundTxid: e.refundTxid,
-    receiveAddress: e.receiveAddress ?? r.receiveAddress,
-    refundAddress: e.refundAddress ?? r.refundAddress,
-    pendingLockupTx: e.pendingLockupTx,
-    pendingLockupTxid: e.pendingLockupTxid,
-    completionTime: e.completionTime,
-  ),
-  (final LnSendSwapModel e, final LnSendSwapModel r) => r.copyWith(
-    status: e.refundTxid != null ? e.status : r.status,
-    sendTxid: e.sendTxid ?? r.sendTxid,
-    refundTxid: e.refundTxid,
-    refundAddress: e.refundAddress ?? r.refundAddress,
-    preimage: e.preimage ?? r.preimage,
-    pendingLockupTx: e.pendingLockupTx,
-    pendingLockupTxid: e.pendingLockupTxid,
-    completionTime: e.completionTime,
-  ),
-  (final LnReceiveSwapModel e, final LnReceiveSwapModel r) => r.copyWith(
-    status: e.receiveTxid != null ? e.status : r.status,
-    receiveTxid: e.receiveTxid,
-    receiveAddress: e.receiveAddress ?? r.receiveAddress,
-    wasDirectPayment: e.wasDirectPayment,
-    completionTime: e.completionTime,
-  ),
-  _ => rescued,
-};
+/// The status a rescue gives a restored swap. A refund-action swap with funds
+/// still locked on-chain is refundable (not the terminal failed, expired or
+/// refunded the restore status maps to) so the watcher actually drives the
+/// refund; if the lockup turns out to be gone, the refund attempt resolves it
+/// terminally. Only submarine and chain swaps are user-refundable: a reverse
+/// swap is claimed, never refunded.
+SwapStatus rescuedStatus(RestoredSwap restored) {
+  final isUserRefundable =
+      restored.kind == RestoredSwapKind.lightningSend ||
+      restored.kind == RestoredSwapKind.crossChain;
+  return isUserRefundable && restored.recoverable && restored.isRefundAction
+      ? SwapStatus.refundable
+      : restored.status;
+}

@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:test/test.dart';
 
 /// Every stored swap, unscoped: what the engine and its watcher read.
-final class _Stored implements SwapStore {
+final class _Stored implements SwapStore, SwapCandidates {
   final List<Swap> swaps;
   final StreamController<Swap> updates = StreamController.broadcast();
 
@@ -39,6 +40,26 @@ final class _Stored implements SwapStore {
   @override
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) =>
       all(walletId: walletId);
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesById(
+    String swapId,
+  ) async => Ok([
+    for (final swap in swaps)
+      if (swap.id == swapId) swap,
+  ]);
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesByTxId(
+    String txId,
+  ) async => Ok([
+    for (final swap in swaps)
+      if (swap.sendTxId == txId) swap,
+  ]);
+
+  @override
+  Stream<void> changes(String swapId) =>
+      updates.stream.where((swap) => swap.id == swapId).map((_) {});
 }
 
 class _Resolver extends Mock implements SwapResolver {}
@@ -54,18 +75,24 @@ RestoredSwap _restored(String id) => RestoredSwap(
   toAsset: 'BTC',
 );
 
-Swap _chain(String id, {required String send, String? receive}) => Swap.chain(
+Swap _chain(
+  String id, {
+  required String send,
+  String? receive,
+  String? txid,
+  bool bitcoin = false,
+}) => Swap.chain(
   id: id,
   keyIndex: 0,
-  type: SwapType.liquidToBitcoin,
+  type: bitcoin ? SwapType.bitcoinToLiquid : SwapType.liquidToBitcoin,
   status: SwapStatus.pending,
-  network: LiquidNetwork.mainnet,
+  network: bitcoin ? BitcoinNetwork.mainnet : LiquidNetwork.mainnet,
   creationTime: DateTime(2026, 12),
   sendWalletId: send,
   receiveWalletId: receive,
   paymentAddress: 'lq1lockup',
   paymentAmount: 100000,
-  sendTxid: 'tx-$id',
+  sendTxid: txid ?? 'tx-$id',
 );
 
 Swap _lnSend(String id, {required String send}) => Swap.lnSend(
@@ -117,7 +144,7 @@ void main() {
       unlinked,
     ]);
     views = FakeSwapsViewScope(wallets: {'liquid', 'bitcoin'});
-    store = ViewScopedSwapStore(stored, views);
+    store = ViewScopedSwapStore(stored, stored, views);
   });
 
   tearDown(() => stored.updates.close());
@@ -201,6 +228,55 @@ void main() {
     });
   });
 
+  group('collisions with a hidden swap', () {
+    // The same id on the other chain, and another swap naming the same
+    // transaction, both held only by a hidden view.
+    final twin = _chain('internal', send: 'hidden-btc', bitcoin: true);
+    final sharesTx = _chain('sharestx', send: 'hidden', txid: 'tx-internal');
+
+    setUp(() => stored.swaps.addAll([twin, sharesTx]));
+
+    test('never fail the open view', () async {
+      expect((await store.get('internal') as Ok).value, internal);
+      expect((await store.byTxId('tx-internal') as Ok).value, internal);
+    });
+
+    test('a hidden duplicate alone still reads as absent', () async {
+      views.wallets = {'unrelated'};
+      expect(await store.get('internal'), isA<Err>());
+      expect((await store.byTxId('tx-internal') as Ok).value, isNull);
+    });
+
+    test('a duplicate the view sees is still ambiguous', () async {
+      views.wallets = {'liquid', 'bitcoin', 'hidden-btc', 'hidden'};
+      expect(
+        (await store.get('internal') as Err).failure,
+        isA<SwapsStorageFailure>(),
+      );
+      expect(
+        (await store.byTxId('tx-internal') as Err).failure,
+        isA<SwapsStorageFailure>(),
+      );
+    });
+
+    test('a watch follows the visible swap only', () async {
+      final seen = <Swap>[];
+      final errors = <Object>[];
+      final subscription = store
+          .watch('internal')
+          .listen(seen.add, onError: errors.add);
+      addTearDown(subscription.cancel);
+
+      stored.updates
+        ..add(twin)
+        ..add(internal);
+      await pumpEventQueue();
+
+      expect(errors, isEmpty);
+      expect(seen, [internal, internal]);
+    });
+  });
+
   group('watch', () {
     test('forwards a visible swap and stays silent on a hidden one', () async {
       final seen = <String>[];
@@ -233,15 +309,20 @@ void main() {
       expect(errors.single, isA<SwapsStorageFailure>());
     });
   });
-  test('restore marks a hidden swap as never stored here', () async {
+  test('restore omits a swap stored for a hidden view', () async {
     final resolver = _Resolver();
     when(resolver.restore).thenAnswer(
-      (_) async => Ok([_restored('internal'), _restored('crossview')]),
+      (_) async => Ok([
+        _restored('internal'),
+        _restored('crossview'),
+        _restored('neverstored'),
+      ]),
     );
 
-    final result = await RestoreSwapsUsecase(resolver, store).execute();
+    final result = await RestoreSwapsUsecase(resolver, store, stored).execute();
 
     final restorable = (result as Ok<List<RestorableSwap>, SwapsFailure>).value;
+    expect(restorable.map((r) => r.swap.id), ['internal', 'neverstored']);
     expect(restorable.map((r) => r.existsLocally), [true, false]);
   });
 }

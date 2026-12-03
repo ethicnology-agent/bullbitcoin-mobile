@@ -11,6 +11,7 @@ import 'domain/entities/swap.dart';
 import 'domain/entities/swap_failure.dart';
 import 'domain/entities/swap_master_key_info.dart';
 import 'domain/swap_resolver.dart';
+import 'domain/swap_candidates.dart';
 import 'domain/swap_store.dart';
 
 /// One network's engine: its store and its Boltz provider.
@@ -19,7 +20,8 @@ typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
 /// The swap engine everything in the app holds. It forwards to the engine
 /// for the current network and can [replace] it, so a network or server
 /// switch reaches every holder without re-registering them.
-class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
+class SwitchableSwapEngine
+    implements SwapStore, SwapCandidates, SwapResolver, BoltzSwaps {
   SwapEngineParts _parts;
   final StreamController<Swap> _updates = StreamController<Swap>.broadcast();
   StreamSubscription<Swap>? _forwarding;
@@ -142,6 +144,24 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) =>
       _store.ongoing(walletId: walletId);
 
+  // SwapCandidates
+
+  SwapCandidates get _candidates => switch (_store) {
+    final SwapCandidates candidates => candidates,
+    _ => throw StateError('the swap store lists no candidates'),
+  };
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesById(String swapId) =>
+      _candidates.candidatesById(swapId);
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesByTxId(String txId) =>
+      _candidates.candidatesByTxId(txId);
+
+  @override
+  Stream<void> changes(String swapId) => _candidates.changes(swapId);
+
   // SwapResolver
 
   @override
@@ -210,7 +230,7 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
       _boltz.restore();
 
   @override
-  Future<Result<Swap, SwapsFailure>> rescue(
+  Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
   }) => _effect(() => _boltz.rescue(restored, walletId: walletId));

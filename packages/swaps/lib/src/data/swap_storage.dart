@@ -160,6 +160,37 @@ class SwapStorage {
     return _rows.fetch(candidates.single, swapId);
   }
 
+  /// Whether a row holds [swapId] on any of [networks], readable or not.
+  Future<bool> holdsAny(Set<Network> networks, String swapId) async {
+    final owners = await _rows.fetchNetworkCodes(swapId);
+    return networks.any((network) => owners.contains(network.persistenceCode));
+  }
+
+  /// A signal on every stored change to a row holding [swapId] on any of
+  /// [networks].
+  Stream<void> changesAny(Set<Network> networks, String swapId) {
+    late final StreamController<void> controller;
+    final subscriptions = <StreamSubscription<SwapModel>>[];
+    controller = StreamController<void>(
+      onListen: () {
+        for (final network in networks) {
+          subscriptions.add(
+            _rows
+                .watch(network, swapId)
+                .listen(
+                  (_) => controller.add(null),
+                  onError: controller.addError,
+                ),
+          );
+        }
+      },
+      onCancel: () => Future.wait([
+        for (final subscription in subscriptions) subscription.cancel(),
+      ]),
+    );
+    return controller.stream;
+  }
+
   /// Watches one id over the explicitly named networks of an environment.
   ///
   /// Each candidate event is only a change signal: what is emitted is the row

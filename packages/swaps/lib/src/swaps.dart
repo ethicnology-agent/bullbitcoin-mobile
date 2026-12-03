@@ -29,6 +29,7 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
+import 'domain/usecases/restore_swaps_usecase.dart';
 import 'domain/swaps_view_scope.dart';
 import 'domain/view_scoped_swap_store.dart';
 import 'domain/view_wallet_dependencies.dart';
@@ -88,9 +89,14 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     this._storage,
     this.watcher,
     this.views,
-  ) : store = ViewScopedSwapStore(_engine, views);
+  ) : store = ViewScopedSwapStore(_engine, _engine, views);
 
   SwapResolver get resolver => _engine;
+
+  /// The provider's restorable swaps as the open view may see them: a swap
+  /// stored for another view is omitted.
+  RestoreSwapsUsecase restoreSwaps() =>
+      RestoreSwapsUsecase(_engine, store, _engine);
   BoltzSwaps get boltz => _engine;
 
   /// Checks ongoing dependencies of the supplied view across stored networks.

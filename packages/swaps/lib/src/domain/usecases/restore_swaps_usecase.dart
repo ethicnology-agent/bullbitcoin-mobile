@@ -9,14 +9,17 @@ import 'package:swaps/src/log.dart';
 /// The swaps the provider can restore from our rescue key, each marked
 /// against what is stored here.
 ///
-/// [SwapStore] is the view-scoped read: a swap stored for a view that is not
-/// open is marked as it would be on a device that never stored it, so the
-/// result reveals nothing the open view cannot see.
+/// [_store] is the view-scoped read and [_stored] every stored swap. A swap
+/// stored for a view that is not open is omitted: listing it would show its
+/// id, amount and date, and offering its rescue would touch another view's
+/// swap. A fresh installation would list it as restorable; that residual
+/// difference is documented in the package README.
 class RestoreSwapsUsecase {
   final SwapResolver _resolver;
   final SwapStore _store;
+  final SwapStore _stored;
 
-  const RestoreSwapsUsecase(this._resolver, this._store);
+  const RestoreSwapsUsecase(this._resolver, this._store, this._stored);
 
   Future<Result<List<RestorableSwap>, SwapsFailure>> execute() async {
     final List<RestoredSwap> restored;
@@ -33,18 +36,26 @@ class RestoreSwapsUsecase {
       case Err(:final failure):
         return Err(failure);
     }
+    final Set<String> storedIds;
+    switch (await _stored.all()) {
+      case Ok(:final value):
+        storedIds = {for (final swap in value) swap.id};
+      case Err(:final failure):
+        return Err(failure);
+    }
     final result = [
       for (final swap in restored)
-        RestorableSwap(
-          swap: swap,
-          existsLocally: localSwaps.containsKey(swap.id),
-          locallyUnresolved: switch (localSwaps[swap.id]) {
-            null => false,
-            final stored => !stored.isLocallySettled(
-              onChainRecoverable: swap.recoverable,
-            ),
-          },
-        ),
+        if (localSwaps.containsKey(swap.id) || !storedIds.contains(swap.id))
+          RestorableSwap(
+            swap: swap,
+            existsLocally: localSwaps.containsKey(swap.id),
+            locallyUnresolved: switch (localSwaps[swap.id]) {
+              null => false,
+              final stored => !stored.isLocallySettled(
+                onChainRecoverable: swap.recoverable,
+              ),
+            },
+          ),
     ];
     for (final r in result) {
       swapsLog.fine(

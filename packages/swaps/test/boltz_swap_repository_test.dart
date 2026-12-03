@@ -377,42 +377,6 @@ void main() {
     });
   });
 
-  group('rescue merge', () {
-    test('a rescued swap keeps the claim and status the row recorded', () {
-      final merged = mergeRescuedSwap(
-        chainModel(status: 'completed', receiveTxid: 'claim-txid'),
-        chainModel(status: 'refundable', sendTxid: 'lockup-txid'),
-      ) as ChainSwapModel;
-
-      expect(merged.receiveTxid, 'claim-txid');
-      expect(merged.status, 'completed');
-    });
-
-    test('a rescue fills what the row never recorded', () {
-      final merged = mergeRescuedSwap(
-        chainModel(status: 'pending', sendTxid: null),
-        chainModel(status: 'refundable', sendTxid: 'lockup-txid'),
-      ) as ChainSwapModel;
-
-      expect(merged.sendTxid, 'lockup-txid');
-      expect(merged.status, 'refundable');
-    });
-
-    test('a pending lockup survives the rescue', () {
-      final merged = mergeRescuedSwap(
-        chainModel(
-          status: 'pending',
-          sendTxid: null,
-          pendingLockupTx: 'signed',
-          pendingLockupTxid: 'pend',
-        ),
-        chainModel(status: 'refundable', sendTxid: null),
-      ) as ChainSwapModel;
-
-      expect(merged.pendingLockupTx, 'signed');
-    });
-  });
-
   group('rescue', () {
     final claimToLiquid = RestoredSwap(
       id: 'restored-1',
@@ -433,7 +397,7 @@ void main() {
       final result = await repo(wallets: wallets)
           .rescue(claimToLiquid, walletId: 'w-btc');
 
-      expect(result, isA<Err<Swap, SwapsFailure>>());
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));
     });
 
@@ -441,7 +405,7 @@ void main() {
       final result = await repo(wallets: wallets)
           .rescue(claimToLiquid, walletId: 'w-gone');
 
-      expect(result, isA<Err<Swap, SwapsFailure>>());
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));
     });
   });

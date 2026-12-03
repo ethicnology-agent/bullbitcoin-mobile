@@ -225,7 +225,7 @@ void main() {
       walletId: 'liquid',
     );
 
-    expect(rescued, isA<Ok<Swap, SwapsFailure>>());
+    expect(rescued, isA<Ok<Swap?, SwapsFailure>>());
     expect(
       (await rows.fetch(LiquidNetwork.mainnet, 'hiddenswap01'))?.toJson(),
       stored.toJson(),

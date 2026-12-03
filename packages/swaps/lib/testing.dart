@@ -3,6 +3,8 @@ import 'package:primitives/primitives.dart';
 
 import 'order_swaps.dart';
 import 'src/domain/entities/swap_failure.dart';
+import 'src/domain/entities/swap.dart';
+import 'src/domain/swap_candidates.dart';
 import 'src/domain/swap_store.dart';
 import 'src/domain/swaps_view_scope.dart';
 import 'src/domain/view_scoped_swap_store.dart';
@@ -18,7 +20,40 @@ import 'src/orders/data/order_swaps_store.dart';
 SwapStore viewScopedSwapStoreForTesting(
   SwapStore stored,
   SwapsViewScope views,
-) => ViewScopedSwapStore(stored, views);
+) => ViewScopedSwapStore(stored, _ListedCandidates(stored), views);
+
+/// Candidates read from a test store's full list.
+final class _ListedCandidates implements SwapCandidates {
+  final SwapStore _stored;
+
+  const _ListedCandidates(this._stored);
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesById(
+    String swapId,
+  ) async => (await _stored.all()).map(
+    (swaps) => [
+      for (final swap in swaps)
+        if (swap.id == swapId) swap,
+    ],
+  );
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesByTxId(
+    String txId,
+  ) async => (await _stored.all()).map(
+    (swaps) => [
+      for (final swap in swaps)
+        if (swap.sendTxId == txId ||
+            swap.receiveTxId == txId ||
+            swap.refundTxId == txId)
+          swap,
+    ],
+  );
+
+  @override
+  Stream<void> changes(String swapId) => _stored.watch(swapId).map((_) {});
+}
 
 /// An open view for tests. It holds [wallets], or every wallet when null;
 /// with a [failure], reading the view fails. Mutable so a test can switch

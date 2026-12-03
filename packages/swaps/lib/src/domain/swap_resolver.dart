@@ -58,9 +58,11 @@ abstract interface class SwapResolver {
   Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
 
   /// Stores a restored swap so it is driven again; funds land in
-  /// [walletId] on the swap's acting chain. A swap already stored here is
-  /// returned untouched, whichever wallet view holds it.
-  Future<Result<Swap, SwapsFailure>> rescue(
+  /// [walletId] on the swap's acting chain. A swap already stored here keeps
+  /// its row and wallets, whichever wallet view holds it; only a settlement
+  /// it cannot prove while its funds are still locked is reopened. Null when
+  /// the stored row cannot be read.
+  Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
   });

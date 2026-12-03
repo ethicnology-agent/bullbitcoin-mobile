@@ -1,0 +1,184 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:primitives/primitives.dart';
+import 'package:swaps/src/data/boltz_api.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
+import 'package:swaps/src/data/db/boltz_swaps_database.dart';
+import 'package:swaps/src/data/db/drift_swap_row_store.dart';
+import 'package:swaps/src/data/models/swap_model.dart';
+import 'package:swaps/src/data/swap_storage.dart';
+import 'package:swaps/src/domain/entities/restored_swap.dart';
+import 'package:swaps/src/domain/entities/swap.dart';
+import 'package:swaps/src/domain/entities/swap_failure.dart';
+import 'package:swaps/src/util.dart';
+
+import 'support/real_swap_backends.dart';
+
+class _Datasource extends Mock implements BoltzDatasource {}
+
+const _id = 'storedswap01';
+
+RestoredSwap _restored() => RestoredSwap(
+  environment: NetworkEnv.mainnet,
+  id: _id,
+  kind: RestoredSwapKind.crossChain,
+  status: SwapStatus.claimable,
+  recoverable: true,
+  amountSat: 100000,
+  createdAt: DateTime(2026, 12),
+  fromAsset: 'L-BTC',
+  toAsset: 'BTC',
+);
+
+SwapModel _chain({
+  String status = 'pending',
+  String? receiveTxid,
+  String receiveWalletId = 'hidden-btc',
+}) => SwapModel.chain(
+  id: _id,
+  type: SwapType.liquidToBitcoin.name,
+  status: status,
+  network: LiquidNetwork.mainnet.persistenceCode,
+  keyIndex: 4,
+  creationTime: DateTime(2026, 11).millisecondsSinceEpoch,
+  sendWalletId: 'hidden-liquid',
+  receiveWalletId: receiveWalletId,
+  paymentAddress: 'lq1lockup',
+  paymentAmount: 100000,
+  sendTxid: 'lockup',
+  receiveTxid: receiveTxid,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late BoltzSwapsDatabase database;
+  late DriftSwapRowStore rows;
+  late SwapStorage storage;
+  late _Datasource boltz;
+  late BoltzSwapRepository repository;
+  var walletReads = 0;
+
+  setUp(() {
+    database = BoltzSwapsDatabase(NativeDatabase.memory());
+    rows = DriftSwapRowStore(database);
+    storage = SwapStorage(
+      rows: rows,
+      secrets: ReproKeychainBackend().capability,
+    );
+    boltz = _Datasource();
+    when(() => boltz.environment).thenReturn(NetworkEnv.mainnet);
+    when(() => boltz.storage).thenReturn(storage);
+    when(() => boltz.subscribeToSwaps(any())).thenAnswer((_) {});
+    when(() => boltz.reconcileSwaps(any())).thenAnswer((_) async {});
+    walletReads = 0;
+    repository = BoltzSwapRepository(
+      boltz: boltz,
+      environment: NetworkEnv.mainnet,
+      electrum: ReproElectrumBackend(),
+      lockupChain: ReproChainBackend(),
+      newAddressFor: (_) async => throw StateError('no address expected'),
+      walletTx: (_, {required walletId}) async => null,
+      walletTxs: (_, {bool sync = false}) async => const [],
+      fastestFee: ({
+        required txSize,
+        required isLiquid,
+        required environment,
+      }) async => 1,
+      wallets: ({required environment}) async {
+        walletReads++;
+        return const [
+          SwapWalletInfo(id: 'open-btc', isLiquid: false, isDefault: true),
+          SwapWalletInfo(id: 'open-liquid', isLiquid: true, isDefault: true),
+        ];
+      },
+      swapMasterKeySource: ({required environment}) async =>
+          throw StateError('no key expected'),
+    );
+  });
+
+  tearDown(() => database.close());
+
+  Future<List<Map<String, Object?>>> rawRows() async => [
+    for (final row in await database.customSelect('SELECT * FROM swaps').get())
+      row.data,
+  ];
+
+  test('an unreadable stored row is never replaced', () async {
+    // A row whose wallet link cannot be read maps to no swap at all.
+    await database.customStatement(
+      'INSERT INTO swaps (id, type, direction, status, network, key_index, '
+      'creation_time, invoice) VALUES (?, ?, ?, ?, ?, 0, 1, ?)',
+      [
+        _id,
+        SwapType.lightningToLiquid.name,
+        'receive',
+        'pending',
+        LiquidNetwork.mainnet.persistenceCode,
+        'lnbc1',
+      ],
+    );
+    expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
+    final before = await rawRows();
+
+    final result = await repository.rescue(_restored(), walletId: 'open-btc');
+
+    expect(result, isA<Ok<Swap?, SwapsFailure>>());
+    expect((result as Ok<Swap?, SwapsFailure>).value, isNull);
+    expect(await rawRows(), before);
+    expect(walletReads, 0);
+  });
+
+  test('two concurrent rescues insert one row and never merge', () async {
+    final first = _chain(receiveWalletId: 'first-btc');
+    final second = _chain(receiveWalletId: 'second-btc');
+
+    final inserted = await Future.wait([
+      repository.insertRescued(first),
+      repository.insertRescued(second),
+    ]);
+
+    expect(inserted, [true, false]);
+    expect(
+      (await rows.fetch(LiquidNetwork.mainnet, _id))?.toJson(),
+      first.toJson(),
+    );
+  });
+
+  test(
+    'a falsely completed stored swap is reopened with its own wallets',
+    () async {
+      // Completed without a claim txid while the scan still finds the funds.
+      await rows.store(_chain(status: 'completed'));
+
+      final result = await repository.rescue(_restored(), walletId: 'open-btc');
+
+      final swap = (result as Ok<Swap?, SwapsFailure>).value;
+      expect(swap?.status, SwapStatus.claimable);
+      expect(swap?.nextAction, isNot(SwapAction.none));
+      final stored = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
+      expect(stored?.status, SwapStatus.claimable);
+      expect(stored?.walletIds, {'hidden-liquid', 'hidden-btc'});
+      expect(walletReads, 0);
+      verify(() => boltz.reconcileSwaps([_id])).called(1);
+    },
+  );
+
+  test('a proven settlement is left as it is', () async {
+    final settled = _chain(status: 'completed', receiveTxid: 'claim');
+    await rows.store(settled);
+
+    final result = await repository.rescue(_restored(), walletId: 'open-btc');
+
+    expect(
+      (result as Ok<Swap?, SwapsFailure>).value?.status,
+      SwapStatus.completed,
+    );
+    expect(
+      (await rows.fetch(LiquidNetwork.mainnet, _id))?.toJson(),
+      settled.toJson(),
+    );
+    verifyNever(() => boltz.reconcileSwaps(any()));
+  });
+}

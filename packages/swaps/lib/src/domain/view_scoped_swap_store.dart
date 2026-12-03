@@ -1,9 +1,10 @@
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
-import '../util.dart' show SwapsException;
+import '../util.dart' show SwapAmbiguousIdentityException, SwapsException;
 import 'entities/swap.dart';
 import 'entities/swap_failure.dart';
+import 'swap_candidates.dart';
 import 'swap_store.dart';
 import 'swaps_view_scope.dart';
 
@@ -65,40 +66,35 @@ final class SwapViewFilter {
 
 /// The swaps the open wallet view may see: the authorized read every
 /// foreground consumer uses. A hidden swap reads exactly as one that is not
-/// stored; a failure to read the view is a failure, never an empty result.
-/// The engine's watcher reads the unscoped store, so every swap keeps being
-/// claimed or refunded whichever view is open.
+/// stored, and lookups by id or transaction decide ambiguity only among the
+/// swaps the view may see, so a hidden duplicate never fails them. A failure
+/// to read the view is a failure, never an empty result. The engine's watcher
+/// reads the unscoped store, so every swap keeps being claimed or refunded
+/// whichever view is open.
 final class ViewScopedSwapStore implements SwapStore {
   final SwapStore _store;
+  final SwapCandidates _candidates;
   final SwapsViewScope _scope;
 
-  const ViewScopedSwapStore(this._store, this._scope);
+  const ViewScopedSwapStore(this._store, this._candidates, this._scope);
 
   @override
-  Future<Result<Swap, SwapsFailure>> get(String swapId) async {
-    final Swap swap;
-    switch (await _store.get(swapId)) {
-      case Ok(:final value):
-        swap = value;
-      case final Err<Swap, SwapsFailure> failed:
-        return failed;
-    }
-    return switch (await _shows(swap)) {
-      Ok(value: true) => Ok(swap),
-      Ok() => Err(_notStored(swapId)),
-      Err(:final failure) => Err(failure),
-    };
-  }
+  Future<Result<Swap, SwapsFailure>> get(String swapId) async =>
+      switch (await _unique(await _candidates.candidatesById(swapId))) {
+        Ok(value: final swap?) => Ok(swap),
+        Ok() => Err(_notStored(swapId)),
+        Err(:final failure) => Err(failure),
+      };
 
   @override
-  Stream<Swap> watch(String swapId) => _store
-      .watch(swapId)
+  Stream<Swap> watch(String swapId) => _candidates
+      .changes(swapId)
       .asyncMap(
-        (swap) async => switch (await _shows(swap)) {
-          Ok(value: true) => swap,
-          Ok() => null,
-          Err(:final failure) => throw failure,
-        },
+        (_) async =>
+            switch (await _unique(await _candidates.candidatesById(swapId))) {
+              Ok(:final value) => value,
+              Err(:final failure) => throw failure,
+            },
       )
       .where((swap) => swap != null)
       .cast<Swap>();
@@ -108,27 +104,22 @@ final class ViewScopedSwapStore implements SwapStore {
       _visible(await _store.all(walletId: walletId));
 
   @override
-  Future<Result<Swap?, SwapsFailure>> byTxId(String txId) async {
-    final Swap? swap;
-    switch (await _store.byTxId(txId)) {
-      case Ok(:final value):
-        swap = value;
-      case final Err<Swap?, SwapsFailure> failed:
-        return failed;
-    }
-    if (swap == null) return const Ok(null);
-    return (await _shows(swap)).map((shown) => shown ? swap : null);
-  }
+  Future<Result<Swap?, SwapsFailure>> byTxId(String txId) async =>
+      _unique(await _candidates.candidatesByTxId(txId));
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) async =>
       _visible(await _store.ongoing(walletId: walletId));
 
-  Future<Result<bool, SwapsFailure>> _shows(Swap swap) async =>
-      switch (await SwapViewFilter.open(_scope)) {
-        Ok(value: final filter) => await filter.shows(swap),
-        Err(:final failure) => Err(failure),
-      };
+  /// The single candidate the view may see, null when it sees none.
+  Future<Result<Swap?, SwapsFailure>> _unique(
+    Result<List<Swap>, SwapsFailure> candidates,
+  ) async => switch (await _visible(candidates)) {
+    Ok(value: []) => const Ok(null),
+    Ok(value: [final swap]) => Ok(swap),
+    Ok() => Err(classifySwapsFailure(const SwapAmbiguousIdentityException())),
+    Err(:final failure) => Err(failure),
+  };
 
   Future<Result<List<Swap>, SwapsFailure>> _visible(
     Result<List<Swap>, SwapsFailure> read,
