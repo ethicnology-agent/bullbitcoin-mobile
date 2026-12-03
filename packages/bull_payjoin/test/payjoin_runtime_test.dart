@@ -322,7 +322,7 @@ void main() {
   );
 
   test(
-    'an expired receiver with an original holds its wallet after reopening',
+    'expired receivers with recovery data hold their wallets after reopening',
     () async {
       Future<PayjoinLifecycle> start() async => switch (await open()) {
         Ok(:final value) => value,
@@ -350,6 +350,15 @@ void main() {
       );
       try {
         await local.storeReceiver(receiver);
+        await local.storeReceiver(
+          receiver.copyWith(
+            id: 'proposal-only',
+            walletId: 'proposal-wallet',
+            originalTxBytes: null,
+            originalTxId: null,
+            proposalPsbt: 'proposal',
+          ),
+        );
         await local.storeReceiver(
           receiver.copyWith(
             id: 'idle',
@@ -397,6 +406,7 @@ void main() {
       try {
         final hold = reopened.payjoin.sessions.walletDeletionHold;
         expect(await hold({'held-wallet'}), PayjoinWalletHold.held);
+        expect(await hold({'proposal-wallet'}), PayjoinWalletHold.held);
         expect(await hold({'ongoing-wallet'}), PayjoinWalletHold.held);
         expect(await hold({'expired-sender-wallet'}), PayjoinWalletHold.held);
         expect(

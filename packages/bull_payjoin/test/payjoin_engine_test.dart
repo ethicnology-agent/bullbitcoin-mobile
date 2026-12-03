@@ -75,13 +75,12 @@ final class _CaptureLogPort implements PayjoinLogPort {
       events.where((event) => event.code == code);
 }
 
-/// The real local datasource, except that the two writes an engine must
-/// finish before arming a directory poll wait on [storeReceiverGate] and
-/// [updateSenderGate] when they are set, and [updateSenderError] makes the
-/// post-POST sender update fail.
+/// The real local datasource with optional gates for session reads and writes.
+/// [updateSenderError] makes the post-POST sender update fail.
 class _GatedLocalPayjoinDatasource extends LocalPayjoinDatasource {
   Completer<void>? storeReceiverGate;
   Completer<void>? updateSenderGate;
+  Future<void> Function()? beforeSenderAdmission;
   Object? updateSenderError;
   Completer<void>? receiverSnapshotRead;
   Completer<void>? receiverSnapshotGate;
@@ -102,6 +101,12 @@ class _GatedLocalPayjoinDatasource extends LocalPayjoinDatasource {
     receiverSnapshotRead?.complete();
     await receiverSnapshotGate?.future;
     return snapshot;
+  }
+
+  @override
+  Future<bool> admitSenderPublication(PayjoinSenderModel sender) async {
+    await beforeSenderAdmission?.call();
+    return super.admitSenderPublication(sender);
   }
 
   @override
@@ -1336,6 +1341,48 @@ void main() {
   );
 
   test(
+    'an admitted sender holds its wallet before publication is armed',
+    () async {
+      final gated = await useGatedLocal();
+      final model = sender();
+      final admissionReached = Completer<void>();
+      final allowAdmission = Completer<void>();
+      gated.beforeSenderAdmission = () {
+        admissionReached.complete();
+        return allowAdmission.future;
+      };
+      stubCreateSender(model, model.copyWith(sender: '["posted"]'));
+
+      final start = engine.createPayjoinSender(
+        walletId: model.walletId,
+        network: model.network,
+        bip21: model.id,
+        originalPsbt: model.originalPsbt,
+        amountSat: model.amountSat,
+        networkFeesSatPerVb: 1,
+        admitOriginal: ({required sessionId, required persist}) async {
+          await persist();
+          return const Ok(null);
+        },
+      );
+      try {
+        await Future.any<void>([admissionReached.future, start]);
+        final pending = await local.fetchSender(
+          network: model.network,
+          uri: model.id,
+        );
+        expect(pending?.isAwaitingAdmission, isTrue);
+        expect(pending?.hasNetworkEvidence, isFalse);
+        expect(await engine.needsWallet(model.walletId), isTrue);
+      } finally {
+        allowAdmission.complete();
+        await start;
+      }
+      expect(await engine.needsWallet(model.walletId), isTrue);
+    },
+  );
+
+  test(
     'refusal after the write does not arm fallback for an unposted original',
     () async {
       final model = sender();
@@ -1362,6 +1409,7 @@ void main() {
         ))?.isAborted,
         isTrue,
       );
+      expect(await engine.needsWallet(model.walletId), isFalse);
       verifyNever(() => pdk.startListeningForProposal(model));
     },
   );
@@ -1412,6 +1460,7 @@ void main() {
         ))?.isAborted,
         isFalse,
       );
+      expect(await engine.needsWallet(model.walletId), isTrue);
       await engine.dispose();
       engine = open(local);
       when(
@@ -1425,6 +1474,14 @@ void main() {
 
       await engine.resumePayjoinsOnStartup();
 
+      expect(
+        (await local.fetchSender(
+          network: model.network,
+          uri: model.id,
+        ))?.isExpired,
+        isTrue,
+      );
+      expect(await engine.needsWallet(model.walletId), isFalse);
       verifyNever(
         () => blockchain.broadcastPsbt(
           walletId: any(named: 'walletId'),
