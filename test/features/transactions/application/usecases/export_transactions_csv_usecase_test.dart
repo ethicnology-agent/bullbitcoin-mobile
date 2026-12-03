@@ -703,31 +703,78 @@ void main() {
       );
     });
 
-    test('a row naming no wallet is never exported', () async {
-      stub([
-        Transaction(
-          orderSwap: OrderSwapRecord(
-            localId: 'local-1',
-            purpose: OrderSwapPurpose.transfer,
-            network: LiquidNetwork.mainnet,
-            inNetwork: OrderSwapNetwork.liquid,
-            outNetwork: OrderSwapNetwork.bitcoin,
-            isInAmountFixed: false,
-            requestedAmountSat: BigInt.from(1000),
-            destination: 'bc1destination',
-            fallback: 'lq1fallback',
-            createdAt: at,
-            localStatus: OrderSwapLocalStatus.creating,
-          ),
-        ),
-      ]);
+    Transaction orderSwap({String? source, String? destination}) => Transaction(
+      orderSwap: OrderSwapRecord(
+        localId: 'local-1',
+        purpose: OrderSwapPurpose.transfer,
+        network: LiquidNetwork.mainnet,
+        inNetwork: OrderSwapNetwork.liquid,
+        outNetwork: OrderSwapNetwork.bitcoin,
+        isInAmountFixed: false,
+        requestedAmountSat: BigInt.from(1000),
+        sourceWalletId: source,
+        destinationWalletId: destination,
+        destination: 'bc1destination',
+        fallback: 'lq1fallback',
+        createdAt: at,
+        localStatus: OrderSwapLocalStatus.creating,
+      ),
+    );
 
-      final result = await usecase.execute();
+    Future<Result<String, TransactionFailure>> exportOrderSwap({
+      String? source,
+      String? destination,
+    }) {
+      stub([orderSwap(source: source, destination: destination)]);
+      return inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+    }
+
+    test('a row naming no wallet is never exported', () async {
+      final result = await exportOrderSwap();
 
       expect(
         (result as Err<String, TransactionFailure>).failure,
         isA<TransactionExportEmptyFailure>(),
       );
+    });
+
+    test('an order swap between held wallets is exported', () async {
+      for (final (source, destination) in [
+        ('w1', 'w2'),
+        ('w1', null),
+        (null, 'w2'),
+      ]) {
+        final result = await exportOrderSwap(
+          source: source,
+          destination: destination,
+        );
+
+        expect(
+          result,
+          isA<Ok<String, TransactionFailure>>(),
+          reason: '$source -> $destination',
+        );
+      }
+    });
+
+    test('an order swap touching a hidden wallet is not exported', () async {
+      for (final (source, destination) in [
+        ('hidden', null),
+        (null, 'hidden'),
+        ('w1', 'hidden'),
+        ('hidden', 'w2'),
+      ]) {
+        final result = await exportOrderSwap(
+          source: source,
+          destination: destination,
+        );
+
+        expect(
+          (result as Err<String, TransactionFailure>).failure,
+          isA<TransactionExportEmptyFailure>(),
+          reason: '$source -> $destination',
+        );
+      }
     });
 
     test('a view switch before delivery refuses the file', () async {
