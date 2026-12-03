@@ -24,6 +24,8 @@ import 'package:bb_mobile/init.dart';
 import 'package:bip39_mnemonic/bip39_mnemonic.dart' as bip39;
 import 'package:bull_recoverbull/bull_recoverbull.dart' as rb;
 import 'package:bull_recoverbull/setup.dart' as rb;
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/google_drive_repository.dart';
@@ -52,8 +54,6 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
 import '../secrets_derivation_vectors_test.dart' as vectors;
-
-import 'package:bull_recoverbull/src/data/whole_installation_view_scope.dart';
 
 import '../../features/recoverbull/test/support/inventory.dart';
 
@@ -104,6 +104,7 @@ VaultFlowPresentation _vaultPresentation(
 ) {
   final files = _DeviceFiles();
   final drive = _DeviceDrive();
+  final view = wholeInstallationViewForTesting();
   return VaultFlowPresentation(
     VaultFlowCubit(
       const ManageBackupSettingsUsecase(
@@ -112,29 +113,15 @@ VaultFlowPresentation _vaultPresentation(
       ),
       (
         pick: PickVaultUsecase(files),
-        list: ListDriveVaultsUsecase(drive, const WholeInstallationViewScope()),
-        select: ReadDriveVaultUsecase(
-          drive,
-          const WholeInstallationViewScope(),
-        ),
-        delete: DeleteDriveVaultUsecase(
-          drive,
-          const WholeInstallationViewScope(),
-        ),
-        export: ExportDriveVaultUsecase(
-          files,
-          drive,
-          const WholeInstallationViewScope(),
-        ),
+        list: ListDriveVaultsUsecase(drive, view),
+        select: ReadDriveVaultUsecase(drive, view),
+        delete: DeleteDriveVaultUsecase(drive, view),
+        export: ExportDriveVaultUsecase(files, drive, view),
       ),
       null,
       CompleteVaultUsecase(
-        TestVaultUsecase(vaults, wallets, const WholeInstallationViewScope()),
-        RestoreVaultUsecase(
-          vaults,
-          wallets,
-          const WholeInstallationViewScope(),
-        ),
+        TestVaultUsecase(vaults, wallets, view),
+        RestoreVaultUsecase(vaults, wallets, view),
         null,
         null,
       ),

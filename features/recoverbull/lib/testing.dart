@@ -17,12 +17,17 @@ import 'src/domain/recoverbull_environment_port.dart';
 import 'src/domain/recoverbull_failure.dart';
 import 'src/domain/recoverbull_permission_port.dart';
 import 'src/domain/recoverbull_route_port.dart';
+import 'src/domain/recoverbull_view_scope.dart';
 import 'src/domain/recoverbull_wallet_port.dart';
 import 'src/domain/usecases/manage_backup_settings_usecase.dart';
 import 'src/public/recoverbull_runtime.dart';
 
 export 'src/data/database/recoverbull_wallet_backups.dart'
     show writeWalletBackupForTesting, removeWalletBackupForTesting;
+
+/// Grants every seed to an isolated test fixture.
+RecoverBullViewScope wholeInstallationViewForTesting() =>
+    const WholeInstallationViewScope();
 
 /// Composes an isolated runtime for integration tests without changing the
 /// production server selection or transport policy.
