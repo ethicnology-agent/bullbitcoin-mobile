@@ -99,4 +99,52 @@ void _suite() {
     expect(results[0], isA<BackupRequiredFailure>());
     expect(results[1], isA<BackupRequiredFailure>());
   });
+
+  test('another watch-only wallet under an identifier a hidden view lists is '
+      'the duplicate a listed one would be, and changes nothing', () async {
+    final forged = RegisteredWallet(
+      id: watch.id,
+      secretFingerprint: null,
+      masterFingerprint: watch.masterFingerprint,
+      signer: watch.signer,
+      network: watch.network,
+      xpub: watch.xpub,
+      externalDescriptor: 'wpkh(forged-key/0/*)',
+      internalDescriptor: watch.internalDescriptor,
+      label: 'Forged',
+      birthday: null,
+      isDefault: false,
+    );
+    // Listed in the view in use: the duplicate the user can see.
+    final listed = await installation(hidden: false);
+    try {
+      ok(await listed.inventory.registerWallet(watch));
+      expect(
+        (await listed.inventory.registerWallet(forged) as Err).failure,
+        isA<WalletAlreadyRegisteredFailure>(),
+      );
+    } finally {
+      await listed.inventory.close();
+      await listed.fixture.close();
+    }
+    // Listed only in a hidden view: the same outcome, and nothing written.
+    final hidden = await installation(hidden: true);
+    try {
+      expect(
+        (await hidden.inventory.registerWallet(forged) as Err).failure,
+        isA<WalletAlreadyRegisteredFailure>(),
+      );
+      expect(ok(await hidden.inventory.listWallets()), isEmpty);
+      hidden.authority.grant('all');
+      final kept = present(
+        ok<RegisteredWallet?, SecretFailure>(
+          await hidden.inventory.findWallet(watch.id),
+        ),
+      );
+      expect(kept.externalDescriptor, watch.externalDescriptor);
+    } finally {
+      await hidden.inventory.close();
+      await hidden.fixture.close();
+    }
+  });
 }

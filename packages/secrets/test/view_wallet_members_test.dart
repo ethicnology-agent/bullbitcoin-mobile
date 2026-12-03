@@ -318,8 +318,8 @@ void _suite() {
       expect((await shown(watch.id)).label, 'label-watch');
     });
 
-    test('a shared row with another identity is a failure, never an '
-        'overwrite', () async {
+    test('another wallet under a listed identifier is the duplicate, never '
+        'an overwrite', () async {
       final forged = RegisteredWallet(
         id: watch.id,
         secretFingerprint: null,
@@ -335,7 +335,7 @@ void _suite() {
       );
       expect(
         (await inventory.registerWallet(forged) as Err).failure,
-        isA<StoreSecretFailure>(),
+        isA<WalletAlreadyRegisteredFailure>(),
       );
       expect(await listed(), isEmpty);
       await use(const ViewId('all'));

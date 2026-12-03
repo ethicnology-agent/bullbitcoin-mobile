@@ -460,10 +460,10 @@ final class InventoryRepository {
   ///
   /// A wallet whose shared row already exists is attached to [view] after its
   /// whole identity matches: network, signer, fingerprints, public key and
-  /// descriptors, checksums ignored. Any difference is a storage failure,
-  /// never an overwrite. The outcome is the same whether or not another view
-  /// lists it: only a wallet [view] already lists is
-  /// [WalletAlreadyRegisteredFailure].
+  /// descriptors, checksums ignored. A wallet [view] already lists, and any
+  /// other wallet under the same identifier wherever it is listed, is
+  /// [WalletAlreadyRegisteredFailure], never an overwrite: the outcome is the
+  /// same whether or not another view lists it.
   ///
   /// A seed [view] does not hold yet is taken only with [seedProved], the
   /// session's proof of the words; without it the seed is not found, whoever
@@ -496,9 +496,10 @@ final class InventoryRepository {
           _database.wallets,
         )..where((row) => row.id.equals(wallet.id))).getSingleOrNull();
         if (shared != null) {
-          if (!_sameIdentity(shared, wallet)) {
-            throw const _InvalidRegistration();
-          }
+          // An identifier names a wallet, not a proof of it: another wallet
+          // with the same identifier, listed here or in a hidden view, is
+          // the duplicate this view could see anyway, never an overwrite.
+          if (!_sameIdentity(shared, wallet)) return false;
           final listed =
               await (_database.select(_database.walletMembers)..where(
                     (row) =>
