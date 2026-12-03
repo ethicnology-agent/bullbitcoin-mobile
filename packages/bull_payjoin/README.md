@@ -7,3 +7,5 @@ The pending schema-3 snapshot is amended before its first release. A development
 The earlier root-import marker is not enough to certify all historical rows: it was computed after filtering. The encrypted cutover verifies its coverage and current identities before activation and does not quarantine or recreate unreadable files. No source files are retired by this owner.
 
 The receive and buy switches stay installation-wide: turning one off through `Payjoin.scopedTo` settles only the open view's receivers at once, but a hidden receiver still meets the switch when a sender's request arrives or on the next startup resume, and is settled then.
+
+A sender session is identified by its network and payment request, as in the published schema, so starting a payment another wallet already attempted on the same network is refused with the generic start failure rather than taking over that wallet's session.

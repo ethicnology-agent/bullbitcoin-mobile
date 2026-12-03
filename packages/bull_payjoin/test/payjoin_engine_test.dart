@@ -1402,6 +1402,39 @@ void main() {
     },
   );
 
+  test('a sender never takes over another wallet\'s session of the same '
+      'request', () async {
+    // Another wallet, possibly in a hidden view, already tried this request
+    // and its session expired retryable on the same network.
+    final other = expiredSender().copyWith(
+      walletId: 'wallet-2',
+      isExpired: true,
+    );
+    await local.storeSender(other);
+    final mine = other.copyWith(walletId: 'wallet-1', isExpired: false);
+    stubCreateSender(mine, mine.copyWith(sender: '["posted"]'));
+
+    await expectLater(
+      engine.createPayjoinSender(
+        walletId: 'wallet-1',
+        network: other.network,
+        bip21: other.id,
+        originalPsbt: other.originalPsbt,
+        amountSat: other.amountSat,
+        networkFeesSatPerVb: 1,
+      ),
+      throwsA(anything),
+    );
+
+    final stored = await local.fetchSender(
+      network: other.network,
+      uri: other.id,
+    );
+    expect(stored?.walletId, 'wallet-2');
+    expect(stored?.isExpired, isTrue);
+    expect(stored?.sender, other.sender);
+  });
+
   test(
     'an admitted sender holds its wallet before publication is armed',
     () async {

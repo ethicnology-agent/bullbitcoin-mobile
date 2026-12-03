@@ -71,14 +71,16 @@ class LocalPayjoinDatasource {
             );
       });
 
-  /// Replaces only a sender that expired without a known broadcast outcome.
-  /// Completed and aborted payments remain immutable so retry cannot create a
-  /// second payment for an already-resolved request.
+  /// Replaces only a sender that expired without a known broadcast outcome,
+  /// and only for the wallet that owns it. Completed and aborted payments
+  /// remain immutable so retry cannot create a second payment for an
+  /// already-resolved request.
   Future<bool> replaceExpiredSender(PayjoinSenderModel sender) =>
       _writeTransition(() {
         return (_db.update(_db.payjoinSenders)..where(
               (row) =>
                   _senderScope(row, sender) &
+                  row.walletId.equals(sender.walletId) &
                   row.isExpired.equals(true) &
                   row.isCompleted.equals(false) &
                   row.isAborted.equals(false),
@@ -86,7 +88,6 @@ class LocalPayjoinDatasource {
             .write(
               PayjoinSendersCompanion(
                 sender: Value(sender.sender),
-                walletId: Value(sender.walletId),
                 originalPsbt: Value(sender.originalPsbt),
                 originalTxId: Value(sender.originalTxId),
                 amountSat: Value(sender.amountSat),

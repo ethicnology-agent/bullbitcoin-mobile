@@ -518,8 +518,13 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
       // duplicate before posting another original proposal to the directory;
       // only an expired payment with no known broadcast outcome is retryable.
       final existing = await _fetchSender(ref);
+      // Only the wallet that owns the session may retry it: a session is
+      // identified by its network and request, so taking over another
+      // wallet's row would rewrite that wallet's payment. The refusal is the
+      // same as for a live duplicate and names no wallet.
       final canRetry =
           existing != null &&
+          existing.walletId == walletId &&
           existing.isExpired &&
           !existing.hasNetworkEvidence &&
           !existing.isCompleted &&
