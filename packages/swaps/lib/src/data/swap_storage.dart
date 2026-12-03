@@ -37,6 +37,12 @@ class _Keys {
 abstract class SwapRowStore {
   Future<void> store(SwapModel swapModel);
 
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  );
+
   Future<SwapModel?> fetch(Network network, String swapId);
 
   /// Persistence codes of every row that claims [swapId], across both chains
@@ -151,6 +157,12 @@ class SwapStorage {
 
   // LOCAL ROWS
   Future<void> store(SwapModel swap) => _rows.store(swap);
+
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  ) => _rows.storeRescuedWithClaimAmount(swap, network, amountSat);
 
   Future<SwapModel?> fetch(Network network, String swapId) =>
       _rows.fetch(network, swapId);

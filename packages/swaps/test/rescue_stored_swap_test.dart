@@ -285,6 +285,30 @@ void main() {
     );
   }
 
+  test('rescues an orphaned blob with the confirmed claim amount', () async {
+    const network = LiquidNetwork.mainnet;
+    const blob = '{ "keys": "original" }';
+    await storage.storeSwapBlob(network, _id, blob);
+    expect(await rawRows(), isEmpty);
+    stubRebuiltChainBlob(() async => '{"keys":"rebuilt"}');
+
+    final result = await repository.rescue(
+      _restored(),
+      walletId: 'open-btc',
+      holds: _holdsAll,
+      confirm: _confirmAll,
+      confirmedLockupSat: 98000,
+    );
+
+    expect(result, isA<Ok<Swap?, SwapsFailure>>());
+    expect(await rows.fetch(network, _id), isA<ChainSwapModel>());
+    expect(await storage.storedSwapBlob(network, _id), blob);
+    expect(
+      jsonDecode(await storage.readClaimBlob(network, _id, onLoad: (v) => v)),
+      {'keys': 'original', 'expected_onchain_amount': 98000},
+    );
+  });
+
   test(
     'rescue restores a missing blob and the stored claim proceeds',
     () async {

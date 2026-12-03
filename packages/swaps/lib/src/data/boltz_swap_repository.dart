@@ -1620,6 +1620,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       model,
       network: network,
       storeBlob: storeBlob,
+      claimAmountSat: claimLockupSat,
       confirm: confirm,
     );
     subscribeToSwaps([id]);
@@ -1642,11 +1643,11 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     SwapModel model, {
     required Network network,
     required Future<void> Function() storeBlob,
+    required int? claimAmountSat,
     Future<bool> Function()? confirm,
   }) => _boltz.storage.mutate(network, model.id, () async {
     if (await _boltz.storage.holdsAny({network}, model.id)) return false;
-    final hasBlob =
-        await _boltz.storage.storedSwapBlob(network, model.id) != null;
+    final blob = await _boltz.storage.storedSwapBlob(network, model.id);
     // The session may have been locked or switched during the scan: write
     // nothing unless it still holds every wallet the rescue names. Everything
     // the writes need is prepared before this point, so no await on a native
@@ -1654,8 +1655,19 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (confirm != null && !await confirm()) {
       throw SwapsException('rescue no longer authorized');
     }
-    if (!hasBlob) await storeBlob();
-    await _boltz.storage.store(model);
+    if (blob == null) await storeBlob();
+    if (blob != null &&
+        _expectedAmountOf(blob) == null &&
+        claimAmountSat != null &&
+        claimAmountSat > 0) {
+      await _boltz.storage.storeRescuedWithClaimAmount(
+        model,
+        network,
+        claimAmountSat,
+      );
+    } else {
+      await _boltz.storage.store(model);
+    }
     return true;
   });
   Future<RescueLockupAmounts> _rescueLockupAmounts(

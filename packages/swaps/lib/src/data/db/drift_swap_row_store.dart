@@ -23,6 +23,16 @@ class DriftSwapRowStore implements SwapRowStore {
     await _db.into(_db.swaps).insertOnConflictUpdate(swapModel.toSqlite());
   }
 
+  @override
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  ) => _db.transaction(() async {
+    await store(swap);
+    await rememberRescuedClaimAmount(network, swap.id, amountSat);
+  });
+
   /// Migration-only write: inserts the row when absent and never overwrites
   /// an existing one, so a re-imported legacy row can't clobber state the
   /// engine has since written.
