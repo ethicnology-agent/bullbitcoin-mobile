@@ -46,6 +46,7 @@ import 'domain/usecases/load_transfer_preferences_usecase.dart';
 import 'domain/usecases/read_transfer_payment_animations_usecase.dart';
 import 'domain/usecases/read_swap_coins_usecase.dart';
 import 'domain/usecases/refresh_order_swaps_usecase.dart';
+import 'domain/usecases/retry_ongoing_swaps_usecase.dart';
 import 'domain/usecases/review_internal_ark_transfer_usecase.dart';
 import 'domain/usecases/schedule_order_swap_refresh_usecase.dart';
 import 'domain/usecases/verify_transfer_lockup_usecase.dart';
@@ -80,7 +81,7 @@ const _rescueRoute = 'swapRescue';
 
 /// The two swap refresh entry points used by foreground wallet sync.
 abstract interface class SwapActivity {
-  Future<Result<void, SwapsFailure>> retryOngoingSwaps();
+  Future<Result<void, SwapFailure>> retryOngoingSwaps();
   Future<Result<OrderSwapRefreshBatch, SwapFailure>> refreshOrdersWithOutcome();
 }
 
@@ -256,7 +257,7 @@ abstract interface class SwapFeature implements SwapActivity {
         RefreshPendingOrderSwapsUsecase(orders),
         ApplyCompletedOrderSwapLabelsUsecase(orders, transactions, labels),
       ),
-      swaps.refresh,
+      RetryOngoingSwapsUsecase(swaps.refresh),
       CreateReceiveOrderSwapUsecase(orders, addresses),
       OrderSwapWatcher(
         ScheduleOrderSwapRefreshUsecase(scheduler),
@@ -315,7 +316,7 @@ final class _SwapFeature implements SwapFeature {
   @override
   final GoRoute autoswapSettingsRoute;
   final RefreshOrderSwapsUsecase _refresh;
-  final Future<Result<void, SwapsFailure>> Function() _retry;
+  final RetryOngoingSwapsUsecase _retry;
   final CreateReceiveOrderSwapUsecase _createReceiveOrder;
   final SwapWatchers _watchers;
 
@@ -360,7 +361,7 @@ final class _SwapFeature implements SwapFeature {
   void resume() => _watchers.resume();
 
   @override
-  Future<Result<void, SwapsFailure>> retryOngoingSwaps() => _retry();
+  Future<Result<void, SwapFailure>> retryOngoingSwaps() => _retry.execute();
 
   @override
   Future<Result<OrderSwapRefreshBatch, SwapFailure>>
