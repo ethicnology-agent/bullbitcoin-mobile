@@ -7,6 +7,44 @@ import '../domain/entities/auto_swap.dart';
 import 'db/boltz_swaps_database.dart'
     show $AutoSwapTable, AutoSwapCompanion, BoltzSwapsDatabase;
 
+/// The settings a fresh installation seeds for each network it seeds. A view
+/// with no row of its own reads exactly these, so a new view cannot be told
+/// apart from a fresh installation.
+const freshInstallAutoSwap = AutoSwap(
+  balanceThresholdSats: 250000,
+  triggerBalanceSats: 500000,
+  feeThresholdPercent: 1,
+);
+
+/// The Liquid networks a fresh installation seeds, with their row ids.
+const freshInstallAutoSwapRows = [
+  (1, LiquidNetwork.mainnet),
+  (2, LiquidNetwork.testnet),
+];
+
+/// Seeds a fresh installation's rows, owned by the legacy view.
+Future<void> seedFreshInstallAutoSwap(BoltzSwapsDatabase database) async {
+  const seed = freshInstallAutoSwap;
+  for (final (id, network) in freshInstallAutoSwapRows) {
+    await database
+        .into(database.autoSwap)
+        .insert(
+          AutoSwapCompanion.insert(
+            id: Value(id),
+            network: network.persistenceCode,
+            enabled: Value(seed.enabled),
+            balanceThresholdSats: seed.balanceThresholdSats,
+            triggerBalanceSats: seed.triggerBalanceSats,
+            feeThresholdPercent: seed.feeThresholdPercent,
+            blockTillNextExecution: Value(seed.blockTillNextExecution),
+            alwaysBlock: Value(seed.alwaysBlock),
+            recipientWalletId: Value(seed.recipientWalletId),
+            showWarning: Value(seed.showWarning),
+          ),
+        );
+  }
+}
+
 /// Reads and writes autoswap settings under the Liquid network they apply to
 /// and the wallet view that owns them.
 ///
@@ -26,11 +64,11 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
     final row = await (_database.select(
       _database.autoSwap,
     )..where(_key(network.persistenceCode, view))).getSingleOrNull();
-    // A network or view with no row yet starts from the same thresholds as
-    // every other, disabled: neither Regtest nor a new view ever inherits
-    // another row's consent, recipient or blocking flags.
+    // A view with no row yet reads what a fresh installation seeds for this
+    // network, and an unseeded network (Regtest) starts disabled: no row ever
+    // inherits another row's consent, recipient or blocking flags.
     return row == null
-        ? const AutoSwap(enabled: false)
+        ? _seeded(network)
         : AutoSwap(
             enabled: row.enabled,
             balanceThresholdSats: row.balanceThresholdSats,
@@ -76,6 +114,11 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
       }
     });
   }
+
+  static AutoSwap _seeded(LiquidNetwork network) =>
+      freshInstallAutoSwapRows.any((row) => row.$2 == network)
+      ? freshInstallAutoSwap
+      : const AutoSwap(enabled: false);
 
   static Expression<bool> Function($AutoSwapTable) _key(
     String network,

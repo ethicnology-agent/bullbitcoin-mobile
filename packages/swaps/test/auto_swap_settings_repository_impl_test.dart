@@ -140,7 +140,7 @@ void main() {
       // A view that never saved reads the defaults, not another view's row.
       expect(
         await repository.getAutoSwapParams(LiquidNetwork.mainnet, view: 'new'),
-        const AutoSwap(enabled: false),
+        freshInstallAutoSwap,
       );
     },
   );
@@ -165,7 +165,26 @@ void main() {
     );
     expect(
       await repository.getAutoSwapParams(LiquidNetwork.testnet, view: 'all'),
-      const AutoSwap(enabled: false),
+      freshInstallAutoSwap,
     );
+  });
+
+  test('a new view reads exactly what a fresh installation seeds', () async {
+    await seedFreshInstallAutoSwap(database);
+
+    for (final network in LiquidNetwork.values) {
+      expect(
+        await repository.getAutoSwapParams(network, view: 'new'),
+        await repository.getAutoSwapParams(network, view: 'all'),
+        reason: network.name,
+      );
+    }
+    // Same enabled state and warning as the seeded rows.
+    final mainnet = await repository.getAutoSwapParams(
+      LiquidNetwork.mainnet,
+      view: 'new',
+    );
+    expect(mainnet.enabled, isTrue);
+    expect(mainnet.showWarning, isTrue);
   });
 }

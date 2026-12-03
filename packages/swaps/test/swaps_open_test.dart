@@ -9,6 +9,8 @@ import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swaps/setup.dart' show SwapsViewScope;
+import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
+    show freshInstallAutoSwap;
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
@@ -249,7 +251,7 @@ void main() {
       ..wallets = {'btc-b'};
     expect(
       (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
-      const AutoSwap(enabled: false),
+      freshInstallAutoSwap,
     );
     expect(
       (await swaps.saveAutoSwap(
