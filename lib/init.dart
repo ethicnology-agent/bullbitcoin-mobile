@@ -519,7 +519,6 @@ Future<void> _setupArkRegtestProfile() async {
     notificationPolicy: viewNotificationPolicy(
       locator<SecretsInventory>().viewScope,
     ),
-    viewScope: SecretsArkViewScope(locator<SecretsInventory>().viewScope),
     boardFunding: () => arkBoardFundingBinding(
       authority: locator<SqliteArkFundingReservations>(),
       runtime: locator<WalletNativeRuntime>(),

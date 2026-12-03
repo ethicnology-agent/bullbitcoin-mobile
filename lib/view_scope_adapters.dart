@@ -1,8 +1,5 @@
 import 'dart:io';
 
-import 'package:bull_ark/ark_setup.dart' show ArkViewScope;
-import 'package:bull_ark/bull_ark.dart'
-    show ArkFailure, ArkFeatureStorageFailure;
 import 'package:legacy_storage/coordination.dart' show RuntimeAdmission;
 import 'package:notifications/setup.dart';
 import 'package:primitives/primitives.dart';
@@ -33,26 +30,4 @@ Future<BackgroundViewNotificationPolicy> openBackgroundNotificationPolicy({
     }
   }
   return const BackgroundViewNotificationPolicy(null);
-}
-
-final class SecretsArkViewScope implements ArkViewScope {
-  final ActiveViewScope _scope;
-
-  const SecretsArkViewScope(this._scope);
-
-  @override
-  Future<Result<Object, ArkFailure>> session() async {
-    final view = _scope.capture();
-    return view == null
-        ? const Err(ArkFeatureStorageFailure())
-        : Ok(view.token);
-  }
-
-  @override
-  Future<Result<bool, ArkFailure>> holdsSeed(Fingerprint parent) async {
-    final view = _scope.capture();
-    if (view == null) return const Err(ArkFeatureStorageFailure());
-    return (await view.holdsSeed(parent))
-        .mapErr((_) => const ArkFeatureStorageFailure());
-  }
 }

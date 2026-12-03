@@ -120,7 +120,6 @@ void main() {
       final labels = SessionLabelViews(scope);
       final silent = SecretsSilentViewScope(scope);
       final recoverBull = SecretsRecoverBullViewScope(scope);
-      final ark = SecretsArkViewScope(scope);
 
       expect(_value(await silent.isLegacyView()), isTrue);
       expect(_value(await silent.isSoleView()), isFalse);
@@ -141,13 +140,11 @@ void main() {
         expect(_value(await holds(otherWallet)), isFalse);
       }
       expect(_value(await silent.holdsSeed(owner)), isFalse);
-      expect(_value(await ark.holdsSeed(owner)), isFalse);
       expect(_value(await firstRecovery.holdsSeed(owner)), isFalse);
 
       expect(await opened.activate(other.id), isA<Ok>());
       expect(_value(await silent.isLegacyView()), isFalse);
       expect(_value(await silent.holdsSeed(owner)), isTrue);
-      expect(_value(await ark.holdsSeed(owner)), isTrue);
       final otherRecovery = _value(await recoverBull.current());
       expect(_value(await otherRecovery.holdsSeed(owner)), isTrue);
       final otherTx = _value(await transactions.current());
@@ -162,7 +159,6 @@ void main() {
       }
 
       await addSeed(other.id.value, 'malformed', 'broken-wallet');
-      expect(await ark.holdsSeed(owner), isA<Err>());
       expect(await silent.holdsSeed(owner), isA<Err>());
       expect(await otherRecovery.holdsSeed(owner), isA<Err>());
     },
