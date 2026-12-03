@@ -25,3 +25,8 @@ Every exchange call runs on one client with the 30 s connect, send and receive t
 - `bbx_api` supplies the authenticated transport for account, KYC, statistics, chat, notifications, funding, virtual IBANs, orders and default payouts.
 - `legacy_storage` supplies the encrypted credential import contract; `secrets` supplies the scoped database key and legacy credential lifecycle.
 - `preferences` supplies environment selection for legacy consumers.
+
+
+Physical custody checks query the Exchange backend for each network attributed to the wallet or seed. A seed with no recorded wallet network still requires evidence from both backends. If a matching imported account has unknown order history, signing in again lets the app check the server.
+
+On iOS, a fresh install with no app data ignores any Exchange credential left in the keychain by a previous install. If the user restores and then deletes a seed while an old order can still pay to it, recovery depends on the user's seed backup.
