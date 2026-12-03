@@ -95,6 +95,21 @@ void main() {
       expect((await fetched()).single.origin, _wallet);
     });
 
+    test('storing an existing note again returns its own id, never the id '
+        'another view wrote last', () async {
+      final note = NewLabel.tx(transactionId: _tx, label: 'rent');
+      final first = await stored(note);
+      views.view = 'b';
+      final other = await stored(note);
+      expect(other.id, isNot(first.id));
+      views.view = 'a';
+      final again = await stored(note);
+      expect(again.id, first.id);
+      expect(await labels.trash(again.id), isA<Ok<void, LabelFailure>>());
+      expect(await rowsOf('a'), isEmpty);
+      expect(await rowsOf('b'), ['rent']);
+    });
+
     test('trash of another view label succeeds unchanged, like an absent '
         'id', () async {
       final hidden = await stored(NewLabel.tx(transactionId: _tx, label: 'x'));

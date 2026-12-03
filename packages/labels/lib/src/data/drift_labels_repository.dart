@@ -79,7 +79,10 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
       normalized,
       viewId: view,
     );
-    final id = await into(labelsTable).insert(
+    // RETURNING names the row this statement wrote. On an upsert that
+    // updates, SQLite's last insert rowid is left over from an earlier
+    // insert, possibly another view's label.
+    final row = await into(labelsTable).insertReturning(
       companion,
       onConflict: DoUpdate(
         (old) => companion,
@@ -88,7 +91,7 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     );
 
     return LabelEntity(
-      id: id,
+      id: row.id,
       type: normalized.type,
       label: normalized.label,
       reference: normalized.reference,
