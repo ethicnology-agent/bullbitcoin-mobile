@@ -479,18 +479,22 @@ final class SecretsInventory implements WalletInventory {
   Future<Result<void, SecretFailure>> setBackgroundEnabled(
     bool enabled, {
     SessionToken? session,
-  }) async {
-    final token = session ?? _authority.current;
+  }) => _inSession(
+    (_, view) => _writeBackgroundGrant(enabled, view),
+    preserveCommittedCommand: true,
+    expect: session,
+  );
+
+  Future<Result<void, SecretFailure>> _writeBackgroundGrant(
+    bool enabled,
+    String viewId,
+  ) async {
     final epoch = _epoch;
-    final result = await _inSession(
-      (_, view) => _access.setBackgroundEnabled(enabled, view),
-      preserveCommittedCommand: true,
-      expect: token,
-    );
-    if (result is Ok && token != null && epoch == _epoch) {
+    final result = await _access.setBackgroundEnabled(enabled, viewId);
+    if (result is Ok && epoch == _epoch) {
       _openedViews = List.unmodifiable([
         for (final view in _openedViews)
-          if (view.id.value == token.activeView)
+          if (view.id.value == viewId)
             ViewSummary(
               id: view.id,
               name: view.name,

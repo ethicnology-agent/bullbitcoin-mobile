@@ -141,6 +141,32 @@ void _suite() {
     },
   );
 
+  test(
+    'background grants are restored from storage on the next unlock',
+    () async {
+      final original = present(inventory.activeView);
+      ok(
+        await inventory.setBackgroundEnabled(
+          false,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      );
+      ok(await opened.activate(work));
+      await inventory.lock();
+      final reopened = present(ok(await inventory.authenticate('')).views);
+      expect(
+        reopened.views
+            .singleWhere((view) => view.id == original)
+            .backgroundEnabled,
+        isFalse,
+      );
+      expect(
+        reopened.views.singleWhere((view) => view.id == work).backgroundEnabled,
+        isTrue,
+      );
+    },
+  );
+
   test('a registration bound to the live session is written', () async {
     ok(
       await inventory.registerWallet(
