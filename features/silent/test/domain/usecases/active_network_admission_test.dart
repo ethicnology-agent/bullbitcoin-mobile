@@ -52,7 +52,9 @@ class _Account extends FakeSpAccountRepository {
   }
 
   @override
-  Future<Result<bool, SilentFailure>> backupAccountDir() async {
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  }) async {
     backups++;
     return const Ok(true);
   }

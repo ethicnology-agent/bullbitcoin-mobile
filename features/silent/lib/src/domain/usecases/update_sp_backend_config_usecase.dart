@@ -58,7 +58,8 @@ class UpdateSpBackendConfigUsecase {
         Ok(value: SpInstanceAbsent() || SpInstanceHidden()) => const Err(
           SilentNotSetUp(),
         ),
-        Ok(value: SpInstanceOwned(:final config)) => _update(
+        Ok(value: SpInstanceOwned(:final config, :final owner)) => _update(
+          owner: owner,
           stale: stale,
           previous: config,
           network: network,
@@ -78,6 +79,7 @@ class UpdateSpBackendConfigUsecase {
   }
 
   Future<Result<bool, SilentFailure>> _update({
+    required Fingerprint owner,
     required bool Function() stale,
     required SpBackendConfig previous,
     required BitcoinNetwork network,
@@ -103,7 +105,9 @@ class UpdateSpBackendConfigUsecase {
         // The recovery below moves and deletes backups: only for the view
         // that asked.
         if (stale()) return _viewChanged;
-        if (await _files.adoptNewestBackup() case Err(:final failure)) {
+        if (await _files.adoptNewestBackup(owner: owner) case Err(
+          :final failure,
+        )) {
           return Err(failure);
         }
         switch (await _files.hasRevokedSentinel()) {

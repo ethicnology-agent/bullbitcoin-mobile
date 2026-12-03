@@ -99,14 +99,17 @@ class SpAccountFilesDatasource {
     }
   }
 
-  /// Move the account dir aside to a fresh backup. Returns whether one was
+  /// Move the account dir aside to a fresh backup, recording [owner] inside it
+  /// first so the record travels with the files. Returns whether one was
   /// taken; false when there is no account dir.
-  Future<bool> backupAccountDir() async {
+  Future<bool> backupAccountDir({required String owner}) async {
     final accountDir = await _accountDir();
     if (!await accountDir.exists()) {
       _recreateBackupDir = null;
       return false;
     }
+    await File('${accountDir.path}/${SpStorageNames.ownerFile}')
+        .writeAsString(owner, flush: true);
     final backupDir = Directory(
       '${accountDir.path}$_backupSuffix${DateTime.now().microsecondsSinceEpoch}',
     );
@@ -164,12 +167,18 @@ class SpAccountFilesDatasource {
 
   /// Self-heal a recreate that died between the backup and the create: with no
   /// account dir but a backup on disk, move the newest one back into place and
-  /// delete the rest. Returns whether one was adopted.
-  Future<bool> adoptNewestBackup() async {
+  /// delete the rest. Returns whether one was adopted. Throws, touching
+  /// nothing, when the newest backup is not recorded for [owner].
+  Future<bool> adoptNewestBackup({required String owner}) async {
     final accountDir = await _accountDir();
     if (await accountDir.exists()) return false;
     final backups = await findOrphanBackups();
     if (backups.isEmpty) return false;
+    final record = File('${backups.first.path}/${SpStorageNames.ownerFile}');
+    final recorded = await record.exists() ? await record.readAsString() : null;
+    if (recorded != owner) {
+      throw const FileSystemException('SP backup belongs to another seed');
+    }
     await backups.first.rename(accountDir.path);
     _recreateBackupDir = null;
     for (final stale in backups.skip(1)) {

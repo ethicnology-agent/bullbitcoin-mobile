@@ -99,7 +99,7 @@ void main() {
     });
     // No account dir on disk in this race harness, so backup/restore/discard
     // are no-ops; the session orchestration is what this test exercises.
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(false));
     when(() => repository.restoreAccountDir())
         .thenAnswer((_) async => const Ok(false));

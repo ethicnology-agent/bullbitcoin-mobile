@@ -11,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 // Filesystem-level tests for the on-disk account lifecycle. Each method here is
 // a single file operation; the order a revoke or a recreate runs them in is the
 // use case's business and is covered by RevokeSpWalletUsecase's own test.
+final _owner = Fingerprint('73c5da0a');
+final _other = Fingerprint('0badc0de');
+
 void main() {
   late Directory tempDir;
 
@@ -147,7 +150,9 @@ void main() {
 
       final repo = makeRepo();
       expect(
-        (await repo.backupAccountDir() as Ok<bool, SilentFailure>).value,
+        (await repo.backupAccountDir(
+          owner: _owner,
+        ) as Ok<bool, SilentFailure>).value,
         isTrue,
       );
       expect(accountDir.existsSync(), isFalse);
@@ -168,7 +173,9 @@ void main() {
       () async {
         final repo = makeRepo();
         expect(
-          (await repo.backupAccountDir() as Ok<bool, SilentFailure>).value,
+          (await repo.backupAccountDir(
+            owner: _owner,
+          ) as Ok<bool, SilentFailure>).value,
           isFalse,
         );
         expect(
@@ -185,7 +192,7 @@ void main() {
         File('${accountDir.path}/account.sqlite').writeAsStringSync('old');
 
         final repo = makeRepo();
-        await repo.backupAccountDir();
+        await repo.backupAccountDir(owner: _owner);
         // A partial recreate left a fresh dir behind.
         accountDirOf().createSync();
         File('${accountDirOf().path}/partial').writeAsStringSync('junk');
@@ -205,7 +212,7 @@ void main() {
     test('discardBackup removes the backup dir', () async {
       accountDirOf().createSync();
       final repo = makeRepo();
-      await repo.backupAccountDir();
+      await repo.backupAccountDir(owner: _owner);
 
       expect(await repo.discardBackup(), isA<Ok<void, SilentFailure>>());
 
@@ -240,8 +247,9 @@ void main() {
       File('${older.path}/account.sqlite').writeAsStringSync('older');
       final newest = backupDirOf(2)..createSync();
       File('${newest.path}/account.sqlite').writeAsStringSync('newest');
+      File('${newest.path}/.owner').writeAsStringSync(_owner.hex);
 
-      final adopted = await makeRepo().adoptNewestBackup();
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
 
       expect((adopted as Ok<bool, SilentFailure>).value, isTrue);
       expect(
@@ -258,7 +266,7 @@ void main() {
       final backup = backupDirOf(1)..createSync();
       File('${backup.path}/account.sqlite').writeAsStringSync('stale');
 
-      final adopted = await makeRepo().adoptNewestBackup();
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
 
       expect((adopted as Ok<bool, SilentFailure>).value, isFalse);
       expect(
@@ -270,10 +278,45 @@ void main() {
     });
 
     test('does nothing when there is no backup at all', () async {
-      final adopted = await makeRepo().adoptNewestBackup();
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
 
       expect((adopted as Ok<bool, SilentFailure>).value, isFalse);
       expect(accountDirOf().existsSync(), isFalse);
+    });
+
+    test('never reopens a backup recorded for another seed', () async {
+      final older = backupDirOf(1)..createSync();
+      final newest = backupDirOf(2)..createSync();
+      File('${newest.path}/account.sqlite').writeAsStringSync('theirs');
+      File('${newest.path}/.owner').writeAsStringSync(_other.hex);
+
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+      expect(adopted, isA<Err<bool, SilentFailure>>());
+      expect(accountDirOf().existsSync(), isFalse);
+      expect(older.existsSync(), isTrue);
+      expect(newest.existsSync(), isTrue);
+    });
+
+    test('never reopens a backup without a recorded owner', () async {
+      final backup = backupDirOf(1)..createSync();
+
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+      expect(adopted, isA<Err<bool, SilentFailure>>());
+      expect(backup.existsSync(), isTrue);
+      expect(accountDirOf().existsSync(), isFalse);
+    });
+
+    test('a backup records its owner so it can be adopted again', () async {
+      accountDirOf().createSync();
+      final repo = makeRepo();
+
+      await repo.backupAccountDir(owner: _owner);
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+      expect((adopted as Ok<bool, SilentFailure>).value, isTrue);
+      expect(accountDirOf().existsSync(), isTrue);
     });
   });
 }

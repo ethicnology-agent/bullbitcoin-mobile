@@ -241,8 +241,9 @@ class FakeSpAccountRepository
   }
 
   @override
-  Future<Result<bool, SilentFailure>> backupAccountDir() async =>
-      const Ok(false);
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  }) async => const Ok(false);
 
   @override
   Future<Result<bool, SilentFailure>> restoreAccountDir() async =>
@@ -252,8 +253,9 @@ class FakeSpAccountRepository
   Future<Result<void, SilentFailure>> discardBackup() async => const Ok(null);
 
   @override
-  Future<Result<bool, SilentFailure>> adoptNewestBackup() async =>
-      const Ok(false);
+  Future<Result<bool, SilentFailure>> adoptNewestBackup({
+    required Fingerprint owner,
+  }) async => const Ok(false);
 
   int orphanBackupDeletes = 0;
 
@@ -263,9 +265,15 @@ class FakeSpAccountRepository
   @override
   Future<Result<bool, SilentFailure>> hasBackups() async => Ok(hasBackupDirs);
 
+  bool backupDeleteShouldFail = false;
+
   @override
   Future<Result<void, SilentFailure>> deleteOrphanBackups() async {
     orphanBackupDeletes++;
+    if (backupDeleteShouldFail) {
+      return const Err(SilentUnexpected('backup delete failed on disk'));
+    }
+    hasBackupDirs = false;
     return const Ok(null);
   }
 

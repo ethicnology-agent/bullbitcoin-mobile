@@ -14,6 +14,8 @@ class _MockSpBackendConfigRepository extends Mock
     implements SpBackendConfigRepository {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   late MockSpAccountRepository repository;
   late _MockSpBackendConfigRepository configRepository;
   late MockGetSpSecretUsecase getSpSecretUsecase;
@@ -41,7 +43,7 @@ void main() {
 
     when(() => repository.hasSession).thenReturn(false);
     when(() => repository.teardownInProgress).thenReturn(false);
-    when(() => repository.adoptNewestBackup())
+    when(() => repository.adoptNewestBackup(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(false));
     when(() => repository.hasRevokedSentinel())
         .thenAnswer((_) async => const Ok(false));

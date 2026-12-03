@@ -75,7 +75,7 @@ void main() {
     when(() => repository.beginTeardown()).thenReturn(null);
     when(() => repository.endTeardown()).thenReturn(null);
     when(() => repository.dispose()).thenAnswer((_) async => const Ok(null));
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(true));
     when(() => repository.restoreAccountDir())
         .thenAnswer((_) async => const Ok(true));
@@ -114,7 +114,7 @@ void main() {
       verifyInOrder([
         () => repository.beginTeardown(),
         () => repository.dispose(),
-        () => repository.backupAccountDir(),
+        () => repository.backupAccountDir(owner: any(named: 'owner')),
         () => configRepository.saveOwned(
           any(
             that: isA<SpBackendConfig>()
@@ -283,7 +283,7 @@ void main() {
   );
 
   test('a backup throw returns Err (execute is total)', () async {
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenThrow(Exception('backup boom'));
 
     final result = await usecase.execute(
@@ -316,7 +316,7 @@ void main() {
     expect((result as Err).failure, isA<SilentConfigInvalid>());
     verifyNever(() => repository.beginTeardown());
     verifyNever(() => repository.dispose());
-    verifyNever(() => repository.backupAccountDir());
+    verifyNever(() => repository.backupAccountDir(owner: any(named: 'owner')));
     verifyNever(() => configRepository.saveOwned(any(), any()));
   });
 }

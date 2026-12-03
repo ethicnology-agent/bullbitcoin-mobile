@@ -71,6 +71,8 @@ class _FailsSecondRead extends FakeSilentViewScope {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   setUpAll(() => registerFallbackValue(BitcoinNetwork.testnet));
 
   group('a failed native create', () {
@@ -157,7 +159,8 @@ void main() {
       await configs.saveOwned(previous, testSpOwner);
       session = _Session();
       gate = FakeSpFeatureGateUsecase();
-      when(account.adoptNewestBackup).thenAnswer((_) async => const Ok(false));
+      when(() => account.adoptNewestBackup(owner: any(named: 'owner')))
+          .thenAnswer((_) async => const Ok(false));
       when(account.hasRevokedSentinel).thenAnswer((_) async => const Ok(false));
       when(account.accountDirExists).thenAnswer((_) async => const Ok(true));
       when(() => account.isScanningCached).thenReturn(false);
@@ -187,10 +190,11 @@ void main() {
             if (++reads == 1) flip();
           };
         case 'backup recovery':
-          when(account.adoptNewestBackup).thenAnswer((_) async {
-            flip();
-            return const Ok(false);
-          });
+          when(() => account.adoptNewestBackup(owner: any(named: 'owner')))
+              .thenAnswer((_) async {
+                flip();
+                return const Ok(false);
+              });
         case 'sentinel read':
           when(account.hasRevokedSentinel).thenAnswer((_) async {
             flip();
@@ -248,7 +252,11 @@ void main() {
           } else {
             verifyNever(() => session.execute(allowDuringTeardown: true));
           }
-          if (step == 'first gate read') verifyNever(account.adoptNewestBackup);
+          if (step == 'first gate read') {
+            verifyNever(
+              () => account.adoptNewestBackup(owner: any(named: 'owner')),
+            );
+          }
           if (step == 'reopen') verify(account.dispose).called(2);
         },
       );

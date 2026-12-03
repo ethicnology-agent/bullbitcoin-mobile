@@ -210,12 +210,32 @@ class CreateSpWalletUsecase {
         // may be cleared, never residue without a readable owner.
         if (stored is! SpInstanceOwned) return _createFailure();
         if (stale()) return _createFailure();
+        // The new account may belong to another seed than the revoked one, so
+        // the revoke is completed first, backups included (this view owns
+        // the previous owner): no backup of it may outlive the new owner.
+        if (await _files.deleteOrphanBackups() case Err(:final failure)) {
+          return Err(
+            SilentSetupCleanupFailed(
+              'Failed to clear stale SP backups: ${failure.logMessage}',
+            ),
+          );
+        }
         if (await _files.deleteAccountDir() case Err(:final failure)) {
           return Err(
             SilentSetupCleanupFailed(
               'Failed to clear stale SP wallet state: ${failure.logMessage}',
             ),
           );
+        }
+        // Refuse rather than hand the instance to a new owner while any
+        // backup of the previous one remains.
+        switch (await _files.hasBackups()) {
+          case Ok(value: false):
+            break;
+          case Ok():
+            return _createFailure();
+          case Err(:final failure):
+            return Err(failure);
         }
       }
 

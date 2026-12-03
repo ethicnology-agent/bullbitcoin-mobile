@@ -28,9 +28,12 @@ abstract interface class SpAccountFilesPort {
   Future<Result<void, SilentFailure>> deleteAccountDir();
 
   /// Move the account dir aside to a fresh backup so a failed recreate can roll
-  /// back. No-op when the dir is absent. Returns whether a backup was taken.
+  /// back, recording [owner] with it. No-op when the dir is absent. Returns
+  /// whether a backup was taken.
   @useResult
-  Future<Result<bool, SilentFailure>> backupAccountDir();
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  });
 
   /// Roll back a recreate: delete the (partial) account dir, then restore the
   /// backup taken by [backupAccountDir] in its place. Returns whether a backup
@@ -47,8 +50,14 @@ abstract interface class SpAccountFilesPort {
   /// Self-heal a crashed recreate: when the account dir is gone but a backup
   /// taken by [backupAccountDir] is still on disk, move the newest one back
   /// into place and drop the rest. Returns whether one was adopted.
+  ///
+  /// Only a backup recorded for [owner] is ever adopted: one recorded for
+  /// another seed, or without a recorded owner, is an `Err` and every backup
+  /// stays where it is.
   @useResult
-  Future<Result<bool, SilentFailure>> adoptNewestBackup();
+  Future<Result<bool, SilentFailure>> adoptNewestBackup({
+    required Fingerprint owner,
+  });
 
   /// True when at least one backup taken by [backupAccountDir] is on disk.
   @useResult

@@ -144,7 +144,9 @@ class RecreateSpWalletUsecase {
           }
 
           // Move the current account dir aside so a failed create can roll back.
-          if (await _files.backupAccountDir() case Err(:final failure)) {
+          if (await _files.backupAccountDir(owner: owner) case Err(
+            :final failure,
+          )) {
             return Err(failure);
           }
 

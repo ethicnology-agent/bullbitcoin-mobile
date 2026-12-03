@@ -37,8 +37,12 @@ class SpAccountFilesRepository implements SpAccountFilesPort {
       _guard(_files.deleteAccountDir, 'account dir delete');
 
   @override
-  Future<Result<bool, SilentFailure>> backupAccountDir() =>
-      _guard(_files.backupAccountDir, 'account dir backup');
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  }) => _guard(
+    () => _files.backupAccountDir(owner: owner.hex),
+    'account dir backup',
+  );
 
   @override
   Future<Result<bool, SilentFailure>> restoreAccountDir() =>
@@ -57,8 +61,10 @@ class SpAccountFilesRepository implements SpAccountFilesPort {
   }
 
   @override
-  Future<Result<bool, SilentFailure>> adoptNewestBackup() =>
-      _guard(_files.adoptNewestBackup, 'backup adopt');
+  Future<Result<bool, SilentFailure>> adoptNewestBackup({
+    required Fingerprint owner,
+  }) =>
+      _guard(() => _files.adoptNewestBackup(owner: owner.hex), 'backup adopt');
 
   @override
   Future<Result<bool, SilentFailure>> hasBackups() =>

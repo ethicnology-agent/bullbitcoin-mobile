@@ -175,7 +175,9 @@ class EnsureSpSessionUsecase {
     // dir and a backup beside it; put it back before anything reads the dir, so
     // the wallet is recovered instead of re-created empty.
     if (_instances.viewGeneration != generation) return _viewChanged;
-    if (await _files.adoptNewestBackup() case Err(:final failure)) {
+    if (await _files.adoptNewestBackup(owner: instance.owner) case Err(
+      :final failure,
+    )) {
       return Err(failure);
     }
     // A `.revoked` sentinel means a prior revoke deleted (or tried to) this
