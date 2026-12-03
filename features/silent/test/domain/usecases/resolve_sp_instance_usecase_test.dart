@@ -107,6 +107,45 @@ void main() {
       },
     );
 
+    test(
+      'a view created while adopting leaves it ownerless and hidden',
+      () async {
+        final instances = resolveSpInstances(
+          configs,
+          view: view,
+          readDefaultFingerprint: (_) async {
+            view.sole = false;
+            return Ok(testSpOwner);
+          },
+        );
+
+        final result = await instances.execute();
+
+        expect((result as Ok).value, isA<SpInstanceHidden>());
+        expect(configs.owner, isNull);
+        expect(configs.deleteCount, 0);
+      },
+    );
+
+    test(
+      'a view switch while adopting leaves it ownerless and hidden',
+      () async {
+        final instances = resolveSpInstances(
+          configs,
+          view: view,
+          readDefaultFingerprint: (_) async {
+            configs.invalidateSetUpNow();
+            return Ok(testSpOwner);
+          },
+        );
+
+        final result = await instances.execute();
+
+        expect((result as Ok).value, isA<SpInstanceHidden>());
+        expect(configs.owner, isNull);
+      },
+    );
+
     test('another view cannot prove its owner: hidden and kept', () async {
       view.legacy = false;
 

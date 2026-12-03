@@ -64,15 +64,14 @@ class ResolveSpInstanceUsecase {
     // Provable only while the legacy view is the installation's sole view:
     // the shipped code opened the instance from that view's default seed on
     // every load. Once a second view exists, it stays hidden for good.
-    for (final check in [_view.isLegacyView, _view.isSoleView]) {
-      switch (await check()) {
-        case Ok(value: true):
-          break;
-        case Ok():
-          return const Ok(SpInstanceHidden());
-        case Err():
-          return _failed;
-      }
+    final generation = _configs.setUpGeneration;
+    switch (await _isSoleLegacyView()) {
+      case Ok(value: true):
+        break;
+      case Ok():
+        return const Ok(SpInstanceHidden());
+      case Err():
+        return _failed;
     }
     final Fingerprint owner;
     switch (await _readDefaultFingerprint(network)) {
@@ -91,10 +90,30 @@ class ResolveSpInstanceUsecase {
       case Err():
         return _failed;
     }
-    if (await _configs.claim(owner) case Err(:final failure)) {
-      return Err(failure);
-    }
+    // The seed above was read across several awaits. Claim only if no view
+    // was switched to or created meanwhile, checked again inside the claim.
+    final claimed = await _configs.claim(
+      owner,
+      stillProvable: () async =>
+          _configs.setUpGeneration == generation &&
+          (await _isSoleLegacyView()).fold((value) => value, (_) => false),
+    );
+    if (claimed case Err(:final failure)) return Err(failure);
     // Whatever the claim found, the stored record now decides.
     return _resolve(adopt: false);
+  }
+
+  Future<Result<bool, SilentFailure>> _isSoleLegacyView() async {
+    for (final check in [_view.isLegacyView, _view.isSoleView]) {
+      switch (await check()) {
+        case Ok(value: true):
+          break;
+        case Ok():
+          return const Ok(false);
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+    return const Ok(true);
   }
 }

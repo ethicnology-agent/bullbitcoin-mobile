@@ -44,12 +44,16 @@ abstract interface class SpBackendConfigRepository {
     Fingerprint owner,
   );
 
-  /// Record [owner] on the stored instance only while it still has none.
-  /// `Ok(false)` when nothing was written because the instance is gone or
-  /// already owned; the caller reads it again. Serialized with every other
-  /// write, so a concurrent delete is never undone.
+  /// Record [owner] on the stored instance only while it still has none and
+  /// [stillProvable] holds, checked inside the write. `Ok(false)` when nothing
+  /// was written because the instance is gone, already owned, or its owner is
+  /// no longer provable; the caller reads it again. Serialized with every
+  /// other write, so a concurrent delete is never undone.
   @useResult
-  Future<Result<bool, SilentFailure>> claim(Fingerprint owner);
+  Future<Result<bool, SilentFailure>> claim(
+    Fingerprint owner, {
+    required Future<bool> Function() stillProvable,
+  });
 
   /// Read the stored config and its owner, with the same outcomes as [fetch].
   @useResult

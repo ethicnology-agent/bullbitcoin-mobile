@@ -156,10 +156,26 @@ void main() {
       final repo = build(FakeSecureStoragePlatform());
       await repo.save(config());
 
-      expect((await repo.claim(owner) as Ok).value, isTrue);
-      expect((await repo.claim(other) as Ok).value, isFalse);
+      expect(
+        (await repo.claim(owner, stillProvable: () async => true) as Ok).value,
+        isTrue,
+      );
+      expect(
+        (await repo.claim(other, stillProvable: () async => true) as Ok).value,
+        isFalse,
+      );
 
       expect(await stored(repo), (config: config(), owner: owner));
+    });
+
+    test('claim writes nothing once the owner is no longer provable', () async {
+      final repo = build(FakeSecureStoragePlatform());
+      await repo.save(config());
+
+      final claimed = await repo.claim(owner, stillProvable: () async => false);
+
+      expect((claimed as Ok).value, isFalse);
+      expect(await stored(repo), (config: config(), owner: null));
     });
 
     test('claim never brings back a deleted record', () async {
@@ -167,7 +183,7 @@ void main() {
       await repo.save(config());
 
       final deleted = repo.delete();
-      final claimed = repo.claim(owner);
+      final claimed = repo.claim(owner, stillProvable: () async => true);
       await deleted;
 
       expect((await claimed as Ok).value, isFalse);
@@ -188,7 +204,10 @@ void main() {
         (result as Err<SpStoredBackend?, SilentFailure>).failure,
         isA<SilentConfigInvalid>(),
       );
-      expect((await repo.claim(other) as Ok).value, isFalse);
+      expect(
+        (await repo.claim(other, stillProvable: () async => true) as Ok).value,
+        isFalse,
+      );
     });
   });
 }

@@ -515,11 +515,15 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   }
 
   @override
-  Future<Result<bool, SilentFailure>> claim(Fingerprint owner) async {
+  Future<Result<bool, SilentFailure>> claim(
+    Fingerprint owner, {
+    required Future<bool> Function() stillProvable,
+  }) async {
     if (readShouldFail) return const Err(SilentUnexpected('claim failed'));
     if (failFetch || _config == null || this.owner != null) {
       return const Ok(false);
     }
+    if (!await stillProvable()) return const Ok(false);
     this.owner = owner;
     return const Ok(true);
   }

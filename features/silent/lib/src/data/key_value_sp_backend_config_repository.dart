@@ -60,21 +60,24 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
   ) => _serialized(() => _write(config, owner: owner));
 
   @override
-  Future<Result<bool, SilentFailure>> claim(Fingerprint owner) =>
-      _serialized(() async {
-        switch (await fetchStored()) {
-          case Ok(value: (:final config, owner: null)):
-            return switch (await _write(config, owner: owner)) {
-              Ok() => const Ok(true),
-              Err(:final failure) => Err(failure),
-            };
-          case Ok():
-          case Err(failure: SilentConfigInvalid()):
-            return const Ok(false);
-          case Err(:final failure):
-            return Err(failure);
-        }
-      });
+  Future<Result<bool, SilentFailure>> claim(
+    Fingerprint owner, {
+    required Future<bool> Function() stillProvable,
+  }) => _serialized(() async {
+    switch (await fetchStored()) {
+      case Ok(value: (:final config, owner: null)):
+        if (!await stillProvable()) return const Ok(false);
+        return switch (await _write(config, owner: owner)) {
+          Ok() => const Ok(true),
+          Err(:final failure) => Err(failure),
+        };
+      case Ok():
+      case Err(failure: SilentConfigInvalid()):
+        return const Ok(false);
+      case Err(:final failure):
+        return Err(failure);
+    }
+  });
 
   Future<T> _serialized<T>(Future<T> Function() body) {
     final result = _writes.then((_) => body());
