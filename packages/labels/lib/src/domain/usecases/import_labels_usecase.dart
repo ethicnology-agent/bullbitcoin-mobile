@@ -21,7 +21,10 @@ class ImportLabelsUsecase {
     required this._walletFreeze,
   });
 
-  /// Number of labels imported.
+  /// Number of labels imported. With [importFreezes], freezes are applied
+  /// after the labels committed and on a best-effort basis: a freeze that
+  /// cannot be verified or written is logged and does not turn the committed
+  /// labels into a failure.
   @useResult
   Future<Result<int, LabelFailure>> call(
     FormattedLabels labels, {
@@ -73,8 +76,21 @@ class ImportLabelsUsecase {
   /// currently owns: a labels file must never freeze coins the wallet does
   /// not hold, and unattributed records cannot be ownership-verified, so
   /// they are dropped instead of entering the global frozen set
-  /// (issue #2605).
+  /// (issue #2605). Runs after the labels committed, so a failure here is
+  /// logged rather than reported: the result counts the labels that are
+  /// stored.
   Future<void> _freezeOwnedOnly(
+    List<({String? walletId, String txId, int vout})> frozen,
+  ) async {
+    try {
+      await _freezeVerified(frozen);
+    } on Object catch (e, st) {
+      // warning, not severe: the reason can name outpoints of the user.
+      log.warning('Imported labels; freezes not applied', error: e, trace: st);
+    }
+  }
+
+  Future<void> _freezeVerified(
     List<({String? walletId, String txId, int vout})> frozen,
   ) async {
     final byWallet =

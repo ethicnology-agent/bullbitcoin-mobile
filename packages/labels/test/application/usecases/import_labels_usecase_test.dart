@@ -44,13 +44,15 @@ String _validLine() =>
 void main() {
   late ImportLabelsUsecase usecase;
   late _MockRepository repository;
+  late _MockWalletFreeze walletFreeze;
 
   setUp(() {
     repository = _MockRepository();
+    walletFreeze = _MockWalletFreeze();
     usecase = ImportLabelsUsecase(
       labelRepository: repository,
       labelConverter: _RealCodecConverter(),
-      walletFreeze: _MockWalletFreeze(),
+      walletFreeze: walletFreeze,
     );
     when(() => repository.storeAll(any())).thenAnswer((_) async {});
   });
@@ -160,6 +162,31 @@ void main() {
       );
       expect(failure, isNot(isA<LabelUnexpectedFailure>()));
     });
+  });
+
+  test('a freeze failure after the labels committed still reports the '
+      'stored labels', () async {
+    when(() => walletFreeze.getOwnedOutpoints(walletId: any(named: 'walletId')))
+        .thenThrow(Exception('wallet unavailable'));
+    final file = [
+      _validLine(),
+      jsonEncode({
+        'type': 'output',
+        'ref': '${'b' * 64}:0',
+        'label': '',
+        'origin': '[aabbccdd/84h/0h/0h]',
+        'spendable': false,
+      }),
+    ].join('\n');
+
+    final result = await usecase.call(
+      FormattedLabelsBIP329(jsonl: file),
+      importFreezes: true,
+    );
+
+    expect((result as Ok<int, LabelFailure>).value, 1);
+    verify(() => repository.storeAll(any())).called(1);
+    verifyNever(() => walletFreeze.freeze(any()));
   });
 
   test('a store failure is the catch-all, and carries no reason: the label '
