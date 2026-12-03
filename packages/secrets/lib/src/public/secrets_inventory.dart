@@ -417,14 +417,18 @@ final class SecretsInventory implements WalletInventory {
     });
   }
 
-  /// The secrets of the active view without a tested backup, by the same rule
-  /// that protecting the view applies. Empty means the view can be protected;
+  /// The seeds without a tested backup for the requested protection. The
+  /// default follows [setCredential]. Pass false to check only the active view,
+  /// or true to preflight the first protection of every view. Empty means the view can be protected;
   /// a view holding only watch-only wallets has no seed to prove (D95) and is
   /// still not backed up. Read only: [setCredential] decides again under the
   /// write lock.
   @useResult
-  Future<Result<List<Fingerprint>, SecretFailure>> unbackedSecrets() =>
-      _inSession((_, view) => _access.unbackedSecrets(view));
+  Future<Result<List<Fingerprint>, SecretFailure>> unbackedSecrets({
+    bool? everyView,
+  }) => _inSession(
+    (_, view) => _access.unbackedSecrets(view, everyView: everyView),
+  );
 
   /// Protect the active view, or replace its PIN, from an authenticated
   /// foreground session. Protecting needs a tested backup of every secret the
@@ -472,11 +476,33 @@ final class SecretsInventory implements WalletInventory {
 
   /// Permit background sync to read the active view's descriptors while locked.
   @useResult
-  Future<Result<void, SecretFailure>> setBackgroundEnabled(bool enabled) =>
-      _inSession(
-        (_, view) => _access.setBackgroundEnabled(enabled, view),
-        preserveCommittedCommand: true,
-      );
+  Future<Result<void, SecretFailure>> setBackgroundEnabled(
+    bool enabled, {
+    SessionToken? session,
+  }) async {
+    final token = session ?? _authority.current;
+    final epoch = _epoch;
+    final result = await _inSession(
+      (_, view) => _access.setBackgroundEnabled(enabled, view),
+      preserveCommittedCommand: true,
+      expect: token,
+    );
+    if (result is Ok && token != null && epoch == _epoch) {
+      _openedViews = List.unmodifiable([
+        for (final view in _openedViews)
+          if (view.id.value == token.activeView)
+            ViewSummary(
+              id: view.id,
+              name: view.name,
+              isProtected: view.isProtected,
+              backgroundEnabled: enabled,
+            )
+          else
+            view,
+      ]);
+    }
+    return result;
+  }
 
   @useResult
   Future<Result<List<RegisteredWallet>, SecretFailure>> listWallets() =>

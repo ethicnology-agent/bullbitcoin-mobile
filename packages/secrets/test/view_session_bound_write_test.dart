@@ -97,6 +97,50 @@ void _suite() {
     },
   );
 
+  test(
+    'a captured administration cannot change a PIN after switching',
+    () async {
+      final checked = present(inventory.foregroundSession.capture());
+      final administration = opened.administration(checked);
+      ok(await opened.activate(work));
+      expect(
+        await administration.setPin(work, '582039'),
+        isA<Err<void, SecretFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<UseSecretFailure>(),
+        ),
+      );
+      expect(ok(await inventory.isProtected()), isFalse);
+    },
+  );
+
+  test(
+    'a background write updates its summary and refuses a retired token',
+    () async {
+      final source = present(inventory.activeView);
+      final checked = present(inventory.foregroundSession.capture());
+      ok(await inventory.setBackgroundEnabled(false, session: checked));
+      expect(
+        opened.views.singleWhere((view) => view.id == source).backgroundEnabled,
+        isFalse,
+      );
+      ok(await opened.activate(work));
+      expect(
+        await inventory.setBackgroundEnabled(false, session: checked),
+        isA<Err<void, SecretFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<UseSecretFailure>(),
+        ),
+      );
+      expect(
+        opened.views.singleWhere((view) => view.id == work).backgroundEnabled,
+        isTrue,
+      );
+    },
+  );
+
   test('a registration bound to the live session is written', () async {
     ok(
       await inventory.registerWallet(

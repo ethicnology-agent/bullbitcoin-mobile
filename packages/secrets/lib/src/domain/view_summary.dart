@@ -47,6 +47,10 @@ sealed class ViewProtection {
   /// A PIN of its own. Once a PIN exists it is a proposal, charged like a PIN
   /// change; a PIN another view already has is shared with it.
   const factory ViewProtection.pin(String pin) = ProposedViewPin;
+
+  /// First protection of the installation, optionally with a different PIN
+  /// for the new view. The existing views all take [pin].
+  const factory ViewProtection.first(String pin, {String? own}) = FirstViewPin;
 }
 
 final class InheritedViewPin extends ViewProtection {
@@ -60,4 +64,14 @@ final class ProposedViewPin extends ViewProtection {
 
   @override
   String toString() => 'ProposedViewPin(<redacted>)';
+}
+
+final class FirstViewPin extends ViewProtection {
+  final String pin;
+  final String? own;
+
+  const FirstViewPin(this.pin, {this.own});
+
+  @override
+  String toString() => 'FirstViewPin(<redacted>)';
 }

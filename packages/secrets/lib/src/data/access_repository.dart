@@ -216,15 +216,21 @@ final class AccessRepository {
   /// first PIN, which protects them all, otherwise those of [view]. Read only:
   /// a decision to protect is taken again under the write lock.
   Future<Result<List<Fingerprint>, SecretFailure>> unbackedSecrets(
-    String view,
-  ) async {
-    final secrets = await boundary(() async {
+    String view, {
+    bool? everyView,
+  }) async {
+    final secrets = await boundary<List<Fingerprint>?>(() async {
       // A first PIN protects every view, so it owes a proof for all of them.
-      if (!await _anyCredential()) return everyViewSecrets(_database);
+      final unprotected = !await _anyCredential();
+      if (everyView == true && !unprotected) {
+        return null;
+      }
+      if (unprotected && everyView != false) return everyViewSecrets(_database);
       return viewSecrets(_database, view);
     }, orElse: FetchSecretFailure.new);
     return switch (secrets) {
-      Ok(:final value) => _guard.missing(value),
+      Ok(value: null) => const Err(PinRejectedFailure()),
+      Ok(value: final value?) => _guard.missing(value),
       Err(:final failure) => Err(failure),
     };
   }
@@ -270,7 +276,7 @@ final class AccessRepository {
     final view = await _view(viewId);
     final views = await _views();
     if (views.every((row) => row.credentialId == null)) {
-      return _protectEveryView(pin, state, views);
+      return _protectEveryView(pin, state);
     }
     // A cooldown refuses before anything else is judged, as for a new view.
     if (_cooling(state) case final cooling?) return cooling;
@@ -583,27 +589,61 @@ final class AccessRepository {
   Future<SecretFailure?> _protectEveryView(
     String pin,
     AccessStateRow state,
-    List<AccessViewRow> views,
   ) async {
-    final refusal = await _guard.require(await everyViewSecrets(_database));
+    final refusal = await checkFirstProtection(FirstViewPin(pin));
     if (refusal != null) return refusal;
-    // No other PIN exists to hide, and nothing is charged before the first.
-    if (PinStrength.isWeak(pin)) return const PinRejectedFailure();
-    final id = await _insertCredential(pin);
+    await writeFirstProtection(FirstViewPin(pin), state: state);
+    return null;
+  }
+
+  /// The caller holds the serialized inventory transaction. A refusal leaves
+  /// every view and credential untouched.
+  Future<SecretFailure?> checkFirstProtection(FirstViewPin protection) async {
+    if (await _anyCredential()) return const PinRejectedFailure();
+    for (final pin in [protection.pin, ?protection.own]) {
+      if (refuseNewPin(pin) case final refusal?) return refusal;
+      if (PinStrength.isWeak(pin)) return const PinRejectedFailure();
+    }
+    if (protection.pin == protection.own) return const PinRejectedFailure();
+    return _guard.require(await everyViewSecrets(_database));
+  }
+
+  /// Applies a validated first protection in the same transaction.
+  Future<void> writeFirstProtection(
+    FirstViewPin protection, {
+    AccessStateRow? state,
+    String? newView,
+  }) async {
+    final previous = state ?? await _stateForUpdate();
+    final views = await _views();
+    final id = await _insertCredential(protection.pin);
+    final own = protection.own;
+    final separate = own == null ? null : await _insertCredential(own);
+    if (separate != null && newView == null) throw const _InvalidAccessState();
     await _database
         .update(_database.views)
         .write(ViewsCompanion(credentialId: Value(id)));
+    if (separate != null && newView != null) {
+      await (_database.update(_database.views)
+            ..where((view) => view.id.equals(newView)))
+          .write(ViewsCompanion(credentialId: Value(separate)));
+    }
     // All or none: a view the write did not reach, whatever kept it, rolls
     // the whole protection back.
     final missed = await _database
         .customSelect(
           'SELECT COUNT(*) AS n FROM views '
-          'WHERE credential_id IS NULL OR credential_id != ?',
-          variables: [Variable(id)],
+          'WHERE credential_id IS NULL OR credential_id != '
+          'CASE WHEN id = ? THEN ? ELSE ? END',
+          variables: [
+            Variable(separate == null ? null : newView),
+            Variable(separate),
+            Variable(id),
+          ],
         )
         .getSingle();
     if (missed.read<int>('n') != 0) throw const _InvalidAccessState();
-    final next = state.copyWith(
+    final next = previous.copyWith(
       failedAttempts: 0,
       lockedUntil: const Value(null),
       cooldownMs: const Value(null),
@@ -611,11 +651,10 @@ final class AccessRepository {
       cooldownBootId: const Value(null),
       decayBootMs: const Value(null),
       decayBootId: const Value(null),
-      mirageActive: state.mirageActive || views.length >= 2,
+      mirageActive: previous.mirageActive || views.length >= 2,
     );
     await _database.update(_database.accessState).replace(next);
     _remaining(next);
-    return null;
   }
 
   static String _newCredentialId() {

@@ -91,6 +91,79 @@ void _suite() {
     expect(await viewCount(), 1);
   });
 
+  test(
+    'first protection and creation commit together after backup proof',
+    () async {
+      proofs.missing.add(seed);
+      final denied = await administration().create(
+        name: 'Work',
+        protection: const ViewProtection.first('582039'),
+      );
+      expect(refusal(denied), isA<BackupRequiredFailure>());
+      expect(await viewCount(), 1);
+      expect(await fixture.credentialRows(), 0);
+      expect(await fixture.mirageActive(), isFalse);
+      proofs.missing.clear();
+      final work = ok(
+        await administration().create(
+          name: 'Work',
+          protection: const ViewProtection.first('582039'),
+        ),
+      );
+      expect(work.isProtected, isTrue);
+      expect(
+        present(inventory.openedViews).views.every((view) => view.isProtected),
+        isTrue,
+      );
+      expect(await unlock('582039'), containsAll(['Work', 'All']));
+    },
+  );
+
+  test('first protection can give the new view a separate PIN', () async {
+    final work = ok(
+      await administration().create(
+        name: 'Work',
+        protection: const ViewProtection.first('582039', own: '630859'),
+      ),
+    );
+    expect(work.isProtected, isTrue);
+    expect(await fixture.credentialRows(), 2);
+    expect(await fixture.mirageActive(), isTrue);
+    expect(await unlock('630859'), ['Work']);
+    expect(await unlock('582039'), ['All']);
+  });
+
+  test(
+    'changing one view PIN leaves its siblings on the original PIN',
+    () async {
+      ok(await inventory.setCredential('582039'));
+      final work = ok(await administration().create(name: 'Work'));
+      ok(await administration().setPin(work.id, '630859'));
+      expect(await unlock('630859'), ['Work']);
+      expect(await unlock('582039'), ['All']);
+    },
+  );
+
+  test(
+    'a failed split assignment rolls back the new view and both PINs',
+    () async {
+      await fixture.sql([
+        "CREATE TRIGGER reject_split BEFORE UPDATE OF credential_id ON views "
+            "WHEN NEW.name = 'Work' AND OLD.credential_id IS NOT NULL "
+            "BEGIN SELECT RAISE(ABORT, 'reject split assignment'); END",
+      ]);
+      final denied = await administration().create(
+        name: 'Work',
+        protection: const ViewProtection.first('582039', own: '630859'),
+      );
+      expect(denied, isA<Err>());
+      expect(await viewCount(), 1);
+      expect(await fixture.credentialRows(), 0);
+      expect(await fixture.mirageActive(), isFalse);
+      expect(ok(await inventory.isProtected()), isFalse);
+    },
+  );
+
   group('with a PIN', () {
     setUp(() async => ok(await inventory.setCredential('582039')));
 

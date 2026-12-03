@@ -35,11 +35,15 @@ final class OpenedViews {
   /// Puts [id] in use. The previous view's handles and pending reads stop
   /// working at once: this opens a new session generation.
   @useResult
-  Future<Result<ViewSummary, SecretFailure>> activate(ViewId id) async {
+  Future<Result<ViewSummary, SecretFailure>> activate(
+    ViewId id, {
+    SessionToken? session,
+  }) async {
     if (_inventory._pendingDrain != null) {
       return const Err(inventoryLockedFailure);
     }
-    if (_inventory._epoch != _epoch) {
+    if (_inventory._epoch != _epoch ||
+        (session != null && !_inventory._authority.isCurrent(session))) {
       return const Err(inventorySessionChangedFailure);
     }
     for (final view in _inventory._openedViews) {
@@ -106,7 +110,22 @@ final class ViewAdministration {
     );
     if (result case Ok(:final value) when !_stale) {
       _inventory._mergeOpened([value]);
+      if (protection is FirstViewPin) await _inventory._refreshOpened();
     }
+    return result;
+  }
+
+  /// Sets the PIN of one opened view. First protection covers every view.
+  @useResult
+  Future<Result<void, SecretFailure>> setPin(ViewId id, String pin) async {
+    if (_stale) return const Err(inventorySessionChangedFailure);
+    if (!_opened(id)) return const Err(viewNotOpenFailure);
+    final result = await _inventory._inSession(
+      (_, _) => _inventory._access.replaceCredential(pin, id.value),
+      preserveCommittedCommand: true,
+      expect: _token,
+    );
+    if (result is Ok && !_stale) await _inventory._refreshOpened();
     return result;
   }
 

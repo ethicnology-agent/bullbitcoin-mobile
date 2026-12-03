@@ -88,8 +88,12 @@ final class ViewAdministrationRepository {
             refused = await _access.admitProposal();
             if (refused != null) return false;
             protected = true;
+          case final FirstViewPin first:
+            refused = await _access.checkFirstProtection(first);
+            if (refused != null) return false;
+            protected = true;
         }
-        if (protected) {
+        if (protected && protection is! FirstViewPin) {
           refused = await _guard.require(secrets);
           if (refused != null) return false;
         }
@@ -126,6 +130,8 @@ final class ViewAdministrationRepository {
             case ProposedViewPin():
               if (admitted == null) throw const _NoSuchView();
               await _access.proposeForNewView(admitted, id);
+            case final FirstViewPin first:
+              await _access.writeFirstProtection(first, newView: id);
           }
         } finally {
           // A decided verifier is wiped even if writing the view failed.
