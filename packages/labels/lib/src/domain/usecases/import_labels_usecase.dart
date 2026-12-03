@@ -39,7 +39,8 @@ class ImportLabelsUsecase {
       // matched by outpoint, so it applies to whichever wallet holds the coin.
       try {
         if (importFreezes) await _freezeOwnedOnly(decoded.frozen);
-      } on Object catch (e, st) {
+      } on Exception catch (e, st) {
+        // Recoverable failures only: a programmer error (Error) propagates.
         // warning, not severe: the reason can name outpoints of the user.
         log.warning(
           'Imported labels; freezes not applied',
@@ -75,7 +76,8 @@ class ImportLabelsUsecase {
       //  that can be an xpub.
       log.warning('Labels import rejected an entry', error: e, trace: st);
       return const Err(LabelsFileInvalidEntryFailure());
-    } on Object catch (e, st) {
+    } on Exception catch (e, st) {
+      // Recoverable failures only: a programmer error (Error) propagates.
       // warning, not severe: severe uploads to the crash reporter, and a
       // parse error over a labels file can quote the user's own notes.
       log.warning('Failed to import labels', error: e, trace: st);

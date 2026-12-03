@@ -202,6 +202,36 @@ void main() {
     verifyNever(() => walletFreeze.freeze(any()));
   });
 
+  group('a programmer error propagates instead of becoming a failure', () {
+    test('from the store', () async {
+      when(() => repository.storeAll(any()))
+          .thenThrow(StateError('broken invariant'));
+
+      await expectLater(import(_validLine()), throwsA(isA<StateError>()));
+    });
+
+    test('from the freezes, after the labels were stored', () async {
+      when(
+        () => walletFreeze.getOwnedOutpoints(walletId: any(named: 'walletId')),
+      ).thenThrow(StateError('broken invariant'));
+      final file = [
+        _validLine(),
+        jsonEncode({
+          'type': 'output',
+          'ref': '${'b' * 64}:0',
+          'label': '',
+          'origin': '[aabbccdd/84h/0h/0h]',
+          'spendable': false,
+        }),
+      ].join('\n');
+
+      await expectLater(
+        usecase.call(FormattedLabelsBIP329(jsonl: file), importFreezes: true),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+
   test('a store failure is the catch-all, and carries no reason: the label '
       'content is the user\'s own words', () async {
     when(() => repository.storeAll(any()))
