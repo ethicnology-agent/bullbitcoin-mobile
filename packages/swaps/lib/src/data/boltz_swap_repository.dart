@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart' show TextStyle, Widget;
 import 'package:swaps/src/widgets/swap_mnemonic_view.dart';
-import 'package:meta/meta.dart' show visibleForTesting;
 
 import 'dart:async';
 
@@ -1295,6 +1294,9 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     final id = restored.id;
     final isLiquid = _lnSwapIsLiquid(restored);
 
+    // The blob is written with the row, under the swap's lock, only when no
+    // row holds the id: a losing rescue never overwrites the winner's blob.
+    final Future<void> Function() storeBlob;
     final SwapModel model;
     switch (restored.kind) {
       case RestoredSwapKind.lightningReceive:
@@ -1308,7 +1310,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          await _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
+          storeBlob = () =>
+              _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToLiquid.name,
@@ -1337,7 +1340,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          await _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
+          storeBlob = () =>
+              _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToBitcoin.name,
@@ -1368,7 +1372,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          await _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
+          storeBlob = () =>
+              _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
           model = SwapModel.lnSend(
             id: obj.id,
             type: SwapType.liquidToLightning.name,
@@ -1399,7 +1404,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          await _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
+          storeBlob = () =>
+              _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
           model = SwapModel.lnSend(
             id: obj.id,
             type: SwapType.bitcoinToLightning.name,
@@ -1432,7 +1438,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
           (s) => s.id == id,
           orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
         );
-        await _boltz.storage.storeChainSwap(
+        storeBlob = () => _boltz.storage.storeChainSwap(
           swapNetworkForType(
             restored.fromAsset == 'BTC'
                 ? SwapType.bitcoinToLiquid
@@ -1471,7 +1477,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
         );
     }
 
-    final inserted = await insertRescued(model);
+    final inserted = await insertRescued(model, storeBlob: storeBlob);
     subscribeToSwaps([id]);
     await reconcileSwaps([id]);
     if (!inserted) {
@@ -1483,12 +1489,16 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     return model.toEntity();
   }
 
-  /// Stores a rescued row only if no row holds its id on this environment,
-  /// readable or not, under the same per-swap lock as every other writer: a
-  /// rescue never replaces or merges into an existing row.
-  @visibleForTesting
-  Future<bool> insertRescued(SwapModel model) => _mutate(model.id, () async {
+  /// Stores a rescued swap's blob and row only if no row holds its id on this
+  /// environment, readable or not, with the check and both writes under the
+  /// same per-swap lock as every other writer: a rescue never replaces or
+  /// merges into an existing row, nor overwrites its blob.
+  Future<bool> insertRescued(
+    SwapModel model, {
+    required Future<void> Function() storeBlob,
+  }) => _mutate(model.id, () async {
     if (await _boltz.storage.holdsAny(_networks, model.id)) return false;
+    await storeBlob();
     await _boltz.storage.store(model);
     return true;
   });
