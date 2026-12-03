@@ -467,11 +467,11 @@ final class InventoryRepository {
   ///
   /// A seed [view] does not hold yet is taken only with [seedProved], the
   /// session's proof of the words; without it the seed is not found, whoever
-  /// else holds it. A secret no other locally signing wallet holds needs a
-  /// tested backup first (D66, D97): no seed without a backup is attached to
-  /// a protected view, whether or not the view already lists its `secret:`
-  /// membership. A second wallet of a seed another local wallet holds adds no
-  /// seed, so it keeps the legacy path. The decision and the insert run under
+  /// else holds it. A secret no locally signing wallet of [view] holds needs
+  /// a tested backup first (D66, D97): no seed without a backup is attached
+  /// to a protected view, whether or not the view already lists its `secret:`
+  /// membership or another view holds the seed. A second wallet of a seed a
+  /// local wallet of [view] holds adds no seed, so it keeps the legacy path. The decision and the insert run under
   /// the same write lock as a credential change, so a concurrent PIN cannot
   /// slip between them.
   Future<Result<void, SecretFailure>> register(
@@ -534,20 +534,19 @@ final class InventoryRepository {
           // A membership that still exists proves nothing: after the last
           // wallet and its seed are gone the view keeps its `secret:` entry,
           // so importing the same words again must still earn a backup. Only a
-          // seed another locally signing wallet holds is already protected,
-          // and a second wallet of it adds no seed.
-          var heldElsewhere = false;
+          // seed a locally signing wallet of this view already holds is
+          // protected, and a second wallet of it adds no seed. Wallets of
+          // other views never decide it: the proof owed must read the same
+          // whether or not a hidden view holds the seed.
+          var heldHere = false;
           if (newSecret != null && known != null) {
-            switch (await custodyFingerprints()) {
-              case Err(:final failure):
-                // Unreadable references are never an absence.
-                refused = failure;
-                return false;
-              case Ok(:final value):
-                heldElsewhere = value.contains(newSecret);
-            }
+            heldHere = (await _listRows(view)).any(
+              (row) =>
+                  row.read<String>('signer') == 'local' &&
+                  row.read<String?>('secret_fingerprint') == secret,
+            );
           }
-          final addsSeed = newSecret != null && !heldElsewhere;
+          final addsSeed = newSecret != null && !heldHere;
           if (addsSeed || prepareProperties != null) {
             final replacement = wallet.id;
             if (addsSeed) {
