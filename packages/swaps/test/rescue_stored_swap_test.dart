@@ -99,6 +99,7 @@ void main() {
   late _Datasource boltz;
   late BoltzSwapRepository repository;
   var walletReads = 0;
+  var addressRequests = 0;
   var wallets = <SwapWalletInfo>[];
 
   setUp(() {
@@ -114,6 +115,7 @@ void main() {
     when(() => boltz.subscribeToSwaps(any())).thenAnswer((_) {});
     when(() => boltz.reconcileSwaps(any())).thenAnswer((_) async {});
     walletReads = 0;
+    addressRequests = 0;
     wallets = const [
       SwapWalletInfo(
         id: 'open-btc',
@@ -147,8 +149,10 @@ void main() {
       environment: NetworkEnv.mainnet,
       electrum: ReproElectrumBackend(),
       lockupChain: ReproChainBackend(),
-      newAddressFor: (_) async =>
-          const Err(SwapsUnexpectedFailure('no address in this test')),
+      newAddressFor: (_) async {
+        addressRequests++;
+        return const Err(SwapsUnexpectedFailure('no address in this test'));
+      },
       walletTx: (_, {required walletId}) async => null,
       walletTxs: (_, {bool sync = false}) async => const [],
       fastestFee: ({
@@ -700,5 +704,73 @@ void main() {
 
       expect((result as Err).failure, isA<SwapsStorageFailure>());
     });
+  });
+
+  test(
+    're-evaluation drives only the row of the swap\'s own network',
+    () async {
+      final liquid = _chain();
+      final bitcoin = SwapModel.chain(
+        id: _id,
+        type: SwapType.bitcoinToLiquid.name,
+        status: 'pending',
+        network: BitcoinNetwork.mainnet.persistenceCode,
+        keyIndex: 5,
+        creationTime: DateTime(2026, 11).millisecondsSinceEpoch,
+        sendWalletId: 'open-btc',
+        receiveWalletId: 'open-liquid',
+        paymentAddress: 'bc1lockup',
+        paymentAmount: 100000,
+        sendTxid: 'btc-lockup',
+      );
+      await rows.store(liquid);
+      await rows.store(bitcoin);
+      final resolver = _Resolver();
+      when(
+        () => resolver.verifyCompletions(
+          swapId: any(named: 'swapId'),
+          network: any(named: 'network'),
+          funds: any(named: 'funds'),
+        ),
+      ).thenAnswer((_) async => const Ok(null));
+      final driven = <Swap>[];
+      when(() => resolver.resolve(any())).thenAnswer((invocation) async {
+        final swap = invocation.positionalArguments.single as Swap;
+        driven.add(swap);
+        return Ok(swap);
+      });
+      final watcher = SwapWatcher(
+        store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
+        resolvers: {SwapProvider.boltz: resolver},
+      );
+
+      final result = await watcher.reevaluate(bitcoin.toEntity());
+      watcher.suspend();
+
+      expect(result, isA<Ok<void, SwapsFailure>>());
+      expect(
+        [for (final swap in driven) swap.network],
+        [BitcoinNetwork.mainnet],
+      );
+    },
+  );
+
+  test('evidence of funds never reopens a proven settlement', () async {
+    await rows.store(_chain(status: 'completed', receiveTxid: 'claim'));
+    final before = await rawRows();
+    final watcher = SwapWatcher(
+      store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
+      resolvers: {SwapProvider.boltz: repository},
+    );
+    final settled = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
+    if (settled == null) fail('the settled row is stored');
+
+    final result = await watcher.reevaluate(settled, funds: _restored());
+    watcher.suspend();
+
+    expect(result, isA<Ok<void, SwapsFailure>>());
+    expect(await rawRows(), before);
+    expect(settled.nextAction, SwapAction.none);
+    expect(addressRequests, 0, reason: 'no claim or refund started');
   });
 }
