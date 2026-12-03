@@ -52,7 +52,9 @@ void main() {
       final testnet = _Engine(environment: NetworkEnv.testnet);
       final repository = SwitchableSwapEngine(mainnet.parts);
       final seen = <String>[];
-      final sub = repository.updates.listen((swap) => seen.add(swap.id));
+      final sub = repository.providerUpdates.listen(
+        (swap) => seen.add(swap.id),
+      );
       addTearDown(sub.cancel);
 
       await repository.ongoing();

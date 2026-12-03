@@ -57,6 +57,7 @@ void main() {
         final watcher = SwapWatcher(
           store: engine,
           resolvers: {SwapProvider.boltz: engine},
+          providerUpdates: [engine.providerUpdates],
         );
         final buildEntered = Completer<void>();
         final buildRelease = Completer<void>();

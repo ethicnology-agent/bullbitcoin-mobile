@@ -22,6 +22,7 @@ import 'package:swaps/src/log.dart';
 class SwapWatcher {
   final SwapStore _store;
   final Map<SwapProvider, SwapResolver> _resolvers;
+  final Iterable<Stream<Swap>> _providerUpdates;
   final Duration _heartbeat;
   final Duration _requestBudget;
 
@@ -43,6 +44,7 @@ class SwapWatcher {
   SwapWatcher({
     required this._store,
     required this._resolvers,
+    this._providerUpdates = const [],
     this._heartbeat = const Duration(minutes: 3),
     this._requestBudget = const Duration(milliseconds: 100),
   });
@@ -83,9 +85,9 @@ class SwapWatcher {
       (_) => unawaited(_onHeartbeat()),
     );
     if (_updates.isEmpty) {
-      for (final resolver in _resolvers.values) {
+      for (final updates in _providerUpdates) {
         _updates.add(
-          resolver.updates.listen(
+          updates.listen(
             (swap) => unawaited(processSwap(swap)),
             onError: (Object e) =>
                 swapsLog.warning('SWAPS: updates error (${e.runtimeType})'),

@@ -72,6 +72,7 @@ void main() {
       final watcher = SwapWatcher(
         store: store,
         resolvers: {SwapProvider.boltz: provider},
+        providerUpdates: [provider.updates],
         heartbeat: const Duration(milliseconds: 20),
       );
       Future<void>? startup;

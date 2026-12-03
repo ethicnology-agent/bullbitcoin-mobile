@@ -199,10 +199,23 @@ void main() {
         ['crossview012'],
       );
 
+      final reads = <Result<Swap, SwapsFailure>>[];
+      final subscription = swaps.store.watch('crossview012').listen(reads.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      final rows = DriftSwapRowStore(database);
+      final stored = await rows.fetch(LiquidNetwork.mainnet, 'crossview012');
+      if (stored == null) throw StateError('Hidden swap was not stored');
+      await rows.store(stored.copyWith(status: SwapStatus.refundable.name));
+      await pumpEventQueue();
+
+      expect(reads, isEmpty);
+      expect(() => rawUpdates(swaps.resolver), throwsNoSuchMethodError);
+
       views.wallets = {'liquid', 'hidden-bitcoin'};
       expect(
-        (await swaps.store.get('crossview012') as Ok).value.id,
-        'crossview012',
+        (await swaps.store.get('crossview012') as Ok).value.status,
+        SwapStatus.refundable,
       );
     },
   );

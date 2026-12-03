@@ -1889,7 +1889,6 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   @override
   bool get isTestnet => _environment == NetworkEnv.testnet;
 
-  @override
   Stream<Swap> get updates => swapUpdatesStream;
 
   @override

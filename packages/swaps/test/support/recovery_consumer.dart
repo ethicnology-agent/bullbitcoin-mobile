@@ -15,3 +15,5 @@ Object? rawRescue(SwapResolver resolver, RestoredSwap restored) =>
       confirm: (Set<String> _) =>
           throw StateError('unscoped confirmation reached'),
     );
+
+Object? rawUpdates(SwapResolver resolver) => (resolver as dynamic).updates;

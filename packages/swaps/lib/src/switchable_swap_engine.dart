@@ -189,9 +189,6 @@ class SwitchableSwapEngine
   }
 
   @override
-  Stream<Swap> get updates => _updates.stream;
-
-  @override
   Future<Result<Swap, SwapsFailure>> resolve(Swap swap) =>
       _effect(() => _boltz.resolve(swap));
 
@@ -335,6 +332,11 @@ class SwitchableSwapEngine
   @override
   Future<Result<void, SwapsFailure>> deleteMasterKey(SwapMasterKeyInfo key) =>
       _boltz.deleteMasterKey(key);
+}
+
+/// Live provider updates used by the package's watcher.
+extension SwitchableSwapUpdates on SwitchableSwapEngine {
+  Stream<Swap> get providerUpdates => _updates.stream;
 }
 
 /// Recovery is supplied only to the package's view-scoped commands.

@@ -15,9 +15,6 @@ abstract interface class SwapResolver {
   /// Only the drained, current lifecycle owner may resume effects.
   void resumeEffects();
 
-  /// Swaps the provider changed, as it reports them.
-  Stream<Swap> get updates;
-
   /// Settles a lockup whose broadcast is being confirmed, then performs
   /// [Swap.nextAction]: claim, refund or the cooperative signature. Returns
   /// the swap as stored afterwards.

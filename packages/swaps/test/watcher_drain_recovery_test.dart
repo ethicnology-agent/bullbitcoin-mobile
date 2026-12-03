@@ -52,6 +52,7 @@ void main() {
             environment: NetworkEnv.testnet,
           ),
           resolvers: {SwapProvider.boltz: provider},
+          providerUpdates: [provider.updates],
         );
         final model = SwapModel.lnSend(
           id: 'R40000000002',
