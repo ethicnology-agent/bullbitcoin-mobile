@@ -242,17 +242,17 @@ void main() {
           .copyWith(id: id, receiveWalletId: "visible-bitcoin")
           .toEntity();
 
-      final hidden = await swaps.retry.execute(swap: request(stored.id));
-      final unknown = await swaps.retry.execute(swap: request('unknownretry'));
+      final hidden = await swaps.retry(swap: request(stored.id));
+      final unknown = await swaps.retry(swap: request('unknownretry'));
       expect(
         (hidden as Err).failure.runtimeType,
         (unknown as Err).failure.runtimeType,
       );
-      await swaps.refresh.execute();
+      expect(await swaps.refresh(), isA<Ok<void, SwapsFailure>>());
       expect(await database.managers.swaps.getSingle(), before);
 
       views.wallets = {'liquid', 'hidden-bitcoin'};
-      expect(await swaps.retry.execute(swap: request(stored.id)), isA<Ok>());
+      expect(await swaps.retry(swap: request(stored.id)), isA<Ok>());
     },
   );
 
@@ -285,7 +285,7 @@ void main() {
       await rows.store(visible);
       await rows.store(hidden);
 
-      await swaps.refresh.execute();
+      expect(await swaps.refresh(), isA<Ok<void, SwapsFailure>>());
 
       expect(
         (await rows.fetch(
@@ -300,6 +300,32 @@ void main() {
       );
     },
   );
+
+  test('foreground refresh returns a swap read failure', () async {
+    final (:swaps, :database) = await open(FakeSwapsViewScope());
+    await database.customStatement('DROP TABLE swaps');
+
+    final read = await swaps.store.ongoing();
+    expect(read, isA<Err<List<Swap>, SwapsFailure>>());
+    final refresh = await swaps.refresh();
+    expect(
+      refresh,
+      isA<Err<void, SwapsFailure>>().having(
+        (result) => result.failure.runtimeType,
+        'failure type',
+        (read as Err).failure.runtimeType,
+      ),
+    );
+  });
+
+  test('foreground refresh returns a view opening failure', () async {
+    const failure = SwapsStorageFailure('view unavailable');
+    final (:swaps, database: _) = await open(
+      FakeSwapsViewScope(failure: failure),
+    );
+
+    expect((await swaps.refresh() as Err).failure, same(failure));
+  });
 
   test('consumer handles cannot reach the settlement watcher', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());

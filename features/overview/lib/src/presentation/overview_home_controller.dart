@@ -4,7 +4,8 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, VoidCallback, setEquals;
 import 'package:preferences/preferences.dart' show AmountDisplayPreferences;
-import 'package:primitives/primitives.dart' show BitcoinNetwork, NetworkEnv, Ok;
+import 'package:primitives/primitives.dart'
+    show BitcoinNetwork, Err, NetworkEnv, Ok;
 import 'package:silent/silent.dart' show SilentHomeObservation;
 import 'package:swap_feature/swap_feature.dart'
     show SwapActivity, SwapHomeServerCheck;
@@ -236,7 +237,7 @@ final class OverviewHomeController
     required SyncTrigger trigger,
     required bool retrySwaps,
   }) async {
-    if (retrySwaps) unawaited(_swapActivity?.retryOngoingSwaps());
+    if (retrySwaps) unawaited(_retryOngoingSwaps());
     _refreshSilent();
     final outcome = await _sync.sync(trigger: trigger);
     if (_closed || generation != _refreshGeneration) return;
@@ -253,6 +254,12 @@ final class OverviewHomeController
     _refreshSilent();
     if (generation == _refreshGeneration) _isRefreshing = false;
     _publish();
+  }
+
+  Future<void> _retryOngoingSwaps() async {
+    if (await _swapActivity?.retryOngoingSwaps() case Err(:final failure)) {
+      log.warning('Swap refresh failed: ${failure.runtimeType}');
+    }
   }
 
   void _onCatalogueChanged() {

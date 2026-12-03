@@ -1,3 +1,4 @@
+import 'package:swaps/src/domain/usecases/retry_swap_usecase.dart';
 import 'package:swaps/src/domain/swap_resolver.dart' show SwapResolver;
 import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:swaps/src/domain/usecases/rescue_swap_usecase.dart';

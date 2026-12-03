@@ -80,7 +80,7 @@ const _rescueRoute = 'swapRescue';
 
 /// The two swap refresh entry points used by foreground wallet sync.
 abstract interface class SwapActivity {
-  Future<void> retryOngoingSwaps();
+  Future<Result<void, SwapsFailure>> retryOngoingSwaps();
   Future<Result<OrderSwapRefreshBatch, SwapFailure>> refreshOrdersWithOutcome();
 }
 
@@ -315,7 +315,7 @@ final class _SwapFeature implements SwapFeature {
   @override
   final GoRoute autoswapSettingsRoute;
   final RefreshOrderSwapsUsecase _refresh;
-  final RetryOngoingSwapsUsecase _retry;
+  final Future<Result<void, SwapsFailure>> Function() _retry;
   final CreateReceiveOrderSwapUsecase _createReceiveOrder;
   final SwapWatchers _watchers;
 
@@ -360,7 +360,7 @@ final class _SwapFeature implements SwapFeature {
   void resume() => _watchers.resume();
 
   @override
-  Future<void> retryOngoingSwaps() => _retry.execute();
+  Future<Result<void, SwapsFailure>> retryOngoingSwaps() => _retry();
 
   @override
   Future<Result<OrderSwapRefreshBatch, SwapFailure>>

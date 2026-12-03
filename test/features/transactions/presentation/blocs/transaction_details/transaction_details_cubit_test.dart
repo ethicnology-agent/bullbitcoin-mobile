@@ -60,7 +60,11 @@ class _MockGetTransactionOrderSwapUsecase extends Mock
 class _MockWatchTransactionOrderSwapUsecase extends Mock
     implements WatchTransactionOrderSwapUsecase {}
 
-class _MockRetrySwapUsecase extends Mock implements RetrySwapUsecase {}
+abstract interface class _SwapRetry {
+  Future<Result<Swap, SwapsFailure>> call({required Swap swap});
+}
+
+class _MockSwapRetry extends Mock implements _SwapRetry {}
 
 class _MockRetryPayjoinProposalUsecase extends Mock
     implements RetryPayjoinProposalUsecase {}
@@ -148,7 +152,7 @@ void main() {
   late _MockGetTransactionOrderSwapUsecase getTransactionOrderSwap;
   late _MockWatchTransactionOrderSwapUsecase watchTransactionOrderSwap;
   late _MockGetTransactionOrderUsecase getOrder;
-  late _MockRetrySwapUsecase retrySwap;
+  late _MockSwapRetry retrySwap;
   late _MockRetryPayjoinProposalUsecase retryPayjoinProposal;
   late _MockGetPayjoinReceiveMinimumUsecase getPayjoinReceiveMinimum;
 
@@ -177,7 +181,7 @@ void main() {
     broadcastOriginalTransactionUsecase: broadcastOriginalTransaction,
     retryPayjoinProposalUsecase: retryPayjoinProposal,
     getPayjoinReceiveMinimumUsecase: getPayjoinReceiveMinimum,
-    retrySwapUsecase: retrySwap,
+    retrySwap: retrySwap.call,
   );
 
   setUpAll(() {
@@ -196,7 +200,7 @@ void main() {
     getTransactionOrderSwap = _MockGetTransactionOrderSwapUsecase();
     watchTransactionOrderSwap = _MockWatchTransactionOrderSwapUsecase();
     getOrder = _MockGetTransactionOrderUsecase();
-    retrySwap = _MockRetrySwapUsecase();
+    retrySwap = _MockSwapRetry();
     retryPayjoinProposal = _MockRetryPayjoinProposalUsecase();
     getPayjoinReceiveMinimum = _MockGetPayjoinReceiveMinimumUsecase();
 
@@ -1423,7 +1427,7 @@ void main() {
 
     test('reflects the swap the engine returns after a retry', () async {
       final completed = claimable.copyWith(status: SwapStatus.completed);
-      when(() => retrySwap.execute(swap: claimable))
+      when(() => retrySwap(swap: claimable))
           .thenAnswer((_) async => Ok(completed));
       final cubit = await cubitWithClaimableSwap();
       addTearDown(cubit.close);
@@ -1437,7 +1441,7 @@ void main() {
     });
 
     test('holds a retry failure when the engine refuses', () async {
-      when(() => retrySwap.execute(swap: claimable)).thenAnswer(
+      when(() => retrySwap(swap: claimable)).thenAnswer(
         (_) async => const Err(SwapsNetworkFailure('electrum unreachable')),
       );
       final cubit = await cubitWithClaimableSwap();

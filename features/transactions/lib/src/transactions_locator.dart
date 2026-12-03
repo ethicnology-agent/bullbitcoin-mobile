@@ -278,7 +278,7 @@ class TransactionsLocator {
         getPayjoinReceiveMinimumUsecase:
             locator<GetPayjoinReceiveMinimumUsecase>(),
         retryPayjoinProposalUsecase: locator<RetryPayjoinProposalUsecase>(),
-        retrySwapUsecase: locator<RetrySwapUsecase>(),
+        retrySwap: locator<Swaps>().retry,
       ),
     );
   }

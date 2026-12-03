@@ -36,7 +36,6 @@ import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
 import 'domain/swap_startup.dart';
 import 'domain/usecases/log_swap_census_usecase.dart';
-import 'domain/usecases/retry_ongoing_swaps_usecase.dart';
 import 'domain/usecases/retry_swap_usecase.dart';
 import 'domain/usecases/rescue_swap_usecase.dart';
 import 'domain/usecases/restore_swaps_usecase.dart';
@@ -329,15 +328,34 @@ final class Swaps
     }
   }
 
-  RetrySwapUsecase get retry => RetrySwapUsecase(_watcher, store, _views);
+  @useResult
+  Future<Result<Swap, SwapsFailure>> retry({required Swap swap}) =>
+      RetrySwapUsecase(_watcher, store, _views).execute(swap: swap);
 
-  RetryOngoingSwapsUsecase get refresh => RetryOngoingSwapsUsecase(() async {
-    if (await SwapViewFilter.open(_views) case Ok(value: final view)) {
-      if (await store.ongoing() case Ok(:final value) when view.isCurrent) {
-        await _watcher.refreshVisible(value, view);
-      }
+  @useResult
+  Future<Result<void, SwapsFailure>> refresh() async {
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(_views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
     }
-  });
+    final List<Swap> ongoing;
+    switch (await _engine.ongoing()) {
+      case Ok(:final value):
+        ongoing = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    switch (await view.visible(ongoing)) {
+      case Ok(:final value):
+        await _watcher.refreshVisible(value, view);
+        return _stillOpen(view);
+      case Err(:final failure):
+        return Err(failure);
+    }
+  }
 
   @override
   Future<SwapRoute> resolveRoute() => _routing.resolveRoute();

@@ -114,10 +114,6 @@ class SwapEngineSetup {
     locator.registerFactory<WatchSwapUsecase>(
       () => WatchSwapUsecase(locator<SwapStore>()),
     );
-    locator.registerFactory<RetrySwapUsecase>(() => locator<Swaps>().retry);
-    locator.registerFactory<RetryOngoingSwapsUsecase>(
-      () => locator<Swaps>().refresh,
-    );
     locator.registerFactory<CreateBitcoinToLightningSwapUsecase>(
       () => CreateBitcoinToLightningSwapUsecase(locator<BoltzSwaps>()),
     );

@@ -41,8 +41,6 @@ export 'src/domain/usecases/get_swap_usecase.dart';
 export 'src/domain/usecases/get_swaps_usecase.dart';
 export 'src/domain/usecases/record_pending_swap_lockup_usecase.dart';
 export 'src/domain/usecases/record_swap_lockup_usecase.dart';
-export 'src/domain/usecases/retry_ongoing_swaps_usecase.dart';
-export 'src/domain/usecases/retry_swap_usecase.dart';
 export 'src/domain/usecases/watch_swap_usecase.dart';
 export 'src/util.dart'
     show

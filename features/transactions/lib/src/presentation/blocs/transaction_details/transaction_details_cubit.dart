@@ -55,8 +55,10 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
     required this._broadcastOriginalTransactionUsecase,
     required this._getPayjoinReceiveMinimumUsecase,
     required this._retryPayjoinProposalUsecase,
-    required this._retrySwapUsecase,
-  }) : super(const TransactionDetailsState());
+    required Future<Result<Swap, SwapsFailure>> Function({required Swap swap})
+    retrySwap,
+  }) : _retrySwapCommand = retrySwap,
+       super(const TransactionDetailsState());
 
   final GetTransactionWalletUsecase _getTransactionWalletUsecase;
   final GetTransactionsByTxIdUsecase _getTransactionsByTxIdUsecase;
@@ -79,7 +81,8 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
   _broadcastOriginalTransactionUsecase;
   final GetPayjoinReceiveMinimumUsecase _getPayjoinReceiveMinimumUsecase;
   final RetryPayjoinProposalUsecase _retryPayjoinProposalUsecase;
-  final RetrySwapUsecase _retrySwapUsecase;
+  final Future<Result<Swap, SwapsFailure>> Function({required Swap swap})
+  _retrySwapCommand;
 
   /// The load that populated this cubit, so [refresh] can re-run it whichever
   /// init path the screen used. Orders only load once (they have no watcher),
@@ -1268,7 +1271,7 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
   }
 
   Future<void> _retrySwap(Swap swap) async {
-    final result = await _retrySwapUsecase.execute(swap: swap);
+    final result = await _retrySwapCommand(swap: swap);
     switch (result) {
       case Ok(:final value):
         if (!isClosed) {

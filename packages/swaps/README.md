@@ -17,8 +17,8 @@ A stored swap is visible only when the open view holds every required wallet sid
 | `store.get`, `store.byTxId`, `store.all`, `store.ongoing` | (a) View-scoped | Capture the open view before reading. Filter the stored wallets before resolving ambiguity or returning any row. Hidden matches read as absent. |
 | `store.watch` | (a) View-scoped | Bind the watch to its opening view and recheck wallet membership on each change. Unknown ids and hidden updates emit no swap. |
 | `resolver.recordPendingLockup`, `resolver.dropPendingLockup`, `resolver.recordLockup` | (a) View-scoped | Authorize the stored wallets under the by-id write locks. Hidden and unknown ids receive the same refusal. An accepted receipt wakes settlement. |
-| `retry.execute` | (a) View-scoped | Look up the requested swap in the open view and reauthorize the exact stored identity at the engine. The caller's wallet fields never authorize an action. |
-| `refresh.execute` | (a) View-scoped | Clear backoff and drive pending lockups, claims and refunds only for visible swaps. The installation's heartbeat continues provider reconciliation. |
+| `retry` | (a) View-scoped | Look up the requested swap in the open view and reauthorize the exact stored identity at the engine. The caller's wallet fields never authorize an action. |
+| `refresh` | (a) View-scoped | Clear backoff and drive pending lockups, claims and refunds only for visible swaps. A view or swap read failure is returned to the caller. The installation's heartbeat continues provider reconciliation. |
 | `restorableSwaps` | (a) View-scoped | Use the open view's default recovery key and omit stored identities whose wallets are hidden or unreadable. |
 | `rescueSwap` | (a) View-scoped | Accept a rescue entry issued to this view opening. Check destination and counterpart wallets, recheck before storing, and preserve any stored row and its original wallets. Unissued and hidden ids receive the same refusal. |
 | `readAutoSwap`, `saveAutoSwap` | (a) View-scoped | Key settings by network and view. Mask an unheld recipient on read and refuse it on save. |
