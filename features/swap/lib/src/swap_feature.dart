@@ -222,6 +222,7 @@ abstract interface class SwapFeature implements SwapActivity {
             swaps.resolver,
             swaps.store,
             swaps.watcher,
+            swaps.views,
           ),
           getRescueWalletsUsecase: GetSwapRescueWalletsUsecase(
             inventory: inventory,

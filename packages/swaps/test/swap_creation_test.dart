@@ -1,5 +1,6 @@
 import 'package:swaps/swaps.dart';
 import 'package:swaps/src/util.dart';
+import 'package:swaps/testing.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
 import 'package:test/test.dart';
@@ -338,6 +339,7 @@ void main() {
         resolver,
         store,
         watcher,
+        FakeSwapsViewScope(),
       ).execute(restored: restored, selectedWalletId: 'w-liquid');
 
       expect((result as Ok).value, same(stored));
@@ -354,10 +356,69 @@ void main() {
         resolver,
         store,
         watcher,
+        FakeSwapsViewScope(),
       ).execute(restored: restored, selectedWalletId: 'w-btc');
 
       expect(result, isA<Err>());
       verifyNever(() => watcher.processSwap(any()));
+    });
+
+    test('never pays into a wallet the open view does not hold', () async {
+      final restored = _restored('r1');
+
+      final result = await RescueSwapUsecase(
+        resolver,
+        store,
+        watcher,
+        FakeSwapsViewScope(wallets: {'w-btc'}),
+      ).execute(restored: restored, selectedWalletId: 'w-liquid');
+
+      expect(result, isA<Err>());
+      verifyNever(
+        () => resolver.rescue(any(), walletId: any(named: 'walletId')),
+      );
+      verifyNever(() => watcher.processSwap(any()));
+    });
+
+    test('an unreadable view refuses the rescue', () async {
+      final result = await RescueSwapUsecase(
+        resolver,
+        store,
+        watcher,
+        FakeSwapsViewScope(failure: const SwapsStorageFailure()),
+      ).execute(restored: _restored('r1'), selectedWalletId: 'w-liquid');
+
+      expect((result as Err).failure, isA<SwapsStorageFailure>());
+      verifyNever(
+        () => resolver.rescue(any(), walletId: any(named: 'walletId')),
+      );
+    });
+  });
+
+  group('RetrySwapUsecase', () {
+    test('retries a swap the open view sees', () async {
+      final swap = _MockChainSwap();
+      when(() => swap.id).thenReturn('s1');
+      when(() => store.get('s1')).thenAnswer((_) async => Ok(swap));
+      when(() => watcher.retry(swap)).thenAnswer((_) async => Ok(swap));
+
+      final result = await RetrySwapUsecase(watcher, store).execute(swap: swap);
+
+      expect((result as Ok).value, same(swap));
+      verify(() => watcher.retry(swap)).called(1);
+    });
+
+    test('never drives a swap hidden from the open view', () async {
+      final swap = _MockChainSwap();
+      when(() => swap.id).thenReturn('s1');
+      when(() => store.get('s1')).thenAnswer(
+        (_) async => const Err(SwapsUnexpectedFailure('swap s1 not stored')),
+      );
+
+      final result = await RetrySwapUsecase(watcher, store).execute(swap: swap);
+
+      expect(result, isA<Err>());
+      verifyNever(() => watcher.retry(any()));
     });
   });
 }

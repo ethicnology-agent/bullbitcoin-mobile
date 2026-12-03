@@ -1,3 +1,5 @@
+export 'src/domain/swaps_view_scope.dart' show SwapsView, SwapsViewScope;
+
 /// Default endpoints supplied when composing the app's swap services.
 abstract final class SwapServiceDefaults {
   static const boltzMainnetUrlPath = 'boltz.exchange/v2';

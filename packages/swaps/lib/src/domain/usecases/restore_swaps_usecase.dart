@@ -8,6 +8,10 @@ import 'package:swaps/src/log.dart';
 
 /// The swaps the provider can restore from our rescue key, each marked
 /// against what is stored here.
+///
+/// [SwapStore] is the view-scoped read: a swap stored for a view that is not
+/// open is marked as it would be on a device that never stored it, so the
+/// result reveals nothing the open view cannot see.
 class RestoreSwapsUsecase {
   final SwapResolver _resolver;
   final SwapStore _store;

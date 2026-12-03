@@ -115,6 +115,21 @@ void main() {
     );
   });
 
+  test('published autoswap settings stay with the legacy view', () async {
+    await appDb.customStatement(
+      'INSERT INTO auto_swap (id, network, balance_threshold_sats, '
+      'trigger_balance_sats, fee_threshold_percent, recipient_wallet_id) '
+      "VALUES (1, 'unused', 300000, 600000, 2.0, 'wallet-btc')",
+    );
+
+    await run();
+
+    final row = await swapsDb.select(swapsDb.autoSwap).getSingle();
+    expect(row.network, LiquidNetwork.mainnet.persistenceCode);
+    expect(row.viewId, 'all');
+    expect(row.recipientWalletId, 'wallet-btc');
+  });
+
   test('carries the refunded backfill across', () async {
     await insertRow(
       'refunded0001',

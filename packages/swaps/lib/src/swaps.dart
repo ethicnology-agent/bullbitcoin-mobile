@@ -29,6 +29,8 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
+import 'domain/swaps_view_scope.dart';
+import 'domain/view_scoped_swap_store.dart';
 import 'domain/view_wallet_dependencies.dart';
 import 'orders/domain/order_swaps.dart';
 import 'log.dart';
@@ -36,7 +38,9 @@ import 'swap_engine_switcher.dart';
 import 'switchable_swap_engine.dart';
 import 'util.dart' show SwapWalletInfo, SwapWalletTx, SwapsException;
 
-/// Automatic swap settings in the canonical swap store.
+/// Automatic swap settings in the canonical swap store, owned by the open
+/// wallet view: each view reads and writes only its own settings, and names
+/// only recipient wallets it holds.
 ///
 /// Every read and write names its network: the settings form must not resolve
 /// the environment on each call, or a switch between populating it and saving
@@ -65,6 +69,14 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
   final SwapEngineSwitcher _switcher;
   final SwapStorage _storage;
   final SwapWatcher watcher;
+
+  /// The wallet view open in the session: foreground reads, commands and
+  /// settings are limited to it.
+  final SwapsViewScope views;
+
+  /// The swaps the open view may see. The [watcher] keeps driving every
+  /// stored swap, whichever view is open.
+  final SwapStore store;
   Future<void>? _closing;
 
   Swaps._(
@@ -75,9 +87,9 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     this._switcher,
     this._storage,
     this.watcher,
-  );
+    this.views,
+  ) : store = ViewScopedSwapStore(_engine, views);
 
-  SwapStore get store => _engine;
   SwapResolver get resolver => _engine;
   BoltzSwaps get boltz => _engine;
 
@@ -106,6 +118,7 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
   @useResult
   static Future<Result<Swaps, SwapsFailure>> open({
     required BoltzSwapsDatabase database,
+    required SwapsViewScope views,
     required Secrets secrets,
     required Preferences preferences,
     required ElectrumServersPort electrum,
@@ -219,6 +232,7 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
           switcher,
           storage,
           watcher,
+          views,
         ),
       );
     } on SwapsFailure catch (failure) {
@@ -276,13 +290,27 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
   Future<Result<AutoSwap, SwapsFailure>> readAutoSwap({
     required LiquidNetwork network,
   }) async {
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    final AutoSwap settings;
     try {
-      return Ok(await _autoSwap.getAutoSwapParams(network));
+      settings = await _autoSwap.getAutoSwapParams(network, view: view.viewId);
     } on SwapsFailure catch (failure) {
       return Err(failure);
     } on Exception catch (error) {
       return Err(SwapsStorageFailure(error.runtimeType.toString()));
     }
+    final recipient = settings.recipientWalletId;
+    if (recipient == null) return Ok(settings);
+    // A recipient the view no longer holds is shown as unset, never named.
+    return (await view.holds(recipient)).map(
+      (held) => held ? settings : settings.copyWith(recipientWalletId: null),
+    );
   }
 
   @override
@@ -294,8 +322,29 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     if (settings.violation != null) {
       return const Err(SwapsInvalidAutoSwapSettingsFailure());
     }
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    if (settings.recipientWalletId case final recipient?) {
+      switch (await view.holds(recipient)) {
+        case Ok(value: true):
+          break;
+        case Ok():
+          return const Err(SwapsInvalidAutoSwapSettingsFailure());
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
     try {
-      await _autoSwap.updateAutoSwapParams(network, settings);
+      await _autoSwap.updateAutoSwapParams(
+        network,
+        settings,
+        view: view.viewId,
+      );
       return const Ok(null);
     } on SwapsFailure catch (failure) {
       return Err(failure);

@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/swaps.dart';
 import 'package:sync/sync.dart' show WalletConnectionPort;
 
@@ -18,6 +19,7 @@ class SwapEngineSetup {
   }) async {
     final opened = await Swaps.open(
       database: locator<BoltzSwapsDatabase>(),
+      views: const _AllWalletsView(),
       secrets: locator<Secrets>(),
       preferences: locator<settings.Preferences>(),
       electrum: locator<ElectrumServersPort>(),
@@ -132,7 +134,7 @@ class SwapEngineSetup {
       () => WatchSwapUsecase(locator<SwapStore>()),
     );
     locator.registerFactory<RetrySwapUsecase>(
-      () => RetrySwapUsecase(locator<SwapWatcher>()),
+      () => RetrySwapUsecase(locator<SwapWatcher>(), locator<SwapStore>()),
     );
     locator.registerFactory<RetryOngoingSwapsUsecase>(
       () => RetryOngoingSwapsUsecase(locator<SwapWatcher>()),
@@ -196,4 +198,21 @@ class SwapEngineSetup {
       () => LogSwapCensusUsecase(locator<SwapStore>()),
     );
   }
+}
+
+// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
+/// Until then the open view holds every wallet, under the legacy view id, so
+/// swap behaviour is unchanged.
+final class _AllWalletsView implements SwapsViewScope, SwapsView {
+  const _AllWalletsView();
+
+  @override
+  String get id => 'all';
+
+  @override
+  Future<Result<SwapsView, SwapsFailure>> current() async => Ok(this);
+
+  @override
+  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async =>
+      const Ok(true);
 }

@@ -8,7 +8,9 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swaps/setup.dart' show SwapsViewScope;
 import 'package:swaps/swaps.dart';
+import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
 
 class _Preferences extends Mock implements settings.Preferences {}
@@ -22,11 +24,15 @@ class _Fees extends Mock implements Fees {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('open owns one engine and the historical autoswap rows', () async {
+  var environment = settings.Environment.mainnet;
+
+  Future<({Swaps swaps, BoltzSwapsDatabase database})> open(
+    SwapsViewScope views,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     FakeSecureStoragePlatform().install();
     final prefs = _Preferences();
-    var environment = settings.Environment.mainnet;
+    environment = settings.Environment.mainnet;
     when(prefs.fetch).thenAnswer(
       (_) async => Ok(
         settings.SettingsEntity(
@@ -40,6 +46,7 @@ void main() {
     addTearDown(database.close);
     final opened = await Swaps.open(
       database: database,
+      views: views,
       preferences: prefs,
       secrets: Secrets(
         authority: unlockedSessionAuthority(),
@@ -58,8 +65,12 @@ void main() {
     expect(opened, isA<Ok<Swaps, SwapsFailure>>());
     final swaps = (opened as Ok<Swaps, SwapsFailure>).value;
     addTearDown(swaps.close);
-    expect(swaps.store, same(swaps.resolver));
-    expect(swaps.store, same(swaps.boltz));
+    return (swaps: swaps, database: database);
+  }
+
+  test('open owns one engine and the historical autoswap rows', () async {
+    final (:swaps, :database) = await open(FakeSwapsViewScope());
+    expect(swaps.resolver, same(swaps.boltz));
     expect(swaps.watcher.isRunning, isFalse);
 
     const mainnet = AutoSwap(enabled: false, balanceThresholdSats: 110000);
@@ -109,5 +120,113 @@ void main() {
     expect(swaps.close(), same(closing));
     await closing;
     final _ = await database.select(database.autoSwap).get();
+  });
+  test(
+    'the open view sees its swaps while the engine keeps them all',
+    () async {
+      final views = FakeSwapsViewScope(wallets: {'liquid'});
+      final (:swaps, :database) = await open(views);
+      await DriftSwapRowStore(database).store(
+        SwapModel.chain(
+          id: 'crossview012',
+          type: SwapType.liquidToBitcoin.name,
+          status: SwapStatus.pending.name,
+          network: LiquidNetwork.mainnet.persistenceCode,
+          keyIndex: 0,
+          creationTime: DateTime(2026, 12).millisecondsSinceEpoch,
+          sendWalletId: 'liquid',
+          receiveWalletId: 'hidden-bitcoin',
+          paymentAddress: 'lq1lockup',
+          paymentAmount: 100000,
+          sendTxid: 'lockup',
+        ),
+      );
+
+      expect((await swaps.store.ongoing() as Ok).value, isEmpty);
+      expect(await swaps.store.get('crossview012'), isA<Err>());
+      // The watcher drives the engine's unscoped read: the swap is still
+      // claimed or refunded while the view that holds it is closed.
+      final engine = swaps.resolver as SwapStore;
+      expect(
+        [for (final swap in (await engine.ongoing() as Ok).value) swap.id],
+        ['crossview012'],
+      );
+
+      views.wallets = {'liquid', 'hidden-bitcoin'};
+      expect(
+        (await swaps.store.get('crossview012') as Ok).value.id,
+        'crossview012',
+      );
+    },
+  );
+
+  test('autoswap settings belong to the open view', () async {
+    final views = FakeSwapsViewScope(id: 'a', wallets: {'btc-a'});
+    final (:swaps, database: _) = await open(views);
+    const mine = AutoSwap(
+      enabled: false,
+      balanceThresholdSats: 111111,
+      recipientWalletId: 'btc-a',
+    );
+    expect(
+      await swaps.saveAutoSwap(mine, network: LiquidNetwork.mainnet),
+      isA<Ok>(),
+    );
+
+    views
+      ..id = 'b'
+      ..wallets = {'btc-b'};
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      const AutoSwap(enabled: false),
+    );
+    expect(
+      (await swaps.saveAutoSwap(
+        mine.copyWith(balanceThresholdSats: 222222),
+        network: LiquidNetwork.mainnet,
+      ) as Err).failure,
+      isA<SwapsInvalidAutoSwapSettingsFailure>(),
+    );
+    expect(
+      await swaps.saveAutoSwap(
+        mine.copyWith(recipientWalletId: 'btc-b'),
+        network: LiquidNetwork.mainnet,
+      ),
+      isA<Ok>(),
+    );
+
+    views
+      ..id = 'a'
+      ..wallets = {'btc-a'};
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      mine,
+    );
+
+    // A recipient the view no longer holds is never named.
+    views.wallets = {};
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      mine.copyWith(recipientWalletId: null),
+    );
+
+    views.failure = const SwapsStorageFailure();
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Err).failure,
+      isA<SwapsStorageFailure>(),
+    );
+    expect(
+      (await swaps.saveAutoSwap(
+        const AutoSwap(enabled: false),
+        network: LiquidNetwork.mainnet,
+      ) as Err).failure,
+      isA<SwapsStorageFailure>(),
+    );
+    views.failure = null;
+    views.wallets = {'btc-a'};
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      mine,
+    );
   });
 }

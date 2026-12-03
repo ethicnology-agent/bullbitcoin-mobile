@@ -5,9 +5,10 @@ import 'package:primitives/primitives.dart'
 import '../domain/auto_swap_settings_repository.dart';
 import '../domain/entities/auto_swap.dart';
 import 'db/boltz_swaps_database.dart'
-    show AutoSwapCompanion, BoltzSwapsDatabase;
+    show $AutoSwapTable, AutoSwapCompanion, BoltzSwapsDatabase;
 
-/// Reads and writes autoswap settings under the Liquid network they apply to.
+/// Reads and writes autoswap settings under the Liquid network they apply to
+/// and the wallet view that owns them.
 ///
 /// The published rows 1 and 2 (mainnet, testnet) are migrated to
 /// `liquidMainnet` / `liquidTestnet` by the cutover; this repository never
@@ -18,14 +19,16 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
   AutoSwapSettingsRepositoryImpl(this._database);
 
   @override
-  Future<AutoSwap> getAutoSwapParams(LiquidNetwork network) async {
-    final row =
-        await (_database.select(_database.autoSwap)
-              ..where((table) => table.network.equals(network.persistenceCode)))
-            .getSingleOrNull();
-    // A network with no row yet starts from the same thresholds as every
-    // other network, disabled: Regtest must never inherit another network's
-    // consent, recipient or blocking flags.
+  Future<AutoSwap> getAutoSwapParams(
+    LiquidNetwork network, {
+    required String view,
+  }) async {
+    final row = await (_database.select(
+      _database.autoSwap,
+    )..where(_key(network.persistenceCode, view))).getSingleOrNull();
+    // A network or view with no row yet starts from the same thresholds as
+    // every other, disabled: neither Regtest nor a new view ever inherits
+    // another row's consent, recipient or blocking flags.
     return row == null
         ? const AutoSwap(enabled: false)
         : AutoSwap(
@@ -43,16 +46,18 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
   @override
   Future<void> updateAutoSwapParams(
     LiquidNetwork network,
-    AutoSwap params,
-  ) async {
+    AutoSwap params, {
+    required String view,
+  }) async {
     final code = network.persistenceCode;
     await _database.transaction(() async {
       final existing = await (_database.select(
         _database.autoSwap,
-      )..where((table) => table.network.equals(code))).getSingleOrNull();
+      )..where(_key(code, view))).getSingleOrNull();
       final companion = AutoSwapCompanion(
         id: existing == null ? const Value.absent() : Value(existing.id),
         network: Value(code),
+        viewId: Value(view),
         enabled: Value(params.enabled),
         balanceThresholdSats: Value(params.balanceThresholdSats),
         triggerBalanceSats: Value(params.triggerBalanceSats),
@@ -67,8 +72,14 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
       } else {
         await (_database.update(
           _database.autoSwap,
-        )..where((table) => table.network.equals(code))).write(companion);
+        )..where(_key(code, view))).write(companion);
       }
     });
   }
+
+  static Expression<bool> Function($AutoSwapTable) _key(
+    String network,
+    String view,
+  ) =>
+      (table) => table.network.equals(network) & table.viewId.equals(view);
 }

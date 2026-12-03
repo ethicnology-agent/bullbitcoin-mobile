@@ -1,0 +1,152 @@
+import 'package:meta/meta.dart';
+import 'package:primitives/primitives.dart';
+
+import '../util.dart' show SwapsException;
+import 'entities/swap.dart';
+import 'entities/swap_failure.dart';
+import 'swap_store.dart';
+import 'swaps_view_scope.dart';
+
+/// Decides, for one operation over one captured view, which swaps it may
+/// see: a swap is shown only when the view holds every wallet it moves funds
+/// between. An unknown or empty wallet id is not held, so the swap is hidden;
+/// hiding never deletes anything.
+final class SwapViewFilter {
+  final SwapsView _view;
+  final Map<String, bool> _held = {};
+
+  SwapViewFilter._(this._view);
+
+  @useResult
+  static Future<Result<SwapViewFilter, SwapsFailure>> open(
+    SwapsViewScope scope,
+  ) async => (await scope.current()).map(SwapViewFilter._);
+
+  String get viewId => _view.id;
+
+  @useResult
+  Future<Result<bool, SwapsFailure>> holds(String walletId) async {
+    if (walletId.isEmpty) return const Ok(false);
+    if (_held[walletId] case final known?) return Ok(known);
+    final answer = await _view.holdsWallet(walletId);
+    if (answer case Ok(:final value)) _held[walletId] = value;
+    return answer;
+  }
+
+  @useResult
+  Future<Result<bool, SwapsFailure>> shows(Swap swap) async {
+    for (final walletId in swap.walletIds) {
+      switch (await holds(walletId)) {
+        case Ok(value: true):
+          continue;
+        case final hiddenOrFailed:
+          return hiddenOrFailed;
+      }
+    }
+    return const Ok(true);
+  }
+
+  @useResult
+  Future<Result<List<Swap>, SwapsFailure>> visible(Iterable<Swap> swaps) async {
+    final shown = <Swap>[];
+    for (final swap in swaps) {
+      switch (await shows(swap)) {
+        case Ok(value: true):
+          shown.add(swap);
+        case Ok():
+          break;
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+    return Ok(shown);
+  }
+}
+
+/// The swaps the open wallet view may see: the authorized read every
+/// foreground consumer uses. A hidden swap reads exactly as one that is not
+/// stored; a failure to read the view is a failure, never an empty result.
+/// The engine's watcher reads the unscoped store, so every swap keeps being
+/// claimed or refunded whichever view is open.
+final class ViewScopedSwapStore implements SwapStore {
+  final SwapStore _store;
+  final SwapsViewScope _scope;
+
+  const ViewScopedSwapStore(this._store, this._scope);
+
+  @override
+  Future<Result<Swap, SwapsFailure>> get(String swapId) async {
+    final Swap swap;
+    switch (await _store.get(swapId)) {
+      case Ok(:final value):
+        swap = value;
+      case final Err<Swap, SwapsFailure> failed:
+        return failed;
+    }
+    return switch (await _shows(swap)) {
+      Ok(value: true) => Ok(swap),
+      Ok() => Err(_notStored(swapId)),
+      Err(:final failure) => Err(failure),
+    };
+  }
+
+  @override
+  Stream<Swap> watch(String swapId) => _store
+      .watch(swapId)
+      .asyncMap(
+        (swap) async => switch (await _shows(swap)) {
+          Ok(value: true) => swap,
+          Ok() => null,
+          Err(:final failure) => throw failure,
+        },
+      )
+      .where((swap) => swap != null)
+      .cast<Swap>();
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) async =>
+      _visible(await _store.all(walletId: walletId));
+
+  @override
+  Future<Result<Swap?, SwapsFailure>> byTxId(String txId) async {
+    final Swap? swap;
+    switch (await _store.byTxId(txId)) {
+      case Ok(:final value):
+        swap = value;
+      case final Err<Swap?, SwapsFailure> failed:
+        return failed;
+    }
+    if (swap == null) return const Ok(null);
+    return (await _shows(swap)).map((shown) => shown ? swap : null);
+  }
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) async =>
+      _visible(await _store.ongoing(walletId: walletId));
+
+  Future<Result<bool, SwapsFailure>> _shows(Swap swap) async =>
+      switch (await SwapViewFilter.open(_scope)) {
+        Ok(value: final filter) => await filter.shows(swap),
+        Err(:final failure) => Err(failure),
+      };
+
+  Future<Result<List<Swap>, SwapsFailure>> _visible(
+    Result<List<Swap>, SwapsFailure> read,
+  ) async {
+    final List<Swap> swaps;
+    switch (read) {
+      case Ok(:final value):
+        swaps = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    return switch (await SwapViewFilter.open(_scope)) {
+      Ok(value: final filter) => await filter.visible(swaps),
+      Err(:final failure) => Err(failure),
+    };
+  }
+
+  /// The failure the unscoped store gives for an id it does not hold.
+  static SwapsFailure _notStored(String swapId) =>
+      classifySwapsFailure(SwapsException('swap $swapId not stored'));
+}
