@@ -1,6 +1,7 @@
-/// Whether a PIN is too easy to guess to be set or changed. Only a new PIN is
-/// judged: a PIN already stored keeps unlocking and keeps being joinable,
-/// whatever it is.
+/// Whether a PIN is too easy to guess to be set or changed. Only a proposed
+/// PIN is judged, and a weak one is refused even when it matches a stored
+/// credential: a PIN already stored keeps unlocking whatever it is, and a new
+/// view can still inherit it without a proposal.
 abstract final class PinStrength {
   /// Whether [pin] repeats one digit, runs through consecutive digits up or
   /// down without wrapping (`123456`, `987654`), or is a common password.
@@ -18,9 +19,10 @@ abstract final class PinStrength {
     return _common.contains(pin);
   }
 
-  /// The numeric entries of six to eight digits in SecLists
-  /// `10-million-password-list-top-1000.txt`, the list recoverbull also uses:
-  /// https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/10-million-password-list-top-1000.txt
+  /// The numeric entries of six to eight digits in the SecLists top-1000
+  /// list, which recoverbull also uses under its former name
+  /// `10-million-password-list-top-1000.txt`:
+  /// https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/xato-net-10-million-passwords-1000.txt
   static const _common = {
     '123456',
     '12345678',

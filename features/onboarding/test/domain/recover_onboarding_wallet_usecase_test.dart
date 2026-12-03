@@ -18,6 +18,7 @@ class _MockCompletePhysicalBackupVerificationUsecase extends Mock
 
 void main() {
   late SessionToken session;
+  setUpAll(() => registerFallbackValue((DefaultWalletProgress _) {}));
   late _MockCreateDefaultWalletsUsecase createDefaultWalletsUsecase;
   late _MockCompletePhysicalBackupVerificationUsecase
   completePhysicalBackupVerificationUsecase;
@@ -57,6 +58,7 @@ void main() {
           language: any(named: 'language'),
           mnemonicWords: any(named: 'mnemonicWords'),
           passphrase: '',
+          observer: any(named: 'observer'),
         ),
       ).thenAnswer((_) async => const Err(DefaultWalletCreationFailure()));
 
@@ -83,6 +85,7 @@ void main() {
             language: any(named: 'language'),
             mnemonicWords: any(named: 'mnemonicWords'),
             passphrase: '',
+            observer: any(named: 'observer'),
           ),
         ).thenAnswer((_) async => const Ok([]));
         when(() => completePhysicalBackupVerificationUsecase.execute(any()))
@@ -110,6 +113,7 @@ void main() {
           language: any(named: 'language'),
           mnemonicWords: mnemonicWords,
           passphrase: passphrase,
+          observer: any(named: 'observer'),
         ),
       ).thenAnswer((_) async => const Ok([]));
       when(() => completePhysicalBackupVerificationUsecase.execute(any()))
@@ -128,6 +132,7 @@ void main() {
           language: any(named: 'language'),
           mnemonicWords: mnemonicWords,
           passphrase: passphrase,
+          observer: any(named: 'observer'),
         ),
       ).called(1);
     });
@@ -138,6 +143,7 @@ void main() {
           session: session,
           language: any(named: 'language'),
           mnemonicWords: any(named: 'mnemonicWords'),
+          observer: any(named: 'observer'),
         ),
       ).thenAnswer((_) async => const Ok([]));
       when(() => completePhysicalBackupVerificationUsecase.execute(any()))

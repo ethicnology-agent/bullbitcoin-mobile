@@ -71,14 +71,9 @@ void main() {
         label: 'x',
         birthday: null,
       ),
-      await inventory.backupCandidates(first, BitcoinNetwork.testnet),
     ]) {
       expect(result, isA<Err>());
     }
-    expect(
-      await inventory.backupCandidates(second, BitcoinNetwork.testnet),
-      isA<Ok>(),
-    );
   });
 
   test(

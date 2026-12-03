@@ -1,6 +1,6 @@
-import 'package:meta/meta.dart';
 import 'package:bip32_keys/bip32_keys.dart';
 import 'package:convert/convert.dart' show hex;
+import 'package:meta/meta.dart';
 import 'package:drift/drift.dart';
 import 'package:primitives/primitives.dart';
 
@@ -159,10 +159,10 @@ final class InventoryRepository {
   }
 
   /// The Bitcoin wallets of [network] visible in [view], each with a verdict of
-  /// exclusivity for its BIP138 recipient keys.
+  /// exclusivity for its descriptor public keys.
   ///
   /// A recipient key is the x-only public key of an extended public key in the
-  /// descriptor, the way the BIP138 binding extracts it: the descriptor's text,
+  /// descriptor: the descriptor's text,
   /// its checksum, its script and its derivation do not matter. A wallet is
   /// exclusive only if no other view lists it or holds its seed, and none of
   /// its keys is carried by another wallet of the network, in any view. Only
@@ -858,7 +858,7 @@ final class _InvalidRegistration implements Exception {
 String canonicalPublicDescriptor(String descriptor) =>
     descriptor.trim().split('#').first;
 
-/// The BIP138 recipient keys of a descriptor: the x-only public key of each
+/// The descriptor public keys of a descriptor: the x-only public key of each
 /// extended public key in it, hex. Private keys, literal keys and anything that
 /// does not parse yield none.
 ({Set<String> keys, bool complete}) extractRecipientKeys(String descriptor) {
@@ -886,7 +886,7 @@ String canonicalPublicDescriptor(String descriptor) =>
   return (keys: keys, complete: complete);
 }
 
-/// The BIP138 recipient keys of a descriptor, hex; empty when none could be
+/// The descriptor public keys of a descriptor, hex; empty when none could be
 /// extracted.
 Set<String> recipientKeys(String descriptor) =>
     extractRecipientKeys(descriptor).keys;
