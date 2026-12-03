@@ -10,6 +10,7 @@ import 'package:secrets/custody.dart' show CustodyHold;
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
 import 'package:silent/src/domain/ports/silent_view_scope.dart';
+import 'package:silent/src/domain/ports/sp_account_files_port.dart';
 import 'package:silent/src/domain/usecases/close_sp_for_view_change_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/presentation/sp_cubit.dart';
@@ -105,13 +106,37 @@ final class SilentFeature {
 
   /// Installation-owned custody decision. Legacy ownership ambiguity keeps
   /// the seed until ownership is proved or the instance is removed.
-  Future<CustodyHold> seedDeletionHold(Fingerprint seed) async =>
-      switch (await _services<SpBackendConfigRepository>().fetchStored()) {
-        Ok(value: null) => CustodyHold.none,
-        Ok(value: (owner: final owner?, config: _, revoked: _)) =>
-          owner == seed ? CustodyHold.held : CustodyHold.none,
-        _ => CustodyHold.unknown,
-      };
+  Future<CustodyHold> seedDeletionHold(Fingerprint seed) async {
+    final stored = await _services<SpBackendConfigRepository>().fetchStored();
+    switch (stored) {
+      case Ok(value: (owner: final owner?, config: _, revoked: _)):
+        if (owner == seed) return CustodyHold.held;
+      case Ok(value: null):
+        break;
+      default:
+        return CustodyHold.unknown;
+    }
+    final files = _services<SpAccountFilesPort>();
+    switch (await files.hasBackups(owner: seed)) {
+      case Ok(value: true):
+        return CustodyHold.held;
+      case Ok():
+        break;
+      case Err():
+        return CustodyHold.unknown;
+    }
+    if (stored case Ok(value: null)) {
+      final account = await files.accountDirExists();
+      if (account is! Ok<bool, SilentFailure> || account.value) {
+        return CustodyHold.unknown;
+      }
+    }
+    // A backup without a proved owner could belong to the departing seed.
+    return switch (await files.hasBackups()) {
+      Ok(value: false) => CustodyHold.none,
+      _ => CustodyHold.unknown,
+    };
+  }
 
   Silent get silent => _services<SilentCapability>();
 
