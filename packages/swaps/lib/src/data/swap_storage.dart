@@ -566,23 +566,38 @@ class SwapStorage {
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => BtcLnSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 
   Future<LbtcLnSwap> fetchLbtcLnSwap(
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => LbtcLnSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 
   Future<ChainSwap> fetchChainSwap(
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => ChainSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 }

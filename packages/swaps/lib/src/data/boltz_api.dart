@@ -199,15 +199,7 @@ class BoltzDatasource {
     if (model == null) {
       throw SwapsException('chain swap $swapId is not stored');
     }
-    final network = model.networkObject;
-    if (!forClaim) return fetchChainSwap(network, swapId);
-    return ChainSwap.fromJson(
-      jsonStr: await _boltzStore.readClaimBlob(
-        network,
-        swapId,
-        onLoad: _blobOnLoad,
-      ),
-    );
+    return fetchChainSwap(model.networkObject, swapId, forClaim: forClaim);
   }
 
   /// A stored blob as this datasource reads it: pointed at the server it talks
@@ -221,25 +213,37 @@ class BoltzDatasource {
       _boltzStore.readSwapBlob(network, swapId, onLoad: _blobOnLoad);
 
   /// The stored Bitcoin Lightning swap, read under this engine's server.
-  Future<BtcLnSwap> fetchBtcLnSwap(String swapId) => _boltzStore.fetchBtcLnSwap(
-    _swapNetwork(isLiquid: false),
-    swapId,
-    onLoad: _blobOnLoad,
-  );
+  Future<BtcLnSwap> fetchBtcLnSwap(String swapId, {bool forClaim = false}) =>
+      _boltzStore.fetchBtcLnSwap(
+        _swapNetwork(isLiquid: false),
+        swapId,
+        onLoad: _blobOnLoad,
+        forClaim: forClaim,
+      );
 
   /// The stored Liquid Lightning swap, read under this engine's server.
-  Future<LbtcLnSwap> fetchLbtcLnSwap(String swapId) =>
+  Future<LbtcLnSwap> fetchLbtcLnSwap(String swapId, {bool forClaim = false}) =>
       _boltzStore.fetchLbtcLnSwap(
         _swapNetwork(isLiquid: true),
         swapId,
         onLoad: _blobOnLoad,
+        forClaim: forClaim,
       );
 
   /// The stored chain swap on [network], read under this engine's server.
   /// Refuses a network of another environment instead of reading its key.
-  Future<ChainSwap> fetchChainSwap(Network network, String swapId) {
+  Future<ChainSwap> fetchChainSwap(
+    Network network,
+    String swapId, {
+    bool forClaim = false,
+  }) {
     _requireEnvironment(network.env);
-    return _boltzStore.fetchChainSwap(network, swapId, onLoad: _blobOnLoad);
+    return _boltzStore.fetchChainSwap(
+      network,
+      swapId,
+      onLoad: _blobOnLoad,
+      forClaim: forClaim,
+    );
   }
 
   /// The native client takes credentials only inside the address. The
@@ -666,13 +670,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final btcLnSwap = await BtcLnSwap.fromJson(
-        jsonStr: await _boltzStore.readClaimBlob(
-          _swapNetwork(isLiquid: false),
-          swapId,
-          onLoad: _blobOnLoad,
-        ),
-      );
+      final btcLnSwap = await fetchBtcLnSwap(swapId, forClaim: true);
       effectAdmission?.call();
 
       return await btcLnSwap.claim(
@@ -778,13 +776,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final lbtcLnSwap = await LbtcLnSwap.fromJson(
-        jsonStr: await _boltzStore.readClaimBlob(
-          _swapNetwork(isLiquid: true),
-          swapId,
-          onLoad: _blobOnLoad,
-        ),
-      );
+      final lbtcLnSwap = await fetchLbtcLnSwap(swapId, forClaim: true);
       effectAdmission?.call();
 
       return await lbtcLnSwap.claim(

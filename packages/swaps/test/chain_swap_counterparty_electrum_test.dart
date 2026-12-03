@@ -82,6 +82,7 @@ void main() {
             chainNetwork,
             'swap',
             onLoad: any(named: 'onLoad'),
+            forClaim: false,
           ),
         ).thenAnswer((_) async => chain);
         when(() => chain.direction).thenReturn(

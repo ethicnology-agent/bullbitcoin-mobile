@@ -158,24 +158,36 @@ void main() {
               .thenAnswer((_) async => chainRow);
         }
         when(
-          () =>
-              storage.fetchBtcLnSwap(any(), 's', onLoad: any(named: 'onLoad')),
+          () => storage.fetchBtcLnSwap(
+            any(),
+            's',
+            onLoad: any(named: 'onLoad'),
+            forClaim: entry.key.endsWith('claim'),
+          ),
         ).thenAnswer((_) async {
           entered.complete();
           await release.future;
           return btc;
         });
         when(
-          () =>
-              storage.fetchLbtcLnSwap(any(), 's', onLoad: any(named: 'onLoad')),
+          () => storage.fetchLbtcLnSwap(
+            any(),
+            's',
+            onLoad: any(named: 'onLoad'),
+            forClaim: entry.key.endsWith('claim'),
+          ),
         ).thenAnswer((_) async {
           entered.complete();
           await release.future;
           return liquid;
         });
         when(
-          () =>
-              storage.fetchChainSwap(any(), 's', onLoad: any(named: 'onLoad')),
+          () => storage.fetchChainSwap(
+            any(),
+            's',
+            onLoad: any(named: 'onLoad'),
+            forClaim: entry.key.endsWith('claim'),
+          ),
         ).thenAnswer((_) async {
           entered.complete();
           await release.future;
