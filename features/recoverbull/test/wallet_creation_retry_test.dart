@@ -52,10 +52,12 @@ void main() {
           expect(initial.recovery, isA<VaultRecoveryNeedsWallets>());
           expect(initial.verifiedContext, isNull);
           expect(metadata.writes, isEmpty);
-          final stillMissing = await complete.retryWallets(initial);
+          final stillMissing = _completed(await complete.retryWallets(initial));
           expect(stillMissing.recovery, isA<VaultRecoveryNeedsWallets>());
           expect(metadata.writes, isEmpty);
-          final completed = await complete.retryWallets(stillMissing);
+          final completed = _completed(
+            await complete.retryWallets(stillMissing),
+          );
           final recovery = completed.recovery;
           expect(recovery, isA<VaultRecovered>());
           if (recovery is! VaultRecovered) return;
@@ -80,7 +82,10 @@ void main() {
               expect(completed.warning, isNull);
             }
           }
-          expect(await complete.retryWallets(completed), same(completed));
+          expect(
+            _completed(await complete.retryWallets(completed)),
+            same(completed),
+          );
           expect(metadata.writes.length, unverified ? 0 : 1);
         },
       );
@@ -104,7 +109,7 @@ void main() {
       passphrase: 'correct',
     );
     final initial = (result as Ok<VaultCompletion, RecoverBullFailure>).value;
-    final completed = await complete.retryWallets(initial);
+    final completed = _completed(await complete.retryWallets(initial));
     expect(completed.recovery, isA<VaultRecovered>());
     expect(completed.verifiedContext?.fingerprint.hex, secret.hex);
     expect(completed.warning, isA<RecoverBullJournalFailure>());
@@ -130,13 +135,15 @@ void main() {
         metadata,
         _Monitoring(),
       );
-      final completed = await complete.retryWallets(
-        VaultCompletion(
-          vault: vault,
-          recovery: VaultRecoveryNeedsWallets(
-            secret,
-            const VaultStorageFailure(),
-            network: BitcoinNetwork.testnet,
+      final completed = _completed(
+        await complete.retryWallets(
+          VaultCompletion(
+            vault: vault,
+            recovery: VaultRecoveryNeedsWallets(
+              secret,
+              const VaultStorageFailure(),
+              network: BitcoinNetwork.testnet,
+            ),
           ),
         ),
       );
@@ -167,10 +174,10 @@ void main() {
       ),
     );
 
-    final stillMissing = await complete.retryWallets(incomplete);
+    final stillMissing = _completed(await complete.retryWallets(incomplete));
     expect(stillMissing.recovery, isA<VaultRecoveryNeedsWallets>());
 
-    final recovered = await complete.retryWallets(stillMissing);
+    final recovered = _completed(await complete.retryWallets(stillMissing));
     expect(recovered.vault, vault);
     final recovery = recovered.recovery;
     expect(recovery, isA<VaultRecovered>());
@@ -261,3 +268,10 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
     EncryptedVault vault,
   ) async => const Ok(null);
 }
+
+VaultCompletion _completed(
+  Result<VaultCompletion, RecoverBullFailure> result,
+) => switch (result) {
+  Ok(:final value) => value,
+  Err(:final failure) => throw StateError('retry failed: $failure'),
+};

@@ -7,19 +7,23 @@ import '../repositories/google_drive_repository.dart';
 
 final class ListDriveVaultsUsecase {
   final GoogleDriveRepository _drive;
-  final RecoverBullViewScope _view;
-  const ListDriveVaultsUsecase(this._drive, this._view);
+  final RecoverBullViewScope _views;
+  const ListDriveVaultsUsecase(this._drive, this._views);
   Future<Result<List<DriveFileMetadata>, RecoverBullFailure>> execute() async {
     // Drive names no seed before a vault is opened, so its files are listed
-    // only when every backup of the installation belongs to the active view.
-    if (await _view.refuseUnattributed() case final refusal?) {
-      return Err(refusal);
+    // only when every backup of the installation belongs to the open view.
+    final RecoverBullView view;
+    switch (await _views.viewHoldingAll()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        view = value;
     }
     switch (await _drive.connect()) {
       case Err(:final failure):
         return Err(failure);
       case Ok():
-        return _drive.fetchAllMetadata();
+        return view.deliver(await _drive.fetchAllMetadata());
     }
   }
 }

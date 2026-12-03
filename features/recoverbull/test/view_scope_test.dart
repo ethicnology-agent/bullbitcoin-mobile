@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:bull_recoverbull/src/domain/entities/backup_monitoring.dart';
 import 'package:bull_recoverbull/src/domain/entities/backup_status.dart';
@@ -198,49 +199,88 @@ void main() {
       expect(wallets.restored, 0);
     });
 
-    test('during wallet creation is not published and a retry writes '
-        'nothing', () async {
+    test('during wallet creation reports nothing about the import', () async {
       final view = _View.of({_visible});
       final wallets = _Wallets(
         _visible,
         onRestore: () => view.switchTo(_View.of({_visible})),
       );
+
+      final result =
+          await RestoreVaultUsecase(
+            _Vaults(restores: _visible),
+            wallets,
+            view,
+          ).execute(
+            vault: vault,
+            key: key,
+            network: _network,
+            cancelled: () => false,
+          );
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('during the last seed check never reports a recovery', () async {
+      final view = _View.of({_visible});
+      view.duringSeedCheck = () => view.switchTo(_View.of({_visible}));
+
+      final result =
+          await RestoreVaultUsecase(
+            _Vaults(restores: _visible),
+            _Wallets(_visible),
+            view,
+          ).execute(
+            vault: vault,
+            key: key,
+            network: _network,
+            cancelled: () => false,
+          );
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('a retry after a switch writes nothing and reports nothing', () async {
+      final view = _View.of({_visible});
+      final wallets = _FlakyWallets(() => true);
       final restore = RestoreVaultUsecase(
         _Vaults(restores: _visible),
         wallets,
         view,
       );
+      final first = _recovery(
+        await restore.execute(
+          vault: vault,
+          key: key,
+          network: _network,
+          cancelled: () => false,
+        ),
+      );
+      view.switchTo(_View.of({_visible}));
 
-      final result = await restore.execute(
-        vault: vault,
-        key: key,
-        network: _network,
-        cancelled: () => false,
+      final retried = await restore.retryWallets(
+        first as VaultRecoveryNeedsWallets,
       );
 
-      final pending =
-          (result as Ok<VaultRecovery, RecoverBullFailure>).value
-              as VaultRecoveryNeedsWallets;
-      expect(pending.failure, isA<VaultContextChangedFailure>());
-      final retried = await restore.retryWallets(pending);
-      expect(retried, isA<VaultRecoveryNeedsWallets>());
+      expect(_failure(retried), isA<VaultContextChangedFailure>());
       expect(wallets.restored, 1, reason: 'only the first, pre-switch write');
     });
 
     test('a retry in the same view creates the wallets', () async {
       var fail = true;
-      final wallets = _FlakyWallets(() => fail);
       final restore = RestoreVaultUsecase(
         _Vaults(restores: _visible),
-        wallets,
+        _FlakyWallets(() => fail),
         _View.of({_visible}),
       );
-      final first = (await restore.execute(
-        vault: vault,
-        key: key,
-        network: _network,
-        cancelled: () => false,
-      ) as Ok<VaultRecovery, RecoverBullFailure>).value;
+      final first = _recovery(
+        await restore.execute(
+          vault: vault,
+          key: key,
+          network: _network,
+          cancelled: () => false,
+        ),
+      );
       expect(first, isA<VaultRecoveryNeedsWallets>());
 
       fail = false;
@@ -248,7 +288,86 @@ void main() {
         first as VaultRecoveryNeedsWallets,
       );
 
-      expect(retried, isA<VaultRecovered>());
+      expect(_recovery(retried), isA<VaultRecovered>());
+    });
+  });
+
+  group('a view switch before delivery', () {
+    test('drops a vault created for the previous view', () async {
+      final view = _View.of({_visible});
+      final result = await CreateVaultUsecase(
+        _Vaults(during: () => view.switchTo(_View.of({_visible}))),
+        _Wallets(_visible),
+        view,
+      ).execute();
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('drops a vault test checked in the previous view', () async {
+      final view = _View.of({_visible});
+      final result = await TestVaultUsecase(
+        _Vaults(during: () => view.switchTo(_View.of({_visible}))),
+        _Wallets(_visible),
+        view,
+      ).execute(vault: vault, key: key);
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('drops a backup status read for the previous view', () async {
+      final view = _View.of({_visible});
+      final result = await ReadBackupStatusUsecase(
+        _Metadata(during: () => view.switchTo(_View.of({_visible}))),
+        view,
+        const RecoverBullJournalFailure(),
+      ).execute(VaultContext(fingerprint: _visible, network: _network));
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('drops a Drive listing read for the previous view', () async {
+      final view = _View.whole();
+      final result = await ListDriveVaultsUsecase(
+        _Drive(during: () => view.switchTo(_View.of({_visible}))),
+        view,
+      ).execute();
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('drops a Drive vault read for the previous view', () async {
+      final view = _View.whole();
+      final drive = _Drive(during: () => view.switchTo(_View.of({_visible})));
+      final result = await ReadDriveVaultUsecase(drive, view).execute(file);
+
+      expect(drive.calls, ['read']);
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+    });
+
+    test('never saves a Drive file read for the previous view', () async {
+      final view = _View.whole();
+      final files = _Files();
+      final result = await ExportDriveVaultUsecase(
+        files,
+        _Drive(during: () => view.switchTo(_View.of({_visible}))),
+        view,
+      ).execute(file);
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+      expect(files.saved, 0);
+    });
+
+    test('a Drive file read in a whole view is saved', () async {
+      final files = _Files();
+      final result = await ExportDriveVaultUsecase(
+        files,
+        _Drive(),
+        _View.whole(),
+      ).execute(file);
+
+      expect(result, isA<Ok<void, RecoverBullFailure>>());
+      expect(files.saved, 1);
     });
   });
 
@@ -461,6 +580,12 @@ AttributedBackupMonitoring _reading() => AttributedBackupMonitoring(
   ],
 );
 
+VaultRecovery _recovery(Result<VaultRecovery, RecoverBullFailure> result) =>
+    switch (result) {
+      Ok(:final value) => value,
+      Err(:final failure) => fail('expected a recovery, got $failure'),
+    };
+
 RecoverBullFailure _failure<T>(Result<T, RecoverBullFailure> result) =>
     switch (result) {
       Ok() => fail('expected a failure'),
@@ -472,6 +597,7 @@ final class _View implements RecoverBullViewScope, RecoverBullView {
   final Set<Fingerprint>? _held;
   final bool _broken;
   final bool _seedsBroken;
+  void Function()? duringSeedCheck;
   final _switches = StreamController<void>.broadcast();
   _View? _next;
 
@@ -507,9 +633,12 @@ final class _View implements RecoverBullViewScope, RecoverBullView {
   @override
   Future<Result<bool, RecoverBullFailure>> holdsSeed(
     Fingerprint fingerprint,
-  ) async => _seedsBroken
-      ? const Err(VaultStorageFailure())
-      : Ok(_held?.contains(fingerprint) ?? true);
+  ) async {
+    duringSeedCheck?.call();
+    return _seedsBroken
+        ? const Err(VaultStorageFailure())
+        : Ok(_held?.contains(fingerprint) ?? true);
+  }
 
   @override
   Future<Result<bool, RecoverBullFailure>> holdsWholeInstallation() async =>
@@ -539,16 +668,20 @@ final class _Wallets implements RecoverBullWalletPort {
 final class _Vaults extends Fake implements VaultRepository {
   final Fingerprint? restores;
   final void Function()? onRestore;
+
+  /// Runs while a vault is being created or inspected.
+  final void Function()? during;
   final created = <Fingerprint>[];
   var inspected = 0;
 
-  _Vaults({this.restores, this.onRestore});
+  _Vaults({this.restores, this.onRestore, this.during});
 
   @override
   Future<Result<VaultBackup, RecoverBullFailure>> create(
     VaultContext context,
   ) async {
     created.add(context.fingerprint);
+    during?.call();
     return const Err(VaultInvalidFailure());
   }
 
@@ -559,6 +692,7 @@ final class _Vaults extends Fake implements VaultRepository {
     String passphrase = '',
   }) async {
     inspected++;
+    during?.call();
     return Ok(_visible);
   }
 
@@ -577,13 +711,17 @@ final class _Vaults extends Fake implements VaultRepository {
 }
 
 final class _Metadata extends Fake implements BackupMetadataRepository {
+  final void Function()? during;
   final read = <Fingerprint>[];
+
+  _Metadata({this.during});
 
   @override
   Future<Result<BackupStatus, RecoverBullFailure>> status(
     VaultContext context,
   ) async {
     read.add(context.fingerprint);
+    during?.call();
     return Ok(BackupStatus(storedAt: _storedAt));
   }
 }
@@ -620,7 +758,10 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
 }
 
 final class _Drive extends Fake implements GoogleDriveRepository {
+  final void Function()? during;
   final calls = <String>[];
+
+  _Drive({this.during});
 
   @override
   Future<T> withDiscoverySession<T>(
@@ -640,6 +781,7 @@ final class _Drive extends Fake implements GoogleDriveRepository {
   Future<Result<List<DriveFileMetadata>, RecoverBullFailure>>
   fetchAllMetadata() async {
     calls.add('list');
+    during?.call();
     return const Ok([]);
   }
 
@@ -648,6 +790,7 @@ final class _Drive extends Fake implements GoogleDriveRepository {
     DriveFileMetadata file,
   ) async {
     calls.add('read');
+    during?.call();
     return const Err(VaultInvalidFailure());
   }
 
@@ -656,7 +799,8 @@ final class _Drive extends Fake implements GoogleDriveRepository {
     DriveFileMetadata file,
   ) async {
     calls.add('export');
-    return const Err(VaultInvalidFailure());
+    during?.call();
+    return const Ok('{}');
   }
 
   @override
@@ -666,11 +810,24 @@ final class _Drive extends Fake implements GoogleDriveRepository {
   }
 }
 
-final class _Files extends Fake implements FileSystem {}
+final class _Files extends Fake implements FileSystem {
+  var saved = 0;
+
+  @override
+  Future<Result<bool, FileSystemFailure>> save({
+    required String filename,
+    required Uint8List bytes,
+    String mimeType = 'application/octet-stream',
+  }) async {
+    saved++;
+    return const Ok(true);
+  }
+}
 
 /// Fails to create wallets while [failing] says so.
 final class _FlakyWallets implements RecoverBullWalletPort {
   final bool Function() failing;
+  var restored = 0;
   _FlakyWallets(this.failing);
 
   @override
@@ -680,5 +837,8 @@ final class _FlakyWallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
-  ) async => failing() ? const Err(VaultStorageFailure()) : Ok(requested);
+  ) async {
+    restored++;
+    return failing() ? const Err(VaultStorageFailure()) : Ok(requested);
+  }
 }

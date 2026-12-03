@@ -35,23 +35,25 @@ void main() {
           metadata,
           null,
         );
-        final completed = await complete.retryWallets(
-          VaultCompletion(
-            vault: vault,
-            pendingVerificationContext: VaultContext(
-              fingerprint: mismatch == 'fingerprint'
-                  ? Fingerprint('12345678')
-                  : fingerprint,
-              network: mismatch == 'network'
-                  ? BitcoinNetwork.mainnet
-                  : BitcoinNetwork.testnet,
+        final completed = _completed(
+          await complete.retryWallets(
+            VaultCompletion(
+              vault: vault,
+              pendingVerificationContext: VaultContext(
+                fingerprint: mismatch == 'fingerprint'
+                    ? Fingerprint('12345678')
+                    : fingerprint,
+                network: mismatch == 'network'
+                    ? BitcoinNetwork.mainnet
+                    : BitcoinNetwork.testnet,
+              ),
+              recovery: VaultRecoveryNeedsWallets(
+                fingerprint,
+                const VaultStorageFailure(),
+                network: BitcoinNetwork.testnet,
+              ),
+              warning: const RecoverBullJournalFailure(),
             ),
-            recovery: VaultRecoveryNeedsWallets(
-              fingerprint,
-              const VaultStorageFailure(),
-              network: BitcoinNetwork.testnet,
-            ),
-            warning: const RecoverBullJournalFailure(),
           ),
         );
         expect(completed.recovery, isA<VaultRecovered>());
@@ -63,7 +65,10 @@ void main() {
         expect(completed.pendingVerificationContext, isNull);
         expect(completed.warning, isA<RecoverBullJournalFailure>());
         expect(metadata.writes, mismatch == 'none' ? 1 : 0);
-        expect(await complete.retryWallets(completed), same(completed));
+        expect(
+          _completed(await complete.retryWallets(completed)),
+          same(completed),
+        );
         expect(wallets.restores, 1);
       },
     );
@@ -96,3 +101,10 @@ final class _Metadata extends Fake implements BackupMetadataRepository {
     return const Err(RecoverBullStorageFullFailure());
   }
 }
+
+VaultCompletion _completed(
+  Result<VaultCompletion, RecoverBullFailure> result,
+) => switch (result) {
+  Ok(:final value) => value,
+  Err(:final failure) => throw StateError('retry failed: $failure'),
+};

@@ -54,18 +54,45 @@ extension CurrentView on RecoverBullViewScope {
       };
 }
 
+extension HeldSeed on RecoverBullView {
+  /// Whether the view holds [fingerprint], read as an absent seed when not:
+  /// `Ok(true)`, a [VaultWalletMissingFailure], or the storage failure.
+  Future<Result<void, RecoverBullFailure>> requireSeed(
+    Fingerprint fingerprint,
+  ) async => switch (await holdsSeed(fingerprint)) {
+    Ok(value: true) => const Ok(null),
+    Ok(value: false) => const Err(VaultWalletMissingFailure()),
+    Err(:final failure) => Err(failure),
+  };
+
+  /// [result] when this view is still open, otherwise a context change: a
+  /// result is never delivered to a session other than the one it began in.
+  Result<T, RecoverBullFailure> deliver<T>(
+    Result<T, RecoverBullFailure> result,
+  ) => isCurrent ? result : const Err(VaultContextChangedFailure());
+}
+
 extension UnattributedBackups on RecoverBullViewScope {
-  /// The failure refusing an operation that could expose or remove a backup of
-  /// another view, or null when the active view holds every backup.
+  /// The open view, captured for an operation that could expose or remove a
+  /// backup of another view, when that view holds every backup. Callers
+  /// recheck [RecoverBullView.isCurrent] before delivering anything.
   ///
-  /// The refusal is the ordinary unavailable failure, so it reads like any
-  /// other Drive outage.
-  Future<RecoverBullFailure?> refuseUnattributed() async =>
-      switch (await holdsWholeInstallation()) {
-        Ok(value: true) => null,
-        Ok(value: false) => const RecoverBullUnexpectedFailure(),
-        Err(:final failure) => failure,
-      };
+  /// Otherwise the refusal is the ordinary unavailable failure, so it reads
+  /// like any other Drive outage.
+  Future<Result<RecoverBullView, RecoverBullFailure>> viewHoldingAll() async {
+    final RecoverBullView view;
+    switch (await current()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        view = value;
+    }
+    return switch (await view.holdsWholeInstallation()) {
+      Ok(value: true) => Ok(view),
+      Ok(value: false) => const Err(RecoverBullUnexpectedFailure()),
+      Err(:final failure) => Err(failure),
+    };
+  }
 }
 
 extension VisibleMonitoring on RecoverBullViewScope {

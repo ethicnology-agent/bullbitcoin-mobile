@@ -7,15 +7,18 @@ import '../repositories/google_drive_repository.dart';
 
 final class DeleteDriveVaultUsecase {
   final GoogleDriveRepository _drive;
-  final RecoverBullViewScope _view;
-  const DeleteDriveVaultUsecase(this._drive, this._view);
+  final RecoverBullViewScope _views;
+  const DeleteDriveVaultUsecase(this._drive, this._views);
   Future<Result<void, RecoverBullFailure>> execute(
     DriveFileMetadata file,
   ) async {
-    // Never trash a vault that may belong to a seed outside the active view.
-    if (await _view.refuseUnattributed() case final refusal?) {
-      return Err(refusal);
+    // Never trash a vault that may belong to a seed outside the open view.
+    switch (await _views.viewHoldingAll()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: final view):
+        if (!view.isCurrent) return const Err(VaultContextChangedFailure());
+        return view.deliver(await _drive.trash(file));
     }
-    return _drive.trash(file);
   }
 }

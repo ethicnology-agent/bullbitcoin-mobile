@@ -8,14 +8,16 @@ import '../repositories/google_drive_repository.dart';
 
 final class ReadDriveVaultUsecase {
   final GoogleDriveRepository _drive;
-  final RecoverBullViewScope _view;
-  const ReadDriveVaultUsecase(this._drive, this._view);
+  final RecoverBullViewScope _views;
+  const ReadDriveVaultUsecase(this._drive, this._views);
   Future<Result<EncryptedVault, RecoverBullFailure>> execute(
     DriveFileMetadata file,
   ) async {
-    if (await _view.refuseUnattributed() case final refusal?) {
-      return Err(refusal);
+    switch (await _views.viewHoldingAll()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: final view):
+        return view.deliver(await _drive.fetchVault(file));
     }
-    return _drive.fetchVault(file);
   }
 }

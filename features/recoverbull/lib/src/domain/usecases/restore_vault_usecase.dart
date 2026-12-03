@@ -51,8 +51,7 @@ final class RestoreVaultUsecase {
       case Ok(:final value):
         // Another view is open now: it neither gets wallets nor learns of
         // the import, which stays with the view it landed in.
-        if (!view.isCurrent) return const Err(VaultContextChangedFailure());
-        return Ok(await _createWallets(value, network, view));
+        return _createWallets(value, network, view);
     }
   }
 
@@ -61,17 +60,14 @@ final class RestoreVaultUsecase {
   /// A recovery this use case reported writes only in the view its import
   /// landed in, never in a view opened since. One it did not report (a
   /// completion restored from elsewhere) is bound to the view open now.
-  Future<VaultRecovery> retryWallets(VaultRecoveryNeedsWallets recovery) async {
+  Future<Result<VaultRecovery, RecoverBullFailure>> retryWallets(
+    VaultRecoveryNeedsWallets recovery,
+  ) async {
     var view = _importedIn[recovery];
     if (view == null) {
       switch (await _views.current()) {
         case Err(:final failure):
-          return _pending(
-            recovery.importedSecret,
-            failure,
-            recovery.network,
-            null,
-          );
+          return Err(failure);
         case Ok(:final value):
           view = value;
       }
@@ -79,58 +75,33 @@ final class RestoreVaultUsecase {
     return _createWallets(recovery.importedSecret, recovery.network, view);
   }
 
-  VaultRecovery _pending(
-    Fingerprint secret,
-    RecoverBullFailure failure,
-    BitcoinNetwork network,
-    RecoverBullView? view,
-  ) {
-    final pending = VaultRecoveryNeedsWallets(
-      secret,
-      failure,
-      network: network,
-    );
-    if (view != null) _importedIn[pending] = view;
-    return pending;
-  }
-
-  Future<VaultRecovery> _createWallets(
+  /// Creates the wallets in [view]. Once [view] is closed nothing is written
+  /// and nothing about the import is reported: the result would reach
+  /// another session.
+  Future<Result<VaultRecovery, RecoverBullFailure>> _createWallets(
     Fingerprint secret,
     BitcoinNetwork network,
     RecoverBullView view,
   ) async {
-    if (!view.isCurrent) {
-      return _pending(
-        secret,
-        const VaultContextChangedFailure(),
-        network,
-        view,
-      );
-    }
+    const changed = Err<VaultRecovery, RecoverBullFailure>(
+      VaultContextChangedFailure(),
+    );
+    if (!view.isCurrent) return changed;
     final requested = VaultContext(fingerprint: secret, network: network);
-    switch (await _wallets.restoreDefaults(requested)) {
+    final created = await _wallets.restoreDefaults(requested);
+    if (!view.isCurrent) return changed;
+    switch (created) {
       case Err(:final failure):
-        return _pending(secret, failure, network, view);
+        return Ok(_pending(secret, failure, network, view));
       case Ok(value: final restored):
         if (!restored.matches(requested)) {
-          return _pending(
-            secret,
-            const VaultContextChangedFailure(),
-            network,
-            view,
+          return Ok(
+            _pending(secret, const VaultContextChangedFailure(), network, view),
           );
         }
-        // Report success only while the import's view is still open and is
-        // seen to hold the seed.
-        if (!view.isCurrent) {
-          return _pending(
-            secret,
-            const VaultContextChangedFailure(),
-            network,
-            view,
-          );
-        }
-        return switch (await view.holdsSeed(restored.fingerprint)) {
+        final held = await view.holdsSeed(restored.fingerprint);
+        if (!view.isCurrent) return changed;
+        return Ok(switch (held) {
           Ok(value: true) => VaultRecovered(restored),
           Ok(value: false) => _pending(
             secret,
@@ -139,7 +110,22 @@ final class RestoreVaultUsecase {
             view,
           ),
           Err(:final failure) => _pending(secret, failure, network, view),
-        };
+        });
     }
+  }
+
+  VaultRecovery _pending(
+    Fingerprint secret,
+    RecoverBullFailure failure,
+    BitcoinNetwork network,
+    RecoverBullView view,
+  ) {
+    final pending = VaultRecoveryNeedsWallets(
+      secret,
+      failure,
+      network: network,
+    );
+    _importedIn[pending] = view;
+    return pending;
   }
 }

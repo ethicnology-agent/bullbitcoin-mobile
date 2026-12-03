@@ -11,18 +11,24 @@ import '../repositories/google_drive_repository.dart';
 final class ExportDriveVaultUsecase {
   final FileSystem _files;
   final GoogleDriveRepository _drive;
-  final RecoverBullViewScope _view;
-  const ExportDriveVaultUsecase(this._files, this._drive, this._view);
+  final RecoverBullViewScope _views;
+  const ExportDriveVaultUsecase(this._files, this._drive, this._views);
   Future<Result<void, RecoverBullFailure>> execute(
     DriveFileMetadata file,
   ) async {
-    if (await _view.refuseUnattributed() case final refusal?) {
-      return Err(refusal);
+    final RecoverBullView view;
+    switch (await _views.viewHoldingAll()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        view = value;
     }
     switch (await _drive.fetchRawFile(file)) {
       case Err(:final failure):
         return Err(failure);
       case Ok(:final value):
+        // The file is handed to the system only in the view it was read for.
+        if (!view.isCurrent) return const Err(VaultContextChangedFailure());
         return switch (await _files.save(
           filename: file.name,
           mimeType: 'application/json',
