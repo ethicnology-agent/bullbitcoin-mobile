@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
+import 'package:swaps/src/switchable_swap_engine.dart'
+    show SwitchableSwapEngine;
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
@@ -115,9 +117,22 @@ void main() {
     expect(() => rawRescue(swaps.resolver, restored), throwsNoSuchMethodError);
   });
 
-  test('open owns one engine and the historical autoswap rows', () async {
+  test('the consumer resolver exposes only swap resolution', () async {
+    final (:swaps, database: _) = await open(FakeSwapsViewScope());
+    expect(swaps.resolver, isNot(isA<SwapStore>()));
+    expect(swaps.resolver, isNot(isA<SwitchableSwapEngine>()));
+    expect(() => rawUpdates(swaps.resolver), throwsNoSuchMethodError);
+  });
+
+  test('the consumer Boltz handle exposes only Boltz operations', () async {
+    final (:swaps, database: _) = await open(FakeSwapsViewScope());
+    expect(swaps.boltz, isNot(isA<SwapStore>()));
+    expect(swaps.boltz, isNot(isA<SwitchableSwapEngine>()));
+    expect(() => rawUpdates(swaps.boltz), throwsNoSuchMethodError);
+  });
+
+  test('open owns the historical autoswap rows', () async {
     final (:swaps, :database) = await open(FakeSwapsViewScope());
-    expect(swaps.resolver, same(swaps.boltz));
     expect(swaps.watcher.isRunning, isFalse);
 
     const mainnet = AutoSwap(enabled: false, balanceThresholdSats: 110000);
@@ -191,14 +206,6 @@ void main() {
 
       expect((await swaps.store.ongoing() as Ok).value, isEmpty);
       expect(await swaps.store.get('crossview012'), isA<Err>());
-      // The watcher drives the engine's unscoped read: the swap is still
-      // claimed or refunded while the view that holds it is closed.
-      final engine = swaps.resolver as SwapStore;
-      expect(
-        [for (final swap in (await engine.ongoing() as Ok).value) swap.id],
-        ['crossview012'],
-      );
-
       final reads = <Result<Swap, SwapsFailure>>[];
       final subscription = swaps.store.watch('crossview012').listen(reads.add);
       addTearDown(subscription.cancel);
@@ -210,7 +217,6 @@ void main() {
       await pumpEventQueue();
 
       expect(reads, isEmpty);
-      expect(() => rawUpdates(swaps.resolver), throwsNoSuchMethodError);
 
       views.wallets = {'liquid', 'hidden-bitcoin'};
       expect(

@@ -16,4 +16,4 @@ Object? rawRescue(SwapResolver resolver, RestoredSwap restored) =>
           throw StateError('unscoped confirmation reached'),
     );
 
-Object? rawUpdates(SwapResolver resolver) => (resolver as dynamic).updates;
+Object? rawUpdates(Object handle) => (handle as dynamic).updates;

@@ -1,5 +1,6 @@
 import 'package:electrum/setup.dart' show ElectrumServersPort;
 import 'package:fees/fees.dart';
+import 'package:flutter/widgets.dart' show TextStyle, Widget;
 import 'package:meta/meta.dart';
 import 'package:preferences/preferences.dart' show Preferences;
 import 'package:primitives/primitives.dart';
@@ -20,8 +21,10 @@ import 'domain/auto_swap_settings_repository.dart';
 import 'domain/boltz_swaps.dart';
 import 'domain/entities/auto_swap.dart';
 import 'domain/entities/regtest_boltz_profile.dart';
-import 'domain/entities/swap.dart' show SwapProvider;
+import 'domain/entities/restored_swap.dart';
+import 'domain/entities/swap.dart';
 import 'domain/entities/swap_failure.dart';
+import 'domain/entities/swap_master_key_info.dart';
 import 'domain/entities/swap_route.dart';
 import 'domain/entities/swap_server.dart';
 import 'domain/swap_resolver.dart';
@@ -29,7 +32,6 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
-import 'domain/entities/restored_swap.dart';
 import 'domain/usecases/rescue_swap_usecase.dart';
 import 'domain/usecases/restore_swaps_usecase.dart';
 import 'domain/swaps_view_scope.dart';
@@ -107,6 +109,9 @@ final class Swaps
   /// The swaps the open view may see. The [watcher] keeps driving every
   /// stored swap, whichever view is open.
   final SwapStore store;
+
+  final SwapResolver resolver;
+  final BoltzSwaps boltz;
   Future<void>? _closing;
 
   Swaps._(
@@ -118,9 +123,9 @@ final class Swaps
     this._storage,
     this.watcher,
     this._views,
-  ) : store = ViewScopedSwapStore(_engine, _engine, _views);
-
-  SwapResolver get resolver => _engine;
+  ) : store = ViewScopedSwapStore(_engine, _engine, _views),
+      resolver = _SwapResolver(_engine),
+      boltz = _BoltzSwaps(_engine);
 
   @override
   @useResult
@@ -151,8 +156,6 @@ final class Swaps
         };
     }
   }
-
-  BoltzSwaps get boltz => _engine;
 
   /// Checks ongoing dependencies of the supplied view across stored networks.
   Future<CustodyHold> viewDeletionHold(
@@ -425,4 +428,164 @@ final class Swaps
     if (await _stillOpen(view) case Err(:final failure)) return Err(failure);
     return _autoSwap.updateAutoSwapParams(network, settings, view: view.viewId);
   }
+}
+
+/// Keeps the engine's unscoped storage and streams private to the swap owner.
+final class _SwapResolver implements SwapResolver {
+  final SwapResolver _delegate;
+
+  const _SwapResolver(this._delegate);
+
+  @override
+  NetworkEnv get environment => _delegate.environment;
+
+  @override
+  bool get isTestnet => _delegate.isTestnet;
+
+  @override
+  void suspendEffects() => _delegate.suspendEffects();
+
+  @override
+  void resumeEffects() => _delegate.resumeEffects();
+
+  @override
+  Future<Result<Swap, SwapsFailure>> resolve(Swap swap) =>
+      _delegate.resolve(swap);
+
+  @override
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap) =>
+      _delegate.resolveScriptPath(swap);
+
+  @override
+  void listen(List<String> swapIds) => _delegate.listen(swapIds);
+
+  @override
+  Future<Result<void, SwapsFailure>> reconcile(List<String> swapIds) =>
+      _delegate.reconcile(swapIds);
+
+  @override
+  Future<Result<void, SwapsFailure>> verifyCompletions({
+    String? swapId,
+    Network? network,
+    RestoredSwap? funds,
+  }) => _delegate.verifyCompletions(
+    swapId: swapId,
+    network: network,
+    funds: funds,
+  );
+
+  @override
+  Future<Result<Swap, SwapsFailure>> recordPendingLockup({
+    required String swapId,
+    required String signedTx,
+  }) => _delegate.recordPendingLockup(swapId: swapId, signedTx: signedTx);
+
+  @override
+  Future<Result<void, SwapsFailure>> dropPendingLockup(String swapId) =>
+      _delegate.dropPendingLockup(swapId);
+
+  @override
+  Future<Result<Swap, SwapsFailure>> recordLockup({
+    required String swapId,
+    required String txid,
+    int? lockupFeeSat,
+  }) => _delegate.recordLockup(
+    swapId: swapId,
+    txid: txid,
+    lockupFeeSat: lockupFeeSat,
+  );
+}
+
+/// Exposes the Boltz operations through their own capability.
+final class _BoltzSwaps implements BoltzSwaps {
+  final BoltzSwaps _delegate;
+
+  const _BoltzSwaps(this._delegate);
+
+  @override
+  Future<Result<(SwapLimits, SwapFees), SwapsFailure>> limitsAndFees(
+    SwapType type,
+  ) => _delegate.limitsAndFees(type);
+
+  @override
+  Future<Result<void, SwapsFailure>> checkServer() => _delegate.checkServer();
+
+  @override
+  Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
+    required String walletId,
+    required String invoice,
+  }) => _delegate.createBitcoinToLightningSwap(
+    walletId: walletId,
+    invoice: invoice,
+  );
+
+  @override
+  Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
+    required String walletId,
+    required String invoice,
+  }) => _delegate.createLiquidToLightningSwap(
+    walletId: walletId,
+    invoice: invoice,
+  );
+
+  @override
+  Future<Result<LnReceiveSwap, SwapsFailure>> createLightningToBitcoinSwap({
+    required String walletId,
+    required int amountSat,
+    String? description,
+  }) => _delegate.createLightningToBitcoinSwap(
+    walletId: walletId,
+    amountSat: amountSat,
+    description: description,
+  );
+
+  @override
+  Future<Result<LnReceiveSwap, SwapsFailure>> createLightningToLiquidSwap({
+    required String walletId,
+    required int amountSat,
+    String? description,
+  }) => _delegate.createLightningToLiquidSwap(
+    walletId: walletId,
+    amountSat: amountSat,
+    description: description,
+  );
+
+  @override
+  Future<Result<ChainSwap, SwapsFailure>> createBitcoinToLiquidSwap({
+    required String sendWalletId,
+    required int amountSat,
+    required ChainSwapDestination destination,
+  }) => _delegate.createBitcoinToLiquidSwap(
+    sendWalletId: sendWalletId,
+    amountSat: amountSat,
+    destination: destination,
+  );
+
+  @override
+  Future<Result<ChainSwap, SwapsFailure>> createLiquidToBitcoinSwap({
+    required String sendWalletId,
+    required int amountSat,
+    required ChainSwapDestination destination,
+    bool Function()? isCurrent,
+  }) => _delegate.createLiquidToBitcoinSwap(
+    sendWalletId: sendWalletId,
+    amountSat: amountSat,
+    destination: destination,
+    isCurrent: isCurrent,
+  );
+
+  @override
+  Future<Result<SwapMasterKeyInfo?, SwapsFailure>> masterKeyInfo() =>
+      _delegate.masterKeyInfo();
+
+  @override
+  Widget masterKeyView({
+    required SwapMasterKeyInfo key,
+    required TextStyle style,
+    required Widget failure,
+  }) => _delegate.masterKeyView(key: key, style: style, failure: failure);
+
+  @override
+  Future<Result<void, SwapsFailure>> deleteMasterKey(SwapMasterKeyInfo key) =>
+      _delegate.deleteMasterKey(key);
 }

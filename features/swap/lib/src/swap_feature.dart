@@ -15,7 +15,6 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:receive/receive.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart' show ForegroundSession;
 import 'package:signers/storage.dart';
 import 'package:spend/spend.dart';
 import 'package:swaps/order_swaps.dart';
