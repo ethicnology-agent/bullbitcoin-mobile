@@ -96,13 +96,23 @@ class ResolveSpInstanceUsecase {
     }
     // The seed above was read across several awaits. Claim only if no view
     // was switched to or created meanwhile, checked again inside the claim.
+    // An unreadable scope there is a failure, never a hidden instance.
+    var unreadable = false;
     final claimed = await _configs.claim(
       owner,
-      stillProvable: () async =>
-          _configs.setUpGeneration == generation &&
-          (await _isSoleLegacyView()).fold((value) => value, (_) => false),
+      stillProvable: () async {
+        if (_configs.setUpGeneration != generation) return false;
+        switch (await _isSoleLegacyView()) {
+          case Ok(:final value):
+            return value;
+          case Err():
+            unreadable = true;
+            return false;
+        }
+      },
     );
     if (claimed case Err(:final failure)) return Err(failure);
+    if (unreadable) return _failed;
     // Whatever the claim found, the stored record now decides.
     return _resolve(adopt: false);
   }

@@ -688,7 +688,10 @@ class FakeSpFeatureGateUsecase implements GetSpFeatureGateUsecase {
     BitcoinNetwork? network,
     SpBackendConfig? config,
     bool allowUnconfigured = false,
-  }) async => Ok(allowed);
+  }) async {
+    onCheck?.call();
+    return Ok(allowed);
+  }
 }
 
 /// Answers [SpBackendConfigRepository.fetchStored] from the mocked `fetch()`,

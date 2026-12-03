@@ -100,6 +100,9 @@ class UpdateSpBackendConfigUsecase {
         }
         if (config == previous) return const Ok(false);
         if (_isScanning.execute()) return const Err(SilentScanBusy());
+        // The recovery below moves and deletes backups: only for the view
+        // that asked.
+        if (stale()) return _viewChanged;
         if (await _files.adoptNewestBackup() case Err(:final failure)) {
           return Err(failure);
         }
@@ -128,17 +131,15 @@ class UpdateSpBackendConfigUsecase {
             break;
         }
         if (_isScanning.execute()) return const Err(SilentScanBusy());
-        if (stale()) {
-          return const Err(SilentUnexpected('SP backend update failed'));
-        }
+        if (stale()) return _viewChanged;
         _account.beginTeardown();
         try {
           if (await _account.dispose() case Err(:final failure)) {
             return Err(failure);
           }
-          final result = await _saveAndReopen(config);
+          final result = await _saveAndReopen(config, stale);
           if (result case Err()) {
-            if (!await _restore(previous)) {
+            if (!await _restore(previous, stale)) {
               return const Err(SilentBackendRollbackFailed());
             }
           }
@@ -149,24 +150,41 @@ class UpdateSpBackendConfigUsecase {
     }
   }
 
+  static const _viewChanged = Err<bool, SilentFailure>(
+    SilentUnexpected('SP backend update failed'),
+  );
+
+  // Each write is preceded by a view check; a change after the reopen counts
+  // as a failure, so the caller closes the session and restores the config.
   Future<Result<bool, SilentFailure>> _saveAndReopen(
     SpBackendConfig config,
+    bool Function() stale,
   ) async {
     try {
+      if (stale()) return _viewChanged;
       if (await _configs.save(config) case Err(:final failure)) {
         return Err(failure);
       }
-      return switch (await _ensureSession.execute(allowDuringTeardown: true)) {
-        Err(:final failure) => Err(failure),
-        Ok(value: null) => const Err(SilentNotSetUp()),
-        Ok() => const Ok(true),
+      if (stale()) return _viewChanged;
+      final reopened = switch (await _ensureSession.execute(
+        allowDuringTeardown: true,
+      )) {
+        Err(:final failure) => Err<bool, SilentFailure>(failure),
+        Ok(value: null) => const Err<bool, SilentFailure>(SilentNotSetUp()),
+        Ok() => const Ok<bool, SilentFailure>(true),
       };
+      if (stale()) return _viewChanged;
+      return reopened;
     } on Exception {
       return const Err(SilentUnexpected('SP backend update failed'));
     }
   }
 
-  Future<bool> _restore(SpBackendConfig previous) async {
+  /// Close whatever the failed update opened and put the previous config
+  /// back: that only reverts this update's own write. The previous session is
+  /// reopened only while the asking view is still active; otherwise the
+  /// account stays closed for the next view to resolve.
+  Future<bool> _restore(SpBackendConfig previous, bool Function() stale) async {
     try {
       if (await _account.dispose() case Err()) {
         log.warning('SP backend rollback could not close the new session');
@@ -182,9 +200,17 @@ class UpdateSpBackendConfigUsecase {
           return false;
         }
       }
+      if (stale()) return true;
       if (await _gate.check(network: previous.network, config: previous)
           case Ok(value: true)) {
+        if (stale()) return true;
         switch (await _ensureSession.execute(allowDuringTeardown: true)) {
+          case Ok(value: _?) when stale():
+            // Reopened for a view that is no longer active: close it again.
+            return switch (await _account.dispose()) {
+              Ok() => true,
+              Err() => false,
+            };
           case Ok(value: _?):
             return true;
           case _:

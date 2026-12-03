@@ -86,6 +86,8 @@ class CreateSpWalletUsecase {
         _configRepository.setUpGeneration != generation ||
         (recovery != null && !recovery.current());
     if (stale()) return _createFailure();
+    // Whether this create wrote a config a failure must undo.
+    var saved = false;
     // Outer boundary: any Exception from the settings/secret/sentinel/save reads
     // becomes an Err so execute() is total.
     try {
@@ -241,6 +243,7 @@ class CreateSpWalletUsecase {
       // always implies a matching saved config (the FFI create path writes no
       // reloadable config file). Mirrors recreate.
       if (stale()) return _createFailure();
+      saved = true;
       if (await _configRepository.saveOwned(config, owner) case Err(
         :final failure,
       )) {
@@ -261,22 +264,11 @@ class CreateSpWalletUsecase {
         minScanAmountSat: config.minScanAmountSat,
       );
       if (created case Err(:final failure)) {
-        // Roll the config back so a failed first-time setup leaves no persisted
-        // config. Create is always a fresh setup with no prior config, so
-        // delete reverts to not-set-up. Without it, the guard (no sentinel +
-        // stored config) would wedge the next attempt behind SilentAlreadySetUp.
-        // Best effort: the create failure is what the caller reports.
-        if (await _configRepository.delete() case Err(
-          failure: final deleteFailure,
-        )) {
-          log.warning(
-            'CreateSpWalletUsecase: config rollback delete failed: '
-            '${deleteFailure.logMessage}',
-          );
-        }
+        await _rollback(stale);
         // Forwarded as-is: no SP failure text is derived from the secret.
         return Err(failure);
       }
+      saved = false;
       // Set before returning so a redirect in the same turn as the navigation
       // that follows already sees the wallet as set up.
       if (await _checkActive(network) case final Err<void, SilentFailure> err) {
@@ -292,9 +284,39 @@ class CreateSpWalletUsecase {
       }
       return const Ok(null);
     } on Exception catch (_) {
+      if (saved) await _rollback(stale);
       // Fixed text: this block opens the account from the secret, so the
       // caught exception never reaches a log.
       return const Err(SilentUnexpected('SP wallet create failed'));
+    }
+  }
+
+  /// Undo a failed native create, still under the guard: before it, no account
+  /// dir existed (absent instances refuse leftover files, a revoked one had
+  /// them cleared), so whatever is on disk now was written by this create.
+  /// Remove those files and then the config, leaving not-set-up; never a dir
+  /// without a config. After a view change, or when the files cannot be
+  /// removed, keep both: the instance stays whole and owned by its seed.
+  Future<void> _rollback(bool Function() stale) async {
+    if (stale()) {
+      log.warning('CreateSpWalletUsecase: view changed, failed create kept');
+      return;
+    }
+    if (await _repository.dispose() case Err()) {
+      log.warning(
+        'CreateSpWalletUsecase: rollback could not close the account',
+      );
+      return;
+    }
+    if (await _files.deleteAccountDir() case Err()) {
+      log.warning('CreateSpWalletUsecase: rollback could not remove its files');
+      return;
+    }
+    if (await _configRepository.delete() case Err(:final failure)) {
+      log.warning(
+        'CreateSpWalletUsecase: config rollback delete failed: '
+        '${failure.logMessage}',
+      );
     }
   }
 
