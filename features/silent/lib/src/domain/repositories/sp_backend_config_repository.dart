@@ -24,6 +24,14 @@ abstract interface class SpBackendConfigRepository {
   /// Update the cached view. Called by the setup check, create, and revoke.
   void setIsSetUpNow({required bool isSetUp});
 
+  /// Changes whenever [invalidateSetUpNow] runs. A setup check publishes its
+  /// answer only while the generation it started under is still current, so a
+  /// read authorized for one view never lands in the cache under the next.
+  int get setUpGeneration;
+
+  /// Clear the cached view and start a new generation, on a view change.
+  void invalidateSetUpNow();
+
   /// Persist the config, keeping the owner already stored with it. This is a
   /// try/catch boundary; a storage write failure is `Err`, never a throw.
   @useResult

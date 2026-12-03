@@ -37,6 +37,7 @@ void main() {
       expect(result, isA<Ok<void, SilentFailure>>());
       expect(account.hasSession, isFalse);
       expect(configs.isSetUpNow, isFalse);
+      expect(configs.setUpGeneration, 1);
       expect(updates, [isA<SilentSetupChanged>()]);
       expect(account.accountDir, isTrue);
       expect(account.sentinel, isFalse);

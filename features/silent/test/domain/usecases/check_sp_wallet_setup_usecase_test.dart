@@ -37,6 +37,7 @@ void main() {
   setUp(() {
     configRepo = MockSpBackendConfigRepository();
     stubStoredFromFetch(configRepo);
+    when(() => configRepo.setUpGeneration).thenReturn(0);
     accountRepo = MockSpAccountRepository();
     when(() => configRepo.fetch()).thenAnswer(
       (_) async => Ok<SpBackendConfig?, SilentFailure>(

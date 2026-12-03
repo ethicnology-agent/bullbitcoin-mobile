@@ -21,8 +21,14 @@ class CheckSpWalletSetupUsecase {
   /// false; a failed config or sentinel read is `Err`, never a silent
   /// "not set up".
   /// Keep in sync with `EnsureSpSessionUsecase`.
+  ///
+  /// A view change during the reads makes the answer stale: it is reported as
+  /// not set up and never written to the route cache, so a read authorized for
+  /// the previous view cannot admit the next one.
   Future<Result<bool, SilentFailure>> execute() async {
+    final generation = _configRepository.setUpGeneration;
     final result = await _read();
+    if (_configRepository.setUpGeneration != generation) return const Ok(false);
     if (result case Ok(:final value)) {
       _configRepository.setIsSetUpNow(isSetUp: value);
     }

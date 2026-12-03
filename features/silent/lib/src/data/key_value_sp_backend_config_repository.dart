@@ -29,6 +29,17 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
   @override
   void setIsSetUpNow({required bool isSetUp}) => _isSetUp = isSetUp;
 
+  int _setUpGeneration = 0;
+
+  @override
+  int get setUpGeneration => _setUpGeneration;
+
+  @override
+  void invalidateSetUpNow() {
+    _setUpGeneration++;
+    _isSetUp = false;
+  }
+
   @override
   Future<Result<void, SilentFailure>> save(SpBackendConfig config) =>
       _serialized(() async {

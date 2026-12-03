@@ -22,17 +22,21 @@ class CloseSpForViewChangeUsecase {
   });
 
   @useResult
-  Future<Result<void, SilentFailure>> execute() => _guard.exclusive(() async {
+  Future<Result<void, SilentFailure>> execute() {
+    // Before waiting for the guard: the route gate stops admitting SP screens
+    // at once, and reads still running for the previous view are discarded.
+    _configRepository.invalidateSetUpNow();
+    return _guard.exclusive(_close);
+  }
+
+  Future<Result<void, SilentFailure>> _close() async {
     _repository.beginTeardown();
     try {
-      // Cleared first, so the route gate stops admitting SP screens even when
-      // the close below fails.
-      _configRepository.setIsSetUpNow(isSetUp: false);
       final closed = await _repository.dispose();
       _repository.notifySetupChanged();
       return closed;
     } finally {
       _repository.endTeardown();
     }
-  });
+  }
 }

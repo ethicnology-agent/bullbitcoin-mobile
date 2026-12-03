@@ -460,6 +460,15 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   @override
   void setIsSetUpNow({required bool isSetUp}) => _isSetUp = isSetUp;
 
+  @override
+  int setUpGeneration = 0;
+
+  @override
+  void invalidateSetUpNow() {
+    setUpGeneration++;
+    _isSetUp = false;
+  }
+
   SpBackendConfig? _config;
 
   /// The seed the stored instance belongs to; null for a legacy record.
