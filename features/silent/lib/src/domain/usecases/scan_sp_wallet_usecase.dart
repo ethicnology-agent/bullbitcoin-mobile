@@ -31,9 +31,16 @@ class ScanSpWalletUsecase {
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
   }) async {
+    // The view that asked: the scan writes its start height and runs only
+    // while that view is still the active one.
+    final generation = _getSpFeatureGateUsecase.viewGeneration;
     if (!await _getSpFeatureGateUsecase.execute()) {
       return const Err(SilentUnsupportedNetwork());
     }
-    return _repository.scanOnce(startHeight: startHeight, automatic: automatic);
+    return _repository.scanOnce(
+      startHeight: startHeight,
+      automatic: automatic,
+      stillCurrent: () => _getSpFeatureGateUsecase.viewGeneration == generation,
+    );
   }
 }

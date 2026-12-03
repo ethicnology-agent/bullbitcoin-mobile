@@ -351,8 +351,12 @@ class FakeSpAccountRepository
   Future<Result<void, SilentFailure>> scanOnce({
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
+    bool Function()? stillCurrent,
   }) async {
     beforeScanOnce?.call();
+    if (stillCurrent?.call() == false) {
+      return const Err(SilentUnexpected('scan requested by a stale view'));
+    }
     // Same admission the live repository applies, so a test that moves the
     // state must see the scan refused rather than merely unrecorded.
     if (automatic != null &&

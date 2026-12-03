@@ -565,6 +565,53 @@ void main() {
       ));
     });
 
+    test(
+      'a request from a view no longer active writes nothing, starts nothing',
+      () async {
+        final files = _PendingScanFiles();
+        final (repo, ffi) = await open(files);
+        var writes = 0;
+        files.afterWrite = (_) => writes++;
+
+        final result = await repo.scanOnce(
+          startHeight: 975000,
+          stillCurrent: () => false,
+        );
+
+        expect(result, isA<Err<void, SilentFailure>>());
+        expect(writes, 0, reason: 'no start height is ever written');
+        expect(ffi.scanStarts, isEmpty);
+        expect(await files.readPendingScan(tempDir.path), isNull);
+      },
+    );
+
+    test(
+      'a view change while the marker is written restores it, starts nothing',
+      () async {
+        final files = _PendingScanFiles();
+        accountDirOf().createSync(recursive: true);
+        await files.writePendingScan(tempDir.path, (
+          startHeight: 900000,
+          isPaused: true,
+        ));
+        final (repo, ffi) = await open(files);
+        var current = true;
+        files.afterWrite = (_) => current = false;
+
+        final result = await repo.scanOnce(
+          startHeight: 975000,
+          stillCurrent: () => current,
+        );
+
+        expect(result, isA<Err<void, SilentFailure>>());
+        expect(ffi.scanStarts, isEmpty);
+        expect(await files.readPendingScan(tempDir.path), (
+          startHeight: 900000,
+          isPaused: true,
+        ));
+      },
+    );
+
     test('a fresh open adopts the marker the last run left', () async {
       final files = _PendingScanFiles();
       accountDirOf().createSync(recursive: true);

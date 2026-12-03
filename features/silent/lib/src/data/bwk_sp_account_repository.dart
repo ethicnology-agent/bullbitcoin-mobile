@@ -381,6 +381,7 @@ class BwkSpAccountRepository
   Future<Result<void, SilentFailure>> scanOnce({
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
+    bool Function()? stillCurrent,
   }) async {
     if (teardownInProgress || _pendingDispose != null) {
       return const Err(SilentSessionBusy('SP session is closing'));
@@ -389,7 +390,11 @@ class BwkSpAccountRepository
     if (_scanning || _scanLaunch != null || _scanControl != null) {
       return const Err(SilentScanBusy('SP scan already scheduled'));
     }
-    final launch = _launchScan(startHeight, automatic);
+    final launch = _launchScan(
+      startHeight,
+      automatic,
+      stillCurrent ?? () => true,
+    );
     _scanLaunch = launch;
     try {
       return await launch;
@@ -397,6 +402,10 @@ class BwkSpAccountRepository
       _scanLaunch = null;
     }
   }
+
+  static const _stale = Err<void, SilentFailure>(
+    SilentUnexpected('SP scan requested by a view no longer active'),
+  );
 
   // Recheck session state and live foreground/opt-in after the final await.
   bool _canLaunchAutomatic(SpAutomaticScanAdmission? automatic) =>
@@ -409,6 +418,7 @@ class BwkSpAccountRepository
   Future<Result<void, SilentFailure>> _launchScan(
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
+    bool Function() stillCurrent,
   ) async {
     // Only a manual scan owns the marker. An automatic resume adopts what it
     // found and leaves it in place, so a process death mid-resume still leaves
@@ -436,6 +446,7 @@ class BwkSpAccountRepository
           ? selectedHeight
           : null;
       final pending = (startHeight: selectedHeight, isPaused: false);
+      if (!stillCurrent()) return _stale;
       changedMarker = manual && pending != previous;
       if (changedMarker) await _savePendingScan(pending);
       // Saving the marker yields to lifecycle changes and teardown.
@@ -446,6 +457,10 @@ class BwkSpAccountRepository
       if (!_canLaunchAutomatic(automatic)) {
         if (changedMarker) await _savePendingScan(previous);
         return const Ok(null);
+      }
+      if (!stillCurrent()) {
+        if (changedMarker) await _savePendingScan(previous);
+        return _stale;
       }
       _scanning = true;
       _automaticScanActive = !manual;
