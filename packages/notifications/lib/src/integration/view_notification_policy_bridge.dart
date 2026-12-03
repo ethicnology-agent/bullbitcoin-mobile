@@ -138,6 +138,10 @@ final class BackgroundViewNotificationPolicy implements NotificationPolicyPort {
         ],
       });
       return switch (await response.first.timeout(_responseTimeout)) {
+        true
+            when IsolateNameServer.lookupPortByName(_policyPortName) !=
+                foreground =>
+          const Ok(false),
         final bool allowed => Ok(allowed),
         _ => const Err(_unavailable),
       };

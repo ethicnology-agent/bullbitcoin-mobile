@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/notifications.dart';
@@ -60,6 +61,41 @@ void main() {
     addTearDown(bridge.close);
     const background = BackgroundViewNotificationPolicy(null);
     expect(await background.mayNotify(wallet), permission(true));
+  });
+
+  test('denies a late grant from a replaced foreground port', () async {
+    final queried = Completer<void>();
+    final grant = Completer<Result<bool, Failure>>();
+    final oldBridge = await ForegroundNotificationPolicyBridge.open(
+      ViewNotificationPolicy(
+        capture: () => 'active',
+        holdsWallet: (_, _) {
+          queried.complete();
+          return grant.future;
+        },
+        holdsSeed: (_, _) async => const Ok(false),
+        readMirageActive: () async => const Ok(true),
+      ),
+    );
+    addTearDown(oldBridge.close);
+    const background = BackgroundViewNotificationPolicy(null);
+    final decision = background.mayNotify(wallet);
+    await queried.future;
+
+    // Reproduce the name handoff without waiting for the stale-port probe.
+    expect(
+      IsolateNameServer.removePortNameMapping(
+        'bull.foreground.notification_policy',
+      ),
+      isTrue,
+    );
+    final replacement = await ForegroundNotificationPolicyBridge.open(
+      _policy(false),
+    );
+    addTearDown(replacement.close);
+    grant.complete(const Ok(true));
+
+    expect(await decision, permission(false));
   });
 
   test('consults the captured view for each owner type', () async {
