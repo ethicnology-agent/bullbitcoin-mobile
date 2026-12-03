@@ -162,14 +162,27 @@ void mountPayjoin(
 }
 
 void _registerRoles(GetIt locator, Payjoin payjoin) {
-  locator.registerSingleton<Payjoin>(payjoin);
-  locator.registerSingleton<PayjoinSender>(payjoin.sender);
-  locator.registerSingleton<PayjoinReceiver>(payjoin.receiver);
-  locator.registerSingleton<PayjoinSessions>(payjoin.sessions);
-  locator.registerSingleton<PayjoinPolicyAccess>(payjoin.policy);
-  locator.registerSingleton<PayjoinDiagnostics>(payjoin.diagnostics);
-  // Sync reads the reservations through the owner's own sessions role.
+  // Callers see the sessions of the open view's wallets only; the engine,
+  // its poller and its recovery keep every session running.
+  final scoped = payjoin.scopedTo(const _EveryWalletPayjoinView());
+  locator.registerSingleton<Payjoin>(scoped);
+  locator.registerSingleton<PayjoinSender>(scoped.sender);
+  locator.registerSingleton<PayjoinReceiver>(scoped.receiver);
+  locator.registerSingleton<PayjoinSessions>(scoped.sessions);
+  locator.registerSingleton<PayjoinPolicyAccess>(scoped.policy);
+  locator.registerSingleton<PayjoinDiagnostics>(scoped.diagnostics);
+  // Sync reads the reservations of every session, hidden ones included,
+  // through the owner's own sessions role.
   locator.registerSingleton<InputReservationPort>(
     PayjoinInputReservationAdapter(payjoin.sessions),
   );
+}
+
+// TODO(mirage): wire to the secrets ActiveViewScope in slice 2/3 integration.
+final class _EveryWalletPayjoinView implements PayjoinViewScope {
+  const _EveryWalletPayjoinView();
+
+  @override
+  Future<Result<bool, PayjoinFailure>> holdsWallet(String walletId) async =>
+      const Ok(true);
 }
