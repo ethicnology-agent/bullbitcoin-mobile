@@ -58,14 +58,15 @@ abstract interface class SpAccountFilesPort {
     required Fingerprint owner,
   });
 
-  /// True when a backup recorded for [owner] is on disk, or any backup at all
-  /// when [owner] is null.
+  /// True when a backup a revoke of [owner] would remove is on disk (see
+  /// [deleteOrphanBackups]), or any backup at all when [owner] is null.
   @useResult
   Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner});
 
-  /// Delete every backup recorded for [owner]; backups of another seed or
-  /// without a record are never deleted. Called on revoke so a wallet the user
-  /// destroyed leaves no copy behind.
+  /// Complete a revoke of [owner]: delete the backups recorded for it and those
+  /// without a record, its residue inside a known revoke, including any delete
+  /// a crash interrupted. Backups recorded for another seed are never deleted.
+  /// Called on revoke so a wallet the user destroyed leaves no copy behind.
   @useResult
   Future<Result<void, SilentFailure>> deleteOrphanBackups({
     required Fingerprint owner,

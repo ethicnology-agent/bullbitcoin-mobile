@@ -240,7 +240,7 @@ void main() {
       expect(second.existsSync(), isFalse);
     });
 
-    test('keeps backups of another seed or without a recorded owner', () async {
+    test('keeps backups of another seed, removes unrecorded residue', () async {
       final theirs = backupDirOf(1)..createSync();
       File('${theirs.path}/.owner').writeAsStringSync(_other.hex);
       final unknown = backupDirOf(2)..createSync();
@@ -248,7 +248,45 @@ void main() {
       await makeRepo().deleteOrphanBackups(owner: _owner);
 
       expect(theirs.existsSync(), isTrue);
-      expect(unknown.existsSync(), isTrue);
+      expect(unknown.existsSync(), isFalse);
+    });
+
+    test('a delete killed after the owner record went still names its owner', () async {
+      // What a kill mid-delete leaves: the tombstone, its .owner already gone,
+      // part of the wallet still there.
+      final root = accountDirOf().parent.path;
+      final killed = Directory('$root/sp.deleting-${_owner.hex}-1')
+        ..createSync(recursive: true);
+      File('${killed.path}/account.sqlite').writeAsStringSync('left');
+      final theirs = Directory('$root/sp.deleting-${_other.hex}-2')
+        ..createSync(recursive: true);
+      final repo = makeRepo();
+
+      expect((await repo.hasBackups(owner: _owner) as Ok).value, isTrue);
+      expect((await repo.hasBackups() as Ok).value, isTrue);
+
+      await repo.deleteOrphanBackups(owner: _owner);
+
+      expect(killed.existsSync(), isFalse);
+      expect(theirs.existsSync(), isTrue);
+      expect((await repo.hasBackups(owner: _owner) as Ok).value, isFalse);
+      expect(
+        (await repo.adoptNewestBackup(owner: _owner) as Ok).value,
+        isFalse,
+        reason: 'a tombstone is never reopened',
+      );
+    });
+
+    test('a finished delete leaves neither backup nor tombstone', () async {
+      final backup = backupDirOf(1)..createSync();
+      File('${backup.path}/account.sqlite').writeAsStringSync('mine');
+      File('${backup.path}/.owner').writeAsStringSync(_owner.hex);
+      final repo = makeRepo();
+
+      await repo.deleteOrphanBackups(owner: _owner);
+
+      expect(backup.existsSync(), isFalse);
+      expect((await repo.hasBackups() as Ok).value, isFalse);
     });
   });
 
