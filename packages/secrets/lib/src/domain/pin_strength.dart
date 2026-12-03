@@ -19,9 +19,10 @@ abstract final class PinStrength {
     return _common.contains(pin);
   }
 
-  /// The numeric entries of six to eight digits in SecLists
-  /// `10-million-password-list-top-1000.txt`, the list recoverbull also uses:
-  /// https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/10-million-password-list-top-1000.txt
+  /// The numeric entries of six to eight digits in the SecLists top-1000
+  /// list, which recoverbull also uses under its former name
+  /// `10-million-password-list-top-1000.txt`:
+  /// https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/xato-net-10-million-passwords-1000.txt
   static const _common = {
     '123456',
     '12345678',
