@@ -289,4 +289,144 @@ void main() {
     await (background as Ok<BackgroundWalletDescriptors, Failure>).value
         .close();
   });
+
+  Future<List<Map<String, Object?>>> select(String query) async {
+    final opened = await InventoryStore.open(
+      fixture.file,
+      fixture.admission,
+      existing: true,
+    );
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      return [
+        for (final row in await store.database.customSelect(query).get())
+          row.data,
+      ];
+    } finally {
+      await store.close();
+    }
+  }
+
+  Future<List<Map<String, Object?>>> walletMembers() => select(
+    'SELECT view_id, wallet_id, label, birthday, is_default '
+    'FROM wallet_members ORDER BY view_id, wallet_id',
+  );
+
+  String wallet(
+    String id,
+    String? secret, {
+    String? label,
+    int isDefault = 0,
+  }) =>
+      'INSERT INTO wallets (id, secret_fingerprint, master_fingerprint, '
+      'signer, network, xpub, external_descriptor, internal_descriptor, '
+      'label, birthday, is_default) VALUES '
+      "('$id', ${secret == null ? 'NULL' : "'$secret'"}, "
+      "'${secret ?? 'cccccccc'}', '${secret == null ? 'remote' : 'local'}', "
+      "'bitcoinTestnet', 'xpub', 'external-$id', 'internal-$id', "
+      "${label == null ? 'NULL' : "'$label'"}, '2026-11-21T00:00:00Z', "
+      '$isDefault)';
+
+  /// Two views as a development build left them, before wallet memberships:
+  /// `all` holds seed aaaaaaaa and the watch-only wallet by id, `b` holds
+  /// both seeds.
+  Future<void> writeEarlyMemberships() async {
+    await (await open()).close();
+    await fixture.sql([
+      "INSERT INTO views (id, name, background_enabled) VALUES ('b', 'B', 1)",
+      wallet('seeded', 'aaaaaaaa', label: 'Seeded', isDefault: 1),
+      wallet('sibling', 'aaaaaaaa'),
+      wallet('other', 'bbbbbbbb', label: 'Other'),
+      wallet('watch', null, label: 'Watch'),
+      wallet('unlisted', null, label: 'Nobody'),
+      "INSERT INTO view_members (view_id, member) VALUES "
+          "('all', 'secret:aaaaaaaa'), ('all', 'wallet:watch'), "
+          "('b', 'secret:aaaaaaaa'), ('b', 'secret:bbbbbbbb')",
+      'DROP TABLE wallet_members',
+      'DROP TABLE deletion_intents',
+    ]);
+  }
+
+  Map<String, Object?> member(
+    String view,
+    String id, {
+    String? label,
+    int isDefault = 0,
+  }) => {
+    'view_id': view,
+    'wallet_id': id,
+    'label': label,
+    'birthday': '2026-11-21T00:00:00Z',
+    'is_default': isDefault,
+  };
+
+  test('a v1 file without wallet memberships lists in each view what its '
+      'memberships showed, with the properties the wallet carried', () async {
+    await writeEarlyMemberships();
+    final refused = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect((refused as Err).failure, isA<DatabaseNotReady>());
+
+    await adaptInForeground();
+    expect(await walletMembers(), [
+      member('all', 'seeded', label: 'Seeded', isDefault: 1),
+      member('all', 'sibling'),
+      member('all', 'watch', label: 'Watch'),
+      member('b', 'other', label: 'Other'),
+      member('b', 'seeded', label: 'Seeded', isDefault: 1),
+      member('b', 'sibling'),
+    ]);
+    expect(
+      await select('SELECT * FROM deletion_intents'),
+      isEmpty,
+      reason: 'the table exists and holds nothing yet',
+    );
+  });
+
+  test('adapting again never overwrites a view property nor brings back a '
+      'removed wallet', () async {
+    await writeEarlyMemberships();
+    await adaptInForeground();
+    await fixture.sql([
+      "UPDATE wallet_members SET label = 'Mine', is_default = 0 "
+          "WHERE view_id = 'b' AND wallet_id = 'seeded'",
+      "DELETE FROM wallet_members WHERE view_id = 'b' AND wallet_id = 'other'",
+    ]);
+    final adapted = await walletMembers();
+    await adaptInForeground();
+    expect(await walletMembers(), adapted);
+    expect(adapted, contains(equals(member('b', 'seeded', label: 'Mine'))));
+  });
+
+  test('a file missing only the deletion intents gains them without '
+      'touching memberships', () async {
+    await writeEarlyMemberships();
+    await adaptInForeground();
+    final adapted = await walletMembers();
+    await fixture.sql(['DROP TABLE deletion_intents']);
+    await adaptInForeground();
+    expect(await walletMembers(), adapted);
+    expect(await select('SELECT * FROM deletion_intents'), isEmpty);
+  });
+
+  test('two foreground adaptations at once project the memberships '
+      'once', () async {
+    await writeEarlyMemberships();
+    final both = await Future.wait([
+      for (var i = 0; i < 2; i++)
+        InventoryStore.open(
+          fixture.file,
+          fixture.admission,
+          existing: true,
+          adaptEarlyV1: true,
+        ),
+    ]);
+    for (final result in both) {
+      expect(result, isA<Ok>());
+      await (result as Ok<InventoryStore, Failure>).value.close();
+    }
+    expect(await walletMembers(), hasLength(6));
+  });
 }

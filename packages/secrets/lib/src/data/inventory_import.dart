@@ -417,6 +417,15 @@ final class _PreparedInventory implements PreparedOwner {
         ''',
           [defaultViewId, defaultViewId],
         );
+        // The first view lists every wallet with the properties it had.
+        await _database.customStatement(
+          '''
+          INSERT INTO wallet_members
+            (view_id, wallet_id, label, birthday, is_default)
+          SELECT ?, id, label, birthday, is_default FROM wallets
+        ''',
+          [defaultViewId],
+        );
         if (secretIds case Ok(:final value)) {
           await _database.batch((batch) {
             batch.insertAll(_database.viewMembers, [

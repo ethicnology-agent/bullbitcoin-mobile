@@ -143,6 +143,28 @@ void main() {
         'secret:owner',
         'wallet:hardware',
       ]);
+      final listed = await store.database
+          .customSelect(
+            'SELECT view_id, wallet_id, label, birthday, is_default '
+            'FROM wallet_members ORDER BY wallet_id',
+          )
+          .get();
+      expect(listed.map((row) => row.data), [
+        {
+          'view_id': 'all',
+          'wallet_id': 'hardware',
+          'label': '',
+          'birthday': null,
+          'is_default': 0,
+        },
+        {
+          'view_id': 'all',
+          'wallet_id': 'local-wallet',
+          'label': null,
+          'birthday': '2026-11-21T10:23:17.000Z',
+          'is_default': 1,
+        },
+      ], reason: 'the first view lists every wallet with its properties');
       expect(
         await store.database.select(store.database.credentials).get(),
         isEmpty,

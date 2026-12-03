@@ -67,6 +67,8 @@ class Views extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Custody membership only: `secret:<fingerprint>` rows, the seeds and BIP85
+/// parents a view may use. Wallets are listed through [WalletMembers].
 class ViewMembers extends Table {
   @internal
   ViewMembers();
@@ -77,6 +79,52 @@ class ViewMembers extends Table {
 
   @override
   Set<Column> get primaryKey => {viewId, member};
+}
+
+/// The one authority on which wallets a view lists, seed-backed or watch-only,
+/// with the properties that view keeps for each: two views holding one wallet
+/// never read or write each other's label, birthday or default flag. The
+/// columns of the same names on [Wallets] are what the wallet was registered
+/// with, never read as the view's properties.
+class WalletMembers extends Table {
+  @internal
+  WalletMembers();
+
+  TextColumn get viewId =>
+      text().references(Views, #id, onDelete: KeyAction.cascade)();
+
+  /// A wallet row held by a view cannot be deleted under it.
+  TextColumn get walletId => text().references(Wallets, #id)();
+  TextColumn get label => text().nullable()();
+  TextColumn get birthday => text().nullable()();
+  BoolColumn get isDefault => boolean()();
+
+  @override
+  Set<Column> get primaryKey => {viewId, walletId};
+}
+
+/// A physical deletion decided but not yet confirmed: a seed's keystore entry
+/// (`seed`, by fingerprint) or a wallet's native store (`wallet_native`, by
+/// wallet id and network). Kept until the deletion is confirmed, so an
+/// interruption leaves either the data or the intent to finish.
+class DeletionIntents extends Table {
+  @internal
+  DeletionIntents();
+
+  TextColumn get kind => text()();
+  TextColumn get identity => text()();
+
+  /// The stored network code of a `wallet_native` intent; empty for a seed.
+  TextColumn get network => text()();
+
+  @override
+  Set<Column> get primaryKey => {kind, identity, network};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK ((kind = 'seed' AND network = '') OR "
+        "(kind = 'wallet_native' AND network <> ''))",
+  ];
 }
 
 @DataClassName('AccessStateRow')
@@ -128,7 +176,16 @@ class AccessState extends Table {
 }
 
 @DriftDatabase(
-  tables: [Wallets, Derivations, Credentials, Views, ViewMembers, AccessState],
+  tables: [
+    Wallets,
+    Derivations,
+    Credentials,
+    Views,
+    ViewMembers,
+    WalletMembers,
+    DeletionIntents,
+    AccessState,
+  ],
 )
 final class SecretsDatabase extends $SecretsDatabase {
   @internal
@@ -136,6 +193,12 @@ final class SecretsDatabase extends $SecretsDatabase {
 
   @override
   int get schemaVersion => 1;
+
+  /// Creates [table] in a file written before it existed. Only the early v1
+  /// adaptation calls it, inside its own transaction.
+  @internal
+  Future<void> addTable(TableInfo<Table, dynamic> table) =>
+      createMigrator().createTable(table);
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
