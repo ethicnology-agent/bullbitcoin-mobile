@@ -586,9 +586,11 @@ final class InventoryRepository {
           }
         }
         if (shared == null) {
-          await _database
+          // A claim, never an overwrite: another connection that took the
+          // identifier first makes this one the duplicate.
+          final claimed = await _database
               .into(_database.wallets)
-              .insert(
+              .insertReturningOrNull(
                 WalletsCompanion.insert(
                   id: wallet.id,
                   secretFingerprint: Value(secret),
@@ -602,7 +604,9 @@ final class InventoryRepository {
                   birthday: Value(wallet.birthday),
                   isDefault: wallet.isDefault,
                 ),
+                onConflict: DoNothing(target: [_database.wallets.id]),
               );
+          if (claimed == null) return false;
         }
         if (await prepareProperties?.call(existingSecretMember) case Err()) {
           throw const _InvalidRegistration();
