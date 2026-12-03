@@ -121,7 +121,7 @@ void registerNativeRuntime(
       // The same verifier the inventory opened with: deletion and protection
       // judge one proof, never two.
       backupVerification: locator<RecoverBullBackupVerification>(),
-      dependencies: AppCustodyDependencies(locator),
+      dependencies: custodyDependencies(locator),
       nativeStores: locator<WalletNativeRuntime>(),
     )..registerCleanup(locator<SignerDevices>());
     // Ark funding holds keep their source seed referenced.
@@ -148,7 +148,7 @@ void registerPaymentNotificationStore(GetIt locator) {
         );
         return PaymentNotifications.gateway(settings.language?.locale);
       },
-      ViewNotificationPolicy(locator<SecretsInventory>().viewScope),
+      viewNotificationPolicy(locator<SecretsInventory>().viewScope),
     ),
     dispose: (store) => store.close(),
   );

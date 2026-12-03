@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bull_payjoin/bull_payjoin.dart';
+import 'package:bull_payjoin/src/integration/payjoin_custody_evidence.dart'
+    show PayjoinCustodyEvidence;
 import 'package:bull_payjoin/src/data/local_payjoin_datasource.dart';
 import 'package:bull_payjoin/src/data/payjoin_database.dart';
 import 'package:bull_payjoin/src/data/payjoin_model.dart';
@@ -424,6 +426,10 @@ void main() {
     expect(
       await payjoin.sessions.walletDeletionHold({'wallet'}),
       PayjoinWalletHold.unknown,
+    );
+    expect(
+      await payjoin.sessions.hasWalletDeletionDependency({'wallet'}),
+      isA<Err<bool, PayjoinFailure>>(),
     );
   });
 

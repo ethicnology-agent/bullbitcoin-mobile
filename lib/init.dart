@@ -1,3 +1,4 @@
+import 'package:notifications/setup.dart';
 import 'package:startup/setup.dart' show AppBlocObserver;
 import 'package:labels/labels.dart';
 import 'package:labels/migration.dart';
@@ -285,9 +286,9 @@ class Bull {
             .value;
     var initialized = false;
     try {
-      final notificationPolicy = ViewNotificationPolicy(inventory.viewScope);
+      final notificationPolicy = viewNotificationPolicy(inventory.viewScope);
       locator.registerSingleton(
-        ForegroundNotificationPolicyBridge(notificationPolicy),
+        await ForegroundNotificationPolicyBridge.open(notificationPolicy),
         dispose: (bridge) => bridge.close(),
       );
       final protection = await inventory.isProtected();
@@ -517,10 +518,9 @@ Future<void> _setupArkRegtestProfile() async {
   await ArkForegroundHost.setup(
     locator,
     inventory: locator<SecretsInventory>(),
-    notificationPolicy: ViewNotificationPolicy(
+    notificationPolicy: viewNotificationPolicy(
       locator<SecretsInventory>().viewScope,
     ),
-    viewScope: SecretsArkViewScope(locator<SecretsInventory>().viewScope),
     boardFunding: () => arkBoardFundingBinding(
       authority: locator<SqliteArkFundingReservations>(),
       runtime: locator<WalletNativeRuntime>(),

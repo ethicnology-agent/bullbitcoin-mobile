@@ -98,7 +98,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
         resources,
         documents,
         preferencesFile: preferencesFile,
-        notificationPolicy: await BackgroundViewNotificationPolicy.open(
+        notificationPolicy: await openBackgroundNotificationPolicy(
           file: secretsFile,
           admission: resources.storageAdmission,
           onClose: resources.onClose,
@@ -106,7 +106,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
       ),
       BackgroundTask.logsPrune: (_) async => logger.prune,
       BackgroundTask.walletsSync: (resources) async {
-        final policy = await BackgroundViewNotificationPolicy.open(
+        final policy = await openBackgroundNotificationPolicy(
           file: secretsFile,
           admission: resources.storageAdmission,
           onClose: resources.onClose,

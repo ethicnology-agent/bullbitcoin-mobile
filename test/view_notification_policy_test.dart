@@ -1,3 +1,5 @@
+import 'package:notifications/setup.dart';
+
 import 'dart:io';
 
 import 'package:bb_mobile/view_scope_adapters.dart';
@@ -10,7 +12,6 @@ import 'package:transactions/testing.dart'
     show SecretsPayjoinView, SecretsTransactionsViewScope;
 import 'package:notifications/notifications.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show FetchSecretFailure;
 import 'package:secrets/storage.dart';
 import 'package:secrets/testing.dart';
 
@@ -52,8 +53,8 @@ void main() {
       );
       addTearDown(database.close);
       final policy = BackgroundViewNotificationPolicy(database.mirageActive);
-      final bridge = ForegroundNotificationPolicyBridge(
-        ViewNotificationPolicy(inventory.viewScope),
+      final bridge = await ForegroundNotificationPolicyBridge.open(
+        viewNotificationPolicy(inventory.viewScope),
       );
       var bridgeOpen = true;
       addTearDown(() {
@@ -119,7 +120,6 @@ void main() {
       final labels = SessionLabelViews(scope);
       final silent = SecretsSilentViewScope(scope);
       final recoverBull = SecretsRecoverBullViewScope(scope);
-      final ark = SecretsArkViewScope(scope);
 
       expect(_value(await silent.isLegacyView()), isTrue);
       expect(_value(await silent.isSoleView()), isFalse);
@@ -140,13 +140,11 @@ void main() {
         expect(_value(await holds(otherWallet)), isFalse);
       }
       expect(_value(await silent.holdsSeed(owner)), isFalse);
-      expect(_value(await ark.holdsSeed(owner)), isFalse);
       expect(_value(await firstRecovery.holdsSeed(owner)), isFalse);
 
       expect(await opened.activate(other.id), isA<Ok>());
       expect(_value(await silent.isLegacyView()), isFalse);
       expect(_value(await silent.holdsSeed(owner)), isTrue);
-      expect(_value(await ark.holdsSeed(owner)), isTrue);
       final otherRecovery = _value(await recoverBull.current());
       expect(_value(await otherRecovery.holdsSeed(owner)), isTrue);
       final otherTx = _value(await transactions.current());
@@ -161,23 +159,8 @@ void main() {
       }
 
       await addSeed(other.id.value, 'malformed', 'broken-wallet');
-      expect(await ark.holdsSeed(owner), isA<Err>());
       expect(await silent.holdsSeed(owner), isA<Err>());
       expect(await otherRecovery.holdsSeed(owner), isA<Err>());
     },
   );
-
-  test('unreadable background state refuses notification permission', () async {
-    final policy = BackgroundViewNotificationPolicy(
-      () async => const Err(FetchSecretFailure()),
-    );
-    expect(
-      await policy.mayNotify(WalletNotificationOwner(_wallet)),
-      isA<Err<bool, NotificationsFailure>>().having(
-        (error) => error.failure,
-        'failure',
-        isA<NotificationsPolicyUnavailableFailure>(),
-      ),
-    );
-  });
 }

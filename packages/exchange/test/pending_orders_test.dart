@@ -153,7 +153,7 @@ void main() {
   });
 
   test(
-    'pending orders on another environment keep custody until settled',
+    'a missing credential prevents proving all environments settled',
     () async {
       final signedOut = PendingOrders(
         readSession: () async => Ok((
@@ -182,10 +182,10 @@ void main() {
       ]);
       expect(
         await hasPendingCustodyOrders([signedOut, build(settled)]),
-        isA<Ok<bool, ExchangeFailure>>().having(
-          (result) => result.value,
-          'custody',
-          isFalse,
+        isA<Err<bool, ExchangeFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<ExchangeNotAuthenticatedFailure>(),
         ),
       );
       final unreadable = _Pages([

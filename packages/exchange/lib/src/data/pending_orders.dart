@@ -26,17 +26,13 @@ final class PendingOrders {
 
   const PendingOrders({required this._readSession, required this._openClient});
 
-  Future<Result<bool, ExchangeFailure>> hasPendingOrders({
-    bool absentCredentialIsClear = false,
-  }) async {
+  Future<Result<bool, ExchangeFailure>> hasPendingOrders() async {
     final initial = await _readSession();
     if (initial case Err(:final failure)) return Err(failure);
     final session = (initial as Ok<InventorySession, ExchangeFailure>).value;
     final key = session.apiKey;
     if (key == null || key.isEmpty) {
-      return absentCredentialIsClear
-          ? const Ok(false)
-          : const Err(ExchangeNotAuthenticatedFailure());
+      return const Err(ExchangeNotAuthenticatedFailure());
     }
 
     Future<Result<String?, BbxFailure>> readMatchingKey() async =>
@@ -102,16 +98,23 @@ final class PendingOrders {
 }
 
 /// Reads the installation's order inventories independently of UI access.
-/// No locally stored credential leaves nothing to query for that environment.
+/// A missing credential prevents proving that the environment has settled.
 Future<Result<bool, ExchangeFailure>> hasPendingCustodyOrders(
   Iterable<PendingOrders> inventories,
 ) async {
+  var missingCredential = false;
   for (final inventory in inventories) {
-    final result = await inventory.hasPendingOrders(
-      absentCredentialIsClear: true,
-    );
-    if (result case Ok(value: false)) continue;
-    return result;
+    final result = await inventory.hasPendingOrders();
+    switch (result) {
+      case Err(failure: ExchangeNotAuthenticatedFailure()):
+        missingCredential = true;
+      case Ok(value: false):
+        break;
+      case Ok() || Err():
+        return result;
+    }
   }
-  return const Ok(false);
+  return missingCredential
+      ? const Err(ExchangeNotAuthenticatedFailure())
+      : const Ok(false);
 }

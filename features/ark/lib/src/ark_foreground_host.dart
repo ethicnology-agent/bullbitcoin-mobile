@@ -5,9 +5,11 @@ import 'package:ark/ark.dart' show ArkAccountId, ArkSnapshot;
 
 import 'ark_app_services.dart';
 import 'ark_foreground_runtime.dart';
+import 'data/secrets_ark_view_scope.dart';
 import 'ui/ark_payment_scanner.dart';
 
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show SecretsInventory;
 import 'package:bull_ark/ark_setup.dart'
     show ArkPreferencesRepository, ArkViewScope;
 import 'package:bull_ark/ark_ui_setup.dart';
@@ -117,10 +119,9 @@ final class ArkForegroundHost {
     required Uri arkUrl,
     required Uri primaryEsploraUrl,
     required bool initializeNew,
-    required WalletInventory inventory,
+    required SecretsInventory inventory,
     required ArkBoardFundingBinding Function() boardFunding,
     required NotificationPolicyPort notificationPolicy,
-    required ArkViewScope viewScope,
     ArkPreferencesRepository? preferences,
     BackgroundTaskDispatcher? dispatcher,
     ArkScanner? scanner,
@@ -137,7 +138,7 @@ final class ArkForegroundHost {
       boardFunding: boardFunding,
       inventory: inventory,
       notificationPolicy: notificationPolicy,
-      viewScope: viewScope,
+      viewScope: SecretsArkViewScope(inventory.viewScope),
       dispatcher: dispatcher,
     );
     locator.registerSingleton<ArkForegroundHost>(
