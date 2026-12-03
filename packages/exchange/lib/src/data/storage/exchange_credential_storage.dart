@@ -123,13 +123,17 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
     String? record, {
     required bool isTestnet,
   }) async {
+    // For an imported environment, this bit describes evidence at import.
+    // A new key cannot establish who owned orders from before the import.
+    final recordsNewHistory =
+        _origin == OwnerReadiness.initialized && record != null;
     final changed = await _db.customUpdate(
       'UPDATE exchange_api_credentials SET encoded_record = ?, '
       'ever_had_account = ever_had_account OR ? '
       'WHERE environment = ?',
       variables: [
         Variable<String>(record),
-        Variable<bool>(record != null),
+        Variable<bool>(recordsNewHistory),
         Variable<String>(_environment(isTestnet)),
       ],
     );

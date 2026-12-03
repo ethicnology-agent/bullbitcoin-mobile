@@ -52,6 +52,9 @@ class StoredExchangeCredentials implements ExchangeCredentials {
       final state = await _storage.readCustodyApiKeyRecord(
         isTestnet: isTestnet,
       );
+      if (state.everHadAccount == null) {
+        return const Err(ExchangeNotAuthenticatedFailure());
+      }
       final record = state.record;
       if (record != null) return _decodeKey(record, requireActiveRecord: true);
       return state.everHadAccount == false

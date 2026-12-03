@@ -27,6 +27,6 @@ Every exchange call runs on one client with the 30 s connect, send and receive t
 - `preferences` supplies environment selection for legacy consumers.
 
 
-Physical custody checks query the Exchange backend for each network attributed to the wallet or seed. A seed with no recorded wallet network still requires evidence from both backends. If a matching imported account has unknown order history, signing in again lets the app check the server.
+Physical custody checks query the Exchange backend for each network attributed to the wallet or seed. A seed with no recorded wallet network still requires evidence from both backends. Legacy storage keeps the Exchange user ID only in the credential. If that credential was removed before migration, the installation has no account identity against which to verify a later sign-in. Seeds covered by that unattributed history are never physically purged. Their recovery words remain encrypted on the device. Whether to offer a way to resolve such history remains an open product question.
 
 On iOS, a fresh install with no app data ignores any Exchange credential left in the keychain by a previous install. If the user restores and then deletes a seed while an old order can still pay to it, recovery depends on the user's seed backup.
