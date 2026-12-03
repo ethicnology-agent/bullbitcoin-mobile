@@ -82,7 +82,11 @@ final class _SessionTransitionState extends State<SessionTransition> {
           return const SizedBox.shrink();
         }
         if (snapshot.hasError) {
-          return _RetirementError(onRetry: _startRetirement);
+          return _RetirementError(
+            onRetry: () {
+              if (identical(_retirement, retirement)) _startRetirement();
+            },
+          );
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !identical(_retirement, retirement)) return;

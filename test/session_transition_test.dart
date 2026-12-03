@@ -236,6 +236,7 @@ void main() {
     expect(find.text('Replacement'), findsNothing);
     expect(find.textContaining('private failure details'), findsNothing);
     await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(find.text('Replacement'), findsNothing);
