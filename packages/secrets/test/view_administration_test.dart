@@ -86,8 +86,8 @@ void _suite() {
     );
   });
 
-  test('the last view and the view in use stay; a view with a seed only it '
-      'holds stays too', () async {
+  test('the last view and the view in use stay; a view whose seed has no '
+      'tested backup stays too, whoever else holds the seed', () async {
     expect(
       (await opened.administration.delete(const ViewId('all')) as Err).failure,
       isA<ViewInUseFailure>(),
@@ -96,7 +96,8 @@ void _suite() {
     ok(await opened.activate(work.id));
     expect(
       (await opened.administration.delete(const ViewId('all')) as Err).failure,
-      isA<ViewHoldsSecretsFailure>(),
+      isA<BackupVerifierUnboundFailure>(),
+      reason: 'no verifier is bound here, so no backup can be proved',
     );
     ok(await opened.activate(const ViewId('all')));
     ok(await opened.administration.delete(work.id));
@@ -117,18 +118,21 @@ void _suite() {
     expect(ok(await inventory.findWallet(local.id)), isNull);
     ok(await opened.activate(work.id));
     expect(ok(await inventory.findWallet(local.id)), isNotNull);
-    ok(await opened.activate(const ViewId('all')));
-    ok(await opened.administration.detach(seed));
-    ok(await opened.activate(work.id));
     ok(await inventory.removeWallet(local.id));
     expect(ok(await inventory.findWallet(local.id)), isNull);
   });
 
-  test('detaching the only holder of a seed is refused', () async {
-    expect(
-      (await opened.administration.detach(seed) as Err).failure,
-      isA<ViewHoldsSecretsFailure>(),
-    );
+  test('detaching a seed needs its tested backup, whoever else holds '
+      'it', () async {
+    for (final shared in [false, true]) {
+      if (shared) {
+        ok(await opened.administration.create(name: 'Work', secrets: {seed}));
+      }
+      expect(
+        (await opened.administration.detach(seed) as Err).failure,
+        isA<BackupVerifierUnboundFailure>(),
+      );
+    }
   });
 
   test('attaching to a protected view needs the backup the guard asks '

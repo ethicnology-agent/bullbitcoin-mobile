@@ -1,22 +1,21 @@
-import 'package:all_seed_view/testing.dart';
-import 'package:secrets/custody.dart';
-
 import 'dart:io';
 
+import 'package:all_seed_view/testing.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart'
-    show BackupProof, InventoryBackupVerification;
+    show BackupProof, InventoryBackupVerification, RegisteredWallet;
 import 'package:secrets/testing.dart';
+
+import '../../../../support/inventory_fixture.dart';
 
 class _MockSeedOwner extends Mock implements SeedReferencePort {}
 
-class _MockWalletCatalog extends Mock implements SeedReferencePort {}
-
-/// The backup proofs manual deletion judges. A seed is missing unless this test
+/// The backup proofs the release judges. A seed is missing unless this test
 /// states it is verified.
 final class _Proofs implements InventoryBackupVerification {
   final Set<Fingerprint> verified = {};
@@ -35,29 +34,33 @@ final class _Proofs implements InventoryBackupVerification {
         );
 }
 
-/// Was `DeleteSeedUsecase`, inside the seeds package. The class moved out when the package stopped knowing what a wallet is — `Secrets.trash` is unconditional and documented as such — but the responsibility did not: something must still refuse to delete a secret a wallet depends on, and that something is here.
-///
-/// The guard is asserted by the entry surviving in the keystore rather than by a mock method not being called.
+/// Nothing outside the inventory depends on the seed.
+final class _NoDependencies implements CustodyDependencies {
+  const _NoDependencies();
+
+  @override
+  Future<CustodyHold> wallet(String walletId) async => CustodyHold.none;
+
+  @override
+  Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.none;
+}
+
+/// Deleting a seed from the all-seed screen lets the view in use go of it.
+/// Refusals come only from what this view can see; the words go once nothing
+/// holds them, which the entry surviving in the keystore asserts.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   const words = [
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'abandon',
-    'about',
+    'abandon', 'abandon', 'abandon', 'abandon', 'abandon', 'abandon', //
+    'abandon', 'abandon', 'abandon', 'abandon', 'abandon', 'about',
   ];
 
+  late Directory directory;
   late FakeSecureStoragePlatform storage;
   late Secrets secrets;
-  late _MockWalletCatalog walletRepository;
   late _Proofs proofs;
+  late InventoryFixture inventory;
   late SeedReferences references;
   late DeleteSecretUsecase usecase;
   late Fingerprint id;
@@ -65,50 +68,101 @@ void main() {
   Iterable<String> storedSecrets() =>
       storage.entries.keys.where((k) => k.startsWith('seed_'));
 
-  late Directory logDirectory;
-  tearDown(() async {
-    await log.flush();
-    await logDirectory.delete(recursive: true);
-  });
+  Future<List<String>> messages() async => [
+    for (final row in await log.readLogs()) row.split('\t')[2],
+  ];
 
   setUp(() async {
-    logDirectory = await Directory.systemTemp.createTemp("seed-log-");
-    log = Logger.replace(directory: logDirectory);
+    directory = await Directory.systemTemp.createTemp('seed-release-');
+    log = Logger.replace(directory: directory);
     storage = FakeSecureStoragePlatform()..install();
     secrets = Secrets(
       authority: unlockedSessionAuthority(),
-      scratchDirectory: () async => '/tmp',
+      scratchDirectory: () async => directory.path,
     );
-    final stored = (await secrets.import(
+    // Stored before the inventory starts, so its first view holds it.
+    id = ((await secrets.import(
       words: words,
       language: Language.english,
-    )) as Ok<Secret, SecretFailure>;
-    id = stored.value.id;
-    walletRepository = _MockWalletCatalog();
+    )) as Ok<Secret, SecretFailure>).value.id;
     proofs = _Proofs()..verified.add(id);
-    references = SeedReferences(
-      walletRepository,
+    inventory = await InventoryFixture.open(
+      directory,
+      backupVerification: proofs,
+    );
+    references = SeedReferences.forInventory(
+      inventory.inventory,
       admission: SqliteParentCustodyAdmission(
-        directory: () async => logDirectory.path,
+        directory: () async => directory.path,
         mayCreate: true,
       ),
       backupVerification: proofs,
+      dependencies: const _NoDependencies(),
     );
     usecase = DeleteSecretUsecase(secrets: secrets, seedReferences: references);
   });
 
+  tearDown(() async {
+    await inventory.close();
+    await log.flush();
+    await directory.delete(recursive: true);
+  });
+
+  RegisteredWallet wallet(String signer) => RegisteredWallet(
+    id: 'wpkh([${id.hex}/84h/0h/0h])',
+    secretFingerprint: signer == 'local' ? id.hex : null,
+    masterFingerprint: id.hex,
+    signer: signer,
+    network: 'bitcoinMainnet',
+    xpub: 'xpub-marker',
+    externalDescriptor: "wpkh([${id.hex}/84h/0h/0h]xpub-marker/0/*)",
+    internalDescriptor: 'wpkh(xpub-marker/1/*)',
+    label: null,
+    birthday: null,
+    isDefault: false,
+  );
+
+  test('deletes a seed no wallet of the view uses', () async {
+    expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
+    expect(storedSecrets(), isEmpty);
+    expect(await messages(), [
+      'Seed deleted source=custody',
+      'Seed released source=manual',
+    ]);
+  });
+
+  test('deletes a seed only a watch-only wallet names', () async {
+    expect(
+      await inventory.inventory.registerWallet(wallet('remote')),
+      isA<Ok<void, SecretFailure>>(),
+    );
+    expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
+    expect(storedSecrets(), isEmpty);
+  });
+
+  test(
+    'refuses, and keeps the seed, while a wallet of the view uses it',
+    () async {
+      expect(
+        await inventory.inventory.registerWallet(wallet('local')),
+        isA<Ok<void, SecretFailure>>(),
+      );
+      final result = await usecase.execute(id);
+      expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
+      expect(storedSecrets(), hasLength(1));
+      expect(await messages(), ['Seed delete refused reason=referenced']);
+    },
+  );
+
   for (final outcome in ['referenced', 'incomplete', 'throws']) {
-    test('additional custody owner $outcome preserves seed', () async {
-      when(
-        () => walletRepository.getCustodyFingerprints(),
-      ).thenAnswer((_) async => const Ok<Set<Fingerprint>, SecretFailure>({}));
+    test('an owner outside the view that is $outcome keeps the words, with '
+        'the same outcome', () async {
       final owner = _MockSeedOwner();
       references.register(owner);
       if (outcome == 'throws') {
-        when(() => owner.getCustodyFingerprints())
-            .thenThrow(Exception('unavailable'));
+        when(owner.getCustodyFingerprints).thenThrow(Exception('unavailable'));
       } else {
-        when(() => owner.getCustodyFingerprints()).thenAnswer(
+        when(owner.getCustodyFingerprints).thenAnswer(
           (_) async => outcome == 'referenced'
               ? Ok<Set<Fingerprint>, SecretFailure>({id})
               : const Err<Set<Fingerprint>, SecretFailure>(
@@ -116,121 +170,36 @@ void main() {
                 ),
         );
       }
-      expect(await usecase.execute(id), isA<Err>());
+      expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
       expect(storedSecrets(), hasLength(1));
-      final rows = await log.readLogs();
-      expect(rows.map((row) => row.split('\t')[2]), [
+      expect(await messages(), [
         outcome == 'referenced'
-            ? 'Seed delete refused reason=referenced'
-            : 'Seed delete refused reason=references_unavailable',
+            ? 'Seed deletion kept reason=ParentCustodyReferencedFailure'
+            : 'Seed deletion kept reason=ParentCustodyInventoryFailure',
+        'Seed released source=manual',
       ]);
+      // Once nothing holds it, the next completion deletes it.
+      when(
+        owner.getCustodyFingerprints,
+      ).thenAnswer((_) async => const Ok<Set<Fingerprint>, SecretFailure>({}));
+      expect(await references.completeDeletions(secrets), isA<Ok>());
+      expect(storedSecrets(), isEmpty);
     });
   }
 
-  group('DeleteSecretUsecase', () {
-    test('deletes when no wallet uses the secret', () async {
-      when(() => walletRepository.getCustodyFingerprints())
-          .thenAnswer((_) async => Ok<Set<Fingerprint>, SecretFailure>({}));
+  test('refuses, and keeps the seed, without a tested backup', () async {
+    proofs.verified.clear();
+    final result = await usecase.execute(id);
+    expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
+    expect(storedSecrets(), hasLength(1));
+    expect(await messages(), ['Seed delete refused reason=backup_required']);
+  });
 
-      expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
-      expect(storedSecrets(), isEmpty);
-      expect((await log.readLogs()).map((row) => row.split('\t')[2]), [
-        'Seed deleted source=manual',
-      ]);
-    });
-
-    test(
-      'deletes when only a watch-only wallet carries that fingerprint',
-      () async {
-        // A watch-only wallet imported from a descriptor shows the seed's
-        // origin fingerprint but never held the seed. Counting it as a user
-        // would leave the entry undeletable from the one screen that exists
-        // to clean up orphans — the same rule DeleteWalletUsecase applies.
-        when(() => walletRepository.getCustodyFingerprints())
-            .thenAnswer((_) async => Ok<Set<Fingerprint>, SecretFailure>({}));
-
-        expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
-        expect(storedSecrets(), isEmpty);
-      },
-    );
-
-    test(
-      'refuses, and keeps the secret, when a wallet still uses it',
-      () async {
-        when(() => walletRepository.getCustodyFingerprints())
-            .thenAnswer((_) async => Ok<Set<Fingerprint>, SecretFailure>({id}));
-
-        final result = await usecase.execute(id);
-
-        expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
-        expect(storedSecrets(), hasLength(1));
-      },
-    );
-
-    test('refuses when the wallets cannot be listed', () async {
-      // A guard that cannot be evaluated has failed: deleting here would be deleting blind.
-      when(() => walletRepository.getCustodyFingerprints())
-          .thenThrow(Exception('boom'));
-
-      final result = await usecase.execute(id);
-
-      expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
-      expect(storedSecrets(), hasLength(1));
-    });
-
-    test('refuses when the wallet read fails', () async {
-      // An unreadable list is not an empty one: deleting key material on a
-      // failed read is unrecoverable.
-      when(() => walletRepository.getCustodyFingerprints()).thenAnswer(
-        (_) async => const Err<Set<Fingerprint>, SecretFailure>(
-          FetchSecretFailure('read'),
-        ),
-      );
-
-      final result = await usecase.execute(id);
-
-      expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
-      expect(storedSecrets(), hasLength(1));
-    });
-
-    test('another wallet fingerprint does not protect this secret', () async {
-      when(() => walletRepository.getCustodyFingerprints()).thenAnswer(
-        (_) async =>
-            Ok<Set<Fingerprint>, SecretFailure>({Fingerprint('00000000')}),
-      );
-
-      expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
-      expect(storedSecrets(), isEmpty);
-    });
-
-    test('refuses, and keeps the secret, without a tested backup', () async {
-      // The words exist nowhere else: an orphan is not a reason to destroy
-      // the only copy.
-      when(() => walletRepository.getCustodyFingerprints())
-          .thenAnswer((_) async => Ok<Set<Fingerprint>, SecretFailure>({}));
-      proofs.verified.clear();
-
-      final result = await usecase.execute(id);
-
-      expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
-      expect(storedSecrets(), hasLength(1));
-      expect((await log.readLogs()).map((row) => row.split('\t')[2]), [
-        'Seed delete refused reason=backup_required',
-      ]);
-    });
-
-    test('refuses when the backup state cannot be read', () async {
-      when(() => walletRepository.getCustodyFingerprints())
-          .thenAnswer((_) async => Ok<Set<Fingerprint>, SecretFailure>({}));
-      proofs.unreadable = true;
-
-      final result = await usecase.execute(id);
-
-      expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
-      expect(storedSecrets(), hasLength(1));
-      expect((await log.readLogs()).map((row) => row.split('\t')[2]), [
-        'Seed delete refused reason=backup_unavailable',
-      ]);
-    });
+  test('refuses when the backup state cannot be read', () async {
+    proofs.unreadable = true;
+    final result = await usecase.execute(id);
+    expect((result as Err).failure, isA<AllSeedViewDeleteFailure>());
+    expect(storedSecrets(), hasLength(1));
+    expect(await messages(), ['Seed delete refused reason=backup_unavailable']);
   });
 }

@@ -15,9 +15,9 @@ final class ViewsLastViewFailure extends ViewsFailure {
   const ViewsLastViewFailure() : super('last view');
 }
 
-/// The view holds a seed no other view holds.
-final class ViewsHoldsSecretsFailure extends ViewsFailure {
-  const ViewsHoldsSecretsFailure() : super('view holds secrets');
+/// A seed the view would let go has no tested backup.
+final class ViewsBackupRequiredFailure extends ViewsFailure {
+  const ViewsBackupRequiredFailure() : super('seed backup required');
 }
 
 /// The view in use cannot be deleted.

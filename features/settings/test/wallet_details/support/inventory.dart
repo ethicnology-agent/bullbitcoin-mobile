@@ -31,7 +31,9 @@ final class InventoryFixture {
 
   /// A [FakeSecureStoragePlatform] must be installed before opening: the
   /// signer-device module derives its database key from the keystore.
-  static Future<InventoryFixture> open() async {
+  static Future<InventoryFixture> open({
+    InventoryBackupVerification? backupVerification,
+  }) async {
     final directory = await Directory.systemTemp.createTemp('wallet-details-');
     final secretsFile = File('${directory.path}/secrets.sqlite');
     final signersFile = File('${directory.path}/signers.sqlite');
@@ -78,6 +80,7 @@ final class InventoryFixture {
             authority: SessionAuthority(),
             file: secretsFile,
             admission: admission,
+            backupVerification: backupVerification,
           )).fold(
             (value) => value,
             (_) => throw StateError('Inventory open failed'),

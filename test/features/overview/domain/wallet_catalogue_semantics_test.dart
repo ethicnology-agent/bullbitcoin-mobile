@@ -205,7 +205,6 @@ void main() {
         catalog: NoCatalog(),
         reserved: _Reserved(),
         inputReservations: _InputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: ElectrumSync(
           connections: offline,
           documentsDirectory: () async => dir.path,

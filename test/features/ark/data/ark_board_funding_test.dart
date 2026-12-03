@@ -125,9 +125,6 @@ void main() {
       reserved: _Reserved(),
       inputReservations: fixture.store,
       fundingReservations: fixture.store,
-      deleteCatalogEntry: (key) async {
-        return const Ok(null);
-      },
       sync: engine,
       documentsDirectory: () async => fixture.directory.path,
       freezes: freezes,
@@ -812,9 +809,6 @@ void main() {
         catalog: _Catalog(),
         reserved: _Reserved(),
         inputReservations: fixture.store,
-        deleteCatalogEntry: (key) async {
-          return const Ok(null);
-        },
         sync: engine,
         documentsDirectory: () async => fixture.directory.path,
         freezes: _Freezes(),

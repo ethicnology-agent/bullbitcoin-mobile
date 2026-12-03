@@ -542,7 +542,6 @@ class AppRouter {
             SettingsFeature.walletDetails(
               inventory: locator<SecretsInventory>(),
               devices: locator<SignerDevices>(),
-              native: locator<WalletNativeRuntime>(),
               swaps: locator<SwapStore>(),
               orders: locator<OrderSwaps>(),
               references: locator<SeedReferences>(),

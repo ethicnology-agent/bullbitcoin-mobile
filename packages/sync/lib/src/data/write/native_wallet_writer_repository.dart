@@ -76,6 +76,7 @@ final class NativeWalletWriterRepository
   Future<Result<WriterOutcome, SyncFailure>> prepareReimport(
     WalletKey key, {
     required int expectedGeneration,
+    bool listed = false,
   }) => _session.run(key, expectedGeneration, WriteIntent.create, () async {
     final old = revisions.record(key);
     _session.expectGeneration(old, expectedGeneration);
@@ -84,7 +85,9 @@ final class NativeWalletWriterRepository
       throw const WriterRefusal(SyncBusyFailure());
     }
     switch (await _catalog.find(key)) {
-      case Err(failure: SyncNotFoundFailure()):
+      case Err(failure: SyncNotFoundFailure()) when !listed:
+        break;
+      case Ok() when listed:
         break;
       case Err(:final failure):
         throw WriterRefusal(failure);
@@ -157,11 +160,17 @@ final class NativeWalletWriterRepository
   Future<Result<WriterOutcome, SyncFailure>> delete(
     WalletKey key, {
     required int expectedGeneration,
+    Future<bool> Function()? stillReleased,
   }) => _session.run(key, expectedGeneration, WriteIntent.delete, () async {
     final record = revisions.record(key);
     _session.expectGeneration(record, expectedGeneration);
     if (record != null && record.state.lifecycle == WalletLifecycle.deleted) {
       return WriterUnchanged(record.state.stamp);
+    }
+    // Asked again under the writer lock: a holder that came back keeps the
+    // store.
+    if (stillReleased != null && !await stillReleased()) {
+      throw const WriterRefusal(SyncBusyFailure());
     }
     revisions.begin(key, WriteIntent.delete);
     await _session.sessions.delete(key);

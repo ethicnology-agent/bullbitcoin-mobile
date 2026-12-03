@@ -17,6 +17,7 @@ import 'package:secrets/src/data/inventory_session.dart';
 import 'package:secrets/src/data/secrets_database.dart';
 import 'package:secrets/src/data/view_administration_repository.dart';
 import 'package:secrets/src/domain/domain.dart';
+import 'package:secrets/testing.dart' show FakeSecureStoragePlatform;
 
 class _CommitBarrier extends QueryInterceptor {
   final committed = Completer<void>();
@@ -34,8 +35,11 @@ class _CommitBarrier extends QueryInterceptor {
 
 void main() {
   test(
-    'detach signals once when membership is removed, never on no-op or refusal',
+    'detach signals once per membership removed, never on refusal',
     () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // No words are stored: the leftover memberships owe no backup.
+      FakeSecureStoragePlatform().install();
       final database = SecretsDatabase(NativeDatabase.memory());
       addTearDown(database.close);
       await database.customStatement(
@@ -61,11 +65,20 @@ void main() {
             onCatalogueCommit: () => signals++,
           );
       expect(await detach('all'), isA<Ok>());
-      expect(await detach('all'), isA<Ok>());
-      expect(await detach('b'), isA<Err>());
+      expect(await detach('all'), isA<Err>(), reason: 'no longer held there');
       expect(signals, 1);
       expect(await viewSecrets(database, 'all'), isEmpty);
       expect(await viewSecrets(database, 'b'), [secret]);
+      // The last holder lets go like any other: the seed is recorded for a
+      // deletion the coordinator completes.
+      expect(await detach('b'), isA<Ok>());
+      expect(signals, 2);
+      final intents = await database
+          .customSelect('SELECT kind, identity FROM deletion_intents')
+          .get();
+      expect(intents.map((row) => row.data), [
+        {'kind': 'seed', 'identity': '01234567'},
+      ]);
     },
   );
 
@@ -213,7 +226,8 @@ void main() {
       final database = await seeded(barrier);
       final returned = await lockAfterCommit(
         barrier,
-        () => InventoryRepository(database).remove(view: 'all', id: 'w1'),
+        () => InventoryRepository(database)
+            .remove(view: 'all', id: 'w1', guard: BackupGuard(null, database)),
       );
       final wallets = await database
           .customSelect('SELECT id FROM wallets')
@@ -359,6 +373,7 @@ void main() {
           'setCredential',
           'setBackgroundEnabled',
           'removeWallet',
+          'releaseSeed',
           'registerWallet',
           'setWalletProperties',
           '_updateDerivation',
@@ -366,7 +381,7 @@ void main() {
       );
       expect(
         'preserveCommittedCommand: true'.allMatches(source).length,
-        6,
+        7,
         reason: 'a read, a reveal or a projection must never be preserved',
       );
       // A reservation hands a value back and may be derived next: it stays

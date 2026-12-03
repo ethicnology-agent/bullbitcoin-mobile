@@ -35,7 +35,6 @@ void main() {
       catalog: const NoCatalog(),
       reserved: const NoReservedAddresses(),
       inputReservations: reservations,
-      deleteCatalogEntry: (_) async => throw StateError('Unexpected deletion'),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () async => directory.path,

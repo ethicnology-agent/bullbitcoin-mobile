@@ -9,6 +9,11 @@ final class SecretAlreadyExistsFailure extends SecretFailure {
   const SecretAlreadyExistsFailure(this.id) : super('secret already exists');
 }
 
+/// A wallet of the view in use still uses the seed: remove the wallet first.
+final class SecretInUseFailure extends SecretFailure {
+  const SecretInUseFailure() : super('secret in use');
+}
+
 /// The inventory already has a registration for this native wallet ID.
 final class WalletAlreadyRegisteredFailure extends SecretFailure {
   const WalletAlreadyRegisteredFailure() : super('wallet already registered');
@@ -24,12 +29,6 @@ final class ViewNotOpenFailure extends SecretFailure {
 /// A view is the last one, and an installation always keeps one.
 final class LastViewFailure extends SecretFailure {
   const LastViewFailure() : super('last view');
-}
-
-/// The view holds a seed no other view holds. Deleting the view or detaching
-/// the seed would leave it in no view; move it first.
-final class ViewHoldsSecretsFailure extends SecretFailure {
-  const ViewHoldsSecretsFailure() : super('view holds secrets');
 }
 
 /// A view name must be a non-empty single line of at most 64 characters.

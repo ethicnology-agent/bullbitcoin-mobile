@@ -8,7 +8,6 @@ import 'package:secrets/storage.dart';
 import 'package:signers/storage.dart';
 import 'package:swaps/order_swaps.dart';
 import 'package:swaps/swaps.dart';
-import 'package:sync/write.dart' show WalletNativeLifecycle;
 
 import 'domain/delete_wallet_usecase.dart';
 import 'domain/discover_wallet_usecase.dart';
@@ -24,7 +23,6 @@ const walletDetailsRoutePath = 'wallet-details/:walletId';
 GoRoute walletDetailsRoute({
   required SecretsInventory inventory,
   required SignerDevices devices,
-  required WalletNativeLifecycle native,
   required SwapStore swaps,
   required OrderSwaps orders,
   required SeedReferences references,
@@ -35,12 +33,10 @@ GoRoute walletDetailsRoute({
   final read = ReadWalletDetailsUsecase(inventory, devices);
   final delete = DeleteWalletUsecase(
     inventory: inventory,
-    native: native,
     swaps: swaps,
     orders: orders,
     references: references,
     secrets: secrets,
-    signerDevices: devices,
   );
   final discovery = DiscoverWalletUsecase(discover);
   return GoRoute(

@@ -137,16 +137,13 @@ void main() {
   testWidgets('a refusal shows a translated message, never the cause', (
     tester,
   ) async {
-    port.refuse = const ViewsHoldsSecretsFailure();
+    port.refuse = const ViewsBackupRequiredFailure();
     await tester.pumpWidget(_app(screen()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Work'));
     await tester.pumpAndSettle();
     expect(
-      find.text(
-        'This view holds a seed no other view holds. Move it to another '
-        'view first.',
-      ),
+      find.text('Test the backup of every seed of this view first.'),
       findsOneWidget,
     );
   });

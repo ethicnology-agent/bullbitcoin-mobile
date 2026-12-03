@@ -11,6 +11,7 @@ import '../domain/registered_wallet.dart';
 import '../domain/wallet_registration.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
+import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
 import 'wallet_registration_mapper.dart';
@@ -606,6 +607,10 @@ final class InventoryRepository {
                 ViewMembersCompanion.insert(viewId: view, member: member),
               );
         }
+        // A holder is back: nothing it holds is to be deleted any more.
+        final intents = DeletionIntentRepository(_database);
+        await intents.cancelWallet(wallet.id);
+        if (secret != null) await intents.cancelSeed(secret);
         await _database
             .into(_database.walletMembers)
             .insert(
@@ -684,55 +689,70 @@ final class InventoryRepository {
   )).map((_) {});
 
   /// Removes the wallet from [view], whoever else lists it: the outcome never
-  /// depends on another view. The shared row goes only with the last view
-  /// listing it. The view keeps its seed's `secret:` membership, which also
-  /// authorizes the parent's other usages and derivations. Nothing physical
-  /// is deleted here: native stores and seeds are their owners' to delete.
+  /// depends on another view.
+  ///
+  /// The shared row goes with the last view listing it, in the same
+  /// transaction that records the deletion of its native store. A view that
+  /// lists no other local wallet of the seed and no BIP85 child of it lets
+  /// the seed go too once its tested backup is verified; without that proof
+  /// the view keeps the seed's membership, so the words stay where the user
+  /// can see them. A seed nothing holds any more is recorded for deletion.
+  /// Nothing physical is deleted here: the recorded deletions wait for the
+  /// custody coordinator.
   Future<Result<void, SecretFailure>> remove({
     required String view,
     required String id,
+    required BackupGuard guard,
   }) async => (await boundary(
     () => guardedTransaction(_database, () async {
       await serializeInventoryWrites(_database);
-      await _requireWallet(view, id);
+      final wallet = await _requireWallet(view, id);
       await (_database.delete(_database.walletMembers)..where(
             (member) => member.viewId.equals(view) & member.walletId.equals(id),
           ))
           .go();
-      final listed = await (_database.select(
-        _database.walletMembers,
-      )..where((member) => member.walletId.equals(id))).get();
-      if (listed.isEmpty) {
-        await (_database.delete(
-          _database.wallets,
-        )..where((wallet) => wallet.id.equals(id))).go();
+      final intents = DeletionIntentRepository(_database);
+      if (!await intents.walletHeld(id)) {
+        await intents.releaseWallet(id, wallet.network);
       }
+      final secret = wallet.signer == 'local'
+          ? Fingerprint.tryParse(wallet.secretFingerprint ?? '')
+          : null;
+      if (secret != null && await _releasable(view, secret, guard)) {
+        await (_database.delete(_database.viewMembers)..where(
+              (member) =>
+                  member.viewId.equals(view) &
+                  member.member.equals('secret:${secret.hex}'),
+            ))
+            .go();
+      }
+      if (secret != null) await intents.releaseSeedIfUnheld(secret.hex);
       return true;
     }, catalogueChanged: (removed) => removed),
     orElse: TrashSecretFailure.new,
   )).map((_) {});
 
-  /// Whether a wallet listed in [view] may lose its native store now. Until
-  /// physical deletion is deferred to the last holder, a file holding several
-  /// views refuses every such deletion alike, shared or not, so the answer
-  /// never tells whether another view lists the wallet.
-  Future<Result<void, SecretFailure>> admitNativeDeletion({
-    required String view,
-    required String id,
-  }) async {
-    final result = await boundary<bool?>(() async {
-      if (await _findRow(view, id) == null) return null;
-      final views = await _database
-          .customSelect('SELECT COUNT(*) AS n FROM views')
-          .getSingle();
-      return views.read<int>('n') <= 1;
-    }, orElse: FetchSecretFailure.new);
-    return switch (result) {
-      Ok(value: true) => const Ok(null),
-      Ok(value: false) => const Err(ViewsUnsupportedFailure()),
-      Ok(value: null) => const Err(WalletRegistrationNotFoundFailure()),
-      Err(:final failure) => Err(failure),
-    };
+  /// Whether [view] can let [secret] go with its last wallet: no other local
+  /// wallet of it listed, no BIP85 child of it recorded, and a verified
+  /// backup. An unknown backup keeps it.
+  Future<bool> _releasable(
+    String view,
+    Fingerprint secret,
+    BackupGuard guard,
+  ) async {
+    final others = (await _listRows(view)).any(
+      (row) =>
+          row.read<String>('signer') == 'local' &&
+          row.read<String?>('secret_fingerprint') == secret.hex,
+    );
+    if (others) return false;
+    final children =
+        await (_database.select(_database.derivations)
+              ..where((row) => row.parentFingerprint.equals(secret.hex))
+              ..limit(1))
+            .get();
+    if (children.isNotEmpty) return false;
+    return await guard.requireTested(secret) == null;
   }
 
   Future<RegisteredWallet> _requireWallet(String view, String id) async =>

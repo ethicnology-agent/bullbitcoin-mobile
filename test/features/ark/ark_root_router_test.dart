@@ -420,7 +420,6 @@ void main() {
         catalog: _EmptyWalletCatalog(),
         reserved: _UnusedReserved(),
         inputReservations: _UnusedInputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: electrumSync,
         documentsDirectory: () async => directory.path,
         freezes: MemoryFreezeStore(),

@@ -49,7 +49,6 @@ final class SyncSpendFixture {
       freezes: freezes,
       inputReservations: reservations ?? NoInputReservations(),
       connections: connections,
-      deleteCatalogEntry: (_) async => throw StateError('Unexpected deletion'),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () async => documentsDirectory,

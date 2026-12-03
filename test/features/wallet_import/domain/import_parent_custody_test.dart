@@ -44,14 +44,6 @@ final class _Native extends Fake implements WalletNativeLifecycle {
     await beforeCreate?.call();
     return const Ok(null);
   }
-
-  @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) async =>
-      const Ok(null);
-
-  @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) async =>
-      const Ok(null);
 }
 
 final class _BeforeAdmission implements ParentCustodyAdmissionPort {
@@ -116,13 +108,10 @@ void main() {
       isFalse,
       reason: 'these cases delete a non-default wallet',
     );
-    final key = WalletKey(id: registration.id, network: registration.network);
-    expect(await native.delete(key), isA<Ok<void, SyncFailure>>());
     expect(
       await fixture.inventory.removeWallet(walletId),
       isA<Ok<void, SecretFailure>>(),
     );
-    expect(await native.catalogDeleted(key), isA<Ok<void, SyncFailure>>());
     final fingerprint = registration.secretFingerprint;
     if (registration.signer != WalletSigner.local || fingerprint == null) {
       return const Ok(null);
@@ -233,38 +222,44 @@ void main() {
     },
   );
 
-  test(
-    'admitted import excludes deletion until publication and reconciliation',
-    () async {
-      final entered = Completer<void>();
-      final finish = Completer<void>();
-      native.beforeCreate = () async {
-        entered.complete();
-        await finish.future;
-      };
-      final importing = importer.execute(
-        mnemonicWords: words,
-        language: Language.english,
-      );
-      try {
-        await entered.future;
-        final deletion = await references.deleteUnreferenced(secrets, parent);
-        expect((deletion as Err).failure, isA<ParentCustodyBusyFailure>());
-        expect((await secrets.exists(parent) as Ok).value, isTrue);
-      } finally {
-        finish.complete();
-      }
-      expect(await importing, isA<Ok<void, ImportMnemonicFailure>>());
-      final state = await admission.runExclusive<ParentCustodyState>(
-        parent,
-        (lease) async => lease.readState(),
-      );
-      expect((state as Ok).value, ParentCustodyState.ready);
-    },
-  );
+  test('an admitted import excludes deletion until publication and '
+      'reconciliation', () async {
+    final entered = Completer<void>();
+    final finish = Completer<void>();
+    native.beforeCreate = () async {
+      entered.complete();
+      await finish.future;
+    };
+    final importing = importer.execute(
+      mnemonicWords: words,
+      language: Language.english,
+    );
+    late final Future<Result<void, ParentCustodyFailure>> deletion;
+    try {
+      await entered.future;
+      // One custody command at a time: the deletion waits for the import
+      // and then finds the wallet it published.
+      deletion = references.deleteUnreferenced(secrets, parent);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect((await secrets.exists(parent) as Ok).value, isTrue);
+    } finally {
+      finish.complete();
+    }
+    expect(await importing, isA<Ok<void, ImportMnemonicFailure>>());
+    expect(
+      (await deletion as Err).failure,
+      isA<ParentCustodyReferencedFailure>(),
+    );
+    expect((await secrets.exists(parent) as Ok).value, isTrue);
+    final state = await admission.runExclusive<ParentCustodyState>(
+      parent,
+      (lease) async => lease.readState(),
+    );
+    expect((state as Ok).value, ParentCustodyState.ready);
+  });
 
   test(
-    'deletion blocked in inventory cannot race catalog publication',
+    'an import waits for a deletion blocked in inventory, then imports afresh',
     () async {
       expect(
         await secrets.import(words: words, language: Language.english),
@@ -281,14 +276,18 @@ void main() {
           attempted.complete();
         }),
       ).execute(mnemonicWords: words, language: Language.english);
-      await attempted.future;
+      // The import waits for the running deletion: it never starts halfway.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(attempted.isCompleted, isFalse);
       expect(native.creates, 0);
       expect(await rows(), isEmpty);
       finish.complete();
       expect(await deletion, isA<Ok<void, ParentCustodyFailure>>());
-      expect(await importing, isA<Err<void, ImportMnemonicFailure>>());
-      expect(native.creates, 0);
-      expect(await rows(), isEmpty);
+      // Then it imports the words afresh, after the deletion completed.
+      expect(await importing, isA<Ok<void, ImportMnemonicFailure>>());
+      expect(attempted.isCompleted, isTrue);
+      expect(native.creates, 1);
+      expect(await rows(), hasLength(1));
     },
   );
 
@@ -342,10 +341,9 @@ void main() {
           secrets: secrets,
           seedReferences: references,
         ).execute(parent);
-        expect(
-          (deleted as Err).failure,
-          isA<AllSeedViewCustodyMetadataFailure>(),
-        );
+        // The release never trusts damaged custody metadata either: the
+        // seed and its evidence stay.
+        expect(deleted, isA<Err>());
         expect(await rows(), isEmpty);
         expect((await secrets.exists(parent) as Ok).value, isTrue);
         expect(state.existsSync(), corrupt);

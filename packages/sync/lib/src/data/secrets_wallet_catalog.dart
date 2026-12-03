@@ -60,15 +60,6 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
     return SecretsWalletCatalog._foreground(inventory, token);
   }
 
-  /// Removes the catalog entry of a deletion the native writer finishes
-  /// after an interruption.
-  static Future<Result<void, SyncFailure>> Function(WalletKey) removal(
-    SecretsInventory inventory,
-  ) =>
-      (key) async =>
-          (await inventory.removeWallet(key.id))
-              .mapErr((_) => const SyncStorageFailure());
-
   factory SecretsWalletCatalog.background(
     BackgroundWalletDescriptors catalog,
   ) => SecretsWalletCatalog._background(catalog);
@@ -137,16 +128,19 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
     r'\[([a-fA-F0-9]+)/(\d+h)/(\d+h)/(\d+h)\]',
   );
 
+  /// The network a catalog row's stored code names, or null.
+  static Network? networkOf(String code) => switch (code) {
+    'bitcoinMainnet' => BitcoinNetwork.mainnet,
+    'bitcoinTestnet' => BitcoinNetwork.testnet,
+    'bitcoinRegtest' => BitcoinNetwork.regtest,
+    'liquidMainnet' => LiquidNetwork.mainnet,
+    'liquidTestnet' => LiquidNetwork.testnet,
+    'liquidRegtest' => LiquidNetwork.regtest,
+    _ => null,
+  };
+
   static PublicWalletDescriptor? _descriptor(RegisteredWalletDescriptor row) {
-    final Network? network = switch (row.network) {
-      'bitcoinMainnet' => BitcoinNetwork.mainnet,
-      'bitcoinTestnet' => BitcoinNetwork.testnet,
-      'bitcoinRegtest' => BitcoinNetwork.regtest,
-      'liquidMainnet' => LiquidNetwork.mainnet,
-      'liquidTestnet' => LiquidNetwork.testnet,
-      'liquidRegtest' => LiquidNetwork.regtest,
-      _ => null,
-    };
+    final network = networkOf(row.network);
     if (network == null) return null;
 
     const suffix = ':regtest';

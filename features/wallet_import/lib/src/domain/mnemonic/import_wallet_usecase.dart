@@ -1,6 +1,7 @@
 import 'package:preferences/preferences.dart' hide Language;
 import 'package:provisioning/provisioning.dart'
     show WalletProvisioningBackupRequiredFailure, WalletProvisioningException;
+import 'package:secrets/custody.dart' show CustodyLock;
 import 'package:secrets/secrets.dart';
 import 'package:primitives/primitives.dart'
     show BitcoinNetwork, Err, NetworkEnv, Ok, Result, ScriptType;
@@ -9,13 +10,8 @@ import 'package:wallet_import/src/domain/import_operations.dart';
 import 'package:wallet_import/src/domain/mnemonic/check_duplicate_mnemonic_usecase.dart';
 import 'package:wallet_import/src/domain/import_failure.dart';
 import 'package:meta/meta.dart';
-import 'package:synchronized/synchronized.dart';
 
 class ImportWalletUsecase {
-  /// Imports are serialised process-wide so catalog provisioning completes
-  /// before another wallet import uses the same secret.
-  static final _imports = Lock();
-
   final CheckDuplicateMnemonicUsecase _checkDuplicateMnemonicUsecase;
   final Secrets _secrets;
   final Preferences _settingsRepository;
@@ -37,15 +33,19 @@ class ImportWalletUsecase {
     ScriptType scriptType = ScriptType.bip84,
     String passphrase = '',
     String? label,
-  }) => _imports.synchronized(
-    () => _execute(
-      mnemonicWords: mnemonicWords,
-      language: language,
-      scriptType: scriptType,
-      passphrase: passphrase,
-      label: label,
-    ),
-  );
+  }) =>
+      // One custody command: serialised with other imports, so provisioning
+      // completes before another import uses the same secret, and with every
+      // cleanup, so a seed being deleted is never imported halfway.
+      CustodyLock.run(
+        () => _execute(
+          mnemonicWords: mnemonicWords,
+          language: language,
+          scriptType: scriptType,
+          passphrase: passphrase,
+          label: label,
+        ),
+      );
 
   Future<Result<void, ImportMnemonicFailure>> _execute({
     required List<String> mnemonicWords,

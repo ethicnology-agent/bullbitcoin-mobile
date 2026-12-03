@@ -63,9 +63,6 @@ void registerNativeRuntime(
       catalog: locator<WalletCatalogPort>(),
       reserved: locator<ReservedAddressPort>(),
       inputReservations: locator<InputReservationPort>(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(
-        locator<SecretsInventory>(),
-      ),
       sync: locator<ElectrumSync>(),
       documentsDirectory: () async =>
           (await getApplicationDocumentsDirectory()).path,
@@ -134,7 +131,10 @@ void registerNativeRuntime(
       // The same verifier the inventory opened with: deletion and protection
       // judge one proof, never two.
       backupVerification: locator<RecoverBullBackupVerification>(),
-    );
+      // Physical deletions wait for every feature to answer for its own
+      // dependencies; until then the default keeps everything.
+      nativeStores: locator<WalletNativeRuntime>(),
+    )..registerCleanup(locator<SignerDevices>());
     // Ark funding holds keep their source seed referenced.
     if (locator.isRegistered<SqliteArkFundingReservations>()) {
       references.register(locator<SqliteArkFundingReservations>());

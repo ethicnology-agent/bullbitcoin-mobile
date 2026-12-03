@@ -5,9 +5,9 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
-/// Deletes a stored secret — unless a wallet still uses it.
+/// Lets the view in use go of a stored secret — unless a wallet of this view still uses it.
 ///
-/// The guard is this usecase's, on purpose: `Secrets.trash` is unconditional because the package does not know what a wallet is, and must not learn. This is where the two meet.
+/// Refusals come only from what this view can see: one of its wallets, a missing or unreadable tested backup. Whether another view holds the seed never changes the outcome; the custody coordinator deletes the words once nothing holds them.
 class DeleteSecretUsecase {
   final Secrets _secrets;
   final SeedReferences _seedReferences;
@@ -19,11 +19,7 @@ class DeleteSecretUsecase {
 
   @useResult
   Future<Result<void, AllSeedViewFailure>> execute(Fingerprint id) async {
-    final result = await _seedReferences.deleteUnreferenced(
-      _secrets,
-      id,
-      reconcileBeforeDelete: true,
-    );
+    final result = await _seedReferences.releaseSeed(_secrets, id);
     switch (result) {
       // Only a wallet that signs locally holds this seed; a watch-only wallet
       // with the same origin fingerprint does not, whatever its spelling.
@@ -59,7 +55,7 @@ class DeleteSecretUsecase {
         log.warning('Seed delete refused reason=references_unavailable');
         return const Err(AllSeedViewDeleteFailure('could not verify wallets'));
       case Ok():
-        log.fine('Seed deleted source=manual');
+        log.fine('Seed released source=manual');
         return const Ok(null);
     }
   }

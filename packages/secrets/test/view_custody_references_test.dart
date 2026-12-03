@@ -1,10 +1,46 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/custody.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 
+import 'package:secrets/src/data/deletion_intent_repository.dart';
+
 import 'support/view_fixture.dart';
+
+/// Native stores that record what the coordinator deletes.
+final class _Stores implements NativeStoreRelease {
+  final released = <String>[];
+  Future<void> Function()? during;
+
+  @override
+  Future<Result<void, Failure>> release(
+    String walletId,
+    String network, {
+    required Future<bool> Function() stillReleased,
+  }) async {
+    await during?.call();
+    if (!await stillReleased()) return const Err(_Kept());
+    released.add(walletId);
+    return const Ok(null);
+  }
+}
+
+final class _Kept extends Failure {
+  const _Kept() : super('kept');
+}
+
+final class _None implements CustodyDependencies {
+  const _None();
+
+  @override
+  Future<CustodyHold> wallet(String walletId) async => CustodyHold.none;
+
+  @override
+  Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.none;
+}
 
 void main() => multiViewSuite(_suite);
 
@@ -18,6 +54,7 @@ void _suite() {
   late Secrets secrets;
   late OpenedViews opened;
   late SeedReferences references;
+  late _Stores stores;
   late Fingerprint seed;
   late RegisteredWallet mine;
 
@@ -37,6 +74,7 @@ void _suite() {
       scratchDirectory: () async => fixture.directory.path,
       authority: authority,
     );
+    stores = _Stores();
     references = SeedReferences.forInventory(
       inventory,
       admission: SqliteParentCustodyAdmission(
@@ -44,6 +82,8 @@ void _suite() {
         mayCreate: true,
       ),
       backupVerification: proofs,
+      nativeStores: stores,
+      dependencies: const _None(),
     );
     await inventory.lock();
     opened = present(ok(await inventory.authenticate('')).views);
@@ -62,9 +102,10 @@ void _suite() {
     final work = ok(
       await opened.administration.create(name: 'Work', secrets: {seed}),
     );
-    ok(await opened.activate(work.id));
-    ok(await inventory.removeWallet(mine.id));
-    ok(await opened.activate(const ViewId('all')));
+    // Work keeps the seed without listing its wallet.
+    await fixture.sqlWhileOpen(inventory, [
+      "DELETE FROM wallet_members WHERE view_id = '${work.id.value}'",
+    ]);
     ok(await inventory.removeWallet(mine.id));
 
     final deleted = await references.deleteUnreferenced(secrets, seed);
@@ -85,5 +126,56 @@ void _suite() {
       (await secrets.fetch(seed) as Err).failure,
       isA<SecretNotFoundFailure>(),
     );
+  });
+
+  Future<List<PendingDeletion>> pending() async =>
+      ok(await inventory.pendingDeletions());
+
+  test('removing a wallet a hidden view lists is the same removal, and '
+      'deletes nothing physical', () async {
+    final watch = viewWallet('watch');
+    ok(await inventory.registerWallet(watch));
+    final hidden = ok(
+      await opened.administration.create(
+        name: 'Hidden',
+        secrets: {seed},
+        publicWallets: {watch.id},
+      ),
+    );
+    for (final id in [mine.id, watch.id]) {
+      ok(await inventory.removeWallet(id));
+    }
+    expect(await pending(), isEmpty, reason: 'the hidden view holds both');
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, isEmpty);
+    ok(await opened.activate(hidden.id));
+    expect(ok(await inventory.findWallet(mine.id)), isNotNull);
+    expect(ok(await secrets.fetch(seed)).id, seed);
+  });
+
+  test('a view made while a store is being deleted never lists that '
+      'wallet', () async {
+    final watch = viewWallet('watch');
+    ok(await inventory.registerWallet(watch));
+    ok(await inventory.removeWallet(watch.id));
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    stores.during = () async {
+      entered.complete();
+      await release.future;
+    };
+    final cleanup = references.completeDeletions(secrets);
+    await entered.future;
+    // Made from the view in use while the deletion runs: it waits, and the
+    // view in use no longer lists the wallet it could have copied.
+    final made = opened.administration.create(
+      name: 'Late',
+      publicWallets: {watch.id},
+    );
+    release.complete();
+    ok(await cleanup);
+    expect(stores.released, [watch.id]);
+    expect((await made as Err).failure, isA<SecretNotFoundFailure>());
+    expect(await pending(), isEmpty);
   });
 }

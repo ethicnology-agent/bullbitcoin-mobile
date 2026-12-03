@@ -252,10 +252,10 @@ void main() {
       expect(after.isDefault, isFalse);
       expect(after.secretFingerprint, _fingerprint);
       expect(native.created, isEmpty);
-      expect(native.deleted, isEmpty);
     });
 
-    test('a registration conflict never compensates the winning row', () async {
+    test('a registration arriving during provisioning waits for it and is '
+        'the duplicate', () async {
       final paused = PausedCreate();
       native.onPrepare = (_) => paused.pause();
       final creating = createSecret();
@@ -265,7 +265,9 @@ void main() {
         BitcoinNetwork.mainnet,
         ScriptType.bip84,
       );
-      await fixture.addWallet(
+      // One custody command at a time: this registration waits for the
+      // provisioning that holds the custody lock.
+      final concurrent = fixture.inventory.registerWallet(
         RegisteredWallet(
           id: _bip84MainnetId,
           secretFingerprint: _fingerprint,
@@ -275,39 +277,37 @@ void main() {
           xpub: xpub,
           externalDescriptor: descriptors.external,
           internalDescriptor: descriptors.internal,
-          label: 'concurrent winner',
+          label: 'concurrent',
           birthday: null,
           isDefault: true,
         ),
       );
       paused.release();
-      final result = await creating;
+      expect(await creating, isA<Ok<String, WalletProvisioningFailure>>());
       expect(
-        (result as Err<String, WalletProvisioningFailure>).failure,
-        isA<WalletProvisioningConflictFailure>(),
+        (await concurrent as Err<void, SecretFailure>).failure,
+        isA<WalletAlreadyRegisteredFailure>(),
       );
-      expect((await singleRow()).label, 'concurrent winner');
-      expect(native.created, isEmpty);
-      expect(native.deleted, isEmpty);
+      expect((await singleRow()).label, 'Secure Bitcoin');
+      expect(native.created, hasLength(1));
     });
 
     test(
-      'a concurrent duplicate cannot replace a successful creation',
+      'a concurrent duplicate waits for a successful creation and is refused',
       () async {
         final paused = PausedCreate();
         native.onCreate = (_) => paused.pause();
         final first = createXpub();
         await paused.entered.future;
-        final second = await createXpub();
-        expect(
-          (second as Err<void, WalletProvisioningFailure>).failure,
-          isA<WalletProvisioningConflictFailure>(),
-        );
+        final second = createXpub();
         paused.release();
         expect(await first, isA<Ok<void, WalletProvisioningFailure>>());
+        expect(
+          (await second as Err<void, WalletProvisioningFailure>).failure,
+          isA<WalletProvisioningConflictFailure>(),
+        );
         expect((await singleRow()).id, _bip84MainnetWatchOnlyId);
         expect(native.created, hasLength(1));
-        expect(native.deleted, isEmpty);
       },
     );
   });
@@ -389,7 +389,6 @@ void main() {
           (await singleRow()).id,
           path == 'xpub' ? _bip84MainnetWatchOnlyId : _bip84MainnetId,
         );
-        expect(native.deleted, isEmpty);
       });
     }
   });

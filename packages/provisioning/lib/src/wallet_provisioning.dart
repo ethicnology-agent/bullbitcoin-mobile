@@ -2,6 +2,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 import 'package:satoshifier/bip32_derivation.dart';
+import 'package:secrets/custody.dart' show CustodyLock;
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 import 'package:sync/sync.dart';
@@ -173,30 +174,32 @@ final class _WalletProvisioning implements WalletProvisioning {
     required BitcoinNetwork network,
     required ScriptType scriptType,
     String? label,
-  }) => admission.runExclusive<void>(parent, (lease) async {
-    final Secret secret;
-    switch (await secrets.fetch(parent)) {
-      case Ok(:final value):
-        secret = value;
-      case Err():
-        return const Err(ParentCustodySeedUnavailableFailure());
-    }
-    final derived = await _fromSecret(
-      secret,
-      network,
-      scriptType,
-      label: label,
-      isDefault: false,
-    );
-    final provisioned = switch (derived) {
-      Err(:final failure) => Err<void, WalletProvisioningFailure>(failure),
-      Ok(value: final account) => await _provision(account),
-    };
-    if (provisioned case Err(:final failure)) {
-      throw WalletProvisioningException(failure);
-    }
-    return lease.reconcilePresent();
-  });
+  }) => CustodyLock.run(
+    () => admission.runExclusive<void>(parent, (lease) async {
+      final Secret secret;
+      switch (await secrets.fetch(parent)) {
+        case Ok(:final value):
+          secret = value;
+        case Err():
+          return const Err(ParentCustodySeedUnavailableFailure());
+      }
+      final derived = await _fromSecret(
+        secret,
+        network,
+        scriptType,
+        label: label,
+        isDefault: false,
+      );
+      final provisioned = switch (derived) {
+        Err(:final failure) => Err<void, WalletProvisioningFailure>(failure),
+        Ok(value: final account) => await _provision(account),
+      };
+      if (provisioned case Err(:final failure)) {
+        throw WalletProvisioningException(failure);
+      }
+      return lease.reconcilePresent();
+    }),
+  );
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
@@ -351,8 +354,14 @@ final class _WalletProvisioning implements WalletProvisioning {
   }
 
   /// The writer resolves descriptors from the catalog row: claim it before
-  /// native creation, without holding a transaction across native work.
+  /// native creation, without holding a transaction across native work. One
+  /// custody command from registration to native creation, so no cleanup
+  /// interleaves with it.
   Future<Result<void, WalletProvisioningFailure>> _provision(
+    _Account account,
+  ) => CustodyLock.run(() => _provisionAlone(account));
+
+  Future<Result<void, WalletProvisioningFailure>> _provisionAlone(
     _Account account,
   ) async {
     final WalletKey key;

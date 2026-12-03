@@ -38,14 +38,6 @@ final class _Native extends Fake implements WalletNativeLifecycle {
   }
 
   @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) async =>
-      const Ok(null);
-
-  @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) async =>
-      const Ok(null);
-
-  @override
   Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key) async =>
       const Ok(null);
 

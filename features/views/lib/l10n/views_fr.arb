@@ -15,7 +15,7 @@
   "viewDeleteConfirm": "Supprimer « {name} » ? Les wallets que seule cette vue contient sont retirés de l’app.",
   "viewLastCannotDelete": "La dernière vue ne peut pas être supprimée.",
   "viewInUseCannotDelete": "Passez à une autre vue avant de supprimer celle-ci.",
-  "viewHoldsSecretsCannotDelete": "Cette vue contient une seed qu’aucune autre vue ne contient. Déplacez-la d’abord vers une autre vue.",
+  "viewSeedBackupRequired": "Testez d’abord la sauvegarde de chaque seed de cette vue.",
   "viewNameInvalid": "Saisissez un nom de 64 caractères au plus.",
   "viewBackgroundTitle": "Synchroniser en arrière-plan",
   "viewBackgroundBody": "Permet à cette vue de synchroniser ses données publiques et de notifier quand l’app est verrouillée. Les seeds ne sont jamais lues.",

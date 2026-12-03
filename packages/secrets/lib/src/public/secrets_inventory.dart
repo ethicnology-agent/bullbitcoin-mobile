@@ -20,6 +20,8 @@ import 'package:secrets/src/data/data.dart'
 import '../data/access_repository.dart';
 import '../data/ark_notify_policy.dart';
 import '../data/backup_guard.dart';
+import '../data/boundary.dart' show boundary;
+import '../data/deletion_intent_repository.dart';
 import '../data/derivation_repository.dart';
 import '../data/inventory_import.dart';
 import '../data/inventory_repository.dart';
@@ -42,6 +44,7 @@ import '../domain/wallet_registration.dart';
 import 'extensions.dart';
 import 'secret.dart';
 import 'secrets.dart';
+import 'custody_lock.dart';
 import 'seed_reference_port.dart';
 import 'wallet_inventory.dart';
 
@@ -547,18 +550,20 @@ final class SecretsInventory implements WalletInventory {
     RegisteredWallet wallet, {
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
-  }) => _withSeedProof(
-    wallet,
-    (token, seedProved) => _inSession(
-      (_, view) => _wallets.register(
-        wallet,
-        view: view,
-        guard: _guard,
-        seedProved: seedProved,
-        prepareProperties: prepareProperties,
+  }) => CustodyLock.run(
+    () => _withSeedProof(
+      wallet,
+      (token, seedProved) => _inSession(
+        (_, view) => _wallets.register(
+          wallet,
+          view: view,
+          guard: _guard,
+          seedProved: seedProved,
+          prepareProperties: prepareProperties,
+        ),
+        preserveCommittedCommand: true,
+        expect: token,
       ),
-      preserveCommittedCommand: true,
-      expect: token,
     ),
   );
 
@@ -606,20 +611,70 @@ final class SecretsInventory implements WalletInventory {
   );
 
   /// Removes the wallet from this session's view only, with the same outcome
-  /// whether or not another view lists it. Its native store and seed stay.
+  /// whether or not another view lists it. Its native store and its seed are
+  /// recorded for deletion once nothing holds them, and deleted later by
+  /// `SeedReferences.completeDeletions`.
   @useResult
-  Future<Result<void, SecretFailure>> removeWallet(String id) => _inSession(
-    (_, view) => _wallets.remove(view: view, id: id),
-    preserveCommittedCommand: true,
-  );
+  Future<Result<void, SecretFailure>> removeWallet(String id) =>
+      CustodyLock.run(
+        () => _inSession(
+          (_, view) => _wallets.remove(view: view, id: id, guard: _guard),
+          preserveCommittedCommand: true,
+        ),
+      );
 
-  /// Whether the native store of a wallet this view lists may be deleted now.
-  /// A file holding several views refuses every such deletion alike with
-  /// [ViewsUnsupportedFailure], whether or not another view lists the wallet,
-  /// until physical deletion waits for the last holder.
+  /// Lets this session's view go of a seed no wallet of it uses, once the
+  /// seed's tested backup is verified, whether or not another view holds it.
+  /// A wallet of this view still using it is [SecretInUseFailure]. The seed
+  /// is recorded for deletion once nothing holds it.
   @useResult
-  Future<Result<void, SecretFailure>> admitNativeDeletion(String id) =>
-      _inSession((_, view) => _wallets.admitNativeDeletion(view: view, id: id));
+  Future<Result<void, SecretFailure>> releaseSeed(Fingerprint seed) =>
+      CustodyLock.run(
+        () => _inSession(
+          (_, view) => _administration.release(view: view, secret: seed),
+          preserveCommittedCommand: true,
+        ),
+      );
+
+  /// The recorded deletions, for the custody coordinator alone.
+  @internal
+  Future<Result<List<PendingDeletion>, SecretFailure>> pendingDeletions() =>
+      _inSession(
+        (_, _) => boundary(
+          () => DeletionIntentRepository(_store.database).pending(),
+          orElse: FetchSecretFailure.new,
+        ),
+      );
+
+  /// Whether the inventory still holds what [intent] would delete: any view's
+  /// wallet membership for a wallet, any view's seed membership or local
+  /// wallet row for a seed. An unreadable inventory holds it.
+  @internal
+  Future<bool> stillHeld(PendingDeletion intent) async {
+    final intents = DeletionIntentRepository(_store.database);
+    final held = await _inSession(
+      (_, _) => boundary(
+        () => intent.kind == seedDeletion
+            ? intents.seedHeld(intent.identity)
+            : intents.walletHeld(intent.identity),
+        orElse: FetchSecretFailure.new,
+      ),
+    );
+    return switch (held) {
+      Ok(:final value) => value,
+      Err() => true,
+    };
+  }
+
+  /// Forgets [intent]: its deletion is confirmed, or a holder came back.
+  @internal
+  Future<Result<void, SecretFailure>> forgetDeletion(PendingDeletion intent) =>
+      _inSession(
+        (_, _) => boundary(
+          () => DeletionIntentRepository(_store.database).clear(intent),
+          orElse: StoreSecretFailure.new,
+        ),
+      );
 
   /// Operates on historical BIP85 children in the current foreground view.
   Bip85Derivations bip85(Secrets secrets) => Bip85Derivations._(this, secrets);

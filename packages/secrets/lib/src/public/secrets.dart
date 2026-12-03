@@ -158,6 +158,24 @@ final class Secrets {
         return _repository.trash(id);
       });
 
+  /// Whether a seed is stored under [id], whatever view holds it: for the
+  /// custody coordinator completing a recorded deletion, never for a view.
+  /// Absence is false only when proven; an unreadable entry is an error.
+  @internal
+  Future<Result<bool, SecretFailure>> custodyPresent(Fingerprint id) => _read(
+    (_) async => switch (await _repository.describe(id)) {
+      Ok() => const Ok(true),
+      Err(failure: SecretNotFoundFailure()) => const Ok(false),
+      Err(:final failure) => Err(failure),
+    },
+  );
+
+  /// Deletes the seed under [id], whatever view held it: for the custody
+  /// coordinator completing a recorded deletion alone.
+  @internal
+  Future<Result<void, SecretFailure>> custodyTrash(Fingerprint id) =>
+      _write((_) => _repository.trash(id));
+
   /// Whether a secret is already stored under [id].
   ///
   /// Best-effort and fast, unlike [fetch]: it does not run the retry

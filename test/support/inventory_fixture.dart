@@ -63,6 +63,7 @@ final class InventoryFixture {
   static Future<InventoryFixture> open(
     Directory directory, {
     bool withSignerDevices = false,
+    InventoryBackupVerification backupVerification = const VerifiedBackups(),
   }) async {
     final file = File('${directory.path}/test-secrets.sqlite');
     final gate = NativeFileGate(File('${directory.path}/test-secrets.gate'));
@@ -112,7 +113,7 @@ final class InventoryFixture {
         authority: SessionAuthority(),
         file: file,
         admission: admission,
-        backupVerification: const VerifiedBackups(),
+        backupVerification: backupVerification,
       );
       if (opened case Err()) throw StateError('Inventory open failed');
       inventory = (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;

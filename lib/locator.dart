@@ -127,6 +127,13 @@ Future<void> refreshMountedWallets({bool user = false}) async {
   await home.waitForRefresh();
 }
 
+/// Completes the custody deletions an earlier removal recorded. Retried on
+/// every unlock: what still has a holder or an unknown dependency stays.
+Future<void> completeCustodyDeletions() async {
+  if (!locator.isRegistered<SeedReferences>()) return;
+  await locator<SeedReferences>().completeDeletions(locator<Secrets>());
+}
+
 class AppLocator {
   static Future<void> startWalletsAfterUnlock(GetIt locator) async {
     final startup = locator<ForegroundWalletStartup>();
@@ -723,6 +730,7 @@ class AppLocator {
         initialize: () => walletRuntime().initialize(),
         balances: balances,
         startWatchers: () {
+          unawaited(completeCustodyDeletions());
           locator<SilentFeature>().startForegroundWatchers();
           locator<SwapFeature>().start(
             watchOrders: startOrderSwapWatcher,
@@ -743,6 +751,11 @@ class AppLocator {
                 unawaited(locator<PayjoinLifecycle>().resume());
               },
             ),
+          SessionEngine(
+            name: 'custody',
+            suspend: () => Future<void>.value(),
+            resume: () => unawaited(completeCustodyDeletions()),
+          ),
           SessionEngine(
             name: 'swaps',
             suspend: () => locator<Swaps>().suspend(),

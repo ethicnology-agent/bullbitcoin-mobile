@@ -8,6 +8,7 @@ import '../domain/domain.dart';
 import 'access_repository.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
+import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
 import 'view_format.dart' show multiViewSupported;
@@ -158,9 +159,10 @@ final class ViewAdministrationRepository {
     );
   }
 
-  /// Deletes [id] and its memberships, and the watch-only wallets no other
-  /// view lists. The last view stays, and so does a view holding a seed no
-  /// other view holds.
+  /// Deletes [id] and its memberships. The last view stays. Every seed the
+  /// view holds owes its tested backup, whether or not another view holds it.
+  /// The wallets and seeds nothing holds any more are recorded for deletion,
+  /// which the custody coordinator completes.
   Future<Result<void, SecretFailure>> delete(String id) async {
     SecretFailure? refused;
     final result = await boundary(
@@ -174,32 +176,25 @@ final class ViewAdministrationRepository {
           return false;
         }
         final members = await _members(id);
-        final others = <String>{};
-        for (final view in views.where((view) => view.id != id)) {
-          others.addAll(await _members(view.id));
-        }
-        if (members.any(
-          (member) => member.startsWith('secret:') && !others.contains(member),
-        )) {
-          refused = const ViewHoldsSecretsFailure();
-          return false;
-        }
+        // Whether another view holds a seed never decides: every seed the
+        // view lets go owes its tested backup, like any seed released.
+        refused = await _guard.require(await viewSecrets(_database, id));
+        if (refused != null) return false;
         final listed = await _listed(id);
         await (_database.delete(
           _database.walletMembers,
         )..where((row) => row.viewId.equals(id))).go();
-        for (final wallet in listed.where((wallet) => wallet.secret == null)) {
-          final holders = await (_database.select(
-            _database.walletMembers,
-          )..where((row) => row.walletId.equals(wallet.id))).get();
-          if (holders.isNotEmpty) continue;
-          await (_database.delete(
-            _database.wallets,
-          )..where((row) => row.id.equals(wallet.id))).go();
-        }
         await (_database.delete(
           _database.viewMembers,
         )..where((row) => row.viewId.equals(id))).go();
+        await _release(
+          wallets: listed,
+          seeds: {
+            for (final member in members)
+              if (member.startsWith('secret:')) member.substring(7),
+            for (final wallet in listed) ?wallet.secret,
+          },
+        );
         await _database.customStatement(
           'UPDATE access_state SET last_view_id = NULL WHERE last_view_id = ?',
           [id],
@@ -295,9 +290,10 @@ final class ViewAdministrationRepository {
     return refusal == null ? result.map((_) {}) : Err(refusal);
   }
 
-  /// Removes [secret] and the wallets of it from [view] without touching the
-  /// seed or the wallets' shared rows. Refused when no other view would hold
-  /// the seed.
+  /// Removes [secret] and the wallets of it from [view]. The seed owes its
+  /// tested backup, whether or not another view holds it: the outcome never
+  /// tells. What nothing holds any more is recorded for deletion, which the
+  /// custody coordinator completes.
   Future<Result<void, SecretFailure>> detach({
     required String view,
     required Fingerprint secret,
@@ -307,35 +303,86 @@ final class ViewAdministrationRepository {
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
         final member = 'secret:${secret.hex}';
-        final others =
-            await (_database.select(_database.viewMembers)..where(
-                  (row) =>
-                      row.member.equals(member) & row.viewId.equals(view).not(),
-                ))
-                .get();
-        if (others.isEmpty) {
-          refused = const ViewHoldsSecretsFailure();
+        if (!(await _members(view)).contains(member)) {
+          refused = secretNotInViewFailure;
           return false;
         }
-        final removed =
-            await (_database.delete(_database.viewMembers)..where(
-                  (row) => row.member.equals(member) & row.viewId.equals(view),
-                ))
-                .go();
-        for (final wallet in await _listed(view)) {
-          if (wallet.secret != secret.hex) continue;
+        refused = await _guard.require([secret]);
+        if (refused != null) return false;
+        await (_database.delete(_database.viewMembers)..where(
+              (row) => row.member.equals(member) & row.viewId.equals(view),
+            ))
+            .go();
+        final released = [
+          for (final wallet in await _listed(view))
+            if (wallet.secret == secret.hex) wallet,
+        ];
+        for (final wallet in released) {
           await (_database.delete(_database.walletMembers)..where(
                 (row) =>
                     row.viewId.equals(view) & row.walletId.equals(wallet.id),
               ))
               .go();
         }
-        return removed > 0;
+        await _release(wallets: released, seeds: {secret.hex});
+        return true;
       }, catalogueChanged: (changed) => changed),
       orElse: StoreSecretFailure.new,
     );
     final refusal = refused;
     return refusal == null ? result.map((_) {}) : Err(refusal);
+  }
+
+  /// Lets [view] go of [secret] when no wallet of [view] uses it, once its
+  /// tested backup is verified, whatever other views hold. A seed nothing
+  /// holds any more is recorded for deletion.
+  Future<Result<void, SecretFailure>> release({
+    required String view,
+    required Fingerprint secret,
+  }) async {
+    SecretFailure? refused;
+    final result = await boundary(
+      () => inventoryWriteTransaction(_database, () async {
+        await serializeInventoryWrites(_database);
+        final member = 'secret:${secret.hex}';
+        if (!(await _members(view)).contains(member)) {
+          refused = secretNotInViewFailure;
+          return false;
+        }
+        if ((await _listed(view))
+            .any((wallet) => wallet.secret == secret.hex)) {
+          refused = const SecretInUseFailure();
+          return false;
+        }
+        refused = await _guard.requireTested(secret);
+        if (refused != null) return false;
+        await (_database.delete(_database.viewMembers)..where(
+              (row) => row.member.equals(member) & row.viewId.equals(view),
+            ))
+            .go();
+        await _release(wallets: const [], seeds: {secret.hex});
+        return true;
+      }, catalogueChanged: (changed) => changed),
+      orElse: StoreSecretFailure.new,
+    );
+    final refusal = refused;
+    return refusal == null ? result.map((_) {}) : Err(refusal);
+  }
+
+  /// Records the deletion of each of [wallets] no view lists any more, and
+  /// of each of [seeds] nothing holds any more.
+  Future<void> _release({
+    required Iterable<_Listed> wallets,
+    required Set<String> seeds,
+  }) async {
+    final intents = DeletionIntentRepository(_database);
+    for (final wallet in wallets) {
+      if (await intents.walletHeld(wallet.id)) continue;
+      await intents.releaseWallet(wallet.id, wallet.network);
+    }
+    for (final seed in seeds) {
+      await intents.releaseSeedIfUnheld(seed);
+    }
   }
 
   Future<Set<String>> _members(String view) async => {

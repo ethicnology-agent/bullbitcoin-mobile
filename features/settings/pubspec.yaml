@@ -64,7 +64,6 @@ dependencies:
   silent:
   swap_feature:
   swaps:
-  sync:
   transactions:
   unorm_dart: ^0.3.2
   url_launcher: ^6.3.2

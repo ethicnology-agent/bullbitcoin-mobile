@@ -84,7 +84,6 @@ void main() {
           catalog: catalog,
           reserved: _Reserved(),
           inputReservations: _Reservations(),
-          deleteCatalogEntry: (_) async => const Ok(null),
           sync: ElectrumSync(
             connections: connections,
             documentsDirectory: directory,

@@ -7,7 +7,7 @@ import 'package:secrets/secrets.dart'
         LastViewFailure,
         SecretFailure,
         UseSecretFailure,
-        ViewHoldsSecretsFailure,
+        BackupRequiredFailure,
         ViewInUseFailure,
         ViewNotOpenFailure;
 import 'package:secrets/storage.dart';
@@ -76,7 +76,7 @@ final class SecretsViewsPort implements ViewsPort {
         Ok(:final value) => Ok(value),
         Err(:final failure) => Err(switch (failure) {
           LastViewFailure() => const ViewsLastViewFailure(),
-          ViewHoldsSecretsFailure() => const ViewsHoldsSecretsFailure(),
+          BackupRequiredFailure() => const ViewsBackupRequiredFailure(),
           ViewInUseFailure() => const ViewsInUseFailure(),
           InvalidViewNameFailure() => const ViewsInvalidNameFailure(),
           UseSecretFailure() ||

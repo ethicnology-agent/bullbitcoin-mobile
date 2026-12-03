@@ -100,16 +100,18 @@ final class ViewAdministration {
     ViewProtection protection = const ViewProtection.inherit(),
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
-    final result = await _inventory._inSession(
-      (_, view) async => (await _inventory._administration.create(
-        source: view,
-        name: name,
-        secrets: secrets,
-        publicWallets: publicWallets,
-        protection: protection,
-      )).map((summary) => summary),
-      preserveCommittedCommand: true,
-      expect: _token,
+    final result = await CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) async => (await _inventory._administration.create(
+          source: view,
+          name: name,
+          secrets: secrets,
+          publicWallets: publicWallets,
+          protection: protection,
+        )).map((summary) => summary),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
     if (result case Ok(:final value) when !_stale) {
       _inventory._mergeOpened([value]);
@@ -149,10 +151,12 @@ final class ViewAdministration {
     if (!_opened(id)) return const Err(viewNotOpenFailure);
     final inUse = _inventory._authority.current?.activeView;
     if (inUse == id.value) return const Err(viewInUseFailure);
-    final result = await _inventory._inSession(
-      (_, _) => _inventory._administration.delete(id.value),
-      preserveCommittedCommand: true,
-      expect: _token,
+    final result = await CustodyLock.run(
+      () => _inventory._inSession(
+        (_, _) => _inventory._administration.delete(id.value),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
     if (result is Ok && !_stale) {
       _inventory._openedViews = List.unmodifiable([
@@ -171,26 +175,31 @@ final class ViewAdministration {
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
     if (!_opened(to)) return const Err(viewNotOpenFailure);
-    return _inventory._inSession(
-      (_, view) => _inventory._administration.attach(
-        source: view,
-        target: to.value,
-        secret: secret,
+    return CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) => _inventory._administration.attach(
+          source: view,
+          target: to.value,
+          secret: secret,
+        ),
+        preserveCommittedCommand: true,
+        expect: _token,
       ),
-      preserveCommittedCommand: true,
-      expect: _token,
     );
   }
 
-  /// Removes a seed from the view in use when another view still holds it.
+  /// Removes a seed and its wallets from the view in use, once its tested
+  /// backup is verified, whether or not another view holds it.
   @useResult
   Future<Result<void, SecretFailure>> detach(Fingerprint secret) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
-    return _inventory._inSession(
-      (_, view) =>
-          _inventory._administration.detach(view: view, secret: secret),
-      preserveCommittedCommand: true,
-      expect: _token,
+    return CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) =>
+            _inventory._administration.detach(view: view, secret: secret),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
   }
 }

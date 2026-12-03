@@ -10,7 +10,7 @@ extension ViewsFailureL10n on ViewsFailure {
     return switch (this) {
       ViewsUnavailableFailure() => l10n.viewsUnavailable,
       ViewsLastViewFailure() => l10n.viewLastCannotDelete,
-      ViewsHoldsSecretsFailure() => l10n.viewHoldsSecretsCannotDelete,
+      ViewsBackupRequiredFailure() => l10n.viewSeedBackupRequired,
       ViewsInUseFailure() => l10n.viewInUseCannotDelete,
       ViewsInvalidNameFailure() => l10n.viewNameInvalid,
       ViewsUnexpectedFailure() => l10n.viewsSomethingWentWrong,

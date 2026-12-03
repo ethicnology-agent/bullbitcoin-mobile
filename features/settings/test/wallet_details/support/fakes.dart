@@ -1,54 +1,53 @@
 import 'package:primitives/primitives.dart'
-    show Failure, Fingerprint, Ok, Result;
+    show Err, Failure, Fingerprint, Ok, Result;
 import 'package:secrets/secrets.dart' show SeedReferencePort;
 import 'package:swaps/swaps.dart' show Swap, SwapStore, SwapsFailure;
-import 'package:sync/sync.dart' show SyncFailure, WalletKey;
-import 'package:sync/write.dart' show WalletNativeLifecycle;
+import 'package:secrets/custody.dart'
+    show CustodyDependencies, CustodyHold, NativeStoreRelease;
 
-/// A native lifecycle that never touches a store. Calls are recorded so a test
-/// can prove which stage of the deletion ran, and failure outcomes are scripted
-/// per call.
-final class FakeNativeLifecycle implements WalletNativeLifecycle {
-  final List<WalletKey> deleted = [];
-  final List<WalletKey> catalogDeletedKeys = [];
+/// Native stores that are never touched. Releases are recorded so a test can
+/// prove which deletions the custody coordinator carried out, and their
+/// outcome is scripted per call.
+final class FakeNativeStores implements NativeStoreRelease {
+  final List<({String id, String network})> released = [];
 
-  /// Runs at the start of [delete], so a test can make the inventory
-  /// unavailable to the steps that follow the native deletion.
-  void Function()? beforeDelete;
+  /// Runs before the coordinator's own check under the writer lock.
+  Future<void> Function()? beforeRelease;
 
-  Result<void, SyncFailure> Function(WalletKey key)? deleteOutcome;
-  Result<void, SyncFailure> Function(WalletKey key)? catalogDeletedOutcome;
+  Result<void, Failure> Function(String id)? releaseOutcome;
 
   @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) async {
-    beforeDelete?.call();
-    deleted.add(key);
-    return deleteOutcome?.call(key) ?? const Ok(null);
+  Future<Result<void, Failure>> release(
+    String walletId,
+    String network, {
+    required Future<bool> Function() stillReleased,
+  }) async {
+    await beforeRelease?.call();
+    if (!await stillReleased()) return const Err(_Held());
+    final outcome = releaseOutcome?.call(walletId) ?? const Ok(null);
+    if (outcome is Ok) released.add((id: walletId, network: network));
+    return outcome;
   }
+}
+
+final class _Held extends Failure {
+  const _Held() : super('held again');
+}
+
+/// Nothing outside the inventory depends on any wallet or seed.
+final class NoCustodyDependencies implements CustodyDependencies {
+  const NoCustodyDependencies();
 
   @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) async {
-    catalogDeletedKeys.add(key);
-    return catalogDeletedOutcome?.call(key) ?? const Ok(null);
-  }
+  Future<CustodyHold> wallet(String walletId) async => CustodyHold.none;
 
   @override
-  Future<Result<void, SyncFailure>> prepareCreate(WalletKey key) =>
-      throw UnimplementedError('prepareCreate is not part of wallet deletion');
+  Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.none;
+}
 
-  @override
-  Future<Result<void, SyncFailure>> create(WalletKey key) =>
-      throw UnimplementedError('create is not part of wallet deletion');
-
-  @override
-  Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key) =>
-      throw UnimplementedError('issuedReceiveIndex is not part of deletion');
-
-  @override
-  Future<Result<({String address, int index}), SyncFailure>> receive(
-    WalletKey key, {
-    bool advance = false,
-  }) => throw UnimplementedError('receive is not part of wallet deletion');
+/// Native-store failure scripted by a test.
+final class NativeUnavailable extends Failure {
+  const NativeUnavailable() : super('native unavailable');
 }
 
 /// A swap store holding no swaps, or an outcome the test scripts.
@@ -58,9 +57,13 @@ final class FakeSwapStore implements SwapStore {
   Result<List<Swap>, SwapsFailure> ongoingOutcome;
   final List<String?> ongoingQueries = [];
 
+  /// Runs once the swap check is reached, before the inventory removal.
+  void Function()? onOngoing;
+
   @override
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) async {
     ongoingQueries.add(walletId);
+    onOngoing?.call();
     return ongoingOutcome;
   }
 

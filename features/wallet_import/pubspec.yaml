@@ -35,7 +35,6 @@ dependencies:
   secrets:
   signers:
   sync:
-  synchronized: ^3.4.0
   unorm_dart: ^0.3.2
 
 dev_dependencies:

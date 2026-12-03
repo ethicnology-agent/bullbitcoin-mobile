@@ -169,7 +169,6 @@ void main() {
           catalog: SecretsWalletCatalog.foreground(inventory),
           reserved: const NoReservedAddresses(),
           inputReservations: NoInputReservations(),
-          deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
           sync: sync,
           documentsDirectory: () async => '${temp.path}/native',
           freezes: MemoryFreezeStore(),

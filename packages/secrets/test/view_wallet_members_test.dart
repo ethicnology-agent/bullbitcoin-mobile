@@ -33,6 +33,7 @@ void _suite() {
       await SecretsInventory.open(
         file: fixture.file,
         admission: fixture.admission,
+        backupVerification: ViewProofs(),
         authority: authority,
       ),
     );
@@ -382,33 +383,6 @@ void _suite() {
       await use(const ViewId('all'));
       expect((await shown(mine.id)).label, 'label-mine');
     });
-  });
-
-  test('a native store is deletable alone, and refused alike for every '
-      'wallet once the file holds several views', () async {
-    ok(await inventory.admitNativeDeletion(watch.id));
-    expect(
-      (await inventory.admitNativeDeletion('ghost') as Err).failure,
-      isA<WalletRegistrationNotFoundFailure>(),
-    );
-    final work = ok(
-      await opened.administration.create(
-        name: 'Work',
-        publicWallets: {watch.id},
-      ),
-    );
-    for (final id in [watch.id, mine.id]) {
-      expect(
-        (await inventory.admitNativeDeletion(id) as Err).failure,
-        isA<ViewsUnsupportedFailure>(),
-        reason: 'shared or not, the answer is the same',
-      );
-    }
-    await use(work.id);
-    expect(
-      (await inventory.admitNativeDeletion(watch.id) as Err).failure,
-      isA<ViewsUnsupportedFailure>(),
-    );
   });
 
   test('removing a wallet another view lists succeeds and leaves that '

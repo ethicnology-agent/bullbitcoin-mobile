@@ -128,7 +128,6 @@ void main() {
           catalog: SecretsWalletCatalog.foreground(inventory),
           reserved: const NoReservedAddresses(),
           inputReservations: NoInputReservations(),
-          deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
           sync: ElectrumSync(
             connections: connections,
             documentsDirectory: () => throw StateError('Unexpected sync'),
