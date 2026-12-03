@@ -31,6 +31,9 @@ final class FakeViewsPort implements ViewsPort {
   /// lets them change a visible outcome.
   Set<Fingerprint> hiddenHolders = const {};
 
+  /// While set, [wallets] waits for it before answering.
+  Completer<void>? holdWallets;
+
   /// While set, [delete] waits for it before answering.
   Completer<void>? holdDeletion;
 
@@ -97,8 +100,11 @@ final class FakeViewsPort implements ViewsPort {
 
   @override
   Future<Result<List<ViewWallet>, ViewsFailure>> wallets() async {
+    // Answers what the view held when the read started.
     final failure = walletsFailure;
-    return failure == null ? Ok(walletList) : Err(failure);
+    final listed = walletList;
+    await holdWallets?.future;
+    return failure == null ? Ok(listed) : Err(failure);
   }
 
   @override

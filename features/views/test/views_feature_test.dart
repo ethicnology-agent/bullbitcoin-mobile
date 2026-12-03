@@ -489,7 +489,7 @@ void main() {
       await tester.pumpAndSettle();
       activation.complete();
       await tester.pumpAndSettle();
-      expect(port.calls.last, 'activate:cold');
+      expect(port.calls, contains('activate:cold'));
       expect(find.byType(MirageScreen), findsOneWidget);
       port
         ..holdActivation = null

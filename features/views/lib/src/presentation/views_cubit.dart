@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/storage.dart' show ViewId;
+import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 
 import '../domain/usecases/activate_view_usecase.dart';
 import '../domain/usecases/delete_view_usecase.dart';
@@ -56,16 +56,7 @@ final class ViewsCubit extends Cubit<ViewsState> {
   /// the view in use changed, before the new ones arrive.
   Future<void> refresh() async {
     if (isClosed) return;
-    final current = _getViews.execute();
-    final switched = current.active != state.active;
-    emit(
-      state.copyWith(
-        views: current.views,
-        active: () => current.active,
-        units: switched ? () => null : null,
-        unbacked: switched ? const <Fingerprint>{} : null,
-      ),
-    );
+    _publish(_getViews.execute());
     if (!_loadWallets) return;
     final generation = ++_walletsGeneration;
     final listed = await _listWalletUnits.execute();
@@ -98,6 +89,24 @@ final class ViewsCubit extends Cubit<ViewsState> {
     }
   }
 
+  /// Publishes [current]. When the view in use changed, the wallets of the
+  /// previous one are dropped at once and every read started before the
+  /// switch is ignored when it answers. Returns whether it changed.
+  bool _publish(({List<ViewSummary> views, ViewId? active}) current) {
+    final switched = current.active != state.active;
+    if (switched) _walletsGeneration++;
+    emit(
+      state.copyWith(
+        views: current.views,
+        active: () => current.active,
+        units: switched ? () => null : null,
+        unbacked: switched ? const <Fingerprint>{} : null,
+        readFailure: switched ? () => null : null,
+      ),
+    );
+    return switched;
+  }
+
   Future<bool> activate(ViewId id) => _command(() => _activateView.execute(id));
 
   Future<bool> rename(ViewId id, String name) =>
@@ -122,11 +131,9 @@ final class ViewsCubit extends Cubit<ViewsState> {
     emit(state.copyWith(busy: true, failure: () => null));
     final result = await run();
     if (isClosed) return result is Ok;
-    final current = _getViews.execute();
+    final switched = _publish(_getViews.execute());
     emit(
       state.copyWith(
-        views: current.views,
-        active: () => current.active,
         busy: false,
         failure: () => switch (result) {
           Err(:final failure) => failure,
@@ -134,6 +141,7 @@ final class ViewsCubit extends Cubit<ViewsState> {
         },
       ),
     );
+    if (switched && _loadWallets) unawaited(refresh());
     return result is Ok;
   }
 
