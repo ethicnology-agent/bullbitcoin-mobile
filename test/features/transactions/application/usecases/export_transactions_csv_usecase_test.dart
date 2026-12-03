@@ -1,3 +1,4 @@
+import 'package:swaps/order_swaps.dart';
 import 'package:primitives/primitives.dart';
 import 'package:swaps/swaps.dart';
 import 'package:transactions/testing.dart';
@@ -9,11 +10,22 @@ class _MockGetTransactionsUsecase extends Mock
     implements GetTransactionsUsecase {}
 
 /// A view holding [held] (every wallet when null); [broken] fails the read.
-final class _FakeViewScope implements TransactionsViewScope {
+final class _FakeViewScope implements TransactionsViewScope, TransactionsView {
   final Set<String>? held;
   final bool broken;
+  var _current = true;
 
   _FakeViewScope({this.held, this.broken = false});
+
+  /// Moves the session to another view.
+  void switchView() => _current = false;
+
+  @override
+  Future<Result<TransactionsView, TransactionFailure>> current() async =>
+      Ok(this);
+
+  @override
+  bool get isCurrent => _current;
 
   @override
   Future<Result<bool, TransactionFailure>> holdsWallet(String walletId) async {
@@ -113,7 +125,7 @@ void main() {
       ExportTransactionsCsvUsecase(
         getTransactionsUsecase: getTransactions,
         formatter: CsvTransactionExportFormatter(),
-        view: view,
+        views: view,
       );
 
   setUp(() {
@@ -688,6 +700,61 @@ void main() {
       expect(
         (result as Err<String, TransactionFailure>).failure,
         isA<TransactionUnexpectedFailure>(),
+      );
+    });
+
+    test('a row naming no wallet is never exported', () async {
+      stub([
+        Transaction(
+          orderSwap: OrderSwapRecord(
+            localId: 'local-1',
+            purpose: OrderSwapPurpose.transfer,
+            network: LiquidNetwork.mainnet,
+            inNetwork: OrderSwapNetwork.liquid,
+            outNetwork: OrderSwapNetwork.bitcoin,
+            isInAmountFixed: false,
+            requestedAmountSat: BigInt.from(1000),
+            destination: 'bc1destination',
+            fallback: 'lq1fallback',
+            createdAt: at,
+            localStatus: OrderSwapLocalStatus.creating,
+          ),
+        ),
+      ]);
+
+      final result = await usecase.execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportEmptyFailure>(),
+      );
+    });
+
+    test('a view switch before delivery refuses the file', () async {
+      final view = _FakeViewScope();
+      when(() => getTransactions.execute()).thenAnswer((_) async {
+        view.switchView();
+        return Ok<TransactionHistory, TransactionFailure>(
+          TransactionHistory(
+            transactions: [
+              Transaction(
+                walletTransaction: _walletTx(
+                  txId: 'held',
+                  amountSat: 1000,
+                  confirmationTime: at,
+                ),
+              ),
+            ],
+            exchangeOrders: const ExchangeOrdersMerged(),
+          ),
+        );
+      });
+
+      final result = await inView(view).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportFailure>(),
       );
     });
   });

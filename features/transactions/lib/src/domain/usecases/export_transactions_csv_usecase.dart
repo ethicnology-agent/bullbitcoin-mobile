@@ -12,12 +12,12 @@ import 'package:transactions/src/domain/usecases/get_transactions_usecase.dart';
 class ExportTransactionsCsvUsecase {
   final GetTransactionsUsecase _getTransactionsUsecase;
   final TransactionExportFormatter _formatter;
-  final TransactionsViewScope _view;
+  final TransactionsViewScope _views;
 
   ExportTransactionsCsvUsecase({
     required this._getTransactionsUsecase,
     required this._formatter,
-    required this._view,
+    required this._views,
   });
 
   @useResult
@@ -27,6 +27,16 @@ class ExportTransactionsCsvUsecase {
   }) async {
     if (start != null && end != null && start.isAfter(end)) {
       return const Err(TransactionExportInvalidRangeFailure());
+    }
+
+    // One view captured before anything is read: a lock or a view switch
+    // before the file is delivered refuses the export.
+    final TransactionsView view;
+    switch (await _views.current()) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
     }
 
     final List<Transaction> transactions;
@@ -63,11 +73,13 @@ class ExportTransactionsCsvUsecase {
     final rows = <Transaction>[];
     final held = <String, bool>{};
     for (final tx in filtered) {
-      var visible = true;
-      for (final walletId in _walletsOf(tx)) {
+      final wallets = _walletsOf(tx);
+      // A row naming no wallet has no owner to authorize it.
+      var visible = wallets.isNotEmpty;
+      for (final walletId in wallets) {
         var holds = held[walletId];
         if (holds == null) {
-          switch (await _view.holdsWallet(walletId)) {
+          switch (await view.holdsWallet(walletId)) {
             case Ok(:final value):
               holds = held[walletId] = value;
             case Err(:final failure):
@@ -83,6 +95,11 @@ class ExportTransactionsCsvUsecase {
       if (visible) rows.add(tx);
     }
     rows.sort(_byTimestamp);
+    // Formatting is synchronous: nothing after this check runs in another
+    // view.
+    if (!view.isCurrent) {
+      return const Err(TransactionExportFailure('view changed'));
+    }
 
     if (rows.isEmpty) {
       return const Err(TransactionExportEmptyFailure());

@@ -179,7 +179,7 @@ class TransactionsLocator {
       () => ExportTransactionsCsvUsecase(
         getTransactionsUsecase: locator<GetTransactionsUsecase>(),
         formatter: locator<TransactionExportFormatter>(),
-        view: const WholeInstallationTransactionsViewScope(),
+        views: const WholeInstallationTransactionsViewScope(),
       ),
     );
 
