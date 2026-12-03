@@ -77,15 +77,31 @@ Future<void> retireSessionHooks({
   required Future<Result<void, Failure>> Function() closeSilent,
   required Future<Result<void, Failure>> Function()? withdrawNotifications,
 }) async {
-  await Future.wait([
-    Future<void>.sync(stopEngines),
-    _confirmRetirement(closeSilent, 'Silent session cleanup failed'),
-    if (withdrawNotifications != null)
-      _confirmRetirement(
-        withdrawNotifications,
-        'Session notification withdrawal failed',
-      ),
-  ]);
+  (SessionEngineRestartRequired, StackTrace)? restartRequired;
+
+  Future<void> confirmEngineStop() async {
+    try {
+      await stopEngines();
+    } on SessionEngineRestartRequired catch (error, stackTrace) {
+      restartRequired = (error, stackTrace);
+    }
+  }
+
+  try {
+    await Future.wait([
+      confirmEngineStop(),
+      _confirmRetirement(closeSilent, 'Silent session cleanup failed'),
+      if (withdrawNotifications != null)
+        _confirmRetirement(
+          withdrawNotifications,
+          'Session notification withdrawal failed',
+        ),
+    ]);
+  } finally {
+    if (restartRequired case (final error, final stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
 }
 
 @visibleForTesting

@@ -234,10 +234,12 @@ void main() {
   }
 
   testWidgets(
-    'an unconfirmed engine stop blocks replacement and requires a restart',
+    'a later unconfirmed engine stop takes priority over withdrawal failure',
     (tester) async {
       final fixture = await _openInventory(tester);
       final stopped = Completer<void>();
+      final silentClosed = Completer<Result<void, Failure>>();
+      var withdrawalAttempts = 0;
       var stopCalls = 0;
       final engines = SessionEngines([
         SessionEngine(
@@ -269,8 +271,11 @@ void main() {
             startup.onLockChanged(true);
             return retireSessionHooks(
               stopEngines: startup.waitForSessionEngines,
-              closeSilent: () async => const Ok(null),
-              withdrawNotifications: null,
+              closeSilent: () => silentClosed.future,
+              withdrawNotifications: () async {
+                withdrawalAttempts++;
+                return const Err(NotificationsStoreUnavailableFailure());
+              },
             );
           },
           replace: (_) => replacements++,
@@ -284,7 +289,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Wallet'), findsNothing);
       expect(replacements, 0);
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(withdrawalAttempts, 3);
+      expect(find.byType(SessionRetirementErrorScreen), findsNothing);
+
       stopped.completeError(Exception('private engine failure'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SessionRetirementErrorScreen), findsNothing);
+
+      silentClosed.complete(const Ok(null));
       await tester.pumpAndSettle();
       expect(replacements, 0);
       expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
