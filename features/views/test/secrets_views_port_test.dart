@@ -4,7 +4,7 @@ import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart'
     show RegisteredWallet, ViewId, ViewSummary;
 import 'package:views/src/data/secrets_views_port.dart'
-    show viewWalletsOf, viewsFailureOf, withBackground;
+    show BackgroundWrites, viewWalletsOf, viewsFailureOf, withBackground;
 import 'package:views/src/domain/entities/view_wallet.dart';
 import 'package:views/src/domain/views_failure.dart';
 
@@ -130,5 +130,30 @@ void main() {
     expect(updated.map((view) => view.backgroundEnabled), [false, true]);
     expect(updated.map((view) => view.name), ['A', 'B']);
     expect(updated.first.isProtected, isTrue);
+  });
+
+  test('a written background switch survives switching away and back, and '
+      'is forgotten only at a lock', () {
+    ViewSummary stale(String id) => ViewSummary(
+      id: ViewId(id),
+      name: id,
+      isProtected: true,
+      backgroundEnabled: true,
+    );
+    final views = [stale('a'), stale('b')];
+    final writes = BackgroundWrites()
+      ..remember(const ViewId('a'), enabled: false);
+    writes.onSessionChange(locked: false);
+    writes.remember(const ViewId('b'), enabled: false);
+    writes.onSessionChange(locked: false);
+    expect(writes.apply(views).map((view) => view.backgroundEnabled), [
+      false,
+      false,
+    ]);
+    writes.onSessionChange(locked: true);
+    expect(writes.apply(views).map((view) => view.backgroundEnabled), [
+      true,
+      true,
+    ]);
   });
 }

@@ -33,25 +33,20 @@ final class SecretsViewsPort implements ViewsPort {
   final _changes = StreamController<void>.broadcast();
   late final StreamSubscription<bool> _lock;
 
-  /// The background switch this session wrote last, which the inventory's
-  /// summaries do not reread; forgotten with the session.
-  ({ViewId id, bool enabled})? _background;
+  final _background = BackgroundWrites();
 
   SecretsViewsPort(this._inventory) {
-    _lock = _inventory.lockedChanges.listen((_) {
-      _background = null;
+    // Emits on a lock and on every switch of view; only a lock ends what
+    // this session wrote.
+    _lock = _inventory.lockedChanges.listen((locked) {
+      _background.onSessionChange(locked: locked);
       _changes.add(null);
     });
   }
 
   @override
-  List<ViewSummary> get views {
-    final opened = _inventory.openedViews?.views ?? const <ViewSummary>[];
-    final written = _background;
-    return written == null
-        ? opened
-        : withBackground(opened, written.id, enabled: written.enabled);
-  }
+  List<ViewSummary> get views =>
+      _background.apply(_inventory.openedViews?.views ?? const []);
 
   @override
   ViewId? get active => _inventory.activeView;
@@ -141,7 +136,7 @@ final class SecretsViewsPort implements ViewsPort {
     final id = _inventory.activeView;
     final result = _map(await _inventory.setBackgroundEnabled(enabled));
     if (result is Ok && id != null && _inventory.activeView == id) {
-      _background = (id: id, enabled: enabled);
+      _background.remember(id, enabled: enabled);
     }
     return _published(result);
   }
@@ -223,6 +218,28 @@ Result<List<ViewWallet>, ViewsFailure> viewWalletsOf(
     );
   }
   return Ok(List.unmodifiable(named));
+}
+
+/// The background switches this session wrote, per view, which the
+/// inventory's summaries do not reread. A switch of view keeps them; a lock
+/// forgets them, as the next session reads the stored values afresh.
+@visibleForTesting
+final class BackgroundWrites {
+  final _written = <ViewId, bool>{};
+
+  void remember(ViewId id, {required bool enabled}) => _written[id] = enabled;
+
+  void onSessionChange({required bool locked}) {
+    if (locked) _written.clear();
+  }
+
+  List<ViewSummary> apply(List<ViewSummary> views) {
+    var result = views;
+    for (final MapEntry(key: id, value: enabled) in _written.entries) {
+      result = withBackground(result, id, enabled: enabled);
+    }
+    return result;
+  }
 }
 
 /// [views] with the background switch of [id] set to [enabled].
