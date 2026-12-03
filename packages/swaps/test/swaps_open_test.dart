@@ -343,4 +343,29 @@ void main() {
       freshInstallAutoSwap,
     );
   });
+
+  test('an autoswap save never lands after another view opened', () async {
+    final views = _SwitchingScope(FakeSwapsViewScope(id: 'a', wallets: {}));
+    final (:swaps, database: _) = await open(views);
+    const mine = AutoSwap(enabled: false, balanceThresholdSats: 123456);
+    expect(
+      await swaps.saveAutoSwap(mine, network: LiquidNetwork.mainnet),
+      isA<Ok>(),
+    );
+
+    views.armed = true;
+    final saved = await swaps.saveAutoSwap(
+      mine.copyWith(balanceThresholdSats: 654321),
+      network: LiquidNetwork.mainnet,
+    );
+
+    expect((saved as Err).failure, isA<SwapsStorageFailure>());
+    views.inner
+      ..id = 'a'
+      ..wallets = {};
+    expect(
+      (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
+      mine,
+    );
+  });
 }

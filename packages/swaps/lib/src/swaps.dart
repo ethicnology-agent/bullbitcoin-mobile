@@ -335,12 +335,17 @@ final class Swaps
     }
     // The settings belong to the view captured above: delivered only while
     // that view is still the open one.
-    return switch (await views.current()) {
-      Ok(:final value) when value.id == view.viewId => Ok(shown),
-      Ok() => const Err(SwapsStorageFailure('view changed during the read')),
-      Err(:final failure) => Err(failure),
-    };
+    return (await _stillOpen(view)).map((_) => shown);
   }
+
+  /// Whether [view], captured at the start of an operation, is still the
+  /// open view; a switch since then refuses the operation.
+  Future<Result<void, SwapsFailure>> _stillOpen(SwapViewFilter view) async =>
+      switch (await views.current()) {
+        Ok(:final value) when value.id == view.viewId => const Ok(null),
+        Ok() => const Err(SwapsStorageFailure('the open view changed')),
+        Err(:final failure) => Err(failure),
+      };
 
   @override
   @useResult
@@ -368,6 +373,8 @@ final class Swaps
           return Err(failure);
       }
     }
+    // A save started in one view never lands after another view opened.
+    if (await _stillOpen(view) case Err(:final failure)) return Err(failure);
     try {
       await _autoSwap.updateAutoSwapParams(
         network,
