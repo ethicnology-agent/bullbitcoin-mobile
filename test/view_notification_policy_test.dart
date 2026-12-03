@@ -53,7 +53,7 @@ void main() {
       );
       addTearDown(database.close);
       final policy = BackgroundViewNotificationPolicy(database.mirageActive);
-      final bridge = ForegroundNotificationPolicyBridge(
+      final bridge = await ForegroundNotificationPolicyBridge.open(
         viewNotificationPolicy(inventory.viewScope),
       );
       var bridgeOpen = true;

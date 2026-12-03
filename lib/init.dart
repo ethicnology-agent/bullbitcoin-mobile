@@ -288,7 +288,7 @@ class Bull {
     try {
       final notificationPolicy = viewNotificationPolicy(inventory.viewScope);
       locator.registerSingleton(
-        ForegroundNotificationPolicyBridge(notificationPolicy),
+        await ForegroundNotificationPolicyBridge.open(notificationPolicy),
         dispose: (bridge) => bridge.close(),
       );
       final protection = await inventory.isProtected();

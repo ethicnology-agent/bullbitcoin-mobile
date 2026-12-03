@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/notifications.dart';
@@ -9,6 +10,18 @@ final class _Unavailable extends Failure {
   const _Unavailable();
 }
 
+ViewNotificationPolicy<String> _policy(bool allowed) => ViewNotificationPolicy(
+  capture: () => 'active',
+  holdsWallet: (_, _) async => Ok(allowed),
+  holdsSeed: (_, _) async => Ok(allowed),
+  readMirageActive: () async => const Ok(true),
+);
+
+Future<void> _openBridge(SendPort ready) async {
+  await ForegroundNotificationPolicyBridge.open(_policy(false));
+  ready.send(null);
+}
+
 void main() {
   Matcher permission(bool allowed) => isA<Ok<bool, NotificationsFailure>>()
       .having((result) => result.value, 'allowed', allowed);
@@ -16,6 +29,38 @@ void main() {
   final wallet = WalletNotificationOwner('wallet');
   final fingerprint = Fingerprint('01234567');
   final seed = SeedNotificationOwner(fingerprint);
+
+  test('preserves a bridge that still responds', () async {
+    final bridge = await ForegroundNotificationPolicyBridge.open(_policy(true));
+    addTearDown(bridge.close);
+    await expectLater(
+      ForegroundNotificationPolicyBridge.open(_policy(false)),
+      throwsStateError,
+    );
+    const background = BackgroundViewNotificationPolicy(null);
+    expect(await background.mayNotify(wallet), permission(true));
+  });
+
+  test('replaces a bridge left registered by an exited isolate', () async {
+    final ready = ReceivePort();
+    final exited = ReceivePort();
+    addTearDown(ready.close);
+    addTearDown(exited.close);
+    final isolate = await Isolate.spawn(
+      _openBridge,
+      ready.sendPort,
+      onExit: exited.sendPort,
+    );
+    addTearDown(isolate.kill);
+    await ready.first;
+    isolate.kill();
+    await exited.first;
+
+    final bridge = await ForegroundNotificationPolicyBridge.open(_policy(true));
+    addTearDown(bridge.close);
+    const background = BackgroundViewNotificationPolicy(null);
+    expect(await background.mayNotify(wallet), permission(true));
+  });
 
   test('consults the captured view for each owner type', () async {
     final policy = ViewNotificationPolicy(

@@ -10,23 +10,22 @@ import '../domain/ports/notification_policy_port.dart';
 
 const _unavailable = NotificationsPolicyUnavailableFailure();
 const _policyPortName = 'bull.foreground.notification_policy';
+const _responseTimeout = Duration(seconds: 2);
 
 /// The foreground grant stays in its owning isolate. When that isolate dies,
 /// its port can no longer grant permission and the background defaults locked.
 final class ForegroundNotificationPolicyBridge {
   final ReceivePort _port;
 
-  ForegroundNotificationPolicyBridge(NotificationPolicyPort policy)
-    : _port = ReceivePort() {
-    final registered = IsolateNameServer.registerPortWithName(
-      _port.sendPort,
-      _policyPortName,
-    );
-    if (!registered) {
-      _port.close();
-      throw StateError('Foreground notification policy already registered');
-    }
+  ForegroundNotificationPolicyBridge._(
+    this._port,
+    NotificationPolicyPort policy,
+  ) {
     _port.listen((request) async {
+      if (request case [final SendPort probe]) {
+        probe.send(true);
+        return;
+      }
       if (request case [
         final SendPort response,
         final String kind,
@@ -51,8 +50,56 @@ final class ForegroundNotificationPolicyBridge {
     });
   }
 
+  static Future<ForegroundNotificationPolicyBridge> open(
+    NotificationPolicyPort policy,
+  ) async {
+    final port = ReceivePort();
+    try {
+      if (!_register(port.sendPort)) {
+        final previous = IsolateNameServer.lookupPortByName(_policyPortName);
+        if (previous != null) {
+          if (await _responds(previous)) {
+            throw StateError(
+              'Foreground notification policy already registered',
+            );
+          }
+          _removeIfCurrent(previous);
+        }
+        if (!_register(port.sendPort)) {
+          throw StateError('Foreground notification policy already registered');
+        }
+      }
+      return ForegroundNotificationPolicyBridge._(port, policy);
+    } catch (_) {
+      _removeIfCurrent(port.sendPort);
+      port.close();
+      rethrow;
+    }
+  }
+
+  static bool _register(SendPort port) =>
+      IsolateNameServer.registerPortWithName(port, _policyPortName);
+
+  static Future<bool> _responds(SendPort port) async {
+    final response = ReceivePort();
+    try {
+      port.send([response.sendPort]);
+      return await response.first.timeout(_responseTimeout) == true;
+    } on TimeoutException {
+      return false;
+    } finally {
+      response.close();
+    }
+  }
+
+  static void _removeIfCurrent(SendPort port) {
+    if (IsolateNameServer.lookupPortByName(_policyPortName) == port) {
+      IsolateNameServer.removePortNameMapping(_policyPortName);
+    }
+  }
+
   void close() {
-    IsolateNameServer.removePortNameMapping(_policyPortName);
+    _removeIfCurrent(_port.sendPort);
     _port.close();
   }
 }
@@ -90,7 +137,7 @@ final class BackgroundViewNotificationPolicy implements NotificationPolicyPort {
           parent.hex,
         ],
       });
-      return switch (await response.first.timeout(const Duration(seconds: 2))) {
+      return switch (await response.first.timeout(_responseTimeout)) {
         final bool allowed => Ok(allowed),
         _ => const Err(_unavailable),
       };
