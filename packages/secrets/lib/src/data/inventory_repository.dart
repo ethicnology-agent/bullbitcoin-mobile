@@ -629,7 +629,15 @@ final class InventoryRepository {
               );
           if (claimed == null) return false;
         }
-        if (await prepareProperties?.call(existingSecretMember) case Err()) {
+        // Backup evidence belongs to the seed, wherever it is held: a seed
+        // the installation already holds, or a wallet row it already has,
+        // keeps its proof, never downgraded by an import from this view.
+        final preserveEvidence =
+            existingSecretMember ||
+            shared != null ||
+            (secret != null &&
+                await DeletionIntentRepository(_database).seedHeld(secret));
+        if (await prepareProperties?.call(preserveEvidence) case Err()) {
           throw const _InvalidRegistration();
         }
         if (member != null) {

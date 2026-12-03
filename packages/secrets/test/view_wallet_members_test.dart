@@ -363,6 +363,24 @@ void _suite() {
       expect(ok(await inventory.referencedFingerprints()), isEmpty);
     });
 
+    test('a seed another view already holds keeps its backup evidence when '
+        'its words are imported here', () async {
+      ok(await secrets.find(words: words, language: Language.english));
+      final preserved = <bool>[];
+      ok(
+        await inventory.registerWallet(
+          mine,
+          prepareProperties: (existing) async {
+            preserved.add(existing);
+            return const Ok(null);
+          },
+        ),
+      );
+      expect(preserved, [
+        true,
+      ], reason: 'never downgrade the proof a shared seed already has');
+    });
+
     test('with the words proved, the wallet of another view is listed here '
         'with the registration properties', () async {
       expect(
