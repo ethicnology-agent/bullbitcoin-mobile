@@ -209,7 +209,9 @@ class SwitchableSwapEngine
   Future<Result<void, SwapsFailure>> verifyCompletions({
     String? swapId,
     Network? network,
-  }) => _boltz.verifyCompletions(swapId: swapId, network: network);
+    RestoredSwap? funds,
+  }) =>
+      _boltz.verifyCompletions(swapId: swapId, network: network, funds: funds);
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({

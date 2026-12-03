@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
@@ -293,15 +294,18 @@ class SwapWatcher {
   }
 
   /// Re-evaluates a stored swap: its provider's reopen logic first checks a
-  /// settlement recorded without proof, then the swap as stored now is
-  /// driven. The row is changed only by that logic and the resolution itself.
-  Future<void> reevaluate(Swap swap) async {
+  /// settlement recorded without proof — using [funds], the provider's
+  /// restore verdict, when a rescue found one — then the swap as stored now
+  /// is driven. The row is changed only by that logic and the resolution
+  /// itself, never its wallets.
+  Future<void> reevaluate(Swap swap, {RestoredSwap? funds}) async {
     if (_stopped || _draining || _suspended) return;
     final resolver = _resolvers[swap.provider];
     if (resolver == null) return;
     final verified = await resolver.verifyCompletions(
       swapId: swap.id,
       network: swap.network,
+      funds: funds,
     );
     if (verified case Err(:final failure)) {
       swapsLog.warning('SWAPS: ${swap.id} not re-verified: $failure');

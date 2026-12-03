@@ -2018,7 +2018,10 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   Future<Result<void, SwapsFailure>> verifyCompletions({
     String? swapId,
     Network? network,
-  }) => _guard(() => _verifyCompletions(swapId: swapId, network: network));
+    RestoredSwap? funds,
+  }) => _guard(
+    () => _verifyCompletions(swapId: swapId, network: network, funds: funds),
+  );
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
@@ -3134,6 +3137,16 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     });
   }
 
+  /// Sets only the status of the row of [swap]'s `(network, id)`, under that
+  /// row's lock, and only while it still records the status [swap] was read
+  /// with.
+  Future<void> _reopen(Swap swap, SwapStatus status) =>
+      _boltz.storage.mutate(swap.network, swap.id, () async {
+        final model = await _boltz.storage.fetch(swap.network, swap.id);
+        if (model == null || model.status != swap.status.name) return;
+        await _boltz.storage.store(model.copyWith(status: status.name));
+      });
+
   /// The network a restored swap's row and blob are keyed by.
   Network _restoredNetwork(RestoredSwap restored) =>
       restored.storedNetwork ??
@@ -3215,12 +3228,33 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   /// Cache-first: the wallet is only force-synced when the recorded txid is
   /// MISSING from the cached view, so the common all-good launch does no
   /// network work per swap.
-  Future<void> _verifyCompletions({String? swapId, Network? network}) async {
+  Future<void> _verifyCompletions({
+    String? swapId,
+    Network? network,
+    RestoredSwap? funds,
+  }) async {
     try {
       final swaps = await getAllSwaps();
       for (final swap in swaps) {
         if (swapId != null && swap.id != swapId) continue;
         if (network != null && swap.network != network) continue;
+        // The provider still finds funds locked for a swap whose terminal row
+        // cannot account for them (e.g. the app died after broadcasting the
+        // lockup, before recording it): reopen it so it is claimed or
+        // refunded, into the wallets the row already names.
+        if (funds != null && funds.id == swap.id && funds.recoverable) {
+          final reopenAs = rescuedStatus(funds);
+          if (swap.status.isTerminal &&
+              !reopenAs.isTerminal &&
+              !swap.isLocallySettled(onChainRecoverable: true)) {
+            swapsLog.warning(
+              'SWAPS: ${swap.id} ${swap.status.name} while the provider still '
+              'finds its funds — reopening as ${reopenAs.name}',
+            );
+            await _reopen(swap, reopenAs);
+            continue;
+          }
+        }
         // (txid that proves the settlement, wallet it must have paid,
         // status to reopen as, whether the failed proof was a claim)
         final (

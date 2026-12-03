@@ -51,7 +51,7 @@ class RescueSwapUsecase {
         return Err(failure);
     }
     _swapWatcher.ensureRunning();
-    if (swap != null) await _swapWatcher.reevaluate(swap);
+    if (swap != null) await _swapWatcher.reevaluate(swap, funds: restored);
     return const Ok(null);
   }
 }

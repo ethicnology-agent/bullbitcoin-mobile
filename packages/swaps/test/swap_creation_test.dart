@@ -103,7 +103,8 @@ void main() {
     store = _MockSwapStore();
     watcher = _MockSwapWatcher();
     when(() => watcher.processSwap(any())).thenAnswer((_) async {});
-    when(() => watcher.reevaluate(any())).thenAnswer((_) async {});
+    when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
+        .thenAnswer((_) async {});
   });
 
   group('chain swap creation', () {
@@ -358,7 +359,7 @@ void main() {
 
       expect(result, isA<Ok<void, SwapsFailure>>());
       verify(() => watcher.ensureRunning()).called(1);
-      verify(() => watcher.reevaluate(rescued)).called(1);
+      verify(() => watcher.reevaluate(rescued, funds: restored)).called(1);
       verifyNever(() => store.get(any()));
     });
 
@@ -374,7 +375,7 @@ void main() {
       ).execute(restored: restored, selectedWalletId: 'w-btc');
 
       expect(result, isA<Err>());
-      verifyNever(() => watcher.reevaluate(any()));
+      verifyNever(() => watcher.reevaluate(any(), funds: any(named: 'funds')));
     });
 
     test('never pays into a wallet the open view does not hold', () async {
@@ -390,7 +391,7 @@ void main() {
       verifyNever(
         () => resolver.rescue(any(), walletId: any(named: 'walletId')),
       );
-      verifyNever(() => watcher.reevaluate(any()));
+      verifyNever(() => watcher.reevaluate(any(), funds: any(named: 'funds')));
     });
 
     test('an unreadable view refuses the rescue', () async {

@@ -50,6 +50,7 @@ RestoredSwap _restored() => RestoredSwap(
 
 SwapModel _chain({
   String status = 'pending',
+  String? sendTxid = 'lockup',
   String? receiveTxid,
   String receiveWalletId = 'hidden-btc',
 }) => SwapModel.chain(
@@ -63,7 +64,7 @@ SwapModel _chain({
   receiveWalletId: receiveWalletId,
   paymentAddress: 'lq1lockup',
   paymentAmount: 100000,
-  sendTxid: 'lockup',
+  sendTxid: sendTxid,
   receiveTxid: receiveTxid,
 );
 
@@ -363,7 +364,8 @@ void main() {
           ),
         );
         final watcher = _Watcher();
-        when(() => watcher.reevaluate(any())).thenAnswer((_) async {});
+        when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
+            .thenAnswer((_) async {});
 
         final rescued = await RescueSwapUsecase(
           repository,
@@ -373,7 +375,9 @@ void main() {
 
         expect(rescued, isA<Ok<void, SwapsFailure>>());
         final driven =
-            verify(() => watcher.reevaluate(captureAny())).captured.single
+            verify(() => watcher.reevaluate(captureAny(), funds: bitcoinSide))
+                    .captured
+                    .single
                 as Swap;
         expect(driven.network, BitcoinNetwork.mainnet);
         expect(
@@ -396,4 +400,44 @@ void main() {
       },
     );
   });
+
+  test(
+    'a lockup never recorded is refunded from the restore evidence',
+    () async {
+      // The app died after broadcasting the lockup, before recording it: the
+      // row says failed with no lockup, the provider still finds the funds.
+      await rows.store(_chain(status: 'failed', sendTxid: null));
+      final failed = RestoredSwap(
+        environment: NetworkEnv.mainnet,
+        id: _id,
+        kind: RestoredSwapKind.crossChain,
+        status: SwapStatus.failed,
+        recoverable: true,
+        amountSat: 100000,
+        createdAt: DateTime(2026, 12),
+        fromAsset: 'L-BTC',
+        toAsset: 'BTC',
+      );
+      final before = await rawRows();
+
+      final swap = (await repository.rescue(
+        failed,
+        walletId: 'open-liquid',
+      ) as Ok<Swap?, SwapsFailure>).value;
+      expect(await rawRows(), before);
+      expect(swap?.nextAction, SwapAction.none);
+
+      final watcher = SwapWatcher(
+        store: SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet),
+        resolvers: {SwapProvider.boltz: repository},
+      );
+      await watcher.reevaluate(swap!, funds: failed);
+      watcher.suspend();
+
+      final stored = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
+      expect(stored?.status, SwapStatus.refundable);
+      expect(stored?.nextAction, SwapAction.refund);
+      expect(stored?.walletIds, {'hidden-liquid', 'hidden-btc'});
+    },
+  );
 }
