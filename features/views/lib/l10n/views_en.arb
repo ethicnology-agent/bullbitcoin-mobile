@@ -1,27 +1,11 @@
 {
-  "viewsTitle": "Views",
-  "@viewsTitle": {
-    "description": "Title of the screen listing the views"
-  },
-  "viewsAdd": "Add a view",
-  "@viewsAdd": {
-    "description": "Button that creates a view"
-  },
   "viewsNameLabel": "Name",
   "@viewsNameLabel": {
     "description": "Label of the field naming a view"
   },
-  "viewsCreate": "Create",
-  "@viewsCreate": {
-    "description": "Confirms the creation of a view"
-  },
   "viewsCancel": "Cancel",
   "@viewsCancel": {
     "description": "Dismisses a sheet without changing anything"
-  },
-  "viewProtected": "Protected",
-  "@viewProtected": {
-    "description": "Badge of a view that requires a PIN"
   },
   "viewUnprotected": "No PIN",
   "@viewUnprotected": {
@@ -56,15 +40,6 @@
   "@viewDelete": {
     "description": "Action that deletes a view"
   },
-  "viewDeleteConfirm": "Delete “{name}”? Wallets only this view holds are removed from the app.",
-  "@viewDeleteConfirm": {
-    "description": "Confirmation before deleting a view",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "viewLastCannotDelete": "The last view cannot be deleted.",
   "@viewLastCannotDelete": {
     "description": "Refusal to delete the only view"
@@ -85,10 +60,6 @@
   "@viewBackgroundTitle": {
     "description": "Title of the switch that lets a view sync while the app is locked"
   },
-  "viewBackgroundBody": "Lets this view’s public wallet data sync and notify while the app is locked. Seeds are never read.",
-  "@viewBackgroundBody": {
-    "description": "Explains what the background switch allows"
-  },
   "viewsUnavailable": "Views are not available right now. Unlock the app and try again.",
   "@viewsUnavailable": {
     "description": "Shown when the app is locked or the view is no longer open"
@@ -96,5 +67,413 @@
   "viewsSomethingWentWrong": "Something went wrong.",
   "@viewsSomethingWentWrong": {
     "description": "Generic message for an unexpected failure"
+  },
+  "viewsBackupRequired": "Test the backup of every seed this PIN protects first.",
+  "@viewsBackupRequired": {
+    "description": "Refusal when a seed lacks a tested backup"
+  },
+  "viewsPinRefused": "This PIN can't be set.",
+  "@viewsPinRefused": {
+    "description": "Neutral refusal of any proposed PIN; never says why, never shows a count"
+  },
+  "viewsMirageTitle": "Mirage",
+  "@viewsMirageTitle": {
+    "description": "Title of the Mirage screen, which lists the views; Mirage is the feature name"
+  },
+  "viewsYourView": "Your view",
+  "@viewsYourView": {
+    "description": "Header above the only view the session opened"
+  },
+  "viewsYourViews": "Your views",
+  "@viewsYourViews": {
+    "description": "Header above the views the session opened"
+  },
+  "viewsNewView": "New view",
+  "@viewsNewView": {
+    "description": "Header of the wallet selection for a new view, and title of the creation screen"
+  },
+  "viewsNewViewBody": "Select its wallets. Wallets from the same seed come together, and they also stay in {name}.",
+  "@viewsNewViewBody": {
+    "description": "Explains how wallets are selected for a new view; name is the view in use",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsSeedLabel": "Seed {fingerprint}",
+  "@viewsSeedLabel": {
+    "description": "Names a seed by its fingerprint, shown in groups of four characters",
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsWatchOnlyGroup": "Watch-only wallet",
+  "@viewsWatchOnlyGroup": {
+    "description": "Header of a group holding one watch-only wallet"
+  },
+  "viewsBackupNotTested": "Backup not tested",
+  "@viewsBackupNotTested": {
+    "description": "Badge of a seed whose backup was never tested"
+  },
+  "viewsWalletWithSiblings": "{name}, with {count, plural, =1{1 other wallet} other{{count} other wallets}} from the same seed",
+  "@viewsWalletWithSiblings": {
+    "description": "Accessible name of a selectable wallet that is selected with the other wallets of its seed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsWalletBitcoinNetwork": "Bitcoin network",
+  "@viewsWalletBitcoinNetwork": {
+    "description": "Kind of a Bitcoin wallet"
+  },
+  "viewsWalletLiquidNetwork": "Liquid network",
+  "@viewsWalletLiquidNetwork": {
+    "description": "Kind of a Liquid wallet"
+  },
+  "viewsWalletWatchOnly": "Watch-only",
+  "@viewsWalletWatchOnly": {
+    "description": "Kind of a watch-only wallet"
+  },
+  "viewsWalletBitcoin": "Bitcoin wallet",
+  "@viewsWalletBitcoin": {
+    "description": "Name of a Bitcoin wallet without a label"
+  },
+  "viewsWalletLiquid": "Liquid wallet",
+  "@viewsWalletLiquid": {
+    "description": "Name of a Liquid wallet without a label"
+  },
+  "viewsWalletUnnamed": "Wallet",
+  "@viewsWalletUnnamed": {
+    "description": "Name of a watch-only wallet without a label"
+  },
+  "viewsSummaryWallets": "{wallets, plural, =1{1 wallet} other{{wallets} wallets}}",
+  "@viewsSummaryWallets": {
+    "description": "Summary of the wallets selected for a new view",
+    "placeholders": {
+      "wallets": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsSummaryWalletsSeeds": "{wallets, plural, =1{1 wallet} other{{wallets} wallets}} · {seeds, plural, =1{1 seed} other{{seeds} seeds}}",
+  "@viewsSummaryWalletsSeeds": {
+    "description": "Summary of the wallets and seeds selected for a new view",
+    "placeholders": {
+      "wallets": {
+        "type": "int"
+      },
+      "seeds": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsClear": "Clear",
+  "@viewsClear": {
+    "description": "Clears the wallet selection"
+  },
+  "viewsCreateView": "Create view",
+  "@viewsCreateView": {
+    "description": "Creates a view from the selected wallets"
+  },
+  "viewsPinBadge": "PIN",
+  "@viewsPinBadge": {
+    "description": "Badge of a view that opens with a PIN, and title of the PIN section"
+  },
+  "viewsNameHint": "Everyday",
+  "@viewsNameHint": {
+    "description": "Example name of a view"
+  },
+  "viewsProtectWithPin": "Protect with a PIN",
+  "@viewsProtectWithPin": {
+    "description": "Switch that puts one PIN on every view"
+  },
+  "viewsPinNoneBody": "Without a PIN, anyone who opens the app sees every view.",
+  "@viewsPinNoneBody": {
+    "description": "Explains a view without a PIN"
+  },
+  "viewsPinDifferentBody": "This view gets a different PIN. Views using the same PIN open together.",
+  "@viewsPinDifferentBody": {
+    "description": "Explains a view with a PIN of its own"
+  },
+  "viewsPinInheritBody": "Opens with the PIN of {name}, together with the views that use it.",
+  "@viewsPinInheritBody": {
+    "description": "Explains that the new view shares the PIN of the view in use",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsPinEveryViewBody": "One PIN for every view, {name} included.",
+  "@viewsPinEveryViewBody": {
+    "description": "Explains that turning the PIN on protects every view",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsUseDifferentPin": "Use a different PIN",
+  "@viewsUseDifferentPin": {
+    "description": "Gives a view a PIN other than the one it shares"
+  },
+  "viewsUseSamePin": "Use the same PIN",
+  "@viewsUseSamePin": {
+    "description": "Returns to the shared PIN while creating a view"
+  },
+  "viewsUseDifferentPinSubtitle": "Views using the same PIN open together.",
+  "@viewsUseDifferentPinSubtitle": {
+    "description": "Explains what a different PIN changes"
+  },
+  "viewsDecoyTitle": "Using Mirage as a decoy?",
+  "@viewsDecoyTitle": {
+    "description": "Title of the decoy tip, shown only with a different PIN"
+  },
+  "viewsDecoyBody": "Give the decoy its own PIN and a small, believable balance.",
+  "@viewsDecoyBody": {
+    "description": "Decoy tip"
+  },
+  "viewsContinue": "Continue",
+  "@viewsContinue": {
+    "description": "Goes to the next step"
+  },
+  "viewsReadyHeadline": "{name} is ready",
+  "@viewsReadyHeadline": {
+    "description": "Headline once a view is created",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsReadySharedPin": "It holds {count, plural, =1{1 wallet} other{{count} wallets}}. Switch to it from the home screen.",
+  "@viewsReadySharedPin": {
+    "description": "Message once a view without a PIN of its own is created",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsReadyOwnPin": "It holds {count, plural, =1{1 wallet} other{{count} wallets}}. After you lock the app, enter its PIN to open it.",
+  "@viewsReadyOwnPin": {
+    "description": "Message once a view with a PIN of its own is created",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsDone": "Done",
+  "@viewsDone": {
+    "description": "Closes the confirmation"
+  },
+  "viewsBackupTitle": "Test your backups",
+  "@viewsBackupTitle": {
+    "description": "Title of the backup check before a PIN"
+  },
+  "viewsBackupAlert": "A PIN can only protect seeds with a tested backup.",
+  "@viewsBackupAlert": {
+    "description": "Why the backups must be tested first"
+  },
+  "viewsBackupEveryView": "Every view gets a PIN, so every seed you can see here needs a tested backup. If you forget the PIN, the backup is the way back.",
+  "@viewsBackupEveryView": {
+    "description": "Backup explanation for the first PIN"
+  },
+  "viewsBackupWayBack": "If you forget the PIN, the backup is the way back.",
+  "@viewsBackupWayBack": {
+    "description": "Backup explanation"
+  },
+  "viewsBackupAllTested": "Every backup listed is tested.",
+  "@viewsBackupAllTested": {
+    "description": "Shown once no seed lacks a tested backup"
+  },
+  "viewsPinChooseTitle": "Choose PIN",
+  "@viewsPinChooseTitle": {
+    "description": "Title of the step choosing a PIN"
+  },
+  "viewsPinConfirmTitle": "Confirm PIN",
+  "@viewsPinConfirmTitle": {
+    "description": "Title of the step confirming a PIN"
+  },
+  "viewsPinConfirmPrompt": "Enter the same PIN again",
+  "@viewsPinConfirmPrompt": {
+    "description": "Prompt to confirm a PIN"
+  },
+  "viewsPinChooseEveryView": "Choose the PIN of every view",
+  "@viewsPinChooseEveryView": {
+    "description": "Prompt for the PIN of every view"
+  },
+  "viewsPinChooseFor": "Choose the PIN of {name}",
+  "@viewsPinChooseFor": {
+    "description": "Prompt for the PIN of one view or group of views",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsPinEveryViewStep": "Your views",
+  "@viewsPinEveryViewStep": {
+    "description": "Step label of the PIN of the existing views"
+  },
+  "viewsPinStep": "PIN {index} of {total}: {label}",
+  "@viewsPinStep": {
+    "description": "Accessible name of a step of the PIN choice",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsPinMismatch": "The PINs do not match. Choose it again.",
+  "@viewsPinMismatch": {
+    "description": "Shown when the confirmation differs"
+  },
+  "viewsPinConfirm": "Confirm",
+  "@viewsPinConfirm": {
+    "description": "Confirms a PIN"
+  },
+  "viewsPinShow": "Show PIN",
+  "@viewsPinShow": {
+    "description": "Shows the typed PIN"
+  },
+  "viewsPinHide": "Hide PIN",
+  "@viewsPinHide": {
+    "description": "Hides the typed PIN"
+  },
+  "viewsPinScramble": "Scramble the digits on every tap",
+  "@viewsPinScramble": {
+    "description": "Accessible hint of the scrambled keypad"
+  },
+  "viewsUseThisView": "Use this view",
+  "@viewsUseThisView": {
+    "description": "Puts the view in use"
+  },
+  "viewsDetailPinNone": "No PIN. Anyone who opens the app sees this view.",
+  "@viewsDetailPinNone": {
+    "description": "PIN section of a view without a PIN"
+  },
+  "viewsDetailPinProtected": "Protected by a PIN. Views that use the same PIN open together.",
+  "@viewsDetailPinProtected": {
+    "description": "PIN section of a protected view"
+  },
+  "viewsBackgroundWarning": "Public wallet data only. Its notifications can appear on the lock screen.",
+  "@viewsBackgroundWarning": {
+    "description": "Warning under the background sync switch"
+  },
+  "viewsWallets": "Wallets",
+  "@viewsWallets": {
+    "description": "Header of the wallets of a view"
+  },
+  "viewsWalletsOfOtherView": "Use this view to see its wallets.",
+  "@viewsWalletsOfOtherView": {
+    "description": "Shown instead of the wallets of a view not in use"
+  },
+  "viewsDeleteThisView": "Delete this view",
+  "@viewsDeleteThisView": {
+    "description": "Deletes the view"
+  },
+  "viewsDeleteConfirm": "Delete “{name}”? Its wallets stay in the other views that hold them.",
+  "@viewsDeleteConfirm": {
+    "description": "Confirmation before deleting a view",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsOk": "OK",
+  "@viewsOk": {
+    "description": "Dismisses a message"
+  },
+  "viewsPrivacyUnavailable": "Screen capture cannot be blocked, so the PIN pad stays hidden.",
+  "@viewsPrivacyUnavailable": {
+    "description": "Shown instead of the PIN pad when screen-capture protection is not confirmed"
+  },
+  "viewsRetry": "Retry",
+  "@viewsRetry": {
+    "description": "Retries screen-capture protection"
+  },
+  "viewsBackupTestAll": "Test your backups",
+  "@viewsBackupTestAll": {
+    "description": "Opens the backup test, which chooses the seed itself; the list is read again afterwards"
+  },
+  "viewsPinChangedHeadline": "New PIN set",
+  "@viewsPinChangedHeadline": {
+    "description": "Headline once a view has a different PIN"
+  },
+  "viewsPinChangedBody": "{name} stays open until you lock the app. Then enter its new PIN to open it.",
+  "@viewsPinChangedBody": {
+    "description": "Explains when a new PIN takes effect",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsBusy": "Another change is still running. Try again in a moment.",
+  "@viewsBusy": {
+    "description": "Shown when a command is refused because another one is running"
+  },
+  "viewsTileLabel": "{name}, {protection}",
+  "@viewsTileLabel": {
+    "description": "Accessible name of a view in the list: its name and whether it has a PIN",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "protection": {
+        "type": "String"
+      }
+    }
+  },
+  "viewsPinCooldownSeconds": "Too soon for another PIN. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}.",
+  "@viewsPinCooldownSeconds": {
+    "description": "PINs are refused during a cooldown; shows the wait, never an attempt count",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsPinCooldownMinutes": "Too soon for another PIN. Try again in {minutes, plural, =1{1 minute} other{{minutes} minutes}}.",
+  "@viewsPinCooldownMinutes": {
+    "description": "PINs are refused during a cooldown; shows the wait, never an attempt count",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsPinLengthHint": "{min} to {max} digits",
+  "@viewsPinLengthHint": {
+    "description": "Hint under a new PIN: how many digits it takes",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "viewsUnsupported": "This isn't available yet. Nothing was changed.",
+  "@viewsUnsupported": {
+    "description": "Shown when an operation of the views is not available yet"
   }
 }

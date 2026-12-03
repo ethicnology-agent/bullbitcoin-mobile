@@ -15,11 +15,6 @@ final class ViewsLastViewFailure extends ViewsFailure {
   const ViewsLastViewFailure() : super('last view');
 }
 
-/// A seed the view would let go has no tested backup.
-final class ViewsBackupRequiredFailure extends ViewsFailure {
-  const ViewsBackupRequiredFailure() : super('seed backup required');
-}
-
 /// The view in use cannot be deleted.
 final class ViewsInUseFailure extends ViewsFailure {
   const ViewsInUseFailure() : super('view in use');
@@ -30,7 +25,42 @@ final class ViewsInvalidNameFailure extends ViewsFailure {
   const ViewsInvalidNameFailure() : super('invalid name');
 }
 
-/// Anything else. The user sees a generic message, never the cause.
+/// A proposed PIN cannot be set. One failure whatever the reason, so the
+/// refusal never tells whether another view already uses that PIN, how many
+/// PINs exist or how many attempts remain.
+final class ViewsPinRefusedFailure extends ViewsFailure {
+  const ViewsPinRefusedFailure() : super('pin refused');
+}
+
+/// PINs are refused until [remaining] has passed, after failed attempts.
+/// Nothing was tried and nothing changed.
+final class ViewsPinCooldownFailure extends ViewsFailure {
+  final Duration remaining;
+
+  const ViewsPinCooldownFailure(this.remaining) : super('pin cooldown');
+}
+
+/// A seed the PIN would protect lacks a tested backup. Nothing changed.
+final class ViewsBackupRequiredFailure extends ViewsFailure {
+  final List<Fingerprint> missing;
+
+  ViewsBackupRequiredFailure(Iterable<Fingerprint> missing)
+    : missing = List.unmodifiable(missing),
+      super('backup required');
+}
+
+/// The operation is not wired to the inventory yet. Nothing was written.
+final class ViewsUnsupportedFailure extends ViewsFailure {
+  const ViewsUnsupportedFailure() : super('unsupported');
+}
+
+/// Anything else, a storage fault included. The user sees a generic
+/// message, never the cause.
 final class ViewsUnexpectedFailure extends ViewsFailure {
   const ViewsUnexpectedFailure() : super('unexpected');
+}
+
+/// Deletion could not safely release the view.
+final class ViewsHoldsSecretsFailure extends ViewsFailure {
+  const ViewsHoldsSecretsFailure() : super("view deletion refused");
 }

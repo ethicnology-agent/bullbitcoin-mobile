@@ -1,21 +1,33 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
     show
+        BackupRequiredFailure,
         InvalidViewNameFailure,
         LastViewFailure,
+        PinCooldownFailure,
+        PinRejectedFailure,
+        PinTooLongFailure,
+        PinTooShortFailure,
         SecretFailure,
         UseSecretFailure,
-        BackupRequiredFailure,
         ViewInUseFailure,
         ViewNotOpenFailure;
 import 'package:secrets/storage.dart';
 
+import '../domain/entities/new_view_protection.dart';
+import '../domain/entities/view_selection.dart';
+import '../domain/entities/view_wallet.dart';
 import '../domain/views_failure.dart';
 import '../domain/views_port.dart';
 
 /// The views of the live session, through the inventory that owns them.
+///
+/// Operations the inventory does not publish yet answer
+/// [ViewsUnsupportedFailure] and write nothing; the README lists them under
+/// "Pending wiring".
 final class SecretsViewsPort implements ViewsPort {
   final SecretsInventory _inventory;
   final _changes = StreamController<void>.broadcast();
@@ -35,17 +47,80 @@ final class SecretsViewsPort implements ViewsPort {
   Stream<void> get changes => _changes.stream;
 
   @override
-  Future<Result<void, ViewsFailure>> activate(ViewId id) async =>
-      _published(await _run((opened, _) => opened.activate(id)));
+  Future<Result<List<ViewWallet>, ViewsFailure>> wallets() async =>
+      _map(await _inventory.listWallets())
+          .map((wallets) => [for (final wallet in wallets) ?_wallet(wallet)]);
+
+  /// A wallet whose stored seed fingerprint does not parse cannot be named
+  /// as a member, so it is not offered.
+  ViewWallet? _wallet(RegisteredWallet wallet) {
+    final stored = wallet.secretFingerprint;
+    final secret = stored == null ? null : Fingerprint.tryParse(stored);
+    if (stored != null && secret == null) return null;
+    return ViewWallet(
+      id: wallet.id,
+      label: wallet.label,
+      network: tryNetworkFromPersistenceCode(wallet.network),
+      secret: secret,
+    );
+  }
+
+  /// The inventory reads the seeds of the view in use only, so with
+  /// [everyView] this answers for that view; the first PIN checks every view
+  /// again when it writes.
+  @override
+  Future<Result<List<Fingerprint>, ViewsFailure>> unbacked({
+    required Set<Fingerprint> secrets,
+    required bool everyView,
+  }) async => _map(await _inventory.unbackedSecrets()).map(
+    (missing) => everyView
+        ? missing
+        : [
+            for (final seed in missing)
+              if (secrets.contains(seed)) seed,
+          ],
+  );
 
   @override
-  Future<Result<ViewSummary, ViewsFailure>> create(String name) async =>
-      _published(
-        await _run(
-          (opened, session) =>
-              opened.administration(session).create(name: name),
-        ),
-      );
+  Future<Result<void, ViewsFailure>> activate(ViewId id) async =>
+      _published(await _run((opened, session) => opened.activate(id)));
+
+  @override
+  Future<Result<ViewSummary, ViewsFailure>> create({
+    required String name,
+    required ViewSelection selection,
+    required NewViewProtection protection,
+  }) async {
+    final ViewProtection stored;
+    switch (protection) {
+      case InheritedPin():
+        stored = const ViewProtection.inherit();
+      case OwnPin(:final pin):
+        stored = ViewProtection.pin(pin);
+      // The first PIN and the creation must commit together, which the
+      // inventory does not offer yet.
+      case EveryViewPin() || SplitPins():
+        return const Err(ViewsUnsupportedFailure());
+    }
+    return _published(
+      await _run(
+        (opened, session) => opened
+            .administration(session)
+            .create(
+              name: name,
+              secrets: selection.secrets,
+              publicWallets: selection.publicWallets,
+              protection: stored,
+            ),
+      ),
+    );
+  }
+
+  /// The inventory changes the PIN of the view in use together with the
+  /// views sharing it, never of one view alone.
+  @override
+  Future<Result<void, ViewsFailure>> setPin(ViewId id, String pin) async =>
+      const Err(ViewsUnsupportedFailure());
 
   @override
   Future<Result<void, ViewsFailure>> rename(ViewId id, String name) async =>
@@ -64,6 +139,8 @@ final class SecretsViewsPort implements ViewsPort {
   Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>
       _published(_map(await _inventory.setBackgroundEnabled(enabled)));
 
+  /// Takes the opened views at the time of the command: a handle kept across
+  /// a lock or a switch would be stale.
   Future<Result<T, ViewsFailure>> _run<T>(
     Future<Result<T, SecretFailure>> Function(
       OpenedViews opened,
@@ -87,15 +164,7 @@ final class SecretsViewsPort implements ViewsPort {
   Result<T, ViewsFailure> _map<T>(Result<T, SecretFailure> result) =>
       switch (result) {
         Ok(:final value) => Ok(value),
-        Err(:final failure) => Err(switch (failure) {
-          LastViewFailure() => const ViewsLastViewFailure(),
-          BackupRequiredFailure() => const ViewsBackupRequiredFailure(),
-          ViewInUseFailure() => const ViewsInUseFailure(),
-          InvalidViewNameFailure() => const ViewsInvalidNameFailure(),
-          UseSecretFailure() ||
-          ViewNotOpenFailure() => const ViewsUnavailableFailure(),
-          _ => const ViewsUnexpectedFailure(),
-        }),
+        Err(:final failure) => Err(viewsFailureOf(failure)),
       };
 
   Future<void> close() async {
@@ -103,3 +172,20 @@ final class SecretsViewsPort implements ViewsPort {
     await _changes.close();
   }
 }
+
+/// The failure the screens show for an inventory refusal. Every refusal of a
+/// proposed PIN becomes the same neutral failure; a storage fault stays a
+/// visible, generic one.
+@visibleForTesting
+ViewsFailure viewsFailureOf(SecretFailure failure) => switch (failure) {
+  LastViewFailure() => const ViewsLastViewFailure(),
+  ViewInUseFailure() => const ViewsInUseFailure(),
+  InvalidViewNameFailure() => const ViewsInvalidNameFailure(),
+  PinTooShortFailure() ||
+  PinTooLongFailure() ||
+  PinRejectedFailure() => const ViewsPinRefusedFailure(),
+  PinCooldownFailure(:final remaining) => ViewsPinCooldownFailure(remaining),
+  BackupRequiredFailure(:final missing) => ViewsBackupRequiredFailure(missing),
+  UseSecretFailure() || ViewNotOpenFailure() => const ViewsUnavailableFailure(),
+  _ => const ViewsUnexpectedFailure(),
+};
