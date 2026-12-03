@@ -51,6 +51,18 @@ final class _Gateway implements LocalNotificationPort {
   }
 
   @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    shown.removeWhere((entry) => entry.$2 == platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    shown.clear();
+    return const Ok(null);
+  }
+
+  @override
   Future<Result<void, NotificationsFailure>> show(
     LocalNotification notification, {
     required int platformId,
