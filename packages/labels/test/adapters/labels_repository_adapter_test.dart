@@ -6,7 +6,8 @@ import 'package:labels/src/domain/label_failure.dart';
 import 'package:primitives/primitives.dart';
 import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
-import 'package:labels/testing.dart' show LabelViewsForTesting;
+import 'package:labels/testing.dart'
+    show LabelView, LabelViews, LabelViewsForTesting;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,15 +33,39 @@ void main() {
   group('store', () {
     test('never persists a row when the label fails validation', () async {
       // A transaction reference must be 64 hex chars — this one isn't.
-      await expectLater(
-        () => adapter.store(
+      expect(
+        await adapter.store(
           NewLabel(
             type: LabelType.transaction,
             label: 'test',
             reference: 'too-short',
           ),
         ),
-        throwsA(isA<LabelValidationException>()),
+        isA<Err<LabelEntity, LabelFailure>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<LabelUnexpectedFailure>(),
+        ),
+      );
+      // In a batch the same rejection names the offending file entry.
+      expect(
+        await adapter.storeAll<void>([
+          NewLabel(
+            type: LabelType.transaction,
+            label: 'ok',
+            reference: 'a' * 64,
+          ),
+          NewLabel(
+            type: LabelType.transaction,
+            label: 'test',
+            reference: 'too-short',
+          ),
+        ], then: () async => fail('must not run after a rejected batch')),
+        isA<Err<void, LabelFailure>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<LabelsFileInvalidEntryFailure>(),
+        ),
       );
 
       final rows = await db.select(db.labelsTable).get();
@@ -124,6 +149,64 @@ void main() {
     });
   });
 
+  group('the repository is the failure boundary', () {
+    test('a storage exception becomes a failure on every path', () async {
+      await db.customStatement('DROP TABLE labels');
+      final unexpected = isA<Err<Object?, LabelFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<LabelUnexpectedFailure>(),
+      );
+      final note = NewLabel(
+        type: LabelType.transaction,
+        label: 'x',
+        reference: 'a' * 64,
+      );
+      expect(await adapter.fetchAll(), unexpected);
+      expect(await adapter.fetchByReference('a' * 64), unexpected);
+      expect(await adapter.fetchByLabel('x'), unexpected);
+      expect(await adapter.fetchById(1), unexpected);
+      expect(await adapter.store(note), unexpected);
+      expect(await adapter.trash(1), unexpected);
+      expect(
+        await adapter.storeAll<void>([note], then: () async {}),
+        unexpected,
+      );
+      expect(await adapter.withAll((labels) async => labels), unexpected);
+    });
+
+    test('a programmer error propagates from every path', () async {
+      final note = NewLabel(
+        type: LabelType.transaction,
+        label: 'x',
+        reference: 'a' * 64,
+      );
+      await expectLater(
+        adapter.withAll<void>((_) async => throw StateError('bug')),
+        throwsA(isA<StateError>()),
+      );
+      await expectLater(
+        adapter.storeAll<void>([
+          note,
+        ], then: () async => throw StateError('bug')),
+        throwsA(isA<StateError>()),
+      );
+      final broken = DriftLabelsRepository(database: db, views: _BrokenViews());
+      for (final call in <Future<Object?> Function()>[
+        broken.fetchAll,
+        () => broken.fetchByReference('a' * 64),
+        () => broken.fetchByLabel('x'),
+        () => broken.fetchById(1),
+        () => broken.store(note),
+        () => broken.trash(1),
+        () => broken.storeAll<void>([note], then: () async {}),
+        () => broken.withAll((labels) async => labels),
+      ]) {
+        await expectLater(call(), throwsA(isA<StateError>()));
+      }
+    });
+  });
+
   group('fetchAll / fetchByReference tolerate a corrupt row', () {
     test('a single corrupt row is skipped and logged, not letting it discard '
         'every valid label in the same query', () async {
@@ -162,4 +245,9 @@ void main() {
       expect(byReference, hasLength(1));
     });
   });
+}
+
+final class _BrokenViews implements LabelViews {
+  @override
+  LabelView? capture() => throw StateError('bug');
 }

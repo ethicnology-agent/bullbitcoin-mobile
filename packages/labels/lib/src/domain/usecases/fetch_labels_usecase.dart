@@ -14,17 +14,20 @@ class FetchLabelsUsecase {
   Future<Result<List<ApplicationLabel>, LabelFailure>> execute({
     String? reference,
   }) async {
-    try {
-      final labels = reference == null
-          ? await _labelRepository.fetchAll()
-          : await _labelRepository.fetchByReference(reference);
-      return labels.map(
-        (labels) => labels.map(ApplicationLabel.fromEntity).toList(),
+    final labels = reference == null
+        ? await _labelRepository.fetchAll()
+        : await _labelRepository.fetchByReference(reference);
+    if (labels case Err(failure: LabelUnexpectedFailure())) {
+      // A fixed diagnostic: transaction IDs, addresses and xpubs stay out.
+      const diagnostic = 'label_fetch_failed category=unexpected';
+      log.severe(
+        message: diagnostic,
+        error: Exception(diagnostic),
+        trace: StackTrace.current,
       );
-    } catch (e, st) {
-      // Keep transaction IDs, addresses and xpubs out of the log message.
-      log.severe(message: 'Failed to fetch labels', error: e, trace: st);
-      return Err(LabelUnexpectedFailure('$e'));
     }
+    return labels.map(
+      (labels) => labels.map(ApplicationLabel.fromEntity).toList(),
+    );
   }
 }

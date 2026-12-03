@@ -7,7 +7,6 @@ import 'package:labels/src/domain/usecases/import_labels_usecase.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/src/domain/decoded_labels.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
-import 'package:labels/src/domain/label_entity.dart';
 import 'package:labels/src/domain/label_failure.dart';
 import 'package:labels/src/domain/primitive/label_system.dart';
 import 'package:labels/src/data/bip329_codec.dart';
@@ -54,8 +53,17 @@ void main() {
       labelConverter: _RealCodecConverter(),
       walletFreeze: walletFreeze,
     );
-    when(() => repository.storeAll(any()))
-        .thenAnswer((_) async => const Ok(null));
+    when(
+      () => repository.storeAll<Result<int, LabelFailure>>(
+        any(),
+        then: any(named: 'then'),
+      ),
+    ).thenAnswer(
+      (invocation) async => Ok(
+        await (invocation.namedArguments[#then]
+            as Future<Result<int, LabelFailure>> Function())(),
+      ),
+    );
   });
 
   Future<Result<int, LabelFailure>> import(String jsonl) =>
@@ -130,8 +138,12 @@ void main() {
       // LabelValidationException. That is not a LabelsImportException, so it
       // used to fall past the typed handler into the catch-all and read
       // "Oops something went wrong".
-      when(() => repository.storeAll(any()))
-          .thenThrow(LabelValidationException('Invalid txid: not-a-txid'));
+      when(
+        () => repository.storeAll<Result<int, LabelFailure>>(
+          any(),
+          then: any(named: 'then'),
+        ),
+      ).thenAnswer((_) async => const Err(LabelsFileInvalidEntryFailure()));
 
       final result = await import(_validLine());
 
@@ -198,14 +210,23 @@ void main() {
       ),
     );
     // The labels stay committed.
-    verify(() => repository.storeAll(any())).called(1);
+    verify(
+      () => repository.storeAll<Result<int, LabelFailure>>(
+        any(),
+        then: any(named: 'then'),
+      ),
+    ).called(1);
     verifyNever(() => walletFreeze.freeze(any()));
   });
 
   group('a programmer error propagates instead of becoming a failure', () {
     test('from the store', () async {
-      when(() => repository.storeAll(any()))
-          .thenThrow(StateError('broken invariant'));
+      when(
+        () => repository.storeAll<Result<int, LabelFailure>>(
+          any(),
+          then: any(named: 'then'),
+        ),
+      ).thenThrow(StateError('broken invariant'));
 
       await expectLater(import(_validLine()), throwsA(isA<StateError>()));
     });
@@ -234,8 +255,12 @@ void main() {
 
   test('a store failure is the catch-all, and carries no reason: the label '
       'content is the user\'s own words', () async {
-    when(() => repository.storeAll(any()))
-        .thenThrow(Exception('drift: rent to Alice Smith'));
+    when(
+      () => repository.storeAll<Result<int, LabelFailure>>(
+        any(),
+        then: any(named: 'then'),
+      ),
+    ).thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
     final result = await import(_validLine());
 

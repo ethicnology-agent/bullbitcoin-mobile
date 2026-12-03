@@ -42,6 +42,12 @@ abstract class LabelsRepositoryPort {
     Future<T> Function(List<LabelEntity> labels) use,
   );
 
+  /// Stores every label or none, then runs [then] after the commit under the
+  /// same captured view: a session change before [then] finished is
+  /// `LabelsSessionFailure`, and the labels stay stored.
   @useResult
-  Future<Result<void, LabelFailure>> storeAll(List<NewLabel> labels);
+  Future<Result<T, LabelFailure>> storeAll<T>(
+    List<NewLabel> labels, {
+    required Future<T> Function() then,
+  });
 }

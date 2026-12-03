@@ -49,12 +49,15 @@ void main() {
   });
 
   void givenLabels(List<LabelEntity> labels) =>
-      when(() => repository.withAll<FormattedLabels>(any())).thenAnswer(
-        (invocation) async => Ok(
-          await (invocation.positionalArguments.single
-              as Future<FormattedLabels> Function(List<LabelEntity>))(labels),
-        ),
-      );
+      when(() => repository.withAll<Result<String, LabelFailure>>(any()))
+          .thenAnswer(
+            (invocation) async => Ok(
+              await (invocation.positionalArguments.single
+                  as Future<Result<String, LabelFailure>> Function(
+                    List<LabelEntity>,
+                  ))(labels),
+            ),
+          );
 
   test('returns the serialized labels', () async {
     givenLabels([]);
@@ -66,8 +69,8 @@ void main() {
 
   test('a failed read becomes a typed failure carrying no reason: the reason '
       "quotes the user's own label text", () async {
-    when(() => repository.withAll<FormattedLabels>(any()))
-        .thenThrow(Exception('drift: row "rent to Alice Smith"'));
+    when(() => repository.withAll<Result<String, LabelFailure>>(any()))
+        .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
     final result = await usecase.call(LabelFormat.bip329);
 
@@ -79,6 +82,16 @@ void main() {
         expect(failure.logMessage, isNull);
         expect(failure.toString(), isNot(contains('Alice Smith')));
     }
+  });
+
+  test('a programmer error propagates from the freeze read', () async {
+    givenLabels([]);
+    when(() => walletFreeze.getAllFrozen()).thenThrow(StateError('bug'));
+
+    await expectLater(
+      usecase.call(LabelFormat.bip329),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('a failed freeze read is also contained', () async {

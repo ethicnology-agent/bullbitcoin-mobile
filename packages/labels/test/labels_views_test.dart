@@ -5,6 +5,12 @@ import 'package:get_it/get_it.dart';
 import 'package:labels/backup.dart';
 import 'package:labels/labels.dart';
 import 'package:labels/setup.dart';
+import 'package:labels/src/data/bip329_codec.dart';
+import 'package:labels/src/data/drift_labels_repository.dart';
+import 'package:labels/src/data/labels_converter_adapter.dart';
+import 'package:labels/src/domain/formatted_labels.dart';
+import 'package:labels/src/domain/usecases/import_labels_usecase.dart';
+import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/testing.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart' show SessionAuthority;
@@ -208,6 +214,38 @@ void main() {
   });
 
   group('a session change during an operation discards it', () {
+    test('an import whose view changed during its freeze step reports the '
+        'session failure; its labels stay stored', () async {
+      final freezes = _SwitchingFreezes(() => views.view = 'b');
+      final usecase = ImportLabelsUsecase(
+        labelRepository: DriftLabelsRepository(
+          database: database,
+          views: views,
+        ),
+        labelConverter: LabelsConverterAdapter(Bip329LabelsCodec()),
+        walletFreeze: freezes,
+      );
+      final file = [
+        '{"type":"tx","ref":"$_tx","label":"imported"}',
+        '{"type":"output","ref":"$_otherTx:0","label":"",'
+            '"origin":"[aabbccdd/84h/0h/0h]","spendable":false}',
+      ].join('\n');
+
+      expect(
+        await usecase.call(
+          FormattedLabelsBIP329(jsonl: file),
+          importFreezes: true,
+        ),
+        isA<Err<int, LabelFailure>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<LabelsSessionFailure>(),
+        ),
+      );
+      expect(freezes.asked, isTrue);
+      expect(await rowsOf('a'), ['imported']);
+    });
+
     test('an export refuses labels once the view changed while freezes '
         'were read', () async {
       await stored(NewLabel.tx(transactionId: _tx, label: 'hidden'));
@@ -432,4 +470,29 @@ void main() {
       expect(view?.isCurrent, isTrue);
     });
   });
+}
+
+final class _SwitchingFreezes implements WalletFreezePort {
+  final void Function() _switch;
+  var asked = false;
+
+  _SwitchingFreezes(this._switch);
+
+  @override
+  Future<void> freeze(
+    List<({String? walletId, String txId, int vout})> outputs,
+  ) async {}
+
+  @override
+  Future<List<({String walletId, String txId, int vout})>>
+  getAllFrozen() async => [];
+
+  @override
+  Future<List<({String txId, int vout})>> getOwnedOutpoints({
+    required String walletId,
+  }) async {
+    asked = true;
+    _switch();
+    return [];
+  }
 }

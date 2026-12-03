@@ -17,9 +17,14 @@ void main() {
   });
 
   group('TrashLabelUsecase', () {
-    test('maps a repository failure to a sanitized LabelFailure '
-        'without leaking the raw exception', () async {
-      when(() => repository.trash(any())).thenThrow(Exception('db locked'));
+    test('a programmer error propagates', () async {
+      when(() => repository.trash(any())).thenThrow(StateError('bug'));
+      await expectLater(usecase.execute(42), throwsA(isA<StateError>()));
+    });
+
+    test('forwards the repository failure', () async {
+      when(() => repository.trash(any()))
+          .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
       final result = await usecase.execute(42);
 

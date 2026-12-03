@@ -25,28 +25,40 @@ class ExportLabelsUsecase {
   /// longer catches on its behalf.
   @useResult
   Future<Result<String, LabelFailure>> call(LabelFormat format) async {
-    try {
-      // One captured view for the whole export: a lock or view switch while
-      // the freezes are read refuses the export rather than returning the
-      // labels of a view that is no longer in use.
-      final exported = await _labelRepository.withAll((labels) async {
-        // Freeze state is projected onto BIP329 `spendable` at the boundary — it
-        // is not stored as a label. The global frozen set is wallet-attributed
-        // via the origin each row carries.
-        final frozen = await _walletFreeze.getAllFrozen();
-        final converter = _converterRegistry.getConverter(format);
-        return converter.convertTo(
-          format: format,
-          labels: labels,
-          frozen: frozen,
-        );
-      });
-      return exported.map(_getExportString);
-    } on Object catch (e, st) {
-      // warning, not severe: the reason can quote the labels being exported.
-      log.warning('Failed to export labels', error: e, trace: st);
-      return const Err(LabelsExportFailure());
-    }
+    // One captured view for the whole export: a lock or view switch while
+    // the freezes are read refuses the export rather than returning the
+    // labels of a view that is no longer in use.
+    final exported = await _labelRepository
+        .withAll<Result<String, LabelFailure>>((labels) async {
+          try {
+            // Freeze state is projected onto BIP329 `spendable` at the boundary —
+            // it is not stored as a label. The global frozen set is
+            // wallet-attributed via the origin each row carries.
+            final frozen = await _walletFreeze.getAllFrozen();
+            final converter = _converterRegistry.getConverter(format);
+            return Ok(
+              _getExportString(
+                converter.convertTo(
+                  format: format,
+                  labels: labels,
+                  frozen: frozen,
+                ),
+              ),
+            );
+          } on Exception catch (e, st) {
+            // warning, not severe: the reason can quote the labels being
+            // exported. A programmer error (Error) propagates.
+            log.warning('Failed to export labels', error: e, trace: st);
+            return const Err(LabelsExportFailure());
+          }
+        });
+    return switch (exported) {
+      Ok(:final value) => value,
+      Err(failure: LabelUnexpectedFailure()) => const Err(
+        LabelsExportFailure(),
+      ),
+      Err(:final failure) => Err(failure),
+    };
   }
 
   String _getExportString(FormattedLabels formattedLabels) {

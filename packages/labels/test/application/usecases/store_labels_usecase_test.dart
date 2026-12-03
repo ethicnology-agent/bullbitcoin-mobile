@@ -36,10 +36,14 @@ void main() {
   });
 
   group('StoreLabelUsecase', () {
-    test('maps a repository failure to a sanitized LabelFailure '
-        'without leaking the raw exception', () async {
+    test('a programmer error propagates', () async {
+      when(() => repository.store(any())).thenThrow(StateError('bug'));
+      await expectLater(usecase.execute(newLabel), throwsA(isA<StateError>()));
+    });
+
+    test('forwards the repository failure with a fixed diagnostic', () async {
       when(() => repository.store(any()))
-          .thenThrow(Exception('drift: UNIQUE constraint failed'));
+          .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
       final result = await usecase.execute(newLabel);
 

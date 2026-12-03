@@ -16,6 +16,11 @@ import 'drift_labels_repository.drift.dart';
 /// writes only that view's rows, and returns `Err(LabelsSessionFailure())`
 /// when no session is open or when the session changed before the call
 /// finished; a write is then rolled back.
+///
+/// This is the failure boundary of Labels: recoverable exceptions (SQLite,
+/// the Drift isolate, invalid label values) become a [LabelFailure] here and
+/// carry no reason, since it can quote the user's notes or references.
+/// Programmer errors ([Error]) propagate.
 @DriftAccessor(tables: [LabelsTable])
 class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     with $DriftLabelsRepositoryMixin
@@ -32,9 +37,13 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   ) async {
     final view = _views.capture();
     if (view == null) return const Err(LabelsSessionFailure());
-    final value = await read(view.id);
-    if (!view.isCurrent) return const Err(LabelsSessionFailure());
-    return Ok(value);
+    try {
+      final value = await read(view.id);
+      if (!view.isCurrent) return const Err(LabelsSessionFailure());
+      return Ok(value);
+    } on Exception {
+      return const Err(LabelUnexpectedFailure());
+    }
   }
 
   Future<Result<T, LabelFailure>> _write<T>(
@@ -42,6 +51,15 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   ) async {
     final view = _views.capture();
     if (view == null) return const Err(LabelsSessionFailure());
+    return _writeIn(view, write);
+  }
+
+  /// [invalid] is the failure of a label value its entity rejects.
+  Future<Result<T, LabelFailure>> _writeIn<T>(
+    LabelView view,
+    Future<T> Function(String view) write, {
+    LabelFailure invalid = const LabelUnexpectedFailure(),
+  }) async {
     try {
       return Ok(
         await transaction(() async {
@@ -54,6 +72,10 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
       );
     } on _SessionChanged {
       return const Err(LabelsSessionFailure());
+    } on LabelValidationException {
+      return Err(invalid);
+    } on Exception {
+      return const Err(LabelUnexpectedFailure());
     }
   }
 
@@ -110,13 +132,32 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     );
   }
 
+  /// Stores every label or none, then runs [then] after the commit under the
+  /// same captured view. A label value its entity rejects (a bad txid,
+  /// outpoint or xpub in an imported file) is [LabelsFileInvalidEntryFailure].
+  /// A session change before [then] finished is [LabelsSessionFailure]; the
+  /// labels stay stored.
   @override
-  Future<Result<void, LabelFailure>> storeAll(List<NewLabel> newLabels) =>
-      _write((view) async {
-        for (final label in newLabels) {
-          await storeInView(view, label);
-        }
-      });
+  Future<Result<T, LabelFailure>> storeAll<T>(
+    List<NewLabel> newLabels, {
+    required Future<T> Function() then,
+  }) async {
+    final view = _views.capture();
+    if (view == null) return const Err(LabelsSessionFailure());
+    final stored = await _writeIn(view, (id) async {
+      for (final label in newLabels) {
+        await storeInView(id, label);
+      }
+    }, invalid: const LabelsFileInvalidEntryFailure());
+    if (stored case Err(:final failure)) return Err(failure);
+    try {
+      final value = await then();
+      if (!view.isCurrent) return const Err(LabelsSessionFailure());
+      return Ok(value);
+    } on Exception {
+      return const Err(LabelUnexpectedFailure());
+    }
+  }
 
   @override
   Future<Result<List<LabelEntity>, LabelFailure>> fetchByLabel(String label) =>
@@ -194,7 +235,7 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     for (final row in rows) {
       try {
         entities.add(LabelRowMapper.toLabelEntity(row));
-      } catch (e) {
+      } on Exception catch (e) {
         log.warning(
           'Skipping corrupt label row id=${row.id}: failed to map to a '
           'LabelEntity',
