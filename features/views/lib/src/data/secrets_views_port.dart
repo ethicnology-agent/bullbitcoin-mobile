@@ -36,34 +36,47 @@ final class SecretsViewsPort implements ViewsPort {
 
   @override
   Future<Result<void, ViewsFailure>> activate(ViewId id) async =>
-      _published(await _run((opened) => opened.activate(id)));
+      _published(await _run((opened, _) => opened.activate(id)));
 
   @override
   Future<Result<ViewSummary, ViewsFailure>> create(String name) async =>
       _published(
-        await _run((opened) => opened.administration.create(name: name)),
+        await _run(
+          (opened, session) =>
+              opened.administration(session).create(name: name),
+        ),
       );
 
   @override
   Future<Result<void, ViewsFailure>> rename(ViewId id, String name) async =>
       _published(
-        await _run((opened) => opened.administration.rename(id, name)),
+        await _run(
+          (opened, session) => opened.administration(session).rename(id, name),
+        ),
       );
 
   @override
-  Future<Result<void, ViewsFailure>> delete(ViewId id) async =>
-      _published(await _run((opened) => opened.administration.delete(id)));
+  Future<Result<void, ViewsFailure>> delete(ViewId id) async => _published(
+    await _run((opened, session) => opened.administration(session).delete(id)),
+  );
 
   @override
   Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>
       _published(_map(await _inventory.setBackgroundEnabled(enabled)));
 
   Future<Result<T, ViewsFailure>> _run<T>(
-    Future<Result<T, SecretFailure>> Function(OpenedViews opened) action,
+    Future<Result<T, SecretFailure>> Function(
+      OpenedViews opened,
+      SessionToken session,
+    )
+    action,
   ) async {
     final opened = _inventory.openedViews;
-    if (opened == null) return const Err(ViewsUnavailableFailure());
-    return _map(await action(opened));
+    final session = _inventory.foregroundSession.capture();
+    if (opened == null || session == null) {
+      return const Err(ViewsUnavailableFailure());
+    }
+    return _map(await action(opened, session));
   }
 
   Result<T, ViewsFailure> _published<T>(Result<T, ViewsFailure> result) {

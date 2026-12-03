@@ -76,8 +76,9 @@ void main() {
     directory = await Directory.systemTemp.createTemp('seed-release-');
     log = Logger.replace(directory: directory);
     storage = FakeSecureStoragePlatform()..install();
+    final authority = unlockedSessionAuthority();
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
     // Stored before the inventory starts, so its first view holds it.
@@ -89,6 +90,7 @@ void main() {
     inventory = await InventoryFixture.open(
       directory,
       backupVerification: proofs,
+      authority: authority,
     );
     references = SeedReferences.forInventory(
       inventory.inventory,
@@ -133,7 +135,12 @@ void main() {
 
   test('deletes a seed only a watch-only wallet names', () async {
     expect(
-      await inventory.inventory.registerWallet(wallet('remote')),
+      await inventory.inventory.registerWallet(
+        wallet('remote'),
+        session:
+            inventory.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      ),
       isA<Ok<void, SecretFailure>>(),
     );
     expect(await usecase.execute(id), isA<Ok<void, AllSeedViewFailure>>());
@@ -144,7 +151,12 @@ void main() {
     'refuses, and keeps the seed, while a wallet of the view uses it',
     () async {
       expect(
-        await inventory.inventory.registerWallet(wallet('local')),
+        await inventory.inventory.registerWallet(
+          wallet('local'),
+          session:
+              inventory.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
         isA<Ok<void, SecretFailure>>(),
       );
       final result = await usecase.execute(id);

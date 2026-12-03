@@ -281,7 +281,14 @@ void main() {
           isTrue,
         );
 
-        valueOf(await inventory.removeWallet(liquid.id));
+        valueOf(
+          await inventory.removeWallet(
+            liquid.id,
+            session:
+                inventory.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
+          ),
+        );
         await flushEvents();
         // A removal retires the old context at once: the removed row is gone
         // even though its receipt read is still pending.

@@ -48,7 +48,10 @@ void _suite() {
       fingerprint: 'aaaaaaaa',
       network: 'bitcoinRegtest',
     );
-    final result = await inventory.registerWallet(claim);
+    final result = await inventory.registerWallet(
+      claim,
+      session: present(inventory.foregroundSession.capture()),
+    );
     expect(
       (result as Err<void, SecretFailure>).failure,
       isA<SecretNotFoundFailure>(),
@@ -68,7 +71,12 @@ void _suite() {
       fingerprint: 'aaaaaaaa',
       network: 'bitcoinMainnet',
     );
-    ok(await inventory.registerWallet(sibling));
+    ok(
+      await inventory.registerWallet(
+        sibling,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(ok(await inventory.listWallets()), hasLength(2));
   });
 
@@ -76,6 +84,7 @@ void _suite() {
     authority.grant('b');
     final result = await inventory.registerWallet(
       viewWallet('fresh', signer: 'local', fingerprint: 'bbbbbbbb'),
+      session: present(inventory.foregroundSession.capture()),
     );
     expect(
       (result as Err<void, SecretFailure>).failure,

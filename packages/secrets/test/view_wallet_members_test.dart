@@ -1,3 +1,4 @@
+import 'package:secrets/custody.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
@@ -25,16 +26,24 @@ void _suite() {
   late Fingerprint seed;
   late RegisteredWallet mine;
   final watch = viewWallet('watch');
+  late CustodyHold dependency;
+  late Set<String> checkedWallets;
 
   setUp(() async {
     fixture = await ViewFixture.create();
     authority = SessionAuthority();
+    dependency = CustodyHold.none;
+    checkedWallets = {};
     inventory = ok(
       await SecretsInventory.open(
         file: fixture.file,
         admission: fixture.admission,
         backupVerification: ViewProofs(),
         authority: authority,
+        viewWalletDependencies: (wallets) async {
+          checkedWallets = wallets;
+          return dependency;
+        },
       ),
     );
     secrets = Secrets(
@@ -46,8 +55,18 @@ void _suite() {
     seed = ok(await secrets.import(words: words, language: Language.english))
         .id;
     mine = viewWallet('mine', signer: 'local', fingerprint: seed.hex);
-    ok(await inventory.registerWallet(mine));
-    ok(await inventory.registerWallet(watch));
+    ok(
+      await inventory.registerWallet(
+        mine,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
+    ok(
+      await inventory.registerWallet(
+        watch,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
   });
 
   tearDown(() async {
@@ -68,11 +87,9 @@ void _suite() {
   test('two views keep their own label, birthday and default flag for one '
       'wallet', () async {
     final work = ok(
-      await opened.administration.create(
-        name: 'Work',
-        secrets: {seed},
-        publicWallets: {watch.id},
-      ),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}, publicWallets: {watch.id}),
     );
     ok(
       await inventory.setWalletProperties(
@@ -111,7 +128,9 @@ void _suite() {
   test('a new view lists only the wallets it was given; a later wallet of '
       'the same seed stays out of it', () async {
     final work = ok(
-      await opened.administration.create(name: 'Work', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}),
     );
     final sibling = viewWallet(
       'sibling',
@@ -119,7 +138,12 @@ void _suite() {
       fingerprint: seed.hex,
       network: 'bitcoinMainnet',
     );
-    ok(await inventory.registerWallet(sibling));
+    ok(
+      await inventory.registerWallet(
+        sibling,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await listed(), containsAll([mine.id, sibling.id, watch.id]));
 
     await use(work.id);
@@ -131,16 +155,25 @@ void _suite() {
   test('a watch-only wallet is listed through its membership alone and its '
       'shared row goes with the last view', () async {
     final work = ok(
-      await opened.administration.create(
-        name: 'Work',
-        publicWallets: {watch.id},
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', publicWallets: {watch.id}),
+    );
+    ok(
+      await inventory.removeWallet(
+        watch.id,
+        session: present(inventory.foregroundSession.capture()),
       ),
     );
-    ok(await inventory.removeWallet(watch.id));
     expect(await listed(), [mine.id]);
     await use(work.id);
     expect(await listed(), [watch.id]);
-    ok(await inventory.removeWallet(watch.id));
+    ok(
+      await inventory.removeWallet(
+        watch.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await listed(), isEmpty);
 
     // No view lists it any more: registering it is a first registration.
@@ -157,21 +190,28 @@ void _suite() {
       birthday: null,
       isDefault: false,
     );
-    ok(await inventory.registerWallet(renamed));
+    ok(
+      await inventory.registerWallet(
+        renamed,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect((await shown(watch.id)).label, 'fresh');
   });
 
   test('a view can only give the watch-only wallets it lists', () async {
-    final refused = await opened.administration.create(
-      name: 'Work',
-      publicWallets: {mine.id},
-    );
+    final refused = await opened
+        .administration(present(inventory.foregroundSession.capture()))
+        .create(name: 'Work', publicWallets: {mine.id});
     expect((refused as Err).failure, isA<SecretNotFoundFailure>());
     expect(
-      (await opened.administration.create(
-        name: 'Work',
-        publicWallets: {'ghost'},
-      ) as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .create(name: 'Work', publicWallets: {'ghost'})
+              as Err)
+          .failure,
       isA<SecretNotFoundFailure>(),
     );
     expect(opened.views.map((view) => view.name), ['All']);
@@ -185,7 +225,12 @@ void _suite() {
       fingerprint: seed.hex,
       network: 'bitcoinMainnet',
     );
-    ok(await inventory.registerWallet(sibling));
+    ok(
+      await inventory.registerWallet(
+        sibling,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     ok(
       await inventory.setWalletProperties(
         id: mine.id,
@@ -195,7 +240,9 @@ void _suite() {
       ),
     );
     final work = ok(
-      await opened.administration.create(name: 'Work', publicWallets: {}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', publicWallets: {}),
     );
     // The target already has a default on the network and its own sibling.
     await use(work.id);
@@ -215,10 +262,15 @@ void _suite() {
           birthday: null,
           isDefault: true,
         ),
+        session: present(inventory.foregroundSession.capture()),
       ),
     );
     await use(const ViewId('all'));
-    ok(await opened.administration.attach(seed, to: work.id));
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .attach(seed, to: work.id),
+    );
 
     await use(work.id);
     expect(await listed(), [mine.id, other.id, sibling.id]..sort());
@@ -241,41 +293,126 @@ void _suite() {
       ),
     );
     await use(const ViewId('all'));
-    ok(await opened.administration.attach(seed, to: work.id));
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .attach(seed, to: work.id),
+    );
     await use(work.id);
     expect((await shown(mine.id)).label, 'Mine here');
   });
 
   test('detaching a seed takes its wallets out of that view only', () async {
     final work = ok(
-      await opened.administration.create(name: 'Work', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}),
     );
     await use(work.id);
-    ok(await opened.administration.detach(seed));
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .detach(seed),
+    );
     expect(await listed(), isEmpty);
     expect(ok(await inventory.referencedFingerprints()), isEmpty);
     await use(const ViewId('all'));
     expect(await listed(), [mine.id, watch.id]..sort());
   });
 
-  test('deleting a view drops the watch-only rows only it listed', () async {
-    final shared = ok(
-      await opened.administration.create(
-        name: 'Shared',
-        publicWallets: {watch.id},
+  test(
+    'deleting a view checks only its own wallets and keeps it on refusal',
+    () async {
+      final work = ok(
+        await opened
+            .administration(present(inventory.foregroundSession.capture()))
+            .create(name: 'Work', publicWallets: {watch.id}),
+      );
+      for (final hold in [CustodyHold.held, CustodyHold.unknown]) {
+        dependency = hold;
+        expect(
+          await opened
+              .administration(present(inventory.foregroundSession.capture()))
+              .delete(work.id),
+          isA<Err>(),
+        );
+        expect(checkedWallets, {watch.id});
+        expect(opened.views.map((view) => view.id), contains(work.id));
+      }
+      dependency = CustodyHold.none;
+      ok(
+        await opened
+            .administration(present(inventory.foregroundSession.capture()))
+            .delete(work.id),
+      );
+      expect(await listed(), [mine.id, watch.id]..sort());
+    },
+  );
+
+  test('deleting a view with its own default wallet is refused', () async {
+    final work = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', publicWallets: {watch.id}),
+    );
+    await use(work.id);
+    ok(
+      await inventory.setWalletProperties(
+        id: watch.id,
+        label: null,
+        birthday: null,
+        isDefault: true,
       ),
     );
-    final alone = ok(await opened.administration.create(name: 'Alone'));
+    await use(const ViewId('all'));
+    final result = await opened
+        .administration(present(inventory.foregroundSession.capture()))
+        .delete(work.id);
+    expect((result as Err).failure, isA<SecretInUseFailure>());
+    expect(checkedWallets, isEmpty);
+    await use(work.id);
+    expect(await listed(), [watch.id]);
+  });
+
+  test('deleting a view drops the watch-only rows only it listed', () async {
+    final shared = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Shared', publicWallets: {watch.id}),
+    );
+    final alone = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Alone'),
+    );
     await use(alone.id);
     final own = viewWallet('own');
-    ok(await inventory.registerWallet(own));
+    ok(
+      await inventory.registerWallet(
+        own,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     await use(const ViewId('all'));
-    ok(await opened.administration.delete(alone.id));
-    ok(await opened.administration.delete(shared.id));
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .delete(alone.id),
+    );
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .delete(shared.id),
+    );
     expect(await listed(), [mine.id, watch.id]..sort());
 
     // Nothing lists `own` any more, so it registers afresh in this view.
-    ok(await inventory.registerWallet(own));
+    ok(
+      await inventory.registerWallet(
+        own,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await listed(), contains(own.id));
   });
 
@@ -283,7 +420,11 @@ void _suite() {
     late ViewId work;
 
     setUp(() async {
-      work = ok(await opened.administration.create(name: 'Work')).id;
+      work = ok(
+        await opened
+            .administration(present(inventory.foregroundSession.capture()))
+            .create(name: 'Work'),
+      ).id;
       await use(work);
     });
 
@@ -306,11 +447,15 @@ void _suite() {
               birthday: null,
               isDefault: false,
             ),
+            session: present(inventory.foregroundSession.capture()),
           ),
         );
         expect((await shown(wallet.id)).label, 'Here');
         expect(
-          (await inventory.registerWallet(wallet) as Err).failure,
+          (await inventory.registerWallet(
+            wallet,
+            session: present(inventory.foregroundSession.capture()),
+          ) as Err).failure,
           isA<WalletAlreadyRegisteredFailure>(),
           reason: 'only a wallet this view lists is already registered',
         );
@@ -335,7 +480,10 @@ void _suite() {
         isDefault: false,
       );
       expect(
-        (await inventory.registerWallet(forged) as Err).failure,
+        (await inventory.registerWallet(
+          forged,
+          session: present(inventory.foregroundSession.capture()),
+        ) as Err).failure,
         isA<WalletAlreadyRegisteredFailure>(),
       );
       expect(await listed(), isEmpty);
@@ -355,7 +503,10 @@ void _suite() {
       );
       for (final wallet in [mine, unheld]) {
         expect(
-          (await inventory.registerWallet(wallet) as Err).failure,
+          (await inventory.registerWallet(
+            wallet,
+            session: present(inventory.foregroundSession.capture()),
+          ) as Err).failure,
           isA<SecretNotFoundFailure>(),
         );
       }
@@ -374,6 +525,7 @@ void _suite() {
             preserved.add(existing);
             return const Ok(null);
           },
+          session: present(inventory.foregroundSession.capture()),
         ),
       );
       expect(preserved, [
@@ -387,7 +539,12 @@ void _suite() {
         ok(await secrets.find(words: words, language: Language.english))?.id,
         seed,
       );
-      ok(await inventory.registerWallet(mine));
+      ok(
+        await inventory.registerWallet(
+          mine,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      );
       expect(await listed(), [mine.id]);
       expect(ok(await inventory.referencedFingerprints()), [seed]);
       ok(
@@ -406,9 +563,16 @@ void _suite() {
   test('removing a wallet another view lists succeeds and leaves that '
       'view its listing', () async {
     final work = ok(
-      await opened.administration.create(name: 'Work', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}),
     );
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(ok(await inventory.findWallet(mine.id)), isNull);
     expect(
       ok(await inventory.referencedFingerprints()),

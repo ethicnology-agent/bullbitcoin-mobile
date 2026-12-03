@@ -45,6 +45,7 @@ import 'extensions.dart';
 import 'secret.dart';
 import 'secrets.dart';
 import 'custody_lock.dart';
+import 'custody_ports.dart';
 import 'seed_reference_port.dart';
 import 'wallet_inventory.dart';
 
@@ -91,6 +92,7 @@ final class SecretsInventory implements WalletInventory {
   final BackupGuard _guard;
   final ViewAdministrationRepository _administration;
   final SessionAuthority _authority;
+  final ViewWalletDependencies? _viewWalletDependencies;
   late final WalletCatalogueSignal walletCatalogue = WalletCatalogueSignal._(
     _authority,
   );
@@ -103,8 +105,13 @@ final class SecretsInventory implements WalletInventory {
   var _openedViews = <ViewSummary>[];
   var _epoch = 0;
 
-  SecretsInventory._(this._store, this._access, this._guard, this._authority)
-    : _wallets = InventoryRepository(_store.database),
+  SecretsInventory._(
+    this._store,
+    this._access,
+    this._guard,
+    this._authority,
+    this._viewWalletDependencies,
+  ) : _wallets = InventoryRepository(_store.database),
       _administration = ViewAdministrationRepository(
         _store.database,
         _guard,
@@ -147,6 +154,7 @@ final class SecretsInventory implements WalletInventory {
     required RuntimeAdmission admission,
     InventoryBackupVerification? backupVerification,
     required SessionAuthority authority,
+    ViewWalletDependencies? viewWalletDependencies,
     BootClock bootClock = const SystemBootClock(),
   }) async {
     final opened = await openReadyInventoryStore(
@@ -181,6 +189,7 @@ final class SecretsInventory implements WalletInventory {
               access,
               guard,
               authority,
+              viewWalletDependencies,
             );
             if (protected) return Ok(inventory);
             // No view requires a credential: the session starts open.
@@ -540,62 +549,57 @@ final class SecretsInventory implements WalletInventory {
   /// seed this view does not hold is taken only when this session made or
   /// proved its words.
   ///
-  /// With [session], the grant the caller checked its view in, the wallet is
-  /// written only into that session's view: a switch since then is refused
-  /// with the session-changed failure inside the write transaction, and
-  /// nothing is written.
+  /// [session] is the grant the caller checked its view in, required: the
+  /// wallet is written only into that session's view. A switch or a lock
+  /// since then is refused with the session-changed failure inside the write
+  /// transaction, and nothing is written.
   @useResult
   Future<Result<void, SecretFailure>> registerWallet(
     RegisteredWallet wallet, {
+    required SessionToken session,
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
-    SessionToken? session,
   }) => CustodyLock.run(
     () => _withSeedProof(
       wallet,
-      (token, seedProved) => _inSession(
+      session,
+      (seedProved) => _inSession(
         (_, view) => _wallets.register(
           wallet,
           view: view,
           guard: _guard,
           seedProved: seedProved,
           prepareProperties: prepareProperties,
-          stillCurrent: session == null
-              ? null
-              : () => _authority.isCurrent(session),
+          stillCurrent: () => _authority.isCurrent(session),
         ),
         preserveCommittedCommand: true,
-        expect: session ?? token,
+        expect: session,
       ),
     ),
   );
 
-  /// Whether the live session may take [wallet]'s seed: its view holds it, or
-  /// the session made or proved its words. Read before the write transaction,
+  /// Whether [session] may take [wallet]'s seed: its view holds it, or the
+  /// session made or proved its words. Read before the write transaction,
   /// which the membership read would otherwise wait on.
   Future<Result<void, SecretFailure>> _withSeedProof(
     RegisteredWallet wallet,
-    Future<Result<void, SecretFailure>> Function(
-      SessionToken? token,
-      bool seedProved,
-    )
-    run,
+    SessionToken session,
+    Future<Result<void, SecretFailure>> Function(bool seedProved) run,
   ) async {
-    final token = _authority.current;
     final seed = Fingerprint.tryParse(wallet.secretFingerprint ?? '');
     // The same rule for one view or many: a seed the view does not hold is
     // proved only by words this session made or read. A reference that names
     // no seed proves nothing.
     var seedProved = false;
-    if (token != null && seed != null) {
-      switch (await _authority.mayUse(token, seed)) {
+    if (seed != null) {
+      switch (await _authority.mayUse(session, seed)) {
         case Ok(:final value):
           seedProved = value;
         case Err(:final failure):
           return Err(failure);
       }
     }
-    return run(token, seedProved);
+    return run(seedProved);
   }
 
   @useResult
@@ -619,27 +623,47 @@ final class SecretsInventory implements WalletInventory {
   /// whether or not another view lists it. Its native store and its seed are
   /// recorded for deletion once nothing holds them, and deleted later by
   /// `SeedReferences.completeDeletions`.
+  ///
+  /// [session] is the grant the caller checked its view in, required: a
+  /// switch since then is refused inside the write transaction and nothing
+  /// is removed from the view opened since.
   @useResult
-  Future<Result<void, SecretFailure>> removeWallet(String id) =>
-      CustodyLock.run(
-        () => _inSession(
-          (_, view) => _wallets.remove(view: view, id: id, guard: _guard),
-          preserveCommittedCommand: true,
-        ),
-      );
+  Future<Result<void, SecretFailure>> removeWallet(
+    String id, {
+    required SessionToken session,
+  }) => CustodyLock.run(
+    () => _inSession(
+      (_, view) => _wallets.remove(
+        view: view,
+        id: id,
+        guard: _guard,
+        stillCurrent: () => _authority.isCurrent(session),
+      ),
+      preserveCommittedCommand: true,
+      expect: session,
+    ),
+  );
 
   /// Lets this session's view go of a seed no wallet of it uses, once the
   /// seed's tested backup is verified, whether or not another view holds it.
   /// A wallet of this view still using it is [SecretInUseFailure]. The seed
   /// is recorded for deletion once nothing holds it.
+  /// [session] binds it to the view the caller checked, like [removeWallet].
   @useResult
-  Future<Result<void, SecretFailure>> releaseSeed(Fingerprint seed) =>
-      CustodyLock.run(
-        () => _inSession(
-          (_, view) => _administration.release(view: view, secret: seed),
-          preserveCommittedCommand: true,
-        ),
-      );
+  Future<Result<void, SecretFailure>> releaseSeed(
+    Fingerprint seed, {
+    required SessionToken session,
+  }) => CustodyLock.run(
+    () => _inSession(
+      (_, view) => _administration.release(
+        view: view,
+        secret: seed,
+        stillCurrent: () => _authority.isCurrent(session),
+      ),
+      preserveCommittedCommand: true,
+      expect: session,
+    ),
+  );
 
   /// The recorded deletions, for the custody coordinator alone.
   @internal
@@ -793,9 +817,14 @@ final class SecretsInventory implements WalletInventory {
     prepareProperties,
   }) {
     final token = _authority.current;
+    if (token == null) return Future.value(const Err(inventoryLockedFailure));
     final seed = Fingerprint.tryParse(wallet.secretFingerprint ?? '');
-    if (token != null && seed != null) _authority.noteMade(token, seed);
-    return registerWallet(wallet, prepareProperties: prepareProperties);
+    if (seed != null) _authority.noteMade(token, seed);
+    return registerWallet(
+      wallet,
+      session: token,
+      prepareProperties: prepareProperties,
+    );
   }
 
   /// Test seam: a wallet row visible to [view] only, as a second view would

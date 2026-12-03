@@ -74,7 +74,7 @@ void main() {
   Future<RegisteredWallet> createDefault(Network network) async {
     final secret = await importSecret();
     expect(
-      await accounts.createDefault(secret, network),
+      await accounts.createDefault(secret, network, session: secret.session),
       isA<Ok<String, WalletProvisioningFailure>>(),
     );
     return switch (await fixture.inventory.listWallets()) {
@@ -112,7 +112,11 @@ void main() {
     () async {
       final secret = await importSecret();
       expect(
-        await accounts.createDefault(secret, BitcoinNetwork.regtest),
+        await accounts.createDefault(
+          secret,
+          BitcoinNetwork.regtest,
+          session: secret.session,
+        ),
         isA<Ok<String, WalletProvisioningFailure>>(),
       );
       final row = switch (await fixture.inventory.listWallets()) {

@@ -98,6 +98,9 @@ void main() {
   void failCreateWalletWith(Object error) {
     when(
       () => provisioning.importMnemonic(
+        session:
+            secrets.foregroundSession.capture() ??
+            (throw StateError('Expected unlocked test session')),
         parent: any(named: 'parent'),
         secrets: secrets,
         admission: any(named: 'admission'),

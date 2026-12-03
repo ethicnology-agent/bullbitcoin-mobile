@@ -51,3 +51,9 @@ abstract interface class NativeStoreRelease {
 abstract interface class ReleasedWalletCleanup {
   Future<Result<void, Failure>> walletReleased(String walletId);
 }
+
+/// Checks ongoing dependencies visible through the complete wallet membership
+/// of the view being deleted.
+typedef ViewWalletDependencies = Future<CustodyHold> Function(
+  Set<String> walletIds,
+);

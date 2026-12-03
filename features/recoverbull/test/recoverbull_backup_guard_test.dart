@@ -85,14 +85,14 @@ void main() {
     String seed,
   ) => target.registerProvedWalletForTesting(
     _local(id, seed),
-    prepareProperties: (existingSecretMember) async =>
+    prepareProperties: (preserveVerifiedEvidence) async =>
         (await properties.prepareWallet(
           WalletPropertyDraft(
             id: id,
             network: BitcoinNetwork.mainnet,
             secretFingerprint: Fingerprint(seed),
             signerDevice: null,
-            existingSecretMember: existingSecretMember,
+            preserveVerifiedEvidence: preserveVerifiedEvidence,
           ),
         )).mapErr((_) => const StoreSecretFailure()),
   );
@@ -341,7 +341,7 @@ void main() {
         final before = _ok(await backups.read('watch-only'));
         final result = await inventory.registerProvedWalletForTesting(
           _watchOnly('watch-only'),
-          prepareProperties: (existingSecretMember) async =>
+          prepareProperties: (preserveVerifiedEvidence) async =>
               (await properties.prepareWallet(
                 const WalletPropertyDraft(
                   id: 'watch-only',

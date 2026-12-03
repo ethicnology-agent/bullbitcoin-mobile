@@ -160,8 +160,10 @@ void main() {
   setUp(() async {
     FakeSecureStoragePlatform().install();
     directory = await Directory.systemTemp.createTemp('identity-pins-');
+    final authority = unlockedSessionAuthority();
+    fixture = await InventoryFixture.open(directory, authority: authority);
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
     secret = switch (await secrets.import(
@@ -172,7 +174,6 @@ void main() {
       Err(:final failure) => fail('import: ${failure.runtimeType}'),
     };
     expect(secret.id.hex, fingerprint);
-    fixture = await InventoryFixture.open(directory);
     admission = FakeAdmission();
     accounts = WalletProvisioning.open(
       inventory: fixture.inventory,
@@ -232,7 +233,11 @@ void main() {
           // Liquid accounts are only created as the default BIP84 account;
           // other script types keep their derivation pins above.
           if (scriptType != ScriptType.bip84) return;
-          final created = await accounts.createDefault(secret, network);
+          final created = await accounts.createDefault(
+            secret,
+            network,
+            session: secret.session,
+          );
           expect(created, isA<Ok<String, WalletProvisioningFailure>>());
           final row = switch (await fixture.inventory.findWallet(
             registeredId,
@@ -247,6 +252,9 @@ void main() {
           return;
       }
       final import = accounts.importMnemonic(
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
         parent: secret.id,
         secrets: secrets,
         admission: admission,

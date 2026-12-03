@@ -64,8 +64,14 @@ class ImportFeature {
       provision: accounts.importMnemonic,
       admission: admission,
     );
-    final descriptor = ImportWatchOnlyDescriptorUsecase(accounts);
-    final xpub = ImportWatchOnlyXpubUsecase(accounts);
+    final descriptor = ImportWatchOnlyDescriptorUsecase(
+      accounts,
+      secrets.foregroundSession,
+    );
+    final xpub = ImportWatchOnlyXpubUsecase(
+      accounts,
+      secrets.foregroundSession,
+    );
     final parse = ParseWatchOnlyInputUsecase();
     final readNetwork = ReadWatchOnlyNetworkUsecase(preferences);
 

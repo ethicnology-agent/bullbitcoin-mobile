@@ -19,7 +19,15 @@ class DeleteSecretUsecase {
 
   @useResult
   Future<Result<void, AllSeedViewFailure>> execute(Fingerprint id) async {
-    final result = await _seedReferences.releaseSeed(_secrets, id);
+    final session = _secrets.foregroundSession.capture();
+    if (session == null) {
+      return const Err(AllSeedViewDeleteFailure('could not verify wallets'));
+    }
+    final result = await _seedReferences.releaseSeed(
+      _secrets,
+      id,
+      session: session,
+    );
     switch (result) {
       // Only a wallet that signs locally holds this seed; a watch-only wallet
       // with the same origin fingerprint does not, whatever its spelling.

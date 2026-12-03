@@ -187,6 +187,24 @@ void main() {
     await logDirectory.delete(recursive: true);
   });
 
+  test(
+    'a wallet deletion cannot use a session opened during its checks',
+    () async {
+      await registerLocal(walletId);
+      when(() => orders.getPendingOrders()).thenAnswer((_) async {
+        await inventory.inventory.lock();
+        expect(await inventory.inventory.authenticate(''), isA<Ok>());
+        return const Ok([]);
+      });
+
+      final result = await usecase.execute(walletId);
+
+      expect((result as Err).failure, isA<WalletDetailsUnavailableFailure>());
+      expect(await findWallet(walletId), isNotNull);
+      expect(native.released, isEmpty);
+    },
+  );
+
   group('deletes a wallet', () {
     test('and deletes only its signer device association', () async {
       const other = "wpkh([A1B2C3D4/84h/0h/0h])";

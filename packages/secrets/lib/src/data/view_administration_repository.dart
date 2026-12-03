@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
 import '../domain/domain.dart';
+import '../public/custody_ports.dart';
 import 'access_repository.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
@@ -44,6 +45,7 @@ final class ViewAdministrationRepository {
     required Set<Fingerprint> secrets,
     required Set<String> publicWallets,
     ViewProtection protection = const ViewProtection.inherit(),
+    required bool Function() stillCurrent,
   }) async {
     final clean = _validName(name);
     if (clean == null) return const Err(InvalidViewNameFailure());
@@ -58,6 +60,7 @@ final class ViewAdministrationRepository {
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final held = await _members(source);
         final wanted = [for (final secret in secrets) 'secret:${secret.hex}'];
         final listed = await _listed(source);
@@ -159,11 +162,16 @@ final class ViewAdministrationRepository {
   /// view holds owes its tested backup, whether or not another view holds it.
   /// The wallets and seeds nothing holds any more are recorded for deletion,
   /// which the custody coordinator completes.
-  Future<Result<void, SecretFailure>> delete(String id) async {
+  Future<Result<void, SecretFailure>> delete(
+    String id, {
+    required ViewWalletDependencies? dependencies,
+    required bool Function() stillCurrent,
+  }) async {
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final views = await _database.select(_database.views).get();
         final target = views.where((view) => view.id == id).firstOrNull;
         if (target == null) throw const _NoSuchView();
@@ -177,6 +185,23 @@ final class ViewAdministrationRepository {
         refused = await _guard.require(await viewSecrets(_database, id));
         if (refused != null) return false;
         final listed = await _listed(id);
+        if (listed.any((wallet) => wallet.member.isDefault)) {
+          refused = const SecretInUseFailure();
+          return false;
+        }
+        if (listed.isNotEmpty) {
+          final walletIds = {for (final wallet in listed) wallet.id};
+          switch (await dependencies?.call(walletIds) ?? CustodyHold.unknown) {
+            case CustodyHold.held:
+              refused = const SecretInUseFailure();
+              return false;
+            case CustodyHold.unknown:
+              refused = const StoreSecretFailure();
+              return false;
+            case CustodyHold.none:
+              break;
+          }
+        }
         await (_database.delete(
           _database.walletMembers,
         )..where((row) => row.viewId.equals(id))).go();
@@ -227,16 +252,13 @@ final class ViewAdministrationRepository {
     required String source,
     required String target,
     required Fingerprint secret,
-    bool Function()? stillCurrent,
+    required bool Function() stillCurrent,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
-        if (stillCurrent != null && !stillCurrent()) {
-          refused = inventorySessionChangedFailure;
-          return false;
-        }
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final member = 'secret:${secret.hex}';
         if (!(await _members(source)).contains(member)) {
           refused = secretNotInViewFailure;
@@ -297,11 +319,13 @@ final class ViewAdministrationRepository {
   Future<Result<void, SecretFailure>> detach({
     required String view,
     required Fingerprint secret,
+    required bool Function() stillCurrent,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final member = 'secret:${secret.hex}';
         if (!(await _members(view)).contains(member)) {
           refused = secretNotInViewFailure;
@@ -339,11 +363,13 @@ final class ViewAdministrationRepository {
   Future<Result<void, SecretFailure>> release({
     required String view,
     required Fingerprint secret,
+    required bool Function() stillCurrent,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
       () => inventoryWriteTransaction(_database, () async {
         await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final member = 'secret:${secret.hex}';
         if (!(await _members(view)).contains(member)) {
           refused = secretNotInViewFailure;

@@ -59,12 +59,14 @@ abstract interface class WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   });
 
   /// Imports a Bitcoin account of a stored seed under parent custody
   /// admission. The catalog reference is durable before either tombstone is
-  /// cleared.
+  /// cleared. [session] is the grant the caller checked its view in: the
+  /// account lands in that view or nowhere.
   @useResult
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
     required Fingerprint parent,
@@ -72,20 +74,25 @@ abstract interface class WalletProvisioning {
     required ParentCustodyAdmissionPort admission,
     required BitcoinNetwork network,
     required ScriptType scriptType,
+    required SessionToken session,
     String? label,
   });
 
+  /// [session] as for [importMnemonic].
   @useResult
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  );
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  });
 
+  /// [session] as for [importMnemonic].
   @useResult
   Future<Result<void, WalletProvisioningFailure>> importXpub({
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,
     required String label,
+    required SessionToken session,
   });
 }
 
@@ -133,8 +140,13 @@ final class _WalletProvisioning implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async {
+    if (!identical(secret.session, session) ||
+        !_inventory.foregroundSession.isCurrent(session)) {
+      return const Err(WalletProvisioningSecretFailure());
+    }
     final defaults = await _hasDefault(network);
     switch (defaults) {
       case Err(:final failure):
@@ -162,7 +174,8 @@ final class _WalletProvisioning implements WalletProvisioning {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: final account):
-        return (await _provision(account)).map((_) => account.id);
+        // The handle names the session the caller obtained it in.
+        return (await _provision(account, session)).map((_) => account.id);
     }
   }
 
@@ -173,6 +186,7 @@ final class _WalletProvisioning implements WalletProvisioning {
     required ParentCustodyAdmissionPort admission,
     required BitcoinNetwork network,
     required ScriptType scriptType,
+    required SessionToken session,
     String? label,
   }) => CustodyLock.run(
     () => admission.runExclusive<void>(parent, (lease) async {
@@ -192,7 +206,7 @@ final class _WalletProvisioning implements WalletProvisioning {
       );
       final provisioned = switch (derived) {
         Err(:final failure) => Err<void, WalletProvisioningFailure>(failure),
-        Ok(value: final account) => await _provision(account),
+        Ok(value: final account) => await _provision(account, session),
       };
       if (provisioned case Err(:final failure)) {
         throw WalletProvisioningException(failure);
@@ -203,8 +217,9 @@ final class _WalletProvisioning implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => _importWatchOnly(account.network, account.scriptType, (
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) => _importWatchOnly(account.network, account.scriptType, session, (
     id: _id(account.masterFingerprint, account.network, account.scriptType),
     network: account.network,
     masterFingerprint: account.masterFingerprint,
@@ -224,6 +239,7 @@ final class _WalletProvisioning implements WalletProvisioning {
     required BitcoinNetwork network,
     required ScriptType scriptType,
     required String label,
+    required SessionToken session,
   }) {
     final _Account account;
     try {
@@ -262,18 +278,19 @@ final class _WalletProvisioning implements WalletProvisioning {
     } on ArgumentError {
       return Future.value(const Err(WalletProvisioningInvalidFailure()));
     }
-    return _importWatchOnly(network, scriptType, account);
+    return _importWatchOnly(network, scriptType, session, account);
   }
 
   Future<Result<void, WalletProvisioningFailure>> _importWatchOnly(
     BitcoinNetwork network,
     ScriptType scriptType,
+    SessionToken session,
     _Account account,
   ) async {
     if (!_supported(network, scriptType)) {
       return const Err(WalletProvisioningUnsupportedFailure());
     }
-    final provisioned = await _provision(account);
+    final provisioned = await _provision(account, session);
     // An operational refusal stays reconstructible from an exported log, as a
     // fixed code: the imported key material, descriptors and any foreign error
     // text never reach the log.
@@ -359,11 +376,16 @@ final class _WalletProvisioning implements WalletProvisioning {
   /// interleaves with it.
   Future<Result<void, WalletProvisioningFailure>> _provision(
     _Account account,
-  ) => CustodyLock.run(() => _provisionAlone(account));
+    SessionToken session,
+  ) => CustodyLock.run(() => _provisionAlone(account, session));
 
   Future<Result<void, WalletProvisioningFailure>> _provisionAlone(
     _Account account,
+    SessionToken session,
   ) async {
+    if (!_inventory.foregroundSession.isCurrent(session)) {
+      return const Err(WalletProvisioningSecretFailure());
+    }
     final WalletKey key;
     switch (_key(account)) {
       case Ok(:final value):
@@ -384,6 +406,7 @@ final class _WalletProvisioning implements WalletProvisioning {
     }
     final local = account.signer == SignerEntity.local;
     final registered = await _inventory.registerWallet(
+      session: session,
       RegisteredWallet(
         id: account.id,
         secretFingerprint: local ? account.masterFingerprint : null,
@@ -397,7 +420,7 @@ final class _WalletProvisioning implements WalletProvisioning {
         birthday: account.birthday?.toIso8601String(),
         isDefault: account.isDefault,
       ),
-      prepareProperties: (existingSecretMember) => _prepareProperties(
+      prepareProperties: (preserveVerifiedEvidence) => _prepareProperties(
         WalletPropertyDraft(
           id: account.id,
           network: account.network,
@@ -405,7 +428,7 @@ final class _WalletProvisioning implements WalletProvisioning {
               ? Fingerprint.tryParse(account.masterFingerprint)
               : null,
           signerDevice: account.signerDevice,
-          existingSecretMember: existingSecretMember,
+          preserveVerifiedEvidence: preserveVerifiedEvidence,
         ),
       ),
     );
@@ -422,8 +445,15 @@ final class _WalletProvisioning implements WalletProvisioning {
     if (await _native.create(key) case Err()) {
       // Only a successful registration owns compensation; secrets and native
       // recovery state stay for a later retry.
-      final _ = await _inventory.removeWallet(account.id);
-      log.warning('Wallet creation failed catalog row removed');
+      final removed = await _inventory.removeWallet(
+        account.id,
+        session: session,
+      );
+      log.warning(
+        removed is Ok
+            ? 'Wallet creation failed catalog row removed'
+            : 'Wallet creation failed catalog cleanup deferred',
+      );
       return const Err(WalletProvisioningStorageFailure());
     }
     return const Ok(null);

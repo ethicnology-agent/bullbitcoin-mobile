@@ -91,7 +91,10 @@ void _suite() {
     final results = [
       for (final hidden in [false, true])
         await outcome(
-          (inventory) => inventory.registerWallet(sibling),
+          (inventory) => inventory.registerWallet(
+            sibling,
+            session: present(inventory.foregroundSession.capture()),
+          ),
           hidden: hidden,
           arrange: (proofs) => proofs.missing.add(seed),
         ),
@@ -118,9 +121,17 @@ void _suite() {
     // Listed in the view in use: the duplicate the user can see.
     final listed = await installation(hidden: false);
     try {
-      ok(await listed.inventory.registerWallet(watch));
+      ok(
+        await listed.inventory.registerWallet(
+          watch,
+          session: present(listed.inventory.foregroundSession.capture()),
+        ),
+      );
       expect(
-        (await listed.inventory.registerWallet(forged) as Err).failure,
+        (await listed.inventory.registerWallet(
+          forged,
+          session: present(listed.inventory.foregroundSession.capture()),
+        ) as Err).failure,
         isA<WalletAlreadyRegisteredFailure>(),
       );
     } finally {
@@ -131,7 +142,10 @@ void _suite() {
     final hidden = await installation(hidden: true);
     try {
       expect(
-        (await hidden.inventory.registerWallet(forged) as Err).failure,
+        (await hidden.inventory.registerWallet(
+          forged,
+          session: present(hidden.inventory.foregroundSession.capture()),
+        ) as Err).failure,
         isA<WalletAlreadyRegisteredFailure>(),
       );
       expect(ok(await hidden.inventory.listWallets()), isEmpty);

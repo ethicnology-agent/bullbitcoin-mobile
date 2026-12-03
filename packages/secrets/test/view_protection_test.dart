@@ -300,7 +300,8 @@ void _suite() {
     test('at three PINs a new view needs a PIN already in use', () async {
       await layout(3);
       ok(await inventory.authenticate('417263'));
-      final refused = await present(inventory.openedViews).administration
+      final refused = await present(inventory.openedViews)
+          .administration(present(inventory.foregroundSession.capture()))
           .create(name: 'Work', protection: const ViewProtection.pin('258417'));
       expect((refused as Err).failure, isA<PinRejectedFailure>());
       expect(await fixture.credentialRows(), 3);
@@ -314,10 +315,12 @@ void _suite() {
         reason: 'the refused proposal was a guess',
       );
       ok(
-        await present(inventory.openedViews).administration.create(
-          name: 'Work',
-          protection: const ViewProtection.pin('794126'),
-        ),
+        await present(inventory.openedViews)
+            .administration(present(inventory.foregroundSession.capture()))
+            .create(
+              name: 'Work',
+              protection: const ViewProtection.pin('794126'),
+            ),
       );
       expect(await fixture.credentialRows(), 3);
     });

@@ -55,6 +55,7 @@ class _Accounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async {
     created.add(network);
@@ -74,6 +75,7 @@ class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -84,11 +86,13 @@ class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) async => throw UnimplementedError();
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) async => throw UnimplementedError();
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,

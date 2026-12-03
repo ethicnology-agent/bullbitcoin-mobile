@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
@@ -13,6 +14,11 @@ final class _LiquidExtendedPubkey extends Fake
   satoshifier.Network get network => satoshifier.Network.liquidMainnet;
 }
 
+final _session = Secrets(
+  authority: unlockedSessionAuthority(),
+  scratchDirectory: () async => throw StateError('Unexpected signing'),
+).foregroundSession;
+
 final class _Accounts implements WalletProvisioning {
   final List<
     ({String xpub, BitcoinNetwork network, ScriptType script, String label})
@@ -24,6 +30,7 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,
@@ -46,11 +53,13 @@ final class _Accounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async => throw UnimplementedError();
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -61,8 +70,9 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) async => throw UnimplementedError();
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) async => throw UnimplementedError();
 }
 
 void main() {
@@ -78,7 +88,7 @@ void main() {
 
   test('rejects a Liquid xpub before provisioning', () async {
     final accounts = _Accounts(const Ok(null));
-    final usecase = ImportWatchOnlyXpubUsecase(accounts);
+    final usecase = ImportWatchOnlyXpubUsecase(accounts, _session);
     final liquid = WatchOnlyXpubEntity(
       watchOnlyXpub: satoshifier.WatchOnlyXpub(
         extendedPubkey: _LiquidExtendedPubkey(),
@@ -98,7 +108,7 @@ void main() {
 
   test('forwards the selected xpub to provisioning', () async {
     final accounts = _Accounts(const Ok(null));
-    final usecase = ImportWatchOnlyXpubUsecase(accounts);
+    final usecase = ImportWatchOnlyXpubUsecase(accounts, _session);
     expect(
       await usecase.execute(watchOnlyXpub: entity),
       isA<Ok<void, ImportWatchOnlyFailure>>(),
@@ -121,7 +131,10 @@ void main() {
     (const WalletProvisioningUnsupportedFailure(), isA<ImportFailedFailure>()),
   ]) {
     test('maps ${failure.runtimeType}', () async {
-      final usecase = ImportWatchOnlyXpubUsecase(_Accounts(Err(failure)));
+      final usecase = ImportWatchOnlyXpubUsecase(
+        _Accounts(Err(failure)),
+        _session,
+      );
       expect(
         await usecase.execute(watchOnlyXpub: entity),
         isA<Err<void, ImportWatchOnlyFailure>>().having(

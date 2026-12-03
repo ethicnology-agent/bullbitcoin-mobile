@@ -127,7 +127,9 @@ void main() {
       ) as Ok<ViewAuthentication, SecretFailure>).value.views,
     );
     expect(
-      await opened.administration.create(name: 'Second'),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Second'),
       isA<Ok<ViewSummary, SecretFailure>>(),
     );
     expect(opened.views.map((v) => v.name), ['All', 'Second']);

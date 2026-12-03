@@ -9,6 +9,9 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 import 'package:signers/storage.dart';
+import 'package:secrets/custody.dart';
+import 'package:swaps/order_swaps.dart';
+import 'package:swaps/swaps.dart';
 
 /// Mounts the authorized catalog and the wallet properties of other owners.
 /// The caller owns [admission] and closes it if composition fails.
@@ -47,6 +50,16 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
     admission: admission,
     authority: authority,
     backupVerification: backupVerification,
+    viewWalletDependencies: (wallets) async {
+      if (!services.isRegistered<Swaps>() ||
+          !services.isRegistered<OrderSwaps>()) {
+        return CustodyHold.unknown;
+      }
+      return services<Swaps>().viewDeletionHold(
+        services<OrderSwaps>(),
+        wallets,
+      );
+    },
   );
   if (openedInventory case Err(:final failure)) return Err(failure);
   final inventory =

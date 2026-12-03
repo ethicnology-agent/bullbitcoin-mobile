@@ -209,7 +209,14 @@ void main() {
         // keystore that cannot be read is the only answer, and it is unknown.
         final unbound = await open();
         await add(unbound, 'wallet-a', _a);
-        _value(await unbound.removeWallet('wallet-a'));
+        _value(
+          await unbound.removeWallet(
+            'wallet-a',
+            session:
+                unbound.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
+          ),
+        );
         final secrets = Secrets(
           authority: unlockedSessionAuthority(),
           scratchDirectory: () async => directory.path,
@@ -266,7 +273,14 @@ void main() {
     /// its `secret:` membership, so this is the state that used to block a PIN.
     Future<Fingerprint> retire() async {
       final fingerprint = await publish();
-      _value(await inventory.removeWallet('wallet-a'));
+      _value(
+        await inventory.removeWallet(
+          'wallet-a',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       _value(await secrets.trash(fingerprint));
       return fingerprint;
     }
@@ -281,7 +295,14 @@ void main() {
 
     test('a stored seed with no wallet still needs one', () async {
       final fingerprint = await publish();
-      _value(await inventory.removeWallet('wallet-a'));
+      _value(
+        await inventory.removeWallet(
+          'wallet-a',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
 
       expect(
         _value(await inventory.unbackedSecrets()).map((value) => value.hex),

@@ -4,6 +4,7 @@ import 'package:primitives/primitives.dart';
 import '../data/deletion_intent_repository.dart';
 import '../domain/failures.dart';
 import '../domain/inventory_backup_verification.dart';
+import '../domain/session_authority.dart' show SessionToken;
 import 'custody_lock.dart';
 import 'custody_ports.dart';
 import 'parent_custody_admission.dart';
@@ -64,13 +65,16 @@ class SeedReferences {
   /// seed ([ParentCustodyReferencedFailure]), a missing or unreadable tested
   /// backup. Whether another view holds the seed never changes the outcome;
   /// the seed is deleted only once nothing holds it.
+  ///
+  /// [session] is the grant the caller checked its view in.
   Future<Result<void, ParentCustodyFailure>> releaseSeed(
     Secrets secrets,
-    Fingerprint seed,
-  ) async {
+    Fingerprint seed, {
+    required SessionToken session,
+  }) async {
     final inventory = _inventory;
     if (inventory == null) return const Err(ParentCustodyInventoryFailure());
-    switch (await inventory.releaseSeed(seed)) {
+    switch (await inventory.releaseSeed(seed, session: session)) {
       case Ok():
         break;
       case Err(failure: SecretInUseFailure()):

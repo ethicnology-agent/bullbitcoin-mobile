@@ -68,7 +68,14 @@ void main() {
       return rows;
     });
     await pumpEventQueue();
-    valueOf(await inventory.removeWallet('b-bitcoin'));
+    valueOf(
+      await inventory.removeWallet(
+        'b-bitcoin',
+        session:
+            inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      ),
+    );
     expect(signal.isCurrent(registered), isFalse);
     waiting.complete();
     expect(valueOf(await reading).single.id, 'b-bitcoin');
@@ -98,7 +105,15 @@ void main() {
         await inventory.registerProvedWalletForTesting(wallet),
         isA<Err>(),
       );
-      expect(await inventory.removeWallet('missing'), isA<Err>());
+      expect(
+        await inventory.removeWallet(
+          'missing',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+        isA<Err>(),
+      );
       valueOf(
         await inventory.setWalletProperties(
           id: wallet.id,

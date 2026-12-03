@@ -195,7 +195,14 @@ void main() {
       await fixture.addPublicWallet(id: _id, network: 'bitcoinTestnet');
       final views = inventory.openedViews ?? fail('Expected an open inventory');
       final first = inventory.activeView ?? fail('Expected an active view');
-      final other = _value(await views.administration.create(name: 'Other')).id;
+      final other = _value(
+        await views
+            .administration(
+              inventory.foregroundSession.capture() ??
+                  fail('Expected an open session'),
+            )
+            .create(name: 'Other'),
+      ).id;
       final started = Completer<void>();
       final resume = Completer<void>();
       final outpoint = (txId: 'a' * 64, vout: 0);

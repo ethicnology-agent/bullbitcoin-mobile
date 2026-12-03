@@ -134,7 +134,12 @@ void main() {
       reason: 'these cases delete a non-default wallet',
     );
     expect(
-      await fixture.inventory.removeWallet(walletId),
+      await fixture.inventory.removeWallet(
+        walletId,
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      ),
       isA<Ok<void, SecretFailure>>(),
     );
     // The coordinator deletes the store, then the row, then the seed.

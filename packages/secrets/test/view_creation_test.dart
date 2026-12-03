@@ -49,7 +49,8 @@ void _suite() {
   });
 
   ViewAdministration administration() =>
-      present(inventory.openedViews).administration;
+      present(inventory.openedViews)
+          .administration(present(inventory.foregroundSession.capture()));
 
   Future<int> viewCount() async => present(inventory.openedViews).views.length;
 

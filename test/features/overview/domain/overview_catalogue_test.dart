@@ -420,7 +420,14 @@ void main() {
       );
       addTearDown(controller.dispose);
       final first = controller.value;
-      valueOf(await inventory.removeWallet(liquid.id));
+      valueOf(
+        await inventory.removeWallet(
+          liquid.id,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       expect(first?.isCurrent, isFalse);
       await until(
         () => overview.snapshot.rows.length == 1 && controller.value != null,
@@ -444,7 +451,14 @@ void main() {
       );
       expect(second?.isCurrent, isFalse);
       final third = controller.value;
-      valueOf(await inventory.removeWallet(bitcoin.key.id));
+      valueOf(
+        await inventory.removeWallet(
+          bitcoin.key.id,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       await until(
         () => overview.snapshot.rows.length == 1 && controller.value == null,
       );

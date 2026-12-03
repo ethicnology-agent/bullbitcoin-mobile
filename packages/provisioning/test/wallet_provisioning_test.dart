@@ -122,8 +122,10 @@ void main() {
     FakeSecureStoragePlatform().install();
     directory = await Directory.systemTemp.createTemp('wallet-provisioning-');
     log = Logger.replace(directory: directory);
+    final authority = unlockedSessionAuthority();
+    fixture = await InventoryFixture.open(directory, authority: authority);
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
     secret = switch (await secrets.import(
@@ -140,7 +142,6 @@ void main() {
       'fd13aac9',
       reason: 'the xpub import identifies the account key, not the master key',
     );
-    fixture = await InventoryFixture.open(directory);
     native = FakeNativeLifecycle();
     admission = FakeAdmission();
     accounts = WalletProvisioning.open(
@@ -157,14 +158,22 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<Result<String, WalletProvisioningFailure>> createSecret() =>
-      accounts.createDefault(secret, BitcoinNetwork.mainnet);
+  Future<Result<String, WalletProvisioningFailure>> createSecret() => accounts
+      .createDefault(secret, BitcoinNetwork.mainnet, session: secret.session);
 
   Future<Result<void, WalletProvisioningFailure>> createDescriptor() async =>
-      accounts.importDescriptor(await watchOnly(secret));
+      accounts.importDescriptor(
+        await watchOnly(secret),
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      );
 
   Future<Result<void, WalletProvisioningFailure>> createXpub() =>
       accounts.importXpub(
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
         xpub: xpub,
         network: BitcoinNetwork.mainnet,
         scriptType: ScriptType.bip84,
@@ -230,6 +239,9 @@ void main() {
     test('an existing wallet survives a rejected creation', () async {
       expect(
         await accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -430,7 +442,12 @@ void main() {
         properties: [signers, freshness],
       );
       expect(
-        await provisioned.importDescriptor(await watchOnly(secret)),
+        await provisioned.importDescriptor(
+          await watchOnly(secret),
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
         isA<Ok<void, WalletProvisioningFailure>>(),
       );
       expect(signers.drafts, hasLength(1));
@@ -453,7 +470,12 @@ void main() {
         properties: [refusing],
       );
       expect(
-        await provisioned.importDescriptor(await watchOnly(secret)),
+        await provisioned.importDescriptor(
+          await watchOnly(secret),
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
         isA<Err<void, WalletProvisioningFailure>>().having(
           (result) => result.failure,
           'failure',
@@ -470,6 +492,9 @@ void main() {
     test('a mnemonic import registers a non-default local account', () async {
       expect(
         await accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -510,6 +535,9 @@ void main() {
     test('an invalid xpub is refused before publication', () async {
       expect(
         await accounts.importXpub(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           xpub: 'xpub-not',
           network: BitcoinNetwork.mainnet,
           scriptType: ScriptType.bip84,
@@ -529,6 +557,7 @@ void main() {
       final created = await accounts.createDefault(
         secret,
         BitcoinNetwork.signet,
+        session: secret.session,
       );
       expect(
         (created as Err<String, WalletProvisioningFailure>).failure,
@@ -541,6 +570,9 @@ void main() {
     test('regtest refuses a legacy script after admission', () async {
       await expectLater(
         accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -565,6 +597,9 @@ void main() {
     test('a mainnet account keeps BIP32 mainnet key versions', () async {
       expect(
         await accounts.importXpub(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           xpub: 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj',
           network: BitcoinNetwork.mainnet,
           scriptType: ScriptType.bip84,
@@ -587,6 +622,9 @@ void main() {
           native.onCreate = (_) async => const Err(SyncStorageFailure());
           expect(
             await accounts.importXpub(
+              session:
+                  fixture.inventory.foregroundSession.capture() ??
+                  (throw StateError('Expected an unlocked test session')),
               xpub: _vpub,
               network: BitcoinNetwork.testnet,
               scriptType: ScriptType.bip84,
@@ -609,6 +647,9 @@ void main() {
         }
         expect(
           await accounts.importXpub(
+            session:
+                fixture.inventory.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
             xpub: _vpub,
             network: BitcoinNetwork.testnet,
             scriptType: ScriptType.bip84,

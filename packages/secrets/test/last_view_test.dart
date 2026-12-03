@@ -76,7 +76,11 @@ void _suite() {
     final views = present(ok(await inventory.authenticate('')).views);
     ok(await views.activate(const ViewId('b')));
     ok(await views.activate(const ViewId('all')));
-    ok(await views.administration.delete(const ViewId('b')));
+    ok(
+      await views
+          .administration(present(inventory.foregroundSession.capture()))
+          .delete(const ViewId('b')),
+    );
     final remembered = await fixture.lastView(inventory);
     expect(remembered, 'all');
   });

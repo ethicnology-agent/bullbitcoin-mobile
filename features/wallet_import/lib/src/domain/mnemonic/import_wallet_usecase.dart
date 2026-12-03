@@ -33,21 +33,30 @@ class ImportWalletUsecase {
     ScriptType scriptType = ScriptType.bip84,
     String passphrase = '',
     String? label,
-  }) =>
-      // One custody command: serialised with other imports, so provisioning
-      // completes before another import uses the same secret, and with every
-      // cleanup, so a seed being deleted is never imported halfway.
-      CustodyLock.run(
-        () => _execute(
-          mnemonicWords: mnemonicWords,
-          language: language,
-          scriptType: scriptType,
-          passphrase: passphrase,
-          label: label,
-        ),
+  }) {
+    final session = _secrets.foregroundSession.capture();
+    if (session == null) {
+      return Future.value(
+        const Err(ImportMnemonicUnexpectedFailure('Session unavailable')),
       );
+    }
+    // One custody command: serialised with other imports, so provisioning
+    // completes before another import uses the same secret, and with every
+    // cleanup, so a seed being deleted is never imported halfway.
+    return CustodyLock.run(
+      () => _execute(
+        session: session,
+        mnemonicWords: mnemonicWords,
+        language: language,
+        scriptType: scriptType,
+        passphrase: passphrase,
+        label: label,
+      ),
+    );
+  }
 
   Future<Result<void, ImportMnemonicFailure>> _execute({
+    required SessionToken session,
     required List<String> mnemonicWords,
     required Language language,
     required ScriptType scriptType,
@@ -90,6 +99,9 @@ class ImportWalletUsecase {
         );
       }
 
+      if (!_secrets.foregroundSession.isCurrent(session)) {
+        return const Err(ImportMnemonicUnexpectedFailure('Session changed'));
+      }
       final Secret secret;
       switch (await _secrets.import(
         words: mnemonicWords,
@@ -110,6 +122,11 @@ class ImportWalletUsecase {
               return const Err(ImportMnemonicDuplicateFailure());
             case Ok(value: false):
               break;
+          }
+          if (!_secrets.foregroundSession.isCurrent(session)) {
+            return const Err(
+              ImportMnemonicUnexpectedFailure('Session changed'),
+            );
           }
           // The words prove the seed: a stored seed no view holds is reached
           // only through them, never by its fingerprint.
@@ -141,6 +158,9 @@ class ImportWalletUsecase {
         admission: _admission,
         network: bitcoinNetwork,
         scriptType: scriptType,
+        // The session the words were checked in: a switch since then leaves
+        // the import unwritten.
+        session: session,
         label: label,
       )) {
         case Ok():

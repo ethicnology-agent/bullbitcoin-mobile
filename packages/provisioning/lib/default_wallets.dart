@@ -42,6 +42,11 @@ class DefaultWalletProvisioning {
     if (secret != null && !secret.info.isMnemonic) {
       return const Err(DefaultWalletMnemonicRequiredFailure());
     }
+    final foreground = _secrets.foregroundSession;
+    final session = secret?.session ?? foreground.capture();
+    if (session == null || !foreground.isCurrent(session)) {
+      return const Err(DefaultWalletSecretFailure());
+    }
     try {
       final NetworkEnv environment;
       switch (await _environment.readActiveEnvironment()) {
@@ -123,6 +128,9 @@ class DefaultWalletProvisioning {
       final generated =
           resumedSecret == null && secret == null && mnemonicWords == null;
       final birthday = generated ? DateTime.now().toUtc() : null;
+      if (!foreground.isCurrent(session)) {
+        return const Err(DefaultWalletSecretFailure());
+      }
       final current =
           resumedSecret ??
           secret ??
@@ -144,6 +152,7 @@ class DefaultWalletProvisioning {
             current,
             network,
             birthday: birthday,
+            session: session,
           )) {
             case Ok(:final value):
               id = value;

@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 import 'package:preferences/preferences.dart' show Preferences;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/custody.dart';
 import 'package:sync/sync.dart' show WalletConnectionPort;
 
 import 'data/auto_swap_settings_repository_impl.dart';
@@ -28,6 +29,8 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
+import 'domain/view_wallet_dependencies.dart';
+import 'orders/domain/order_swaps.dart';
 import 'log.dart';
 import 'swap_engine_switcher.dart';
 import 'switchable_swap_engine.dart';
@@ -60,6 +63,7 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
   final SwapRouting _routing;
   final SwitchableSwapEngine _engine;
   final SwapEngineSwitcher _switcher;
+  final SwapStorage _storage;
   final SwapWatcher watcher;
   Future<void>? _closing;
 
@@ -69,12 +73,30 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
     this._routing,
     this._engine,
     this._switcher,
+    this._storage,
     this.watcher,
   );
 
   SwapStore get store => _engine;
   SwapResolver get resolver => _engine;
   BoltzSwaps get boltz => _engine;
+
+  /// Checks ongoing dependencies of the supplied view across stored networks.
+  Future<CustodyHold> viewDeletionHold(
+    OrderSwaps orders,
+    Set<String> walletIds,
+  ) => viewWalletDependencies(
+    [
+      for (final environment in [
+        NetworkEnv.mainnet,
+        NetworkEnv.testnet,
+        NetworkEnv.regtest,
+      ])
+        SwapStoreImpl(storage: _storage, environment: environment),
+    ],
+    orders,
+    walletIds,
+  );
 
   /// Opens an engine over databases already admitted by the storage owner.
   /// The caller retains the databases' lifetime and starts foreground work
@@ -193,6 +215,7 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
           StoredSwapRouting(SwapRouteSettingRepositoryImpl(), preferences),
           engine,
           switcher,
+          storage,
           watcher,
         ),
       );

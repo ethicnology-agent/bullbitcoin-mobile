@@ -216,11 +216,13 @@ class _UnusedAccounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) => throw StateError('Unexpected default provisioning');
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -231,11 +233,13 @@ class _UnusedAccounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => throw StateError('Unexpected descriptor provisioning');
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) => throw StateError('Unexpected descriptor provisioning');
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,

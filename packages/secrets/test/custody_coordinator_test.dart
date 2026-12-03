@@ -92,7 +92,12 @@ void main() {
     ok(await inventory.authenticate(''));
     seed = ok(await secrets.generate()).id;
     mine = viewWallet('mine', signer: 'local', fingerprint: seed.hex);
-    ok(await inventory.registerWallet(mine));
+    ok(
+      await inventory.registerWallet(
+        mine,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
   });
 
   tearDown(() async {
@@ -122,7 +127,12 @@ void main() {
 
   test('removing the last wallet records its store and its seed, and '
       'completing deletes both', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await pending(), [
       (kind: walletNativeDeletion, identity: mine.id, network: mine.network),
       (kind: seedDeletion, identity: seed.hex, network: ''),
@@ -144,7 +154,12 @@ void main() {
     'a seed without a tested backup stays in the view with its words',
     () async {
       proofs.missing.add(seed.hex);
-      ok(await inventory.removeWallet(mine.id));
+      ok(
+        await inventory.removeWallet(
+          mine.id,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      );
       expect(await pending(), [
         (kind: walletNativeDeletion, identity: mine.id, network: mine.network),
       ]);
@@ -156,7 +171,12 @@ void main() {
 
   test('an unknown or held dependency keeps the data, and a later '
       'completion deletes it', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     for (final hold in [CustodyHold.unknown, CustodyHold.held]) {
       dependencies.hold = hold;
       ok(await references.completeDeletions(secrets));
@@ -172,9 +192,19 @@ void main() {
 
   test('importing the wallet again cancels its deletions before any '
       'adoption', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await pending(), hasLength(2));
-    ok(await inventory.registerWallet(mine));
+    ok(
+      await inventory.registerWallet(
+        mine,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     expect(await pending(), isEmpty);
     ok(await references.completeDeletions(secrets));
     expect(stores.released, isEmpty);
@@ -182,7 +212,14 @@ void main() {
   });
 
   group('resumes exactly an interrupted deletion', () {
-    setUp(() async => ok(await inventory.removeWallet(mine.id)));
+    setUp(
+      () async => ok(
+        await inventory.removeWallet(
+          mine.id,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      ),
+    );
 
     test('after the intent commit, in a new process', () async {
       await inventory.close();
@@ -255,7 +292,12 @@ void main() {
 
   test('an import waits for a running cleanup and never interleaves with '
       'it', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     final entered = Completer<void>();
     final release = Completer<void>();
     stores.during = () async {
@@ -265,10 +307,15 @@ void main() {
     final cleanup = references.completeDeletions(secrets);
     await entered.future;
     var imported = false;
-    final import = inventory.registerWallet(mine).then((result) {
-      imported = true;
-      return result;
-    });
+    final import = inventory
+        .registerWallet(
+          mine,
+          session: present(inventory.foregroundSession.capture()),
+        )
+        .then((result) {
+          imported = true;
+          return result;
+        });
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(imported, isFalse, reason: 'the import waits for the cleanup');
     release.complete();
@@ -283,7 +330,12 @@ void main() {
 
   test('a holder check that cannot be read keeps the deletion for a later '
       'retry, never cancels it', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     // The memberships cannot be read for a while.
     await fixture.sqlWhileOpen(inventory, [
       'ALTER TABLE wallet_members RENAME TO wallet_members_away',
@@ -309,7 +361,12 @@ void main() {
 
   test('a dependency that appears while the store waits for its writer '
       'lock keeps the store', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     stores.during = () async => dependencies.hold = CustodyHold.held;
     ok(await references.completeDeletions(secrets));
     expect(stores.released, isEmpty);
@@ -325,7 +382,12 @@ void main() {
 
   test('the shared row keeps the wallet\'s descriptors until its store is '
       'deleted, across a restart', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     dependencies.hold = CustodyHold.held;
     ok(await references.completeDeletions(secrets));
     expect(await fixture.walletRowIds(), [mine.id]);
@@ -363,8 +425,18 @@ void main() {
           "status, alias) VALUES ('${seed.hex}', '128169h/39h/0h/12h/0h', "
           "'bip39', 'active', NULL)",
     ]);
-    ok(await inventory.removeWallet(mine.id));
-    ok(await inventory.releaseSeed(seed));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
+    ok(
+      await inventory.releaseSeed(
+        seed,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     ok(await references.completeDeletions(secrets));
     expect(stores.released, [mine.id]);
     expect(

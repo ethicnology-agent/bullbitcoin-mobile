@@ -35,7 +35,11 @@ void _suite() {
     );
     await inventory.lock();
     opened = present(ok(await inventory.authenticate('')).views);
-    work = ok(await opened.administration.create(name: 'Work')).id;
+    work = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work'),
+    ).id;
   });
 
   tearDown(() async {
@@ -67,6 +71,31 @@ void _suite() {
     ok(await opened.activate(const ViewId('all')));
     expect(await listed(), isEmpty);
   });
+
+  test(
+    'a queued removal cannot remove a wallet from either view after a switch',
+    () async {
+      final session = present(authority.current);
+      ok(await inventory.registerWallet(watch, session: session));
+      final shared = ok(
+        await opened
+            .administration(present(inventory.foregroundSession.capture()))
+            .create(name: 'Shared', publicWallets: {watch.id}),
+      ).id;
+
+      final busy = Completer<void>();
+      final holding = CustodyLock.run(() => busy.future);
+      final write = inventory.removeWallet(watch.id, session: session);
+      ok(await opened.activate(shared));
+      busy.complete();
+      await holding;
+
+      expect((await write as Err).failure, isA<UseSecretFailure>());
+      expect(await listed(), [watch.id]);
+      ok(await opened.activate(const ViewId('all')));
+      expect(await listed(), [watch.id]);
+    },
+  );
 
   test('a registration bound to the live session is written', () async {
     ok(

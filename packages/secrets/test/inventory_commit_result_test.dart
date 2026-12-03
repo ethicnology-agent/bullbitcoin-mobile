@@ -23,6 +23,19 @@ class _CommitBarrier extends QueryInterceptor {
   final committed = Completer<void>();
   final release = Completer<void>();
   bool armed = false;
+  void Function()? afterWriteAdmission;
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    await super.runCustom(executor, statement, args);
+    if (statement.startsWith('UPDATE access_state SET singleton')) {
+      afterWriteAdmission?.call();
+    }
+  }
 
   @override
   Future<void> commitTransaction(TransactionExecutor inner) async {
@@ -60,7 +73,11 @@ void main() {
       var signals = 0;
       Future<Result<void, SecretFailure>> detach(String view) =>
           runInventorySession(
-            () => repo.detach(view: view, secret: secret),
+            () => repo.detach(
+              view: view,
+              secret: secret,
+              stillCurrent: () => true,
+            ),
             isCurrent: () => true,
             onCatalogueCommit: () => signals++,
           );
@@ -219,6 +236,33 @@ void main() {
     return result;
   }
 
+  test('revocation at write admission refuses wallet removal', () async {
+    final barrier = _CommitBarrier();
+    final database = await seeded(barrier);
+    addTearDown(database.close);
+    var current = true;
+    barrier.afterWriteAdmission = () => current = false;
+
+    final result = await InventoryRepository(database).remove(
+      view: 'all',
+      id: 'w1',
+      guard: BackupGuard(null, database),
+      stillCurrent: () => current,
+    );
+
+    expect(current, isFalse);
+    expect(result, isA<Err<void, SecretFailure>>());
+    expect((result as Err).failure, inventorySessionChangedFailure);
+    expect(
+      await database.customSelect('SELECT * FROM wallet_members').get(),
+      hasLength(1),
+    );
+    expect(
+      await database.customSelect('SELECT * FROM deletion_intents').get(),
+      isEmpty,
+    );
+  });
+
   test(
     'a committed wallet removal keeps its durable row change and result',
     () async {
@@ -226,8 +270,12 @@ void main() {
       final database = await seeded(barrier);
       final returned = await lockAfterCommit(
         barrier,
-        () => InventoryRepository(database)
-            .remove(view: 'all', id: 'w1', guard: BackupGuard(null, database)),
+        () => InventoryRepository(database).remove(
+          view: 'all',
+          id: 'w1',
+          guard: BackupGuard(null, database),
+          stillCurrent: () => true,
+        ),
       );
       final wallets = await database
           .customSelect('SELECT id FROM wallets')
@@ -293,6 +341,7 @@ void main() {
         view: 'all',
         guard: BackupGuard(null, database),
         seedProved: false,
+        stillCurrent: () => true,
       ),
     );
     final ids = await database.customSelect('SELECT id FROM wallets').get();

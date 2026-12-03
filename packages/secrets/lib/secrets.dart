@@ -38,3 +38,5 @@ export 'src/public/widgets.dart'
         MnemonicView,
         PaintedMnemonic,
         SecretWidgets;
+
+export 'src/domain/session_authority.dart' show ForegroundSession, SessionToken;

@@ -182,7 +182,8 @@ void main() {
       late Result<ViewSummary, SecretFailure> refused;
       final cost = await derivations(
         () async =>
-            refused = await present(inventory.openedViews).administration
+            refused = await present(inventory.openedViews)
+                .administration(present(inventory.foregroundSession.capture()))
                 .create(name: 'Work', protection: ViewProtection.pin(pin)),
       );
       return (failureOf(refused), await failedAttempts() - before, cost);

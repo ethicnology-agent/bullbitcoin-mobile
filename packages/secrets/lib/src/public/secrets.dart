@@ -72,6 +72,9 @@ final class Secrets {
   SilentPaymentKeychain get silentPaymentKeychain => SilentPaymentKeychain();
   SwapKeychain get swapKeychain => SwapKeychain();
 
+  /// The grant that scopes foreground custody operations.
+  ForegroundSession get foregroundSession => _authority.foreground;
+
   // ---------------------------------------------------------------- creation
 
   /// Generates a fresh mnemonic, stores it, returns its handle.

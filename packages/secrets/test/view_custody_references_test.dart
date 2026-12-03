@@ -89,7 +89,12 @@ void _suite() {
     opened = present(ok(await inventory.authenticate('')).views);
     seed = ok(await secrets.generate()).id;
     mine = viewWallet('mine', signer: 'local', fingerprint: seed.hex);
-    ok(await inventory.registerWallet(mine));
+    ok(
+      await inventory.registerWallet(
+        mine,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
   });
 
   tearDown(() async {
@@ -100,13 +105,20 @@ void _suite() {
   test('removing the last wallet of a seed another view holds leaves the '
       'seed referenced and its words stored', () async {
     final work = ok(
-      await opened.administration.create(name: 'Work', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}),
     );
     // Work keeps the seed without listing its wallet.
     await fixture.sqlWhileOpen(inventory, [
       "DELETE FROM wallet_members WHERE view_id = '${work.id.value}'",
     ]);
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
 
     final deleted = await references.deleteUnreferenced(secrets, seed);
     expect(
@@ -120,7 +132,12 @@ void _suite() {
 
   test('a seed only the view in use held is still deleted with its last '
       'wallet', () async {
-    ok(await inventory.removeWallet(mine.id));
+    ok(
+      await inventory.removeWallet(
+        mine.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     ok(await references.completeDeletions(secrets));
     expect(stores.released, [mine.id]);
     expect(
@@ -135,16 +152,24 @@ void _suite() {
   test('removing a wallet a hidden view lists is the same removal, and '
       'deletes nothing physical', () async {
     final watch = viewWallet('watch');
-    ok(await inventory.registerWallet(watch));
-    final hidden = ok(
-      await opened.administration.create(
-        name: 'Hidden',
-        secrets: {seed},
-        publicWallets: {watch.id},
+    ok(
+      await inventory.registerWallet(
+        watch,
+        session: present(inventory.foregroundSession.capture()),
       ),
     );
+    final hidden = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Hidden', secrets: {seed}, publicWallets: {watch.id}),
+    );
     for (final id in [mine.id, watch.id]) {
-      ok(await inventory.removeWallet(id));
+      ok(
+        await inventory.removeWallet(
+          id,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      );
     }
     expect(await pending(), isEmpty, reason: 'the hidden view holds both');
     ok(await references.completeDeletions(secrets));
@@ -157,8 +182,18 @@ void _suite() {
   test('a view made while a store is being deleted never lists that '
       'wallet', () async {
     final watch = viewWallet('watch');
-    ok(await inventory.registerWallet(watch));
-    ok(await inventory.removeWallet(watch.id));
+    ok(
+      await inventory.registerWallet(
+        watch,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
+    ok(
+      await inventory.removeWallet(
+        watch.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
     final entered = Completer<void>();
     final release = Completer<void>();
     stores.during = () async {
@@ -169,10 +204,9 @@ void _suite() {
     await entered.future;
     // Made from the view in use while the deletion runs: it waits, and the
     // view in use no longer lists the wallet it could have copied.
-    final made = opened.administration.create(
-      name: 'Late',
-      publicWallets: {watch.id},
-    );
+    final made = opened
+        .administration(present(inventory.foregroundSession.capture()))
+        .create(name: 'Late', publicWallets: {watch.id});
     release.complete();
     ok(await cleanup);
     expect(stores.released, [watch.id]);

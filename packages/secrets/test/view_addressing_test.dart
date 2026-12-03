@@ -88,7 +88,13 @@ void _suite() {
       ),
       isA<Err>(),
     );
-    expect(await inventory.removeWallet(aPublic.id), isA<Err>());
+    expect(
+      await inventory.removeWallet(
+        aPublic.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+      isA<Err>(),
+    );
     authority.grant('all');
     final wallet = present(ok(await inventory.findWallet(aPublic.id)));
     expect(wallet.label, 'label-a-public');

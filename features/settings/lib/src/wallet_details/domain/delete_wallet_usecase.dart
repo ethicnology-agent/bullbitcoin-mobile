@@ -32,6 +32,10 @@ class DeleteWalletUsecase {
 
   @useResult
   Future<Result<void, WalletDetailsFailure>> execute(String walletId) async {
+    final session = _inventory.foregroundSession.capture();
+    if (session == null) {
+      return const Err(WalletDetailsUnavailableFailure('session'));
+    }
     // An Exchange order in flight would be stranded with its wallet.
     switch (await _orders.getPendingOrders()) {
       case Ok(:final value)
@@ -74,7 +78,7 @@ class DeleteWalletUsecase {
       case Ok():
     }
 
-    if (await _inventory.removeWallet(walletId) case Err()) {
+    if (await _inventory.removeWallet(walletId, session: session) case Err()) {
       log.severe(
         message: 'Wallet delete failed reason=storage',
         error: 'storage',

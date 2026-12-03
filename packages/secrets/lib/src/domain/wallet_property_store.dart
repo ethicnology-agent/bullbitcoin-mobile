@@ -12,21 +12,21 @@ final class WalletPropertyDraft {
   /// The signer device name chosen at import, null when none is known.
   final String? signerDevice;
 
-  /// A matching existing secret member may retain its backup evidence.
-  final bool existingSecretMember;
+  /// A matching shared wallet or held seed retains its backup evidence.
+  final bool preserveVerifiedEvidence;
 
   const WalletPropertyDraft({
     required this.id,
     required this.network,
     required this.secretFingerprint,
     required this.signerDevice,
-    this.existingSecretMember = false,
+    this.preserveVerifiedEvidence = false,
   });
 }
 
 /// Properties kept by another owner, prepared before a wallet is published.
 /// Recreated identifiers reset their properties unless their owner explicitly
-/// retains matching backup evidence for an existing secret member.
+/// retains matching backup evidence for a shared wallet or held seed.
 ///
 /// Called during the inventory registration. Implementations write their own
 /// state only and must not reenter the inventory.

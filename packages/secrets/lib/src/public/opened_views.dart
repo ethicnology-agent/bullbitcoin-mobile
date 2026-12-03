@@ -23,17 +23,10 @@ final class OpenedViews {
 
   const OpenedViews._(this._inventory, this._epoch);
 
-  /// Administration of the views this session opened, bound to the session
-  /// generation it is taken in: after a lock or a switch of view, take it
-  /// again.
-  ///
-  /// A parent kept across a lock gives an administration that refuses every
-  /// command: only the session generation of this opening is accepted.
-  ViewAdministration get administration => ViewAdministration._(
-    _inventory,
-    this,
-    _inventory._epoch == _epoch ? _inventory._authority.current : null,
-  );
+  /// Administration tied to the session the caller used for its decision.
+  /// A lock or view switch invalidates the capability.
+  ViewAdministration administration(SessionToken session) =>
+      ViewAdministration._(_inventory, this, session);
 
   /// The views opened so far, by name. Empty once the session is over.
   List<ViewSummary> get views =>
@@ -67,20 +60,17 @@ final class OpenedViews {
 final class ViewAdministration {
   final SecretsInventory _inventory;
   final OpenedViews _views;
-  final SessionToken? _token;
+  final SessionToken _token;
 
   const ViewAdministration._(this._inventory, this._views, this._token);
 
   /// A command needs the live token it was taken with, in the epoch of the
   /// opening that produced it.
-  bool get _stale {
-    final token = _token;
-    return token == null ||
-        _views._inventory._epoch != _views._epoch ||
-        !_inventory._authority.isCurrent(token);
-  }
+  bool get _stale => _inventory._epoch != _views._epoch || !_stillCurrent();
 
   bool _opened(ViewId id) => _views.views.any((view) => view.id == id);
+
+  bool _stillCurrent() => _inventory._authority.isCurrent(_token);
 
   /// Makes a view and puts it among the opened views. [secrets] and
   /// [publicWallets] must belong to the view in use.
@@ -108,6 +98,7 @@ final class ViewAdministration {
           secrets: secrets,
           publicWallets: publicWallets,
           protection: protection,
+          stillCurrent: _stillCurrent,
         )).map((summary) => summary),
         preserveCommittedCommand: true,
         expect: _token,
@@ -153,7 +144,11 @@ final class ViewAdministration {
     if (inUse == id.value) return const Err(viewInUseFailure);
     final result = await CustodyLock.run(
       () => _inventory._inSession(
-        (_, _) => _inventory._administration.delete(id.value),
+        (_, _) => _inventory._administration.delete(
+          id.value,
+          dependencies: _inventory._viewWalletDependencies,
+          stillCurrent: _stillCurrent,
+        ),
         preserveCommittedCommand: true,
         expect: _token,
       ),
@@ -181,10 +176,7 @@ final class ViewAdministration {
           source: view,
           target: to.value,
           secret: secret,
-          stillCurrent: () {
-            final token = _token;
-            return token != null && _inventory._authority.isCurrent(token);
-          },
+          stillCurrent: _stillCurrent,
         ),
         preserveCommittedCommand: true,
         expect: _token,
@@ -199,8 +191,11 @@ final class ViewAdministration {
     if (_stale) return const Err(inventorySessionChangedFailure);
     return CustodyLock.run(
       () => _inventory._inSession(
-        (_, view) =>
-            _inventory._administration.detach(view: view, secret: secret),
+        (_, view) => _inventory._administration.detach(
+          view: view,
+          secret: secret,
+          stillCurrent: _stillCurrent,
+        ),
         preserveCommittedCommand: true,
         expect: _token,
       ),

@@ -67,13 +67,21 @@ Future<Wallet> fundedRegtestWallet() async {
         birthday: null,
         isDefault: false,
       ),
+      session:
+          inventory.foregroundSession.capture() ??
+          (throw StateError('Expected an unlocked test session')),
     ),
     'register fixture wallet',
   );
   final created = await native.create(key);
   if (created is Err) {
     requireValue(
-      await inventory.removeWallet(id),
+      await inventory.removeWallet(
+        id,
+        session:
+            inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      ),
       'remove failed fixture wallet',
     );
   }
