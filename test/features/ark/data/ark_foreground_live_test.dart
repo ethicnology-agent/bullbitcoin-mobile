@@ -3,6 +3,7 @@
 /// http://127.0.0.1:3535 and http://127.0.0.1:3000.
 library;
 
+import 'package:bull_ark/testing.dart';
 import 'package:notifications/testing.dart';
 import 'package:secrets/bip85.dart';
 
@@ -135,6 +136,7 @@ void main() {
         locator,
         inventory: locator<WalletInventory>(),
         notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse(arkUrl!),
         primaryEsploraUrl: Uri.parse(esploraUrl!),
         initializeNew: true,

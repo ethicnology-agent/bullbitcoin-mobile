@@ -1,3 +1,4 @@
+import 'package:bull_ark/testing.dart';
 import 'package:notifications/testing.dart';
 import 'package:preferences/preferences.dart' show Environment, SettingsEntity;
 import 'package:bitcoin_price/testing.dart';
@@ -120,6 +121,7 @@ class ArkShellVisualFixtures {
       fixture._hostDependencies,
       inventory: _Inventory(),
       notificationPolicy: FakeNotificationPolicy(),
+      viewScope: FakeArkViewScope(),
       arkUrl: Uri.parse('http://127.0.0.1:7070'),
       primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
       initializeNew: false,

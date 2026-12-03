@@ -16,6 +16,7 @@
 /// - observe: synchronize Ark and print the VTXOs and balance.
 library;
 
+import 'package:bull_ark/testing.dart';
 import 'package:notifications/testing.dart';
 import 'package:address_view/address_view.dart';
 import 'package:labels/testing.dart';
@@ -383,6 +384,7 @@ void main() {
         locator,
         inventory: locator<SecretsInventory>(),
         notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),

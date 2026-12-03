@@ -1,3 +1,4 @@
+import 'package:bull_ark/testing.dart';
 import 'package:notifications/testing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:swap_feature/swap_feature.dart';
@@ -367,6 +368,7 @@ void main() {
         locator,
         inventory: locator<SecretsInventory>(),
         notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),

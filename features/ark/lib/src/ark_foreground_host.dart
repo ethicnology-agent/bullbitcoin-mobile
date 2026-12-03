@@ -8,7 +8,8 @@ import 'ark_foreground_runtime.dart';
 import 'ui/ark_payment_scanner.dart';
 
 import 'package:secrets/secrets.dart';
-import 'package:bull_ark/ark_setup.dart' show ArkPreferencesRepository;
+import 'package:bull_ark/ark_setup.dart'
+    show ArkPreferencesRepository, ArkViewScope;
 import 'package:bull_ark/ark_ui_setup.dart';
 import 'package:bull_ark/bull_ark.dart'
     show
@@ -59,6 +60,7 @@ final class ArkForegroundHost {
   final ArkBoardFundingBinding Function() _boardFunding;
   final WalletInventory _inventory;
   final NotificationPolicyPort _notificationPolicy;
+  final ArkViewScope _viewScope;
   ArkForegroundRuntime? _runtime;
   Future<Result<ArkForegroundRuntime, ArkFailure>>? _pending;
   int _pendingGeneration = 0;
@@ -96,6 +98,7 @@ final class ArkForegroundHost {
     required this._boardFunding,
     required this._inventory,
     required this._notificationPolicy,
+    required this._viewScope,
     this._preferences,
     this._scanner,
     this.dispatcher,
@@ -117,6 +120,7 @@ final class ArkForegroundHost {
     required WalletInventory inventory,
     required ArkBoardFundingBinding Function() boardFunding,
     required NotificationPolicyPort notificationPolicy,
+    required ArkViewScope viewScope,
     ArkPreferencesRepository? preferences,
     BackgroundTaskDispatcher? dispatcher,
     ArkScanner? scanner,
@@ -133,6 +137,7 @@ final class ArkForegroundHost {
       boardFunding: boardFunding,
       inventory: inventory,
       notificationPolicy: notificationPolicy,
+      viewScope: viewScope,
       dispatcher: dispatcher,
     );
     locator.registerSingleton<ArkForegroundHost>(
@@ -331,6 +336,7 @@ final class ArkForegroundHost {
       boardFunding: _boardFunding(),
       inventory: _inventory,
       notificationPolicy: _notificationPolicy,
+      viewScope: _viewScope,
       preferences: _preferences,
       dispatcher: dispatcher,
       scanner: _scanner,

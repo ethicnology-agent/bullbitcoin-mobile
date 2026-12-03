@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'fake_ark_board_funding.dart';
 
 import 'package:ark/ark.dart';
@@ -73,6 +75,7 @@ void main() {
   test('off and stale unknown recovery can review immutable saved claim without a quote', () async {
     final client = FakeArkClient()..snapshot = Ok(journal());
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       boardFunding: FakeArkBoardFunding(),
       client: client,
       preferences: Preferences()..enabled = false,
@@ -98,6 +101,7 @@ void main() {
         ..snapshot = Ok(journal())
         ..submitted = const Err(ArkUnavailableFailure());
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences()..enabled = false,
@@ -135,6 +139,7 @@ void main() {
     () async {
       final client = FakeArkClient()..snapshot = Ok(journal());
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),
@@ -162,6 +167,7 @@ void main() {
   test('saved claim review cannot enter generic quote confirmation', () async {
     final client = FakeArkClient()..snapshot = Ok(journal());
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       boardFunding: FakeArkBoardFunding(),
       client: client,
       preferences: Preferences(),
@@ -185,6 +191,7 @@ void main() {
     () async {
       final client = FakeArkClient();
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),
@@ -213,6 +220,7 @@ void main() {
         final client = FakeArkClient()
           ..snapshot = Ok(journal(operations: [operation]));
         final facade = createArkFacade(
+          viewScope: FakeArkViewScope(),
           boardFunding: FakeArkBoardFunding(),
           client: client,
           preferences: Preferences(),
@@ -238,6 +246,7 @@ void main() {
     );
     final client = FakeArkClient()..snapshot = Ok(journal(id: other));
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       boardFunding: FakeArkBoardFunding(),
       client: client,
       preferences: Preferences(),
@@ -254,6 +263,7 @@ void main() {
     () async {
       final client = FakeArkClient()..snapshot = Ok(journal(operations: []));
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),
@@ -276,6 +286,7 @@ void main() {
     () async {
       final client = Throwing()..snapshot = Ok(journal());
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),

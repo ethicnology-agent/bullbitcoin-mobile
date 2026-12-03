@@ -3,6 +3,7 @@ import 'package:primitives/primitives.dart';
 
 import '../ark_account_selection_port.dart';
 import '../ark_failure.dart';
+import '../ark_view_scope.dart';
 import '../repositories/ark_preferences_repository.dart';
 
 final class ArkSettings {
@@ -11,15 +12,21 @@ final class ArkSettings {
   const ArkSettings(this.config, this.enabled);
 }
 
+/// The selected account, only while the active view holds its seed. A
+/// hidden selection is unavailable: it is never replaced by another account.
 final class LoadArkSettingsUsecase {
   final ArkAccountSelectionPort _selection;
   final ArkPreferencesRepository _preferences;
-  const LoadArkSettingsUsecase(this._selection, this._preferences);
+  final ArkViewScope _scope;
+  const LoadArkSettingsUsecase(this._selection, this._preferences, this._scope);
   Future<Result<ArkSettings, ArkFailure>> execute() async {
     switch (await _selection.selectedAccount()) {
       case Err(:final failure):
         return Err(failure);
       case Ok(:final value):
+        if (await admitArkAccount(_scope, value.id) case Err(:final failure)) {
+          return Err(failure);
+        }
         return (await _preferences.isEnabled(value.id))
             .map((enabled) => ArkSettings(value, enabled));
     }

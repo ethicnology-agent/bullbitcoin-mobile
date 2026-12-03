@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'fake_ark_board_funding.dart';
 
 import 'package:ark/ark.dart';
@@ -58,6 +60,7 @@ void main() {
       final client = JournalClient()..quoted = Ok(trusted);
       final preferences = Preferences();
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: preferences,
@@ -105,6 +108,7 @@ void main() {
       final client = JournalClient()..quoted = Ok(quote(id));
       final preferences = Preferences();
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: preferences,

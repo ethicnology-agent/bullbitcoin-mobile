@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'dart:async';
 
 import 'package:ark/ark.dart';
@@ -84,8 +86,13 @@ class Fixture {
   final client = Client()..snapshot = Ok(snapshot(account()));
   late final repository = ArkRepositoryImpl(client);
   late final cubit = ArkSettingsCubit(
-    LoadArkSettingsUsecase(selection, preferences),
-    EnableArkUsecase(repository, preferences, Provisioner()),
+    LoadArkSettingsUsecase(selection, preferences, FakeArkViewScope()),
+    EnableArkUsecase(
+      repository,
+      preferences,
+      Provisioner(),
+      FakeArkViewScope(),
+    ),
     SetArkEnabledUsecase(repository, preferences),
   );
   final opened = <String>[];

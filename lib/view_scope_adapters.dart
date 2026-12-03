@@ -6,6 +6,8 @@
 /// adapter from this file and nowhere else.
 library;
 
+import 'package:bull_ark/ark_setup.dart' show ArkViewScope;
+import 'package:bull_ark/bull_ark.dart' show ArkFailure;
 import 'package:notifications/notifications.dart';
 import 'package:primitives/primitives.dart';
 
@@ -19,4 +21,15 @@ final class _AllowAllNotifications implements NotificationPolicyPort {
   Future<Result<bool, NotificationsFailure>> mayNotify(
     NotificationOwner owner,
   ) async => const Ok(true);
+}
+
+/// Holds every seed: every Ark account is visible in the active view.
+const ArkViewScope arkViewScope = _HoldsEverySeed();
+
+final class _HoldsEverySeed implements ArkViewScope {
+  const _HoldsEverySeed();
+
+  @override
+  Future<Result<bool, ArkFailure>> holdsSeed(Fingerprint parent) async =>
+      const Ok(true);
 }

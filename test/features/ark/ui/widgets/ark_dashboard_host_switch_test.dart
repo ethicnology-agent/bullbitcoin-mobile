@@ -1,3 +1,4 @@
+import 'package:bull_ark/testing.dart';
 import 'package:notifications/testing.dart';
 
 import 'dart:async';
@@ -55,6 +56,7 @@ void main() {
           boardFunding: () => throw StateError('Home must not open funding'),
           inventory: _Inventory(),
           notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
         );
         addTearDown(() async {
           await host.close();

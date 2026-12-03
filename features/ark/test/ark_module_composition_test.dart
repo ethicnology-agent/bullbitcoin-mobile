@@ -1,3 +1,4 @@
+import 'package:bull_ark/testing.dart';
 import 'package:bull_ark/src/ui/ark_exit_request_screen.dart';
 import 'package:bull_ark/src/ui/ark_exit_start_sheet.dart';
 
@@ -158,6 +159,7 @@ class Rig {
   }
   ArkFeature make(ArkAccountConfig captured, Client native) => ArkFeature(
     selection,
+    viewScope: FakeArkViewScope(),
     boardFunding: boardFunding,
     config: captured,
     client: native,
