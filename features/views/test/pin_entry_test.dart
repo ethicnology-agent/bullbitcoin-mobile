@@ -89,6 +89,37 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('with Screen Privacy turned off by the user the pad shows '
+      'without blocking capture, as the access PIN screens do', (tester) async {
+    ScreenCaptureProtection.instance.enabledByUser = false;
+    addTearDown(() => ScreenCaptureProtection.instance.enabledByUser = true);
+    final methods = <String>[];
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+      call,
+    ) async {
+      methods.add(call.method);
+      return true;
+    });
+    await tester.pumpWidget(
+      _app(
+        PinEntryScreen(
+          title: 'Choose PIN',
+          prompt: 'Choose the PIN of every view',
+          button: 'Continue',
+          onBack: () {},
+          onSubmit: submitted.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BullPinPad), findsOneWidget);
+    expect(methods, isNot(contains('screenshotOff')));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a new PIN takes six to eight digits, as the hint says', (
     tester,
   ) async {

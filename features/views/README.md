@@ -16,7 +16,7 @@ Every refusal of a proposed PIN reads the same: "This PIN can't be set." Whether
 
 No screen removes a PIN, for anyone. Removing one would have to remove it from every view at once, which would tell a decoy holder that other views exist, or leave views unprotected while others stay protected, which would reveal them. A PIN can only be changed; dropping protection means reinstalling and restoring from the backups.
 
-The PINs are secrets here too. They live in the private state of the PIN steps that ask them and reach the command as its argument; no cubit state, log or getter holds them, and the PIN pad is drawn only once screen capture is blocked.
+The PINs are secrets here too. They live in the private state of the PIN steps that ask them and reach the command as its argument; no cubit state, log or getter holds them, and the PIN pad is drawn only once screen capture is blocked. Capture blocking follows the user's Screen Privacy preference, like every protected screen of the app: with the preference off the pad shows and capture is allowed, as the user asked. The access PIN screens (unlock, PIN setting) never block capture at all, so these screens are never weaker than them; forcing the flag against the preference would be a separate, app-wide decision.
 
 ## Pending wiring
 
