@@ -37,6 +37,7 @@
   "logsExportedMessage": "Kumbukumbu zimehamiishwa kwa mafanikio",
   "logsExportFailedMessage": "Imeshindwa kuhamisha kumbukumbu",
   "oopsSomethingWentWrong": "Lo! Hitilafu fulani imetokea",
+  "sessionRestartRequired": "Funga programu kisha uifungue tena.",
   "retry": "Jaribu Tena",
   "onboardingRecover": "Rejesha",
   "deleteLogsTitle": "Futa kumbukumbu",

@@ -9,6 +9,7 @@
     }
   },
   "oopsSomethingWentWrong": "Опа! Нещо се обърка",
+  "sessionRestartRequired": "Затворете и отворете отново приложението.",
   "retry": "Повтори",
   "@retry": {
     "description": "Generic retry button label"

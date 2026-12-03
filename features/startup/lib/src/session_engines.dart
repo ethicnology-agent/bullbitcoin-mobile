@@ -18,6 +18,11 @@ final class SessionEngine {
   });
 }
 
+/// A stop failed after revoking access. The app must restart to recover.
+final class SessionEngineRestartRequired implements Exception {
+  const SessionEngineRestartRequired();
+}
+
 /// Suspends every engine on lock and resumes each one once, for the session
 /// that is current when its stop is confirmed.
 ///
@@ -60,7 +65,7 @@ final class SessionEngines {
   /// The engines have been started by the first launch: later locks stop them.
   void markStarted() {
     for (final slot in _slots) {
-      if (slot.stopFailure == null) slot.running = true;
+      if (!slot.stopFailed) slot.running = true;
     }
   }
 
@@ -94,8 +99,8 @@ final class SessionEngines {
   Future<void> waitForStops() async {
     await Future.wait([for (final slot in _slots) ?slot.stopping]);
     for (final slot in _slots) {
-      if (slot.stopFailure case (:final error, :final stackTrace)) {
-        Error.throwWithStackTrace(error, stackTrace);
+      if (slot.stopFailed) {
+        throw const SessionEngineRestartRequired();
       }
     }
   }
@@ -109,19 +114,16 @@ final class SessionEngines {
   Future<void> _stop(_Slot slot) async {
     try {
       await slot.engine.suspend();
-    } catch (error, stackTrace) {
+    } catch (_) {
       // Observe the failure even if no retirement barrier is waiting yet.
-      slot.stopFailure = (error: error, stackTrace: stackTrace);
+      slot.stopFailed = true;
     }
   }
 
   Future<void> _resume(_Slot slot, int token) async {
     final stopping = slot.stopping;
     if (stopping != null) await stopping;
-    if (token != _token ||
-        _locked ||
-        slot.stopFailure != null ||
-        !slot.needsResume) {
+    if (token != _token || _locked || slot.stopFailed || !slot.needsResume) {
       return;
     }
     slot.needsResume = false;
@@ -135,7 +137,7 @@ final class _Slot {
   Future<void>? stopping;
   var running = false;
   var needsResume = false;
-  ({Object error, StackTrace stackTrace})? stopFailure;
+  var stopFailed = false;
 
   _Slot(this.engine);
 }

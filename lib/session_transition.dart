@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ForegroundSession, SessionToken;
-import 'package:startup/startup.dart' show SessionRetirementErrorScreen;
+import 'package:startup/startup.dart'
+    show SessionEngineRestartRequired, SessionRetirementErrorScreen;
 
 /// Unmounts the entire session subtree before allowing its replacement to
 /// render. Each retirement completes its hooks even if another grant arrives
@@ -97,9 +98,11 @@ final class _SessionTransitionState extends State<SessionTransition> {
         }
         if (snapshot.hasError) {
           return SessionRetirementErrorScreen(
-            onRetry: () {
-              if (identical(_retirement, retirement)) _startRetirement();
-            },
+            onRetry: snapshot.error is SessionEngineRestartRequired
+                ? null
+                : () {
+                    if (identical(_retirement, retirement)) _startRetirement();
+                  },
           );
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {

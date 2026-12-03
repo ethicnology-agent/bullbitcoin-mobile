@@ -13,6 +13,7 @@
     }
   },
   "oopsSomethingWentWrong": "Oops! Něco šlo špatně",
+  "sessionRestartRequired": "Zavřete a znovu otevřete aplikaci.",
   "retry": "Hledat",
   "@retry": {
     "description": "Generic retry button label"

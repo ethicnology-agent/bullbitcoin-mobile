@@ -233,69 +233,71 @@ void main() {
     );
   }
 
-  testWidgets('an unconfirmed engine stop blocks replacement and retry', (
-    tester,
-  ) async {
-    final fixture = await _openInventory(tester);
-    final stopped = Completer<void>();
-    var stopCalls = 0;
-    final engines = SessionEngines([
-      SessionEngine(
-        name: 'failing engine',
-        suspend: () {
-          stopCalls++;
-          return stopped.future;
-        },
-        resume: () => fail('Unconfirmed engine must not resume'),
-      ),
-      SessionEngine(
-        name: 'healthy engine',
-        suspend: () async {},
-        resume: () => fail('Session must not resume'),
-      ),
-    ]);
-    final startup = ForegroundWalletStartup(
-      initialize: () async => const Ok(null),
-      startWatchers: () {},
-      engines: engines,
-    );
-    await startup.start();
-    addTearDown(startup.dispose);
-    var replacements = 0;
-    await tester.pumpWidget(
-      SessionTransition(
-        session: fixture.inventory.foregroundSession,
-        endSession: () {
-          startup.onLockChanged(true);
-          return retireSessionHooks(
-            stopEngines: startup.waitForSessionEngines,
-            closeSilent: () async => const Ok(null),
-            withdrawNotifications: null,
-          );
-        },
-        replace: (_) => replacements++,
-        onUnlock: () {},
-        builder: (_) => const Text('Wallet', textDirection: TextDirection.ltr),
-      ),
-    );
+  testWidgets(
+    'an unconfirmed engine stop blocks replacement and requires a restart',
+    (tester) async {
+      final fixture = await _openInventory(tester);
+      final stopped = Completer<void>();
+      var stopCalls = 0;
+      final engines = SessionEngines([
+        SessionEngine(
+          name: 'failing engine',
+          suspend: () {
+            stopCalls++;
+            return stopped.future;
+          },
+          resume: () => fail('Unconfirmed engine must not resume'),
+        ),
+        SessionEngine(
+          name: 'healthy engine',
+          suspend: () async {},
+          resume: () => fail('Session must not resume'),
+        ),
+      ]);
+      final startup = ForegroundWalletStartup(
+        initialize: () async => const Ok(null),
+        startWatchers: () {},
+        engines: engines,
+      );
+      await startup.start();
+      addTearDown(startup.dispose);
+      var replacements = 0;
+      await tester.pumpWidget(
+        SessionTransition(
+          session: fixture.inventory.foregroundSession,
+          endSession: () {
+            startup.onLockChanged(true);
+            return retireSessionHooks(
+              stopEngines: startup.waitForSessionEngines,
+              closeSilent: () async => const Ok(null),
+              withdrawNotifications: null,
+            );
+          },
+          replace: (_) => replacements++,
+          onUnlock: () {},
+          builder: (_) =>
+              const Text('Wallet', textDirection: TextDirection.ltr),
+        ),
+      );
 
-    await tester.runAsync(() => fixture.inventory.lock());
-    await tester.pumpAndSettle();
-    expect(find.text('Wallet'), findsNothing);
-    expect(replacements, 0);
-    stopped.completeError(Exception('private engine failure'));
-    await tester.pumpAndSettle();
-    expect(replacements, 0);
-    expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
-    expect(find.textContaining('private engine failure'), findsNothing);
+      await tester.runAsync(() => fixture.inventory.lock());
+      await tester.pumpAndSettle();
+      expect(find.text('Wallet'), findsNothing);
+      expect(replacements, 0);
+      stopped.completeError(Exception('private engine failure'));
+      await tester.pumpAndSettle();
+      expect(replacements, 0);
+      expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
+      expect(find.textContaining('private engine failure'), findsNothing);
 
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
-    expect(stopCalls, 1);
-    expect(replacements, 0);
-    expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Close and reopen the app.'), findsOneWidget);
+      expect(stopCalls, 1);
+      expect(replacements, 0);
+      expect(find.byType(SessionRetirementErrorScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('failed retirement offers retry without restoring the old view', (
     tester,

@@ -25,6 +25,7 @@
     }
   },
   "oopsSomethingWentWrong": "Oops! چیزی اشتباه کرد",
+  "sessionRestartRequired": "برنامه را ببندید و دوباره باز کنید.",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

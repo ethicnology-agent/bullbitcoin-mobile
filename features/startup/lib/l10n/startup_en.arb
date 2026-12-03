@@ -1,6 +1,7 @@
 {
   "@@locale": "en",
   "oopsSomethingWentWrong": "Oops! Something went wrong",
+  "sessionRestartRequired": "Close and reopen the app.",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

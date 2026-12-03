@@ -37,6 +37,7 @@
   "logsExportedMessage": "ჟურნალები წარმატებით ექსპორტირებულია",
   "logsExportFailedMessage": "ჟურნალების ექსპორტი ვერ მოხერხდა",
   "oopsSomethingWentWrong": "უპს! რაღაც ვერ მოხერხდა",
+  "sessionRestartRequired": "დახურეთ და ხელახლა გახსენით აპი.",
   "retry": "ხელახლა ცდა",
   "onboardingRecover": "აღდგენა",
   "deleteLogsTitle": "ჟურნალების წაშლა",

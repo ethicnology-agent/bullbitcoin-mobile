@@ -37,6 +37,7 @@
   "logsExportedMessage": "Մատյանները հաջողությամբ արտահանվեցին",
   "logsExportFailedMessage": "Մատյանների արտահանումը ձախողվեց",
   "oopsSomethingWentWrong": "Ուպս։ Ինչ-որ բան սխալ գնաց",
+  "sessionRestartRequired": "Փակեք և նորից բացեք հավելվածը։",
   "retry": "Կրկին փորձել",
   "onboardingRecover": "Վերականգնել",
   "deleteLogsTitle": "Ջնջել մատյանները",

@@ -13,6 +13,7 @@
     }
   },
   "oopsSomethingWentWrong": "Oops! Κάτι πήγε στραβά",
+  "sessionRestartRequired": "Κλείστε και ανοίξτε ξανά την εφαρμογή.",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

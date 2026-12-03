@@ -14,6 +14,7 @@
   "appStartupContactSupportButton": "Contactar Soporte",
   "coreScreensPageNotFound": "Página no encontrada",
   "oopsSomethingWentWrong": "¡Ups! Algo salió mal",
+  "sessionRestartRequired": "Cierra y vuelve a abrir la aplicación.",
   "retry": "Reintentar",
   "@retry": {
     "description": "Generic retry button label"

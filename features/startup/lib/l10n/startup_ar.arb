@@ -13,6 +13,7 @@
     }
   },
   "oopsSomethingWentWrong": "! شيء ما حدث",
+  "sessionRestartRequired": "أغلق التطبيق وأعد فتحه.",
   "retry": "Retry",
   "@retry": {
     "description": "Generic retry button label"

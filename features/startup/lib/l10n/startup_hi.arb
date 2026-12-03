@@ -14,6 +14,7 @@
     }
   },
   "oopsSomethingWentWrong": "ओप! कुछ गलत हो गया",
+  "sessionRestartRequired": "ऐप बंद करें और फिर से खोलें।",
   "retry": "पुनः प्रयास करें",
   "@retry": {
     "description": "Generic retry button label"
