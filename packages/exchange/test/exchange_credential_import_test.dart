@@ -287,17 +287,13 @@ void main() {
           backupVerification: backups,
           dependencies: dependencies,
         );
-        expect(
-          _value(await custody.list()).map((secret) => secret.id),
-          contains(seed),
-        );
+        final view =
+            inventory.viewScope.capture() ?? fail('Expected an open view');
+        expect(_value(await view.holdsSeed(seed)), isTrue);
         _value(await references.releaseSeed(custody, seed, session: session));
         _value(await references.completeDeletions(custody));
         expect(_value(await secrets.exists(seed)), isTrue);
-        expect(
-          _value(await custody.list()).map((secret) => secret.id),
-          isNot(contains(seed)),
-        );
+        expect(_value(await view.holdsSeed(seed)), isFalse);
       } finally {
         await inventory.close();
       }
