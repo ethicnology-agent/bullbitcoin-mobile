@@ -96,30 +96,32 @@ extension UnattributedBackups on RecoverBullViewScope {
 }
 
 extension VisibleMonitoring on RecoverBullViewScope {
-  /// The coverage and alerts of the vaults whose seeds the open view holds; a
-  /// vault naming no seed shows only when the view holds every backup. One
-  /// view answers the whole projection.
+  /// The coverage and alerts the view open now may see; see
+  /// [ViewMonitoring.visibleMonitoring].
+  Future<Result<BackupMonitoring, RecoverBullFailure>> visibleMonitoring(
+    AttributedBackupMonitoring reading,
+  ) async => switch (await current()) {
+    Err(:final failure) => Err(failure),
+    Ok(:final value) => await value.visibleMonitoring(reading),
+  };
+}
+
+extension ViewMonitoring on RecoverBullView {
+  /// The coverage and alerts of the vaults whose seeds this view holds; a
+  /// vault naming no seed shows only when the view holds every backup.
   Future<Result<BackupMonitoring, RecoverBullFailure>> visibleMonitoring(
     AttributedBackupMonitoring reading,
   ) async {
-    final RecoverBullView view;
-    switch (await current()) {
-      case Err(:final failure):
-        return Err(failure);
-      case Ok(:final value):
-        view = value;
-    }
-    switch (await view.holdsWholeInstallation()) {
+    switch (await holdsWholeInstallation()) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: true):
-        if (!view.isCurrent) return const Err(VaultContextChangedFailure());
-        return Ok(reading.wholeInstallation);
+        return deliver(Ok(reading.wholeInstallation));
       case Ok(value: false):
     }
     final held = <Fingerprint>{};
     for (final owner in reading.owners) {
-      switch (await view.holdsSeed(owner)) {
+      switch (await holdsSeed(owner)) {
         case Err(:final failure):
           return Err(failure);
         case Ok(value: true):
@@ -129,7 +131,6 @@ extension VisibleMonitoring on RecoverBullViewScope {
     }
     // Answers given by a view closed meanwhile are never published; the
     // switch itself triggers a new projection.
-    if (!view.isCurrent) return const Err(VaultContextChangedFailure());
-    return Ok(reading.heldBy(held));
+    return deliver(Ok(reading.heldBy(held)));
   }
 }

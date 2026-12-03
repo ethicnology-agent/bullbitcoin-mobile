@@ -6,6 +6,7 @@ import 'package:secrets/secrets.dart';
 
 import '../domain/entities/vault_context.dart';
 import '../domain/recoverbull_failure.dart';
+import '../domain/recoverbull_view_scope.dart';
 import '../domain/recoverbull_wallet_port.dart';
 
 final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
@@ -101,6 +102,7 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     final foreground = _secrets.foregroundSession;
     final session = foreground.capture();
@@ -131,6 +133,7 @@ final class RecoverBullWalletAdapter implements RecoverBullWalletPort {
               !foreground.isCurrent(session)) {
             return const Err(VaultContextChangedFailure());
           }
+          if (!view.isCurrent) return const Err(VaultContextChangedFailure());
           return await _restoreDefaults(value, requested.network, session);
       }
     } on Exception {

@@ -541,6 +541,37 @@ void main() {
       expect(shown.last, [2]);
     });
 
+    test('a view switch during one acknowledgement leaves the next alert '
+        'pending', () async {
+      final monitoring = _Monitoring(
+        AttributedBackupMonitoring(
+          coverageUnknown: false,
+          vaults: [
+            (owners: {_visible}, unknown: false),
+          ],
+          alerts: [
+            for (final id in [1, 4])
+              (
+                owners: {_visible},
+                alert: BackupAlert(id, BackupAlertKind.lockout),
+              ),
+          ],
+        ),
+      );
+      final view = _View.of({_visible});
+      monitoring.duringAcknowledgement = () =>
+          view.switchTo(_View.of({_hidden}));
+
+      final result = await AcknowledgeBackupAlertsUsecase(monitoring, view)
+          .execute(const [
+            BackupAlert(1, BackupAlertKind.lockout),
+            BackupAlert(4, BackupAlertKind.lockout),
+          ]);
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+      expect(monitoring.acknowledged, [1]);
+    });
+
     test('dismissing never acknowledges an alert the view does not '
         'show', () async {
       final monitoring = _Monitoring(_reading());
@@ -658,6 +689,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restored++;
     onRestore?.call();
@@ -730,6 +762,9 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
   final AttributedBackupMonitoring _current;
   final acknowledged = <int>[];
 
+  /// Runs while an alert is being acknowledged.
+  void Function()? duringAcknowledgement;
+
   /// Publishes one reading, then no journal change ever happens.
   final _journal =
       StreamController<
@@ -753,6 +788,7 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
     int acknowledgement,
   ) async {
     acknowledged.add(acknowledgement);
+    duringAcknowledgement?.call();
     return const Ok(null);
   }
 }
@@ -837,6 +873,7 @@ final class _FlakyWallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restored++;
     return failing() ? const Err(VaultStorageFailure()) : Ok(requested);

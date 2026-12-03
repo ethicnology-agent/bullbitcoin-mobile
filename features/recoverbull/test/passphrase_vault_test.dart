@@ -7,6 +7,7 @@ import 'package:bull_recoverbull/src/domain/entities/vault_backup.dart';
 import 'package:bull_recoverbull/src/domain/entities/vault_context.dart';
 import 'package:bull_recoverbull/src/domain/entities/vault_recovery.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_failure.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_view_scope.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_wallet_port.dart';
 import 'package:bull_recoverbull/src/domain/repositories/attempt_monitoring_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
@@ -39,6 +40,7 @@ class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);

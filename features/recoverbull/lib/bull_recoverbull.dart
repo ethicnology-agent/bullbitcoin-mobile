@@ -44,6 +44,8 @@ export 'src/domain/recoverbull_permission_port.dart'
 export 'src/domain/recoverbull_server_url.dart'
     show recoverBullDefaultServerUrl;
 export 'src/domain/recoverbull_wallet_port.dart' show RecoverBullWalletPort;
+export 'src/domain/recoverbull_view_scope.dart'
+    show RecoverBullViewScope, RecoverBullView;
 export 'src/public/recoverbull_facade.dart' show RecoverBullFacade;
 export 'src/public/recoverbull_feature.dart' show RecoverBullFeature;
 export 'src/ui/widgets/historical_backup_warning.dart'

@@ -88,7 +88,7 @@ final class RestoreVaultUsecase {
     );
     if (!view.isCurrent) return changed;
     final requested = VaultContext(fingerprint: secret, network: network);
-    final created = await _wallets.restoreDefaults(requested);
+    final created = await _wallets.restoreDefaults(requested, view);
     if (!view.isCurrent) return changed;
     switch (created) {
       case Err(:final failure):

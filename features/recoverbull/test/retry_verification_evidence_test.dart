@@ -83,6 +83,7 @@ final class _Wallets extends Fake implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext context,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(context);

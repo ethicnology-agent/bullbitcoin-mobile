@@ -181,6 +181,7 @@ final class _Owners
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async => Ok(requested);
 
   @override

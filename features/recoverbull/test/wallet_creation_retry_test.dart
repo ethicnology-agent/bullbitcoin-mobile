@@ -197,6 +197,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext context,
+    RecoverBullView view,
   ) async {
     requested.add(context);
     if (failures > 0) {

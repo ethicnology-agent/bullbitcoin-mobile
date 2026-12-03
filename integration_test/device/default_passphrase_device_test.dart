@@ -74,6 +74,7 @@ final class _DeviceWallets extends Fake implements rb.RecoverBullWalletPort {
   @override
   Future<Result<rb.VaultContext, rb.RecoverBullFailure>> restoreDefaults(
     rb.VaultContext requested,
+    rb.RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);
