@@ -2,6 +2,7 @@ import 'package:labels/labels_table.drift.dart';
 import 'package:labels/labels_table.dart';
 import 'package:labels/src/data/drift_labels_repository.dart';
 import 'package:labels/src/domain/label_entity.dart';
+import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
 import 'package:labels/testing.dart' show LabelViewsForTesting;
@@ -60,6 +61,50 @@ void main() {
       expect(stored.id, greaterThan(0));
       final rows = await db.select(db.labelsTable).get();
       expect(rows, hasLength(1));
+    });
+  });
+
+  group('fetchByLabel and fetchById read only the view in use', () {
+    test('another view label is invisible by text and by id', () async {
+      final views = LabelViewsForTesting('a');
+      final scoped = DriftLabelsRepository(database: db, views: views);
+      final hidden = await scoped.store(
+        NewLabel(
+          type: LabelType.transaction,
+          label: 'rent',
+          reference: 'a' * 64,
+        ),
+      );
+      views.view = 'b';
+      final own = await scoped.store(
+        NewLabel(
+          type: LabelType.transaction,
+          label: 'rent',
+          reference: 'b' * 64,
+        ),
+      );
+
+      expect((await scoped.fetchByLabel('rent')).map((label) => label.id), [
+        own.id,
+      ]);
+      expect(await scoped.fetchById(hidden.id), isNull);
+      expect((await scoped.fetchById(own.id))?.reference, 'b' * 64);
+
+      views.view = 'a';
+      expect((await scoped.fetchByLabel('rent')).map((label) => label.id), [
+        hidden.id,
+      ]);
+      expect(await scoped.fetchById(own.id), isNull);
+
+      views.view = null;
+      await expectLater(
+        scoped.fetchByLabel('rent'),
+        throwsA(isA<LabelSessionException>()),
+      );
+      await expectLater(
+        scoped.fetchById(hidden.id),
+        throwsA(isA<LabelSessionException>()),
+      );
     });
   });
 
