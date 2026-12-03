@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:preferences/migration.dart';
 import 'package:preferences/testing.dart';
 import 'package:secrets/secrets.dart';
@@ -134,6 +135,7 @@ void main() {
             resources,
             directory,
             preferencesFile: File('${directory.path}/preferences.sqlite'),
+            notificationPolicy: FakeNotificationPolicy(),
             openPreferences: (file, admission) => PreferencesTesting.open(
               file: file,
               admission: admission,
@@ -214,6 +216,7 @@ void main() {
           resources,
           directory,
           preferencesFile: File('${directory.path}/preferences.sqlite'),
+          notificationPolicy: FakeNotificationPolicy(),
           openPreferences: (file, admission) => PreferencesTesting.open(
             file: file,
             admission: admission,
@@ -292,6 +295,7 @@ void main() {
       resources,
       directory,
       preferencesFile: File('${directory.path}/preferences.sqlite'),
+      notificationPolicy: FakeNotificationPolicy(),
       openPreferences: (file, admission) =>
           PreferencesTesting.open(file: file, admission: admission, keys: keys),
       existingClient: (policy, budget) => client,
@@ -306,6 +310,7 @@ void main() {
       resources,
       directory,
       preferencesFile: File('${directory.path}/preferences.sqlite'),
+      notificationPolicy: FakeNotificationPolicy(),
       openPreferences: (file, admission) =>
           PreferencesTesting.open(file: file, admission: admission, keys: keys),
       existingClient: (_, _) {
@@ -326,6 +331,7 @@ void main() {
         resources,
         directory,
         preferencesFile: File('${directory.path}/preferences.sqlite'),
+        notificationPolicy: FakeNotificationPolicy(),
         openPreferences: (file, admission) => PreferencesTesting.open(
           file: file,
           admission: admission,
@@ -350,6 +356,7 @@ void main() {
       resources,
       directory,
       preferencesFile: missing,
+      notificationPolicy: FakeNotificationPolicy(),
       openPreferences: (file, admission) =>
           PreferencesTesting.open(file: file, admission: admission, keys: keys),
       existingClient: (_, _) => fail('Ark must not open without Preferences'),

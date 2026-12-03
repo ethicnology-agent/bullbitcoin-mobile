@@ -5,7 +5,10 @@ import 'package:ark/ark_setup.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:notifications/notifications.dart'
-    show NotificationsFailure, ScheduledNotificationPort;
+    show
+        NotificationPolicyPort,
+        NotificationsFailure,
+        ScheduledNotificationPort;
 import 'package:notifications/payment_store.dart';
 import 'package:primitives/primitives.dart';
 
@@ -39,6 +42,7 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
   required String directory,
   required Locale locale,
   required RuntimeAdmission admission,
+  required NotificationPolicyPort policy,
   Future<Result<ScheduledNotificationPort, NotificationsFailure>> Function(
         Locale,
       )
@@ -48,6 +52,7 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
   final allocator = PaymentNotificationStore(
     () async => documents,
     () async => PaymentNotifications.gateway(locale),
+    policy,
   );
   final allocatorHandle = admission.track(allocator.close);
   try {
@@ -63,6 +68,7 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
         foreground: true,
         allocator: outbox,
         notifications: gateway,
+        policy: policy,
         budget: const ArkUnlimitedStageBudget(),
         title: copy.title,
         body: copy.body,

@@ -45,3 +45,8 @@ final class NotificationsPlatformIdsExhaustedFailure
     extends NotificationsFailure {
   const NotificationsPlatformIdsExhaustedFailure();
 }
+
+/// The notification policy could not be read: nothing surfaces.
+final class NotificationsPolicyUnavailableFailure extends NotificationsFailure {
+  const NotificationsPolicyUnavailableFailure();
+}

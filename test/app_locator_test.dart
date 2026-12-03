@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:swap_feature/swap_feature.dart';
 import 'package:labels/testing.dart';
@@ -365,6 +366,7 @@ void main() {
       await ArkForegroundHost.setup(
         locator,
         inventory: locator<SecretsInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),

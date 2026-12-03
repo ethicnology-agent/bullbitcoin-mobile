@@ -16,6 +16,7 @@
 /// - observe: synchronize Ark and print the VTXOs and balance.
 library;
 
+import 'package:notifications/testing.dart';
 import 'package:address_view/address_view.dart';
 import 'package:labels/testing.dart';
 
@@ -381,6 +382,7 @@ void main() {
       await ArkForegroundHost.setup(
         locator,
         inventory: locator<SecretsInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),

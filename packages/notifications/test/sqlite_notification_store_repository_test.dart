@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/src/data/sqlite_notification_store_repository.dart';
 import 'package:notifications/src/domain/local_notification.dart';
+import 'package:notifications/src/domain/notification_owner.dart';
 import 'package:notifications/src/domain/notifications_failure.dart';
 import 'package:notifications/src/domain/observation.dart';
 import 'package:notifications/src/domain/repositories/notification_store_repository.dart';
@@ -15,6 +16,8 @@ LocalNotification aggregate(List<String> ids) => LocalNotification(
   body: '${ids.length}',
   createdAt: DateTime.utc(2026, 11, 14),
 );
+
+final owner = WalletNotificationOwner('wallet');
 
 T ok<T>(Result<T, NotificationsFailure> result) => switch (result) {
   Ok(:final value) => value,
@@ -40,8 +43,13 @@ void main() {
   Future<BackgroundObservation> background(
     String topic,
     List<String> ids,
-  ) async =>
-      ok(await store.recordBackground(Observation(topic, ids), aggregate));
+  ) async => ok(
+    await store.recordBackground(
+      Observation(topic, ids),
+      aggregate,
+      owner: owner,
+    ),
+  );
 
   test('reserved IDs remain distinct from outbox IDs across reopen', () async {
     final first = ok(await store.reservePlatformId());
@@ -117,6 +125,7 @@ void main() {
       store.recordBackground(
         Observation('wallet', ['new']),
         (_) => throw StateError('programming error'),
+        owner: owner,
       ),
       throwsStateError,
     );
@@ -145,6 +154,7 @@ void main() {
       final refused = await store.recordBackground(
         Observation('wallet', ['c']),
         aggregate,
+        owner: owner,
       );
       expect(
         refused,
@@ -218,6 +228,7 @@ void main() {
       final observed = await existing.recordBackground(
         Observation('wallet', ['new']),
         aggregate,
+        owner: owner,
       );
       expect(observed, isA<Ok<BackgroundObservation, NotificationsFailure>>());
     });

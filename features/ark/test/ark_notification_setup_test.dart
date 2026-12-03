@@ -1,3 +1,5 @@
+import 'package:notifications/testing.dart';
+
 import 'dart:io';
 import 'dart:ui';
 
@@ -30,6 +32,7 @@ void main() {
         directory: directory.path,
         locale: const Locale('en'),
         admission: admission,
+        policy: FakeNotificationPolicy(),
         initializeExits: (_) async => Ok(unavailableArkNotifications()),
       );
       await foreground.combined.observe(pass([movement('already seen')]));
@@ -42,6 +45,7 @@ void main() {
       final store = PaymentNotificationStore(
         () async => directory.path,
         () async => gateway,
+        FakeNotificationPolicy(),
       );
       addTearDown(store.close);
       final background = ArkPaymentObserver(

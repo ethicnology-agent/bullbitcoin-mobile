@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:notifications/payment_store.dart';
 import 'package:background_tasks/background_tasks.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -22,10 +23,14 @@ void main() {
     () async {
       final directory = Directory.systemTemp.createTempSync('payment-open-');
       var attempts = 0;
-      final store = PaymentNotificationStore(() async {
-        if (attempts++ == 0) throw const FileSystemException('injected');
-        return directory.path;
-      }, () async => Gateway());
+      final store = PaymentNotificationStore(
+        () async {
+          if (attempts++ == 0) throw const FileSystemException('injected');
+          return directory.path;
+        },
+        () async => Gateway(),
+        FakeNotificationPolicy(),
+      );
       addTearDown(() async {
         await store.close();
         directory.deleteSync(recursive: true);
@@ -54,6 +59,7 @@ void main() {
     final notifications = NotificationsFacade(
       gateway: Gateway(),
       outbox: outbox,
+      policy: FakeNotificationPolicy(),
     );
     SyncCompletion completion(Set<String> incoming) => SyncCompletion(
       SyncMode.revealedScripts,
@@ -122,7 +128,11 @@ void main() {
         Err(:final failure) => fail('$failure'),
       };
       gateway = _ShowingGateway();
-      notifications = NotificationsFacade(gateway: gateway, outbox: store);
+      notifications = NotificationsFacade(
+        gateway: gateway,
+        outbox: store,
+        policy: FakeNotificationPolicy(),
+      );
     });
     tearDown(() async {
       await store.close();
@@ -206,6 +216,20 @@ void main() {
 }
 
 final class _ShowingGateway implements LocalNotificationPort {
+  final cancelled = <int>[];
+  int cancelledAll = 0;
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    cancelled.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
   final List<LocalNotification> shown = [];
   bool enabled = true;
   @override

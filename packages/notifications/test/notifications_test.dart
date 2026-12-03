@@ -4,6 +4,7 @@ import 'package:bull_logger/bull_logger.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/notifications.dart';
+import 'package:notifications/testing.dart';
 import 'package:primitives/primitives.dart';
 
 final class FakeGateway implements LocalNotificationPort {
@@ -45,6 +46,21 @@ final class FakeGateway implements LocalNotificationPort {
     shownIds.add(platformId);
     return fail ? const Err(NotificationsGatewayFailure()) : const Ok(null);
   }
+
+  final List<int> cancelledIds = [];
+  int cancelledAll = 0;
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    cancelledIds.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
 }
 
 LocalNotification aggregate(List<String> ids) => LocalNotification(
@@ -57,7 +73,11 @@ LocalNotification aggregate(List<String> ids) => LocalNotification(
 Future<void> pending(NotificationStoreRepository outbox, String id) async {
   expect(await outbox.recordForeground(Observation('delivery', [])), isA<Ok>());
   expect(
-    await outbox.recordBackground(Observation('delivery', [id]), aggregate),
+    await outbox.recordBackground(
+      Observation('delivery', [id]),
+      aggregate,
+      owner: WalletNotificationOwner('delivery'),
+    ),
     isA<Ok>(),
   );
 }
@@ -103,7 +123,11 @@ void main() {
 
   test('initialize does not request permission implicitly', () async {
     final gateway = FakeGateway();
-    final facade = NotificationsFacade(gateway: gateway, outbox: outbox);
+    final facade = NotificationsFacade(
+      gateway: gateway,
+      outbox: outbox,
+      policy: FakeNotificationPolicy(),
+    );
 
     expect(await facade.initialize(), isA<Ok>());
     expect(gateway.permissionRequestCount, 0);
@@ -111,7 +135,11 @@ void main() {
 
   test('each aggregate is shown once, then deleted', () async {
     final gateway = FakeGateway();
-    final facade = NotificationsFacade(gateway: gateway, outbox: outbox);
+    final facade = NotificationsFacade(
+      gateway: gateway,
+      outbox: outbox,
+      policy: FakeNotificationPolicy(),
+    );
     await pending(outbox, 'first');
     await pending(outbox, 'second');
 
@@ -125,7 +153,11 @@ void main() {
 
   test('notifications hidden by the OS are dropped, not replayed', () async {
     final gateway = FakeGateway()..enabled = false;
-    final facade = NotificationsFacade(gateway: gateway, outbox: outbox);
+    final facade = NotificationsFacade(
+      gateway: gateway,
+      outbox: outbox,
+      policy: FakeNotificationPolicy(),
+    );
     await pending(outbox, 'silent');
 
     final result = await facade.deliverPending();
@@ -145,9 +177,9 @@ void main() {
     expect(gateway.shownIds, hasLength(1));
     expect((await log.readLogs()).map((row) => row.split('\t')[2]), [
       'Notification permission changed allowed=false',
-      'Notifications settled shown=0 denied=1',
+      'Notifications settled shown=0 denied=1 withheld=0',
       'Notification permission changed allowed=true',
-      'Notifications settled shown=1 denied=0',
+      'Notifications settled shown=1 denied=0 withheld=0',
     ]);
   });
 
@@ -168,7 +200,11 @@ void main() {
     'a failed show keeps the aggregate pending with its platform ID',
     () async {
       final gateway = FakeGateway()..fail = true;
-      final facade = NotificationsFacade(gateway: gateway, outbox: outbox);
+      final facade = NotificationsFacade(
+        gateway: gateway,
+        outbox: outbox,
+        policy: FakeNotificationPolicy(),
+      );
       await pending(outbox, 'failure');
       final result = await facade.deliverPending();
       expect(result, isA<Err>());
@@ -182,7 +218,11 @@ void main() {
   test('an undetermined permission keeps notifications pending', () async {
     final gateway = FakeGateway()
       ..enabledFailure = const NotificationsGatewayFailure();
-    final facade = NotificationsFacade(gateway: gateway, outbox: outbox);
+    final facade = NotificationsFacade(
+      gateway: gateway,
+      outbox: outbox,
+      policy: FakeNotificationPolicy(),
+    );
     await pending(outbox, 'later');
 
     expect(await facade.deliverPending(), isA<Err>());

@@ -31,7 +31,8 @@ bool hasFreshPaymentHistory(ArkPassOutcome pass) {
 }
 
 /// Records Ark receptions in the shared payment outbox. A foreground pass is a
-/// silent baseline; a background pass announces what the baseline never saw.
+/// silent baseline; a background pass announces what the baseline never saw,
+/// when the notification policy lets the account's seed surface.
 /// Exit claim notifications keep their own journal and are forwarded as is.
 final class ArkPaymentObserver implements ArkExitObserverPort {
   final NotificationsFacade _notifications;
@@ -93,17 +94,19 @@ final class ArkPaymentObserver implements ArkExitObserverPort {
       }
       return;
     }
-    final recorded = await _notifications.recordBackground(observation, (
-      newEventIds,
-    ) {
-      final copy = _copy(newEventIds.length);
-      return LocalNotification(
-        eventId: _hash((newEventIds.toList()..sort()).join('|')),
-        title: copy.title,
-        body: copy.body,
-        createdAt: outcome.snapshot.observedAt,
-      );
-    });
+    final recorded = await _notifications.recordBackground(
+      observation,
+      owner: SeedNotificationOwner(account.parent),
+      (newEventIds) {
+        final copy = _copy(newEventIds.length);
+        return LocalNotification(
+          eventId: _hash((newEventIds.toList()..sort()).join('|')),
+          title: copy.title,
+          body: copy.body,
+          createdAt: outcome.snapshot.observedAt,
+        );
+      },
+    );
     if (recorded is Err) {
       throw const FormatException('Ark payment outbox unavailable');
     }

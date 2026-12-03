@@ -21,6 +21,7 @@ import 'package:bull_ui/bull_ui.dart' show BullFadingLinearProgress;
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notifications/notifications.dart' show NotificationPolicyPort;
 import 'package:primitives/primitives.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -57,6 +58,7 @@ final class ArkForegroundHost {
   final BackgroundTaskDispatcher? dispatcher;
   final ArkBoardFundingBinding Function() _boardFunding;
   final WalletInventory _inventory;
+  final NotificationPolicyPort _notificationPolicy;
   ArkForegroundRuntime? _runtime;
   Future<Result<ArkForegroundRuntime, ArkFailure>>? _pending;
   int _pendingGeneration = 0;
@@ -93,6 +95,7 @@ final class ArkForegroundHost {
     required bool initializeNew,
     required this._boardFunding,
     required this._inventory,
+    required this._notificationPolicy,
     this._preferences,
     this._scanner,
     this.dispatcher,
@@ -113,6 +116,7 @@ final class ArkForegroundHost {
     required bool initializeNew,
     required WalletInventory inventory,
     required ArkBoardFundingBinding Function() boardFunding,
+    required NotificationPolicyPort notificationPolicy,
     ArkPreferencesRepository? preferences,
     BackgroundTaskDispatcher? dispatcher,
     ArkScanner? scanner,
@@ -128,6 +132,7 @@ final class ArkForegroundHost {
       services: services,
       boardFunding: boardFunding,
       inventory: inventory,
+      notificationPolicy: notificationPolicy,
       dispatcher: dispatcher,
     );
     locator.registerSingleton<ArkForegroundHost>(
@@ -325,6 +330,7 @@ final class ArkForegroundHost {
       initializeNew: _initialize,
       boardFunding: _boardFunding(),
       inventory: _inventory,
+      notificationPolicy: _notificationPolicy,
       preferences: _preferences,
       dispatcher: dispatcher,
       scanner: _scanner,

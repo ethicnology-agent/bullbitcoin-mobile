@@ -6,6 +6,7 @@ import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/local_notification.dart';
+import '../domain/notification_owner.dart';
 import '../domain/notifications_failure.dart';
 import '../domain/observation.dart';
 import '../domain/repositories/notification_store_repository.dart';
@@ -104,6 +105,7 @@ final class SqliteNotificationStoreRepository
       CREATE TABLE outbox (
         event_id TEXT PRIMARY KEY,
         topic_id TEXT NOT NULL,
+        owner TEXT NOT NULL,
         platform_id INTEGER NOT NULL UNIQUE,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
@@ -148,8 +150,9 @@ final class SqliteNotificationStoreRepository
   @override
   Future<Result<BackgroundObservation, NotificationsFailure>> recordBackground(
     Observation observation,
-    LocalNotification Function(List<String> newEventIds) aggregate,
-  ) async => _transaction(() {
+    LocalNotification Function(List<String> newEventIds)? aggregate, {
+    required NotificationOwner owner,
+  }) async => _transaction(() {
     final initialized = _database.select(
       'SELECT 1 FROM topics WHERE topic_id = ?',
       [observation.topicId],
@@ -158,14 +161,17 @@ final class SqliteNotificationStoreRepository
     if (initialized.isEmpty) return BackgroundObservation.topicNotInitialized;
     final inserted = _insertEvents(observation);
     if (inserted.isEmpty) return BackgroundObservation.nothingNew;
+    if (aggregate == null) return BackgroundObservation.recordedSilently;
     final notification = aggregate(List.unmodifiable(inserted));
     _database.execute(
       '''INSERT INTO outbox
-         (event_id, topic_id, platform_id, title, body, created_at, state)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending')''',
+         (event_id, topic_id, owner, platform_id, title, body, created_at,
+          state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')''',
       [
         notification.eventId,
         observation.topicId,
+        owner.encoded,
         _allocatePlatformId(),
         notification.title,
         notification.body,
@@ -218,7 +224,8 @@ final class SqliteNotificationStoreRepository
   }) async => _transaction(() {
     final current = (now ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
     final rows = _database.select(
-      '''SELECT event_id, platform_id, title, body, created_at FROM outbox
+      '''SELECT event_id, owner, platform_id, title, body, created_at
+         FROM outbox
          WHERE state = 'pending'
             OR (state = 'delivering' AND claimed_until <= ?)
          ORDER BY created_at, event_id LIMIT 1''',
@@ -235,6 +242,7 @@ final class SqliteNotificationStoreRepository
     return ClaimedNotification(
       claimToken: token,
       platformId: row['platform_id'] as int,
+      owner: NotificationOwner.decode(row['owner'] as String),
       notification: LocalNotification(
         eventId: row['event_id'] as String,
         title: row['title'] as String,
@@ -261,6 +269,13 @@ final class SqliteNotificationStoreRepository
   ) async =>
       _byClaim('''UPDATE outbox SET state = 'pending', claim_token = NULL,
        claimed_until = NULL WHERE event_id = ? AND claim_token = ?''', claim);
+
+  @override
+  Future<Result<int, NotificationsFailure>> discardPending() async =>
+      _transaction(() {
+        _database.execute('DELETE FROM outbox');
+        return _database.updatedRows;
+      });
 
   /// A claim taken over after its lease expired no longer matches its token.
   Result<void, NotificationsFailure> _byClaim(

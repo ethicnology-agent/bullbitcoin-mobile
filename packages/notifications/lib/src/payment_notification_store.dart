@@ -11,6 +11,7 @@ Future<NotificationsFacade?> openBackgroundPaymentNotifications(
   String documents, {
   required LocalNotificationPort Function() gateway,
   required void Function(Future<void> Function()) onClose,
+  required NotificationPolicyPort policy,
 }) async {
   final NotificationStoreRepository outbox;
   switch (openExistingNotificationStore(
@@ -23,7 +24,11 @@ Future<NotificationsFacade?> openBackgroundPaymentNotifications(
       return null;
   }
   onClose(outbox.close);
-  final notifications = NotificationsFacade(outbox: outbox, gateway: gateway());
+  final notifications = NotificationsFacade(
+    outbox: outbox,
+    gateway: gateway(),
+    policy: policy,
+  );
   if (await notifications.initialize() case Err()) {
     log.warning('Background notifications unavailable category=initialization');
     return null;
@@ -40,10 +45,21 @@ final class PaymentNotificationStoreUnavailable implements Exception {
 final class PaymentNotificationStore {
   final Future<String> Function() _documents;
   final Future<LocalNotificationPort> Function() _gateway;
+  final NotificationPolicyPort _policy;
   Future<NotificationsFacade>? _opening;
   NotificationStoreRepository? _outbox;
 
-  PaymentNotificationStore(this._documents, this._gateway);
+  PaymentNotificationStore(this._documents, this._gateway, this._policy);
+
+  /// The hook to call once a lock, a Mirage activation or a view switch is
+  /// visible to the policy: see [NotificationsFacade.withdrawAll].
+  Future<Result<void, NotificationsFailure>> withdrawAll() async {
+    try {
+      return await (await open()).withdrawAll();
+    } on Exception {
+      return const Err(NotificationsStoreUnavailableFailure());
+    }
+  }
 
   Future<NotificationsFacade> open() async {
     final previous = _opening;
@@ -69,7 +85,11 @@ final class PaymentNotificationStore {
       Err() => throw const PaymentNotificationStoreUnavailable(),
     };
     _outbox = outbox;
-    return NotificationsFacade(outbox: outbox, gateway: gateway);
+    return NotificationsFacade(
+      outbox: outbox,
+      gateway: gateway,
+      policy: _policy,
+    );
   }
 
   Future<void> close() async {

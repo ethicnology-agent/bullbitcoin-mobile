@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:preferences/preferences.dart' show Environment, SettingsEntity;
 import 'package:bitcoin_price/testing.dart';
 import 'package:exchange/exchange.dart';
@@ -118,6 +119,7 @@ class ArkShellVisualFixtures {
     fixture._host = ArkForegroundHost(
       fixture._hostDependencies,
       inventory: _Inventory(),
+      notificationPolicy: FakeNotificationPolicy(),
       arkUrl: Uri.parse('http://127.0.0.1:7070'),
       primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
       initializeNew: false,

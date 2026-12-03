@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:notifications/notifications.dart';
+import 'package:notifications/testing.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
@@ -176,6 +177,7 @@ void main() {
         title: 'Urgent',
         body: 'Open Ark',
         access: access,
+        policy: FakeNotificationPolicy(),
       ),
     );
     addTearDown(reminders.close);
@@ -227,6 +229,7 @@ void main() {
         title: 'Urgent',
         body: 'Open Ark',
         access: null,
+        policy: FakeNotificationPolicy(),
       ),
     );
     addTearDown(reminders.close);
@@ -237,5 +240,78 @@ void main() {
       isA<Ok>(),
     );
     expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
+  });
+
+  group('view policy', () {
+    Future<SqliteArkReminderRepository> background(
+      String path,
+      Gateway gateway,
+      FakeNotificationPolicy policy,
+    ) async {
+      value(
+        SqliteArkReminderRepository.open(
+          path: path,
+          notifications: gateway,
+          title: 'Urgent',
+          body: 'Open Ark',
+          foreground: true,
+          initializeNew: true,
+        ),
+      ).close();
+      final reminders = value(
+        openBackgroundReminders(
+          path: path,
+          notifications: gateway,
+          title: 'Urgent',
+          body: 'Open Ark',
+          access: access,
+          policy: policy,
+        ),
+      );
+      addTearDown(reminders.close);
+      return reminders;
+    }
+
+    test('a view the policy refuses gets no alarm, though the inventory '
+        'permits it', () async {
+      expect(await access.mayNotify(parent), isTrue);
+      final gateway = Gateway();
+      final policy = FakeNotificationPolicy((_) => const Ok(false));
+      final reminders = await background(
+        '${directory.path}/refused.sqlite',
+        gateway,
+        policy,
+      );
+
+      expect(
+        await UpdateArkExpiryWarningUsecase(reminders)
+            .execute(observed(owner: owner, vtxos: [vtxo('v', 800)])),
+        isA<Ok>(),
+      );
+
+      expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
+      expect(policy.asked, [SeedNotificationOwner(parent)]);
+    });
+
+    test('a refusal landing while scheduling cancels the alarm', () async {
+      final gateway = Gateway();
+      var answers = 0;
+      final policy = FakeNotificationPolicy((_) => Ok(answers++ == 0));
+      final reminders = await background(
+        '${directory.path}/racing.sqlite',
+        gateway,
+        policy,
+      );
+
+      expect(
+        await UpdateArkExpiryWarningUsecase(reminders)
+            .execute(observed(owner: owner, vtxos: [vtxo('v', 800)])),
+        isA<Ok>(),
+      );
+
+      final scheduled = gateway.actions.first;
+      expect(scheduled, startsWith('schedule:'));
+      expect(gateway.actions.last, 'cancel:${scheduled.substring(9)}');
+    });
   });
 }

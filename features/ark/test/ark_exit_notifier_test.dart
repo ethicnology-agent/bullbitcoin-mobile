@@ -1,3 +1,5 @@
+import 'package:notifications/testing.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -47,6 +49,20 @@ final class ObservingClient extends FakeArkClient {
 }
 
 final class Gateway implements LocalNotificationPort {
+  final cancelled = <int>[];
+  int cancelledAll = 0;
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    cancelled.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
   @override
   Future<Result<void, NotificationsFailure>> initialize() async =>
       const Ok(null);
@@ -104,6 +120,7 @@ void main() {
   late NotificationStoreRepository store;
   late NotificationsFacade allocator;
   late Scheduled scheduled;
+  late FakeNotificationPolicy policy;
   late ArkExitNotifier notifier;
 
   ArkExitNotifier open({required bool foreground}) => ArkExitNotifier.open(
@@ -111,6 +128,7 @@ void main() {
     foreground: foreground,
     allocator: allocator,
     notifications: scheduled,
+    policy: policy,
     budget: const ArkUnlimitedStageBudget(),
     title: 'Ready',
     body: 'Open the app',
@@ -121,8 +139,13 @@ void main() {
     store = (openForegroundNotificationStore(
       '${directory.path}/outbox.sqlite',
     ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
-    allocator = NotificationsFacade(outbox: store, gateway: Gateway());
+    allocator = NotificationsFacade(
+      outbox: store,
+      gateway: Gateway(),
+      policy: FakeNotificationPolicy(),
+    );
     scheduled = Scheduled();
+    policy = FakeNotificationPolicy();
     notifier = open(foreground: true);
   });
 
@@ -147,6 +170,46 @@ void main() {
     expect(scheduled.cancelBeforeShow, [false]);
   });
 
+  group('view policy', () {
+    final ready = pass(
+      exits: [
+        exit('a', ArkExitStatus.claimable),
+        exit('b', ArkExitStatus.claimable),
+      ],
+    );
+
+    test('a refused seed records the notice silently, for good', () async {
+      policy.decide = (_) => const Ok(false);
+
+      await notifier.observe(ready);
+      expect(scheduled.shown, isEmpty);
+      expect(policy.asked, [SeedNotificationOwner(account.parent)]);
+
+      // Allowed again later: the same group never surfaces.
+      policy.decide = (_) => const Ok(true);
+      await notifier.observe(ready);
+      expect(scheduled.shown, isEmpty);
+    });
+
+    test('an unreadable policy refuses like a no', () async {
+      policy.decide = (_) => const Err(NotificationsPolicyUnavailableFailure());
+
+      await notifier.observe(ready);
+
+      expect(scheduled.shown, isEmpty);
+    });
+
+    test('a change while showing removes what was shown', () async {
+      var answers = 0;
+      policy.decide = (_) => Ok(answers++ == 0);
+
+      await notifier.observe(ready);
+
+      expect(scheduled.shown, hasLength(1));
+      expect(scheduled.cancelled, scheduled.shown);
+    });
+  });
+
   test('an initialized store cannot be silently recreated after loss', () {
     final path = '${directory.path}/other.sqlite';
     final other = ArkExitNotifier.open(
@@ -154,6 +217,7 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
+      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',
@@ -166,6 +230,7 @@ void main() {
         foreground: true,
         allocator: allocator,
         notifications: scheduled,
+        policy: policy,
         budget: const ArkUnlimitedStageBudget(),
         title: 'Ready',
         body: 'Open the app',
@@ -182,6 +247,7 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
+      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',
@@ -193,6 +259,7 @@ void main() {
       foreground: true,
       allocator: allocator,
       notifications: scheduled,
+      policy: policy,
       budget: const ArkUnlimitedStageBudget(),
       title: 'Ready',
       body: 'Open the app',

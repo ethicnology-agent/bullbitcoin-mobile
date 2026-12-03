@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
 import '../local_notification.dart';
+import '../notification_owner.dart';
 import '../notifications_failure.dart';
 import '../observation.dart';
 
@@ -15,6 +16,9 @@ enum BackgroundObservation {
 
   /// The new events became one pending aggregate.
   enqueued,
+
+  /// The new events were stored without an aggregate: they never surface.
+  recordedSilently,
 }
 
 final class ClaimedNotification {
@@ -22,10 +26,14 @@ final class ClaimedNotification {
   final String claimToken;
   final int platformId;
 
+  /// Who the aggregate is about; null when its stored owner is unreadable.
+  final NotificationOwner? owner;
+
   const ClaimedNotification({
     required this.notification,
     required this.claimToken,
     required this.platformId,
+    required this.owner,
   });
 }
 
@@ -44,12 +52,14 @@ abstract interface class NotificationStoreRepository {
 
   /// Records the complete history a background sync saw. An uninitialized
   /// topic is ignored. Events stored for the first time become one pending
-  /// aggregate, built by [aggregate], in the same transaction.
+  /// aggregate of [owner], built by [aggregate], in the same transaction.
+  /// Without [aggregate], they are stored silently and never surface.
   @useResult
   Future<Result<BackgroundObservation, NotificationsFailure>> recordBackground(
     Observation observation,
-    LocalNotification Function(List<String> newEventIds) aggregate,
-  );
+    LocalNotification Function(List<String> newEventIds)? aggregate, {
+    required NotificationOwner owner,
+  });
 
   /// Claims the oldest pending aggregate, or one whose claim expired.
   @useResult
@@ -64,6 +74,11 @@ abstract interface class NotificationStoreRepository {
   /// Gives a claimed aggregate back for a later delivery.
   @useResult
   Future<Result<void, NotificationsFailure>> release(ClaimedNotification claim);
+
+  /// Deletes every aggregate, pending or being delivered, so none surfaces
+  /// later. Their events stay observed. Returns how many were deleted.
+  @useResult
+  Future<Result<int, NotificationsFailure>> discardPending();
 
   Future<void> close();
 }

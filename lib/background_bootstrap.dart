@@ -9,6 +9,7 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:primitives/primitives.dart';
 import 'package:legacy_storage/app_database.dart' show SqliteDatabase;
 import 'package:bb_mobile/storage_owner_manifest.dart';
+import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:background_tasks/background_tasks.dart';
 import 'package:background_tasks/wallet_jobs.dart';
 import 'package:settings/settings.dart' show LanguageExtension;
@@ -97,6 +98,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
         resources,
         documents,
         preferencesFile: preferencesFile,
+        notificationPolicy: viewNotificationPolicy,
       ),
       BackgroundTask.logsPrune: (_) async => logger.prune,
       BackgroundTask.walletsSync: (resources) async {
@@ -111,6 +113,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
                 documents,
                 language?.locale,
                 resources.onClose,
+                policy: viewNotificationPolicy,
               ),
           paymentCopy: (language) =>
               PaymentNotifications.copy(language?.locale),

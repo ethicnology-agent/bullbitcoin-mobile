@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:notifications/payment_store.dart';
 
 import 'dart:io';
@@ -52,6 +53,7 @@ void main() {
           documents,
           null,
           resources.onClose,
+          policy: FakeNotificationPolicy(),
         );
         expect(notifications, isNull);
         final queue = switch (openForegroundWalletSyncJobQueue(

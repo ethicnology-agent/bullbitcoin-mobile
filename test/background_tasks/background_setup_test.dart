@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:notifications/payment_store.dart';
 
 import 'dart:io';
@@ -33,6 +34,7 @@ void main() {
         documents.path,
         null,
         resources.onClose,
+        policy: FakeNotificationPolicy(),
       ),
       isNull,
     );

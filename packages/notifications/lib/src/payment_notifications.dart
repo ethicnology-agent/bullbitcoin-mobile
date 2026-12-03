@@ -2,6 +2,7 @@ import 'dart:ui' show Locale;
 
 import '../generated/l10n/notifications_localizations.dart';
 import 'domain/ports/local_notification_port.dart';
+import 'domain/ports/notification_policy_port.dart';
 import 'notifications_facade.dart';
 import 'notifications_factories.dart';
 import 'payment_notification_store.dart';
@@ -23,11 +24,13 @@ abstract final class PaymentNotifications {
   static Future<NotificationsFacade?> initializeBackground(
     String documents,
     Locale? locale,
-    void Function(Future<void> Function()) onClose,
-  ) => openBackgroundPaymentNotifications(
+    void Function(Future<void> Function()) onClose, {
+    required NotificationPolicyPort policy,
+  }) => openBackgroundPaymentNotifications(
     documents,
     gateway: () => gateway(locale),
     onClose: onClose,
+    policy: policy,
   );
 
   static ({String title, String body}) Function(int count) copy(

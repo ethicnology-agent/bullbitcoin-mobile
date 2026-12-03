@@ -26,10 +26,12 @@ import 'package:legacy_storage/coordination.dart'
 
 import 'package:sync/write.dart' show WalletNativeRuntime;
 import 'package:material_ui/material_ui.dart' show WidgetsBinding;
+import 'package:notifications/notifications.dart' show NotificationPolicyPort;
 
 import 'ark_app_services.dart';
 import 'data/ark_board_funding.dart';
 import 'data/ark_exit_notification_setup.dart';
+import 'data/ark_notification_permit.dart';
 
 /// Constructs the wallet-owned Board actor over the runtime's single client.
 typedef ArkBoardFundingFactory = ArkBoardFundingPort Function(
@@ -247,6 +249,7 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
   required bool initializeNew,
   required ArkBoardFundingBinding boardFunding,
   required WalletInventory inventory,
+  required NotificationPolicyPort notificationPolicy,
   ArkPreferencesRepository? preferences,
   BackgroundTaskDispatcher? dispatcher,
   ArkScanner? scanner,
@@ -307,6 +310,7 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
           directory: directory.path,
           locale: locale,
           admission: locator<RuntimeAdmission>(),
+          policy: notificationPolicy,
         );
       } on Exception {
         log.warning('Ark payment notification store unavailable');
@@ -367,7 +371,10 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         client: client,
         accounts: registry,
         initializeNew: initializeNew,
-        permitsParent: inventory.mayNotifyArk,
+        permitsParent: arkReminderPermit(
+          inventory.mayNotifyArk,
+          notificationPolicy,
+        ),
         // An exit's fees come from Secure Bitcoin when it needs them. Built
         // on first use: opening Ark never needs the send stack.
         exitTopUp: exitTopUp,
