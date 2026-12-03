@@ -56,6 +56,7 @@ void main() {
     registerFallbackValue(await spSecret());
     TestWidgetsFlutterBinding.ensureInitialized();
     registerFallbackValue(BitcoinNetwork.testnet);
+    registerFallbackValue(testSpOwner);
     registerFallbackValue(spBackendConfig());
   });
 
@@ -155,7 +156,7 @@ void main() {
         spBackendConfig(network: BitcoinNetwork.testnet),
       ),
     );
-    when(() => configRepository.save(any()))
+    when(() => configRepository.saveOwned(any(), any()))
         .thenAnswer((_) async => const Ok(null));
 
     ensureSpSessionUsecase = EnsureSpSessionUsecase(
@@ -175,6 +176,7 @@ void main() {
       repository: repository,
       files: repository,
       configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       ensureSpSessionUsecase: ensureSpSessionUsecase,
       guard: guard,
     );
