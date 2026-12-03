@@ -814,6 +814,33 @@ void main() {
       }
     });
 
+    test('an order swap between two held wallets with one broadcast leg is '
+        'one row', () async {
+      final record = orderSwap(source: 'w1', destination: 'w2').orderSwap;
+      stub([
+        Transaction(
+          orderSwap: record,
+          walletTransaction: _walletTx(
+            walletId: 'w2',
+            txId: 'order_payout',
+            amountSat: 1000,
+            direction: WalletTransactionDirection.incoming,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+
+      final rows = (result as Ok<String, TransactionFailure>).value
+          .trim()
+          .split('\n')
+          .skip(1)
+          .toList();
+      expect(rows, hasLength(1));
+      expect(rows.single.split(',')[7], 'order_payout');
+    });
+
     test('an order swap touching a hidden wallet is not exported', () async {
       for (final (source, destination) in [
         ('hidden', null),
