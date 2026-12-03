@@ -274,29 +274,39 @@ final class InventoryRepository {
     return List.unmodifiable(fingerprints);
   }, orElse: FetchSecretFailure.new);
 
-  /// Seeds held by every locally signing wallet, in every view: a wallet
-  /// outside the current view still keeps its seed. A local row without a
-  /// valid seed reference fails the read rather than authorizing deletion.
-  Future<Result<Set<Fingerprint>, SecretFailure>> custodyFingerprints() =>
-      boundary(() async {
-        final rows = await _database
-            .customSelect(
-              "SELECT secret_fingerprint FROM wallets WHERE signer = 'local'",
-              readsFrom: {_database.wallets},
-            )
-            .get();
-        final fingerprints = <Fingerprint>{};
-        for (final row in rows) {
-          final fingerprint = Fingerprint.tryParse(
-            row.read<String?>('secret_fingerprint') ?? '',
-          );
-          if (fingerprint == null) {
-            throw const FormatException('invalid custody reference');
-          }
-          fingerprints.add(fingerprint);
-        }
-        return Set.unmodifiable(fingerprints);
-      }, orElse: FetchSecretFailure.new);
+  /// Seeds held by every locally signing wallet, in every view. With
+  /// [membershipsBesides], also every seed the `secret:` membership of a view
+  /// other than that one holds: a wallet or a view outside the current one
+  /// still keeps its seed, while the current view's own membership is what
+  /// its last wallet leaves behind, and the deletion asked from it is its own
+  /// to make. A local row without a valid seed reference, or a membership
+  /// that names no seed, fails the read rather than authorizing deletion.
+  Future<Result<Set<Fingerprint>, SecretFailure>> custodyFingerprints({
+    String? membershipsBesides,
+  }) => boundary(() async {
+    final rows = await _database
+        .customSelect(
+          "SELECT secret_fingerprint AS seed FROM wallets WHERE signer = 'local' "
+          'UNION ALL '
+          'SELECT substr(member, 8) AS seed FROM view_members '
+          "WHERE member LIKE 'secret:%' AND ? IS NOT NULL AND view_id <> ?",
+          variables: [
+            Variable(membershipsBesides),
+            Variable(membershipsBesides),
+          ],
+          readsFrom: {_database.wallets, _database.viewMembers},
+        )
+        .get();
+    final fingerprints = <Fingerprint>{};
+    for (final row in rows) {
+      final fingerprint = Fingerprint.tryParse(row.read<String?>('seed') ?? '');
+      if (fingerprint == null) {
+        throw const FormatException('invalid custody reference');
+      }
+      fingerprints.add(fingerprint);
+    }
+    return Set.unmodifiable(fingerprints);
+  }, orElse: FetchSecretFailure.new);
 
   Future<Result<List<BitcoinRecoveryWallet>, SecretFailure>> recoveryWallets(
     String view,

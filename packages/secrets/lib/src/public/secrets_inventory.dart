@@ -49,9 +49,9 @@ part 'bip85_derivations.dart';
 part 'opened_views.dart';
 part 'wallet_catalogue_signal.dart';
 
-/// Seeds held by locally signing wallets of every view, for the one caller
-/// that may ask: the deletion check, which must not delete a seed a hidden view
-/// still holds. A watch-only origin never keeps a seed alive (#2634); a locked
+/// Seeds held by locally signing wallets of every view and by the `secret:`
+/// membership of every other view, for the one caller that may ask: the
+/// deletion check, which must not delete a seed a hidden view still holds. A watch-only origin never keeps a seed alive (#2634); a locked
 /// session, an unreadable inventory or an invalid local reference cannot prove
 /// the seed unused.
 ///
@@ -70,7 +70,8 @@ final class _InventoryCustody implements SeedReferencePort {
   @override
   Future<Result<Set<Fingerprint>, Failure>> getCustodyFingerprints() async =>
       switch (await _inventory._inSession(
-        (_, _) => _inventory._wallets.custodyFingerprints(),
+        (_, view) =>
+            _inventory._wallets.custodyFingerprints(membershipsBesides: view),
       )) {
         Ok(:final value) => Ok(value),
         Err() => const Err(SeedReferencesUnavailable()),
