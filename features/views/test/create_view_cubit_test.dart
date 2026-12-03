@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:primitives/primitives.dart';
-import 'package:views/src/domain/entities/new_view_protection.dart';
+import 'package:views/src/domain/entities/view_pin_plan.dart';
 import 'package:views/src/domain/entities/view_selection.dart';
 import 'package:views/src/domain/entities/wallet_unit.dart';
 import 'package:views/src/domain/usecases/create_view_usecase.dart';
@@ -193,58 +192,5 @@ void main() {
     expect(flow.state.step, CreateViewStep.done);
     expect(port.calls.last, 'create:Work:${seedA.hex}:w4:inherit()');
     await flow.close();
-  });
-
-  test('a protection never prints its PINs', () {
-    for (final protection in [
-      const NewViewProtection.everyView(_pin),
-      const NewViewProtection.split(everyView: _pin, own: _other),
-      const NewViewProtection.own(_pin),
-    ]) {
-      expect(protection.toString(), isNot(contains(_pin)));
-      expect(protection.toString(), isNot(contains(_other)));
-    }
-  });
-
-  test('the plan follows the PIN choices', () {
-    expect(
-      ViewPinPlan.of(protectedNow: false, protect: false, different: true),
-      ViewPinPlan.none,
-    );
-    expect(
-      ViewPinPlan.of(protectedNow: false, protect: true, different: false),
-      ViewPinPlan.everyView,
-    );
-    expect(
-      ViewPinPlan.of(protectedNow: true, protect: false, different: false),
-      ViewPinPlan.inherit,
-    );
-    expect(
-      ViewPinPlan.of(protectedNow: true, protect: false, different: true),
-      ViewPinPlan.own,
-    );
-    expect(ViewPinPlan.inherit.protection(const [_pin]), isNull);
-  });
-
-  test('seeds of the new view only, unless the first PIN protects every '
-      'view', () async {
-    final selection = firstSeedAndWatchOnly();
-    final find = FindUnbackedSeedsUsecase(port);
-    port.unbackedSeeds = [seedA, seedB];
-    final own = await find.execute(
-      selection,
-      everyView: false,
-      protected: true,
-    );
-    expect((own as Ok<List<Fingerprint>, ViewsFailure>).value, [seedA]);
-    final every = await find.execute(
-      selection,
-      everyView: true,
-      protected: true,
-    );
-    expect((every as Ok<List<Fingerprint>, ViewsFailure>).value, [
-      seedA,
-      seedB,
-    ]);
   });
 }

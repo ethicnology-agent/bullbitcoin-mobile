@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:secrets/storage.dart' show ViewSummary;
 
 import '../../generated/l10n/views_localizations.dart';
+import '../domain/entities/view_pin_plan.dart';
 import '../domain/entities/view_selection.dart';
 import '../domain/views_failure.dart';
 import '../presentation/create_view_cubit.dart';
@@ -124,16 +125,18 @@ final class _CreateViewFlowState extends State<CreateViewFlow> {
     }
   }
 
-  /// The PIN of the existing views comes first when two are needed.
-  List<String?> _targets(ViewPinPlan plan, String name) => switch (plan) {
-    ViewPinPlan.everyView => const [null],
-    ViewPinPlan.split => [
-      widget.openedViews == 1 ? widget.sourceName : null,
-      name,
-    ],
-    ViewPinPlan.own => [name],
-    ViewPinPlan.none || ViewPinPlan.inherit => const [],
-  };
+  /// The label of each PIN, in the order the plan asks them: null names
+  /// every view.
+  List<String?> _targets(ViewPinPlan plan, String name) => [
+    for (final target in plan.pinTargets)
+      switch (target) {
+        PinTarget.existingViews =>
+          plan == ViewPinPlan.split && widget.openedViews == 1
+              ? widget.sourceName
+              : null,
+        PinTarget.newView => name,
+      },
+  ];
 }
 
 final class _CreateViewForm extends StatefulWidget {

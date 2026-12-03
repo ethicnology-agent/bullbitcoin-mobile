@@ -78,16 +78,12 @@ final class CreateViewCubit extends Cubit<CreateViewState> {
   /// refused PIN returns to the PIN choice, a missing backup to its check.
   Future<void> submit({List<String> pins = const []}) async {
     if (state.busy) return;
-    final protection = state.plan.protection(pins);
-    if (protection == null) {
-      emit(state.copyWith(failure: () => const ViewsUnexpectedFailure()));
-      return;
-    }
     emit(state.copyWith(busy: true, failure: () => null));
     final result = await _createView.execute(
       name: state.name,
       selection: selection,
-      protection: protection,
+      plan: state.plan,
+      pins: pins,
     );
     if (isClosed) return;
     emit(switch (result) {
@@ -132,8 +128,7 @@ final class CreateViewCubit extends Cubit<CreateViewState> {
   Future<List<Fingerprint>?> _missing() async {
     final result = await _findUnbackedSeeds.execute(
       selection,
-      everyView: state.plan.protectsEveryView,
-      protected: state.plan != ViewPinPlan.none,
+      plan: state.plan,
     );
     if (isClosed) return null;
     switch (result) {
