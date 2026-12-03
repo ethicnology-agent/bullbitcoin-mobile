@@ -1,3 +1,5 @@
+import 'view_scoped_swap_store.dart';
+
 import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
@@ -22,7 +24,10 @@ abstract interface class SwapResolver implements SwapLockupRecorder {
 
   /// [resolve] on the script path only, without the provider: the way out
   /// when the provider is unreachable or will not cooperate.
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap);
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(
+    Swap swap, {
+    SwapViewFilter? view,
+  });
 
   /// Subscribes [swapIds] to live provider events.
   void listen(List<String> swapIds);

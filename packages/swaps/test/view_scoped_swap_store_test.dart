@@ -1,3 +1,5 @@
+import 'package:swaps/src/domain/swap_resolver.dart' show SwapResolver;
+
 import 'dart:async';
 
 import 'package:mocktail/mocktail.dart';

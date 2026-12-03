@@ -1,3 +1,5 @@
+import 'package:swaps/src/data/swap_storage.dart';
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;

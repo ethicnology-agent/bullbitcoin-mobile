@@ -3,6 +3,8 @@ import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/domain/swap_watcher.dart';
+import 'package:swaps/src/domain/swaps_view_scope.dart';
+import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:swaps/src/util.dart' show SwapsException;
 
 /// User-triggered "retry now" for a swap whose claim or refund never
@@ -18,12 +20,28 @@ class RetrySwapUsecase {
   final SwapWatcher _swapWatcher;
   final SwapStore _store;
 
-  const RetrySwapUsecase(this._swapWatcher, this._store);
+  final SwapsViewScope? _views;
+
+  const RetrySwapUsecase(this._swapWatcher, this._store, [this._views]);
 
   Future<Result<Swap, SwapsFailure>> execute({required Swap swap}) async {
+    SwapViewFilter? view;
+    if (_views case final scope?) {
+      switch (await SwapViewFilter.open(scope)) {
+        case Err(:final failure):
+          return Err(failure);
+        case Ok(:final value):
+          view = value;
+      }
+    }
     switch (await _store.get(swap.id)) {
       case Ok(value: final authorized) when authorized.network == swap.network:
-        return _swapWatcher.retry(authorized);
+        final result = view == null
+            ? await _swapWatcher.retry(authorized)
+            : await _swapWatcher.retry(authorized, view: view);
+        return view?.isCurrent == false
+            ? const Err(SwapsStorageFailure('Wallet view changed'))
+            : result;
       case Ok():
         return Err(
           classifySwapsFailure(SwapsException('swap ${swap.id} not stored')),

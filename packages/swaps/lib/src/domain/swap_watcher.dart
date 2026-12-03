@@ -1,3 +1,5 @@
+import 'view_scoped_swap_store.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -179,6 +181,15 @@ class SwapWatcher {
     await _runSweep();
   }
 
+  /// Runs the script-path retry for each visible swap, retaining the
+  /// installation-wide heartbeat for provider reconciliation.
+  Future<void> refreshVisible(List<Swap> swaps, SwapViewFilter view) async {
+    for (final swap in swaps) {
+      if (!view.isCurrent) return;
+      await retry(swap, view: view);
+    }
+  }
+
   bool _sweeping = false;
 
   /// The heartbeat is a full sweep, not just a reconcile: reconciliation
@@ -343,7 +354,10 @@ class SwapWatcher {
 
   /// User-triggered retry on the script path only, without the provider.
   /// Reports Busy while another action owns the swap, never beside it.
-  Future<Result<Swap, SwapsFailure>> retry(Swap swap) async {
+  Future<Result<Swap, SwapsFailure>> retry(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) async {
     if (_stopped || _draining || _suspended || _inFlight.containsKey(swap.id)) {
       return const Err(SwapsBusyFailure());
     }
@@ -354,7 +368,7 @@ class SwapWatcher {
     final completer = Completer<void>();
     _inFlight[swap.id] = completer.future;
     try {
-      final result = await resolver.resolveScriptPath(swap);
+      final result = await resolver.resolveScriptPath(swap, view: view);
       if (result case Ok()) _clearRetries(swap.id);
       return result;
     } finally {

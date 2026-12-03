@@ -1,6 +1,7 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
 import 'package:primitives/primitives.dart' show Err, LiquidNetwork, Ok;
-import 'package:swaps/swaps.dart'
-    show AutoSwap, BoltzSwapsDatabase, SwapsStorageFailure;
+import 'package:swaps/swaps.dart' show AutoSwap, SwapsStorageFailure;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';

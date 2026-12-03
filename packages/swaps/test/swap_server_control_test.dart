@@ -1,3 +1,5 @@
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
+
 import 'dart:async';
 
 import 'package:swaps/src/switchable_swap_engine.dart';

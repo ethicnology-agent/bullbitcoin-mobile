@@ -194,8 +194,10 @@ class SwitchableSwapEngine
       _effect(() => _boltz.resolve(swap));
 
   @override
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap) =>
-      _effect(() => _boltz.resolveScriptPath(swap));
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) => _effect(() => _boltz.resolveScriptPath(swap, view: view));
 
   @override
   void listen(List<String> swapIds) => _boltz.listen(swapIds);

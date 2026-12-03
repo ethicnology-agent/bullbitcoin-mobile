@@ -1,3 +1,9 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:drift/drift.dart' show TableUpdate;
 import 'package:drift/native.dart';
 import 'package:electrum/setup.dart';
@@ -9,7 +15,8 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
+import 'package:swaps/setup.dart'
+    show SwapSettlement, SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
 import 'package:swaps/src/switchable_swap_engine.dart'
@@ -188,6 +195,58 @@ void main() {
     );
   }
 
+  test(
+    'retry refuses the stored wallets even if the request names visible ones',
+    () async {
+      final views = FakeSwapsViewScope(wallets: {'liquid', 'visible-bitcoin'});
+      final (:swaps, :database) = await open(views);
+      final stored = SwapModel.chain(
+        id: 'hiddenretry1',
+        type: SwapType.liquidToBitcoin.name,
+        status: SwapStatus.pending.name,
+        network: LiquidNetwork.mainnet.persistenceCode,
+        keyIndex: 0,
+        creationTime: 0,
+        sendWalletId: 'liquid',
+        receiveWalletId: 'hidden-bitcoin',
+        paymentAddress: 'lq1lockup',
+        paymentAmount: 100000,
+      );
+      await DriftSwapRowStore(database).store(stored);
+      final before = await database.managers.swaps.getSingle();
+      Swap request(String id) => (stored as ChainSwapModel)
+          .copyWith(id: id, receiveWalletId: "visible-bitcoin")
+          .toEntity();
+
+      final hidden = await swaps.retry.execute(swap: request(stored.id));
+      final unknown = await swaps.retry.execute(swap: request('unknownretry'));
+      expect(
+        (hidden as Err).failure.runtimeType,
+        (unknown as Err).failure.runtimeType,
+      );
+      await swaps.refresh.execute();
+      expect(await database.managers.swaps.getSingle(), before);
+
+      views.wallets = {'liquid', 'hidden-bitcoin'};
+      expect(await swaps.retry.execute(swap: request(stored.id)), isA<Ok>());
+    },
+  );
+
+  test('consumer handles cannot reach the settlement watcher', () async {
+    final (:swaps, database: _) = await open(FakeSwapsViewScope());
+    for (final handle in <Object>[
+      swaps,
+      swaps.store,
+      swaps.resolver,
+      swaps.boltz,
+    ]) {
+      expect(handle, isNot(isA<SwitchableSwapEngine>()));
+      expect(handle, isNot(isA<SwapWatcher>()));
+      expect(handle, isNot(isA<SwapStoreImpl>()));
+      expect(() => (handle as dynamic).watcher, throwsNoSuchMethodError);
+    }
+  });
+
   test('the consumer Boltz handle exposes only Boltz operations', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());
     expect(swaps.boltz, isNot(isA<SwapStore>()));
@@ -197,7 +256,6 @@ void main() {
 
   test('open owns the historical autoswap rows', () async {
     final (:swaps, :database) = await open(FakeSwapsViewScope());
-    expect(swaps.watcher.isRunning, isFalse);
 
     const mainnet = AutoSwap(enabled: false, balanceThresholdSats: 110000);
     const testnet = AutoSwap(enabled: false, balanceThresholdSats: 210000);
@@ -518,7 +576,6 @@ void main() {
       );
 
       expect(result, isA<Err<void, SwapsFailure>>());
-      expect(swaps.watcher.isRunning, isFalse);
     },
   );
 }

@@ -1,3 +1,4 @@
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
 import 'package:primitives/primitives.dart'
     show BitcoinNetwork, Network, NetworkEnv, NetworkPersistenceCode;
 

@@ -10,7 +10,7 @@ void main() {
     final watcher = _MockSwapWatcher();
     when(watcher.restart).thenAnswer((_) async {});
 
-    await RetryOngoingSwapsUsecase(watcher).execute();
+    await RetryOngoingSwapsUsecase(watcher.restart).execute();
 
     verify(watcher.restart).called(1);
   });
@@ -19,7 +19,7 @@ void main() {
     final watcher = _MockSwapWatcher();
     when(watcher.restart).thenThrow(StateError('store closed'));
 
-    await RetryOngoingSwapsUsecase(watcher).execute();
+    await RetryOngoingSwapsUsecase(watcher.restart).execute();
 
     verify(watcher.restart).called(1);
   });

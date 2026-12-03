@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:address_view/address_view.dart';
 import 'package:electrum/setup.dart';
 import 'package:fees/fees.dart';
@@ -8,7 +6,8 @@ import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart' show SecretsInventory, SessionToken;
-import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
+import 'package:swaps/setup.dart'
+    show BoltzSwapsDatabase, SwapSettlement, SwapsView, SwapsViewScope;
 import 'package:swaps/swaps.dart';
 import 'package:sync/inventory.dart';
 import 'package:sync/sync.dart';
@@ -73,7 +72,7 @@ class SwapEngineSetup {
         locator.registerSingleton<SwapStore>(engine.store);
         locator.registerSingleton<SwapLockupRecorder>(engine.resolver);
         locator.registerSingleton<BoltzSwaps>(engine.boltz);
-        locator.registerSingleton<SwapWatcher>(engine.watcher);
+        locator.registerSingleton<SwapStartup>(engine.startup);
         _registerUsecases(locator);
         return const Ok(null);
     }
@@ -102,8 +101,7 @@ class SwapEngineSetup {
 
   /// The installation owns settlement, even before a foreground unlock.
   static void startSettlement(GetIt locator) {
-    final engine = locator<Swaps>()..followEnvironment();
-    unawaited(engine.watcher.start());
+    locator<Swaps>().startSettlement();
   }
 
   static void _registerUsecases(GetIt locator) {
@@ -116,69 +114,39 @@ class SwapEngineSetup {
     locator.registerFactory<WatchSwapUsecase>(
       () => WatchSwapUsecase(locator<SwapStore>()),
     );
-    locator.registerFactory<RetrySwapUsecase>(
-      () => RetrySwapUsecase(locator<SwapWatcher>(), locator<SwapStore>()),
-    );
+    locator.registerFactory<RetrySwapUsecase>(() => locator<Swaps>().retry);
     locator.registerFactory<RetryOngoingSwapsUsecase>(
-      () => RetryOngoingSwapsUsecase(locator<SwapWatcher>()),
+      () => locator<Swaps>().refresh,
     );
     locator.registerFactory<CreateBitcoinToLightningSwapUsecase>(
-      () => CreateBitcoinToLightningSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateBitcoinToLightningSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLiquidToLightningSwapUsecase>(
-      () => CreateLiquidToLightningSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLiquidToLightningSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLightningToBitcoinSwapUsecase>(
-      () => CreateLightningToBitcoinSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLightningToBitcoinSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLightningToLiquidSwapUsecase>(
-      () => CreateLightningToLiquidSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLightningToLiquidSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateBitcoinToLiquidSwapUsecase>(
-      () => CreateBitcoinToLiquidSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateBitcoinToLiquidSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLiquidToBitcoinSwapUsecase>(
-      () => CreateLiquidToBitcoinSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLiquidToBitcoinSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<GetSwapLimitsAndFeesUsecase>(
       () => GetSwapLimitsAndFeesUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<RecordSwapLockupUsecase>(
-      () => RecordSwapLockupUsecase(
-        locator<SwapLockupRecorder>(),
-        locator<SwapWatcher>(),
-      ),
+      () => RecordSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<RecordPendingSwapLockupUsecase>(
       () => RecordPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<DropPendingSwapLockupUsecase>(
       () => DropPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
-    );
-    locator.registerFactory<SwapStartup>(
-      () =>
-          SwapStartup(locator<LogSwapCensusUsecase>(), locator<SwapWatcher>()),
-    );
-    locator.registerFactory<LogSwapCensusUsecase>(
-      () => LogSwapCensusUsecase(locator<SwapStore>()),
     );
   }
 }

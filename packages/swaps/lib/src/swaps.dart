@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:electrum/setup.dart' show ElectrumServersPort;
 import 'package:fees/fees.dart';
 import 'package:flutter/widgets.dart' show TextStyle, Widget;
@@ -32,6 +34,10 @@ import 'domain/swap_routing.dart';
 import 'domain/swap_server_control.dart';
 import 'domain/swap_store.dart';
 import 'domain/swap_watcher.dart';
+import 'domain/swap_startup.dart';
+import 'domain/usecases/log_swap_census_usecase.dart';
+import 'domain/usecases/retry_ongoing_swaps_usecase.dart';
+import 'domain/usecases/retry_swap_usecase.dart';
 import 'domain/usecases/rescue_swap_usecase.dart';
 import 'domain/usecases/restore_swaps_usecase.dart';
 import 'domain/swaps_view_scope.dart';
@@ -99,14 +105,14 @@ final class Swaps
   final SwitchableSwapEngine _engine;
   final SwapEngineSwitcher _switcher;
   final SwapStorage _storage;
-  final SwapWatcher watcher;
+  final SwapWatcher _watcher;
 
   /// The wallet view open in the session: foreground reads, commands and
   /// settings are limited to it. Composition injects it; it is never handed
   /// out.
   final SwapsViewScope _views;
 
-  /// The swaps the open view may see. The [watcher] keeps driving every
+  /// The swaps the open view may see. The settlement watcher keeps driving every
   /// stored swap, whichever view is open.
   final SwapStore store;
 
@@ -121,11 +127,11 @@ final class Swaps
     this._engine,
     this._switcher,
     this._storage,
-    this.watcher,
+    this._watcher,
     this._views,
   ) : store = ViewScopedSwapStore(_engine, _engine, _views),
-      resolver = _SwapResolver(_engine, _views),
-      boltz = _BoltzSwaps(_engine);
+      resolver = _SwapResolver(_engine, _views, _watcher),
+      boltz = _BoltzSwaps(_engine, _watcher);
 
   @override
   @useResult
@@ -134,7 +140,7 @@ final class Swaps
     required String selectedWalletId,
   }) => RescueSwapUsecase(
     _engine.recovery,
-    watcher,
+    _watcher,
     _views,
   ).execute(restored: restored, selectedWalletId: selectedWalletId);
 
@@ -309,17 +315,15 @@ final class Swaps
     }
   }
 
-  /// Starts listening for environment changes; does not start polling.
-  void followEnvironment() => _switcher.start();
+  RetrySwapUsecase get retry => RetrySwapUsecase(_watcher, store, _views);
 
-  /// Revokes the swap driver for a locked session. Completes once it is
-  /// confirmed stopped; see [SwapEngineSwitcher.suspendSession].
-  Future<void> suspend() => _switcher.suspendSession();
-
-  /// Starts the driver again, once, after [suspend] completed.
-  void resume() => _switcher.resumeSession();
-
-  Future<void> close() => _closing ??= _switcher.dispose();
+  RetryOngoingSwapsUsecase get refresh => RetryOngoingSwapsUsecase(() async {
+    if (await SwapViewFilter.open(_views) case Ok(value: final view)) {
+      if (await store.ongoing() case Ok(:final value) when view.isCurrent) {
+        await _watcher.refreshVisible(value, view);
+      }
+    }
+  });
 
   @override
   Future<SwapRoute> resolveRoute() => _routing.resolveRoute();
@@ -430,12 +434,26 @@ final class Swaps
   }
 }
 
+/// Lifecycle operations for the composition root, exported through setup.dart.
+extension SwapSettlement on Swaps {
+  SwapStartup get startup => SwapStartup(LogSwapCensusUsecase(store), _watcher);
+
+  void startSettlement() {
+    _switcher.start();
+    unawaited(_watcher.start());
+  }
+
+  Future<void> close() => _closing ??= _switcher.dispose();
+}
+
 /// Restricts foreground lockup receipts to the captured wallet view.
 final class _SwapResolver implements SwapLockupRecorder {
   final SwitchableSwapEngine _delegate;
   final SwapsViewScope _views;
 
-  const _SwapResolver(this._delegate, this._views);
+  final SwapWatcher _watcher;
+
+  const _SwapResolver(this._delegate, this._views, this._watcher);
 
   Future<Result<T, SwapsFailure>> _inView<T>(
     Future<Result<T, SwapsFailure>> Function(SwapViewFilter view) command,
@@ -472,21 +490,38 @@ final class _SwapResolver implements SwapLockupRecorder {
     required String swapId,
     required String txid,
     int? lockupFeeSat,
-  }) => _inView(
-    (view) => _delegate.recordLockup(
-      swapId: swapId,
-      txid: txid,
-      lockupFeeSat: lockupFeeSat,
-      view: view,
-    ),
-  );
+  }) async {
+    final recorded = await _inView(
+      (view) => _delegate.recordLockup(
+        swapId: swapId,
+        txid: txid,
+        lockupFeeSat: lockupFeeSat,
+        view: view,
+      ),
+    );
+    if (recorded case Ok(:final value)) {
+      _watcher.ensureRunning();
+      unawaited(_watcher.processSwap(value));
+    }
+    return recorded;
+  }
 }
 
 /// Exposes the Boltz operations through their own capability.
 final class _BoltzSwaps implements BoltzSwaps {
   final BoltzSwaps _delegate;
 
-  const _BoltzSwaps(this._delegate);
+  final SwapWatcher _watcher;
+
+  const _BoltzSwaps(this._delegate, this._watcher);
+
+  Future<Result<T, SwapsFailure>> _watch<T extends Swap>(
+    Future<Result<T, SwapsFailure>> creation,
+  ) async {
+    final result = await creation;
+    if (result case Ok()) _watcher.ensureRunning();
+    return result;
+  }
 
   @override
   Future<Result<(SwapLimits, SwapFees), SwapsFailure>> limitsAndFees(
@@ -500,18 +535,19 @@ final class _BoltzSwaps implements BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
     required String walletId,
     required String invoice,
-  }) => _delegate.createBitcoinToLightningSwap(
-    walletId: walletId,
-    invoice: invoice,
+  }) => _watch(
+    _delegate.createBitcoinToLightningSwap(
+      walletId: walletId,
+      invoice: invoice,
+    ),
   );
 
   @override
   Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
     required String walletId,
     required String invoice,
-  }) => _delegate.createLiquidToLightningSwap(
-    walletId: walletId,
-    invoice: invoice,
+  }) => _watch(
+    _delegate.createLiquidToLightningSwap(walletId: walletId, invoice: invoice),
   );
 
   @override
@@ -519,10 +555,12 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
-  }) => _delegate.createLightningToBitcoinSwap(
-    walletId: walletId,
-    amountSat: amountSat,
-    description: description,
+  }) => _watch(
+    _delegate.createLightningToBitcoinSwap(
+      walletId: walletId,
+      amountSat: amountSat,
+      description: description,
+    ),
   );
 
   @override
@@ -530,10 +568,12 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
-  }) => _delegate.createLightningToLiquidSwap(
-    walletId: walletId,
-    amountSat: amountSat,
-    description: description,
+  }) => _watch(
+    _delegate.createLightningToLiquidSwap(
+      walletId: walletId,
+      amountSat: amountSat,
+      description: description,
+    ),
   );
 
   @override
@@ -541,10 +581,12 @@ final class _BoltzSwaps implements BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
-  }) => _delegate.createBitcoinToLiquidSwap(
-    sendWalletId: sendWalletId,
-    amountSat: amountSat,
-    destination: destination,
+  }) => _watch(
+    _delegate.createBitcoinToLiquidSwap(
+      sendWalletId: sendWalletId,
+      amountSat: amountSat,
+      destination: destination,
+    ),
   );
 
   @override
@@ -553,11 +595,13 @@ final class _BoltzSwaps implements BoltzSwaps {
     required int amountSat,
     required ChainSwapDestination destination,
     bool Function()? isCurrent,
-  }) => _delegate.createLiquidToBitcoinSwap(
-    sendWalletId: sendWalletId,
-    amountSat: amountSat,
-    destination: destination,
-    isCurrent: isCurrent,
+  }) => _watch(
+    _delegate.createLiquidToBitcoinSwap(
+      sendWalletId: sendWalletId,
+      amountSat: amountSat,
+      destination: destination,
+      isCurrent: isCurrent,
+    ),
   );
 
   @override

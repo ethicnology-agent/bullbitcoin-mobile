@@ -1,3 +1,4 @@
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart'
     show

@@ -635,8 +635,8 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   }
 
   /// Called under the by-id write locks, using the same row as the mutation.
-  Future<Swap?> _lockupSwap(String swapId, SwapViewFilter? view) async {
-    _requireCurrentLockupView(view);
+  Future<Swap?> _authorizedSwap(String swapId, SwapViewFilter? view) async {
+    _requireCurrentView(view);
     const unavailable = SwapsAuthorizationFailure();
     final SwapModel? model;
     try {
@@ -650,7 +650,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (swap == null) throw unavailable;
     switch (await view.shows(swap)) {
       case Ok(value: true):
-        _requireCurrentLockupView(view);
+        _requireCurrentView(view);
         return swap;
       case Ok():
         throw unavailable;
@@ -659,7 +659,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     }
   }
 
-  void _requireCurrentLockupView(SwapViewFilter? view) {
+  void _requireCurrentView(SwapViewFilter? view) {
     if (view != null && !view.isCurrent) {
       throw const SwapsStorageFailure('Wallet view changed');
     }
@@ -671,7 +671,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     int? absoluteFees,
     SwapViewFilter? view,
   }) => _mutate(swapId, () async {
-    final swap = await _lockupSwap(swapId, view);
+    final swap = await _authorizedSwap(swapId, view);
     if (swap == null) {
       throw "No swap model found";
     }
@@ -717,7 +717,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       _ => throw "Only lnSend or chain swaps can be marked as paid",
     };
 
-    _requireCurrentLockupView(view);
+    _requireCurrentView(view);
     await _boltz.storage.store(SwapModel.fromEntity(updatedSwap));
     return updatedSwap;
   });
@@ -727,7 +727,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String signedTx,
     SwapViewFilter? view,
   }) => _mutate(swapId, () async {
-    final swap = await _lockupSwap(swapId, view);
+    final swap = await _authorizedSwap(swapId, view);
     if (swap == null) throw SwapsException('swap $swapId not found');
     final (lockup, pending) = switch (swap) {
       LnSendSwap(:final sendTxid, :final pendingLockupTx) ||
@@ -765,14 +765,14 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       ),
       LnReceiveSwap() => swap,
     };
-    _requireCurrentLockupView(view);
+    _requireCurrentView(view);
     await _boltz.storage.store(SwapModel.fromEntity(updated));
     return updated;
   });
 
   Future<void> _dropPendingLockup(String swapId, {SwapViewFilter? view}) =>
       _mutate(swapId, () async {
-        final swap = await _lockupSwap(swapId, view);
+        final swap = await _authorizedSwap(swapId, view);
         if (swap == null) return;
         final updated = switch (swap) {
           final LnSendSwap swap => swap.copyWith(
@@ -785,7 +785,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
           ),
           final LnReceiveSwap swap => swap,
         };
-        _requireCurrentLockupView(view);
+        _requireCurrentView(view);
         await _boltz.storage.store(SwapModel.fromEntity(updated));
       });
 
@@ -2078,23 +2078,28 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   }
 
   @override
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap) =>
-      _guardResult(() async {
-        _requireEffectAdmission();
-        final current = await getSwap(swapId: swap.id);
-        final action = switch (current.nextAction) {
-          SwapAction.claim => await claim(current, scriptPathOnly: true),
-          SwapAction.refund => await refund(current, scriptPathOnly: true),
-          SwapAction.none when current.awaitsTimeoutRefund(DateTime.now()) =>
-            await refund(current, scriptPathOnly: true),
-          SwapAction.coopSign || SwapAction.none => null,
-        };
-        return switch (action) {
-          Err(:final failure) => Err(failure),
-          Ok() => Ok(await getSwap(swapId: current.id)),
-          null => Ok(current),
-        };
-      });
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) => _guardResult(() async {
+    _requireEffectAdmission();
+    final current = await _authorizedSwap(swap.id, view);
+    if (current == null || (view != null && current.network != swap.network)) {
+      return const Err(SwapsAuthorizationFailure());
+    }
+    final action = switch (current.nextAction) {
+      SwapAction.claim => await claim(current, scriptPathOnly: true),
+      SwapAction.refund => await refund(current, scriptPathOnly: true),
+      SwapAction.none when current.awaitsTimeoutRefund(DateTime.now()) =>
+        await refund(current, scriptPathOnly: true),
+      SwapAction.coopSign || SwapAction.none => null,
+    };
+    return switch (action) {
+      Err(:final failure) => Err(failure),
+      Ok() => Ok(await _authorizedSwap(current.id, view) ?? current),
+      null => Ok(current),
+    };
+  });
 
   @override
   Future<Result<void, SwapsFailure>> verifyCompletions({

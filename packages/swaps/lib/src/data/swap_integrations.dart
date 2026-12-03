@@ -7,8 +7,10 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
+import '../log.dart';
+
 /// App logger behind the package's silent-by-default log seam.
-class BullSwapsLog implements swaps.SwapsLog {
+class BullSwapsLog implements SwapsLog {
   const BullSwapsLog();
 
   @override

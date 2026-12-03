@@ -3,7 +3,7 @@
 /// drives every swap to resolution, and thin usecases for blocs.
 library;
 
-export 'src/swaps.dart';
+export 'src/swaps.dart' show AutoSwapSettings, SwapRescue, SwapRestore, Swaps;
 export 'src/domain/autoswap.dart'
     show Autoswap, AutoswapRun, autoswapSessionChanged;
 export 'src/domain/entities/swap_route.dart';
@@ -15,8 +15,6 @@ export 'src/domain/entities/swap_server.dart';
 
 export 'package:swaps/src/data/models/boltz_network.dart';
 
-export 'src/log.dart';
-
 export 'package:swaps/src/domain/entities/derived_swap_master_key.dart';
 export 'package:swaps/src/domain/entities/restored_swap.dart';
 export 'package:swaps/src/domain/entities/swap.dart';
@@ -24,13 +22,12 @@ export 'package:swaps/src/domain/entities/swap_failure.dart';
 export 'package:swaps/src/domain/entities/swap_master_key_info.dart';
 export 'package:swaps/src/data/models/swap_model.dart';
 export 'package:swaps/src/domain/swap_store.dart';
-export 'package:swaps/src/domain/swap_resolver.dart';
+
+export 'src/domain/swap_resolver.dart' show SwapLockupRecorder;
+
 export 'package:swaps/src/domain/boltz_swaps.dart';
-export 'package:swaps/src/data/swap_store_impl.dart';
 export 'package:swaps/src/data/swap_status_mapper.dart';
-export 'package:swaps/src/data/swap_storage.dart';
 export 'package:swaps/src/domain/entities/swap_tx_outspend.dart';
-export 'package:swaps/src/domain/swap_watcher.dart';
 
 export 'src/domain/usecases/create_bitcoin_to_lightning_swap_usecase.dart';
 export 'src/domain/usecases/create_bitcoin_to_liquid_swap_usecase.dart';
@@ -42,14 +39,11 @@ export 'src/domain/usecases/drop_pending_swap_lockup_usecase.dart';
 export 'src/domain/usecases/get_swap_limits_and_fees_usecase.dart';
 export 'src/domain/usecases/get_swap_usecase.dart';
 export 'src/domain/usecases/get_swaps_usecase.dart';
-export 'src/domain/usecases/log_swap_census_usecase.dart';
 export 'src/domain/usecases/record_pending_swap_lockup_usecase.dart';
 export 'src/domain/usecases/record_swap_lockup_usecase.dart';
 export 'src/domain/usecases/retry_ongoing_swaps_usecase.dart';
 export 'src/domain/usecases/retry_swap_usecase.dart';
 export 'src/domain/usecases/watch_swap_usecase.dart';
-export 'src/data/db/boltz_swaps_database.dart' show BoltzSwapsDatabase;
-export 'src/data/db/drift_swap_row_store.dart' show DriftSwapRowStore;
 export 'src/util.dart'
     show
         ElectrumConnection,

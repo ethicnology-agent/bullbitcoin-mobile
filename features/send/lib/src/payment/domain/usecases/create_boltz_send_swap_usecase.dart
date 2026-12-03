@@ -10,25 +10,22 @@ import 'package:meta/meta.dart';
 /// before mapping it for display.
 class CreateBoltzSendSwapUsecase {
   final BoltzSwaps _boltz;
-  final SwapWatcher _swapWatcher;
 
-  const CreateBoltzSendSwapUsecase(this._boltz, this._swapWatcher);
+  const CreateBoltzSendSwapUsecase(this._boltz);
 
   @useResult
   Future<Result<LnSendSwap, SwapsFailure>> execute({
     required SendSource wallet,
     required Bolt11PaymentRequest invoice,
   }) async {
-    final created = wallet.isLiquid
-        ? await _boltz.createLiquidToLightningSwap(
+    return wallet.isLiquid
+        ? _boltz.createLiquidToLightningSwap(
             walletId: wallet.id,
             invoice: invoice.invoice,
           )
-        : await _boltz.createBitcoinToLightningSwap(
+        : _boltz.createBitcoinToLightningSwap(
             walletId: wallet.id,
             invoice: invoice.invoice,
           );
-    if (created case Ok()) _swapWatcher.ensureRunning();
-    return created;
   }
 }

@@ -1,3 +1,5 @@
+import 'package:swaps/src/domain/swap_resolver.dart' show SwapResolver;
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:swaps/src/domain/usecases/rescue_swap_usecase.dart';
 import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
 import 'package:swaps/swaps.dart';
@@ -116,29 +118,24 @@ void main() {
   });
 
   group('chain swap creation', () {
-    test(
-      'creates Liquid to Bitcoin into a wallet and starts watching',
-      () async {
-        final swap = _MockChainSwap();
-        when(
-          () => boltz.createLiquidToBitcoinSwap(
-            sendWalletId: 'w-liquid',
-            amountSat: 50000,
-            destination: const ToWallet('w-btc'),
-          ),
-        ).thenAnswer((_) async => Ok(swap));
+    test('creates Liquid to Bitcoin into a wallet', () async {
+      final swap = _MockChainSwap();
+      when(
+        () => boltz.createLiquidToBitcoinSwap(
+          sendWalletId: 'w-liquid',
+          amountSat: 50000,
+          destination: const ToWallet('w-btc'),
+        ),
+      ).thenAnswer((_) async => Ok(swap));
 
-        final result = await CreateLiquidToBitcoinSwapUsecase(boltz, watcher)
-            .execute(
-              sendWalletId: 'w-liquid',
-              amountSat: 50000,
-              destination: const ToWallet('w-btc'),
-            );
+      final result = await CreateLiquidToBitcoinSwapUsecase(boltz).execute(
+        sendWalletId: 'w-liquid',
+        amountSat: 50000,
+        destination: const ToWallet('w-btc'),
+      );
 
-        expect((result as Ok).value, same(swap));
-        verify(() => watcher.ensureRunning()).called(1);
-      },
-    );
+      expect((result as Ok).value, same(swap));
+    });
 
     test('creates Bitcoin to Liquid to an address', () async {
       final swap = _MockChainSwap();
@@ -150,17 +147,16 @@ void main() {
         ),
       ).thenAnswer((_) async => Ok(swap));
 
-      final result = await CreateBitcoinToLiquidSwapUsecase(boltz, watcher)
-          .execute(
-            sendWalletId: 'w-btc',
-            amountSat: 50000,
-            destination: const ToAddress('lq1external'),
-          );
+      final result = await CreateBitcoinToLiquidSwapUsecase(boltz).execute(
+        sendWalletId: 'w-btc',
+        amountSat: 50000,
+        destination: const ToAddress('lq1external'),
+      );
 
       expect((result as Ok).value, same(swap));
     });
 
-    test('a refused creation is returned and watches nothing', () async {
+    test('a refused creation is returned', () async {
       when(
         () => boltz.createBitcoinToLiquidSwap(
           sendWalletId: 'w-btc',
@@ -173,15 +169,13 @@ void main() {
         ),
       );
 
-      final result = await CreateBitcoinToLiquidSwapUsecase(boltz, watcher)
-          .execute(
-            sendWalletId: 'w-btc',
-            amountSat: 1000,
-            destination: const ToWallet('w-liquid'),
-          );
+      final result = await CreateBitcoinToLiquidSwapUsecase(boltz).execute(
+        sendWalletId: 'w-btc',
+        amountSat: 1000,
+        destination: const ToWallet('w-liquid'),
+      );
 
       expect((result as Err).failure, isA<SwapsAmountOutOfLimitsFailure>());
-      verifyNever(() => watcher.ensureRunning());
     });
   });
 
@@ -195,13 +189,10 @@ void main() {
         ),
       ).thenAnswer((_) async => Ok(swap));
 
-      final result = await CreateLiquidToLightningSwapUsecase(
-        boltz,
-        watcher,
-      ).execute(walletId: 'w-liquid', invoice: 'lnbc1');
+      final result = await CreateLiquidToLightningSwapUsecase(boltz)
+          .execute(walletId: 'w-liquid', invoice: 'lnbc1');
 
       expect((result as Ok).value, same(swap));
-      verify(() => watcher.ensureRunning()).called(1);
     });
 
     test('a Boltz refusal is returned as rejected', () async {
@@ -212,13 +203,10 @@ void main() {
         ),
       ).thenAnswer((_) async => const Err(SwapsBoltzRejectedFailure()));
 
-      final result = await CreateBitcoinToLightningSwapUsecase(
-        boltz,
-        watcher,
-      ).execute(walletId: 'w-btc', invoice: 'lnbc1');
+      final result = await CreateBitcoinToLightningSwapUsecase(boltz)
+          .execute(walletId: 'w-btc', invoice: 'lnbc1');
 
       expect((result as Err).failure, isA<SwapsBoltzRejectedFailure>());
-      verifyNever(() => watcher.ensureRunning());
     });
 
     test('receives into Liquid through the Liquid reverse pair', () async {
@@ -233,7 +221,6 @@ void main() {
 
       final result = await CreateLightningToLiquidSwapUsecase(
         boltz,
-        watcher,
       ).execute(walletId: 'w-liquid', amountSat: 50000, description: 'coffee');
 
       expect((result as Ok).value, same(swap));
@@ -247,10 +234,8 @@ void main() {
         ),
       ).thenAnswer((_) async => const Err(SwapsBoltzUnavailableFailure()));
 
-      final result = await CreateLightningToBitcoinSwapUsecase(
-        boltz,
-        watcher,
-      ).execute(walletId: 'w-btc', amountSat: 50000);
+      final result = await CreateLightningToBitcoinSwapUsecase(boltz)
+          .execute(walletId: 'w-btc', amountSat: 50000);
 
       expect((result as Err).failure, isA<SwapsBoltzUnavailableFailure>());
     });
@@ -269,34 +254,27 @@ void main() {
   });
 
   group('RecordSwapLockupUsecase', () {
-    test('records the lockup and hands the swap to the watcher', () async {
+    test('records the lockup', () async {
       final swap = _MockChainSwap();
       when(
         () =>
             resolver.recordLockup(swapId: 's1', txid: 'tx', lockupFeeSat: 300),
       ).thenAnswer((_) async => Ok(swap));
 
-      final result = await RecordSwapLockupUsecase(
-        resolver,
-        watcher,
-      ).execute(swapId: 's1', txid: 'tx', lockupFeeSat: 300);
+      final result = await RecordSwapLockupUsecase(resolver)
+          .execute(swapId: 's1', txid: 'tx', lockupFeeSat: 300);
 
       expect((result as Ok).value, same(swap));
-      verify(() => watcher.ensureRunning()).called(1);
-      verify(() => watcher.processSwap(swap)).called(1);
     });
 
     test('reports a failure when the lockup cannot be recorded', () async {
       when(() => resolver.recordLockup(swapId: 's1', txid: 'tx'))
           .thenAnswer((_) async => const Err(SwapsUnexpectedFailure('locked')));
 
-      final result = await RecordSwapLockupUsecase(
-        resolver,
-        watcher,
-      ).execute(swapId: 's1', txid: 'tx');
+      final result = await RecordSwapLockupUsecase(resolver)
+          .execute(swapId: 's1', txid: 'tx');
 
       expect(result, isA<Err>());
-      verifyNever(() => watcher.processSwap(any()));
     });
   });
 
