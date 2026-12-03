@@ -22,5 +22,10 @@ abstract class LabelsRepositoryPort {
 
   Future<List<LabelEntity>> fetchAll();
 
+  /// Reads the view's labels and builds a result from them with [use], under
+  /// one captured view: the result is refused when the session changed at any
+  /// point before [use] finished.
+  Future<T> withAll<T>(Future<T> Function(List<LabelEntity> labels) use);
+
   Future<void> storeAll(List<NewLabel> labels);
 }

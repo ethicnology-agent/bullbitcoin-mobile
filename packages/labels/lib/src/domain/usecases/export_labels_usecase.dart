@@ -27,17 +27,21 @@ class ExportLabelsUsecase {
   @useResult
   Future<Result<String, LabelFailure>> call(LabelFormat format) async {
     try {
-      final labels = await _labelRepository.fetchAll();
-      // Freeze state is projected onto BIP329 `spendable` at the boundary — it is
-      // not stored as a label. The global frozen set is wallet-attributed via the
-      // origin each row carries.
-      final frozen = await _walletFreeze.getAllFrozen();
-      final converter = _converterRegistry.getConverter(format);
-      final formattedLabels = converter.convertTo(
-        format: format,
-        labels: labels,
-        frozen: frozen,
-      );
+      // One captured view for the whole export: a lock or view switch while
+      // the freezes are read refuses the export rather than returning the
+      // labels of a view that is no longer in use.
+      final formattedLabels = await _labelRepository.withAll((labels) async {
+        // Freeze state is projected onto BIP329 `spendable` at the boundary — it
+        // is not stored as a label. The global frozen set is wallet-attributed
+        // via the origin each row carries.
+        final frozen = await _walletFreeze.getAllFrozen();
+        final converter = _converterRegistry.getConverter(format);
+        return converter.convertTo(
+          format: format,
+          labels: labels,
+          frozen: frozen,
+        );
+      });
       return Ok(_getExportString(formattedLabels));
     } on LabelSessionException {
       return const Err(LabelsSessionFailure());

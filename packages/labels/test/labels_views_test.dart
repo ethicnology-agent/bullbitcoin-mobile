@@ -21,14 +21,19 @@ void main() {
   late LabelsTestDatabase database;
   late LabelViewsForTesting views;
   late Labels labels;
+  void Function()? onFreezeRead;
 
   setUp(() {
     database = LabelsTestDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     views = LabelViewsForTesting('a');
+    onFreezeRead = null;
     labels = createLabelsForTesting(
       database: database,
-      listAttributedFreezes: () async => const Ok([]),
+      listAttributedFreezes: () async {
+        onFreezeRead?.call();
+        return const Ok([]);
+      },
       freezeAttributedOutpoints: (_) => fail('Unexpected freeze'),
       openWallet: (_) async => throw StateError('Wallet must remain lazy'),
       views: views,
@@ -203,6 +208,20 @@ void main() {
   });
 
   group('a session change during an operation discards it', () {
+    test('an export refuses labels once the view changed while freezes '
+        'were read', () async {
+      await stored(NewLabel.tx(transactionId: _tx, label: 'hidden'));
+      onFreezeRead = () => views.view = 'b';
+      expect(
+        await labels.exportLabels(LabelFormat.bip329),
+        isA<Err<String, LabelFailure>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<LabelsSessionFailure>(),
+        ),
+      );
+    });
+
     test('a write is rolled back', () async {
       views.onCapture = () => views.view = 'b';
       final result = await labels.store(

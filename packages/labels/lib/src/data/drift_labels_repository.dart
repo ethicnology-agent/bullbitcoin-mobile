@@ -154,12 +154,14 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   );
 
   @override
-  Future<List<LabelEntity>> fetchAll() => _read(
-    (view) async => _mapRowsTolerantly(
-      await (select(
-        labelsTable,
-      )..where((row) => row.viewId.equals(view))).get(),
-    ),
+  Future<T> withAll<T>(Future<T> Function(List<LabelEntity> labels) use) =>
+      _read((view) async => use(await _all(view)));
+
+  @override
+  Future<List<LabelEntity>> fetchAll() => _read(_all);
+
+  Future<List<LabelEntity>> _all(String view) async => _mapRowsTolerantly(
+    await (select(labelsTable)..where((row) => row.viewId.equals(view))).get(),
   );
 
   /// Maps each row independently and drops (with a log) any row that fails

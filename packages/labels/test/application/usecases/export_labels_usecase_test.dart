@@ -6,6 +6,7 @@ import 'package:labels/src/domain/usecases/export_labels_usecase.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_failure.dart';
+import 'package:labels/src/domain/label_entity.dart';
 import 'package:labels/src/domain/label_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -47,8 +48,15 @@ void main() {
     when(() => walletFreeze.getAllFrozen()).thenAnswer((_) async => []);
   });
 
+  void givenLabels(List<LabelEntity> labels) =>
+      when(() => repository.withAll<FormattedLabels>(any())).thenAnswer(
+        (invocation) =>
+            (invocation.positionalArguments.single
+                as Future<FormattedLabels> Function(List<LabelEntity>))(labels),
+      );
+
   test('returns the serialized labels', () async {
-    when(() => repository.fetchAll()).thenAnswer((_) async => []);
+    givenLabels([]);
 
     final result = await usecase.call(LabelFormat.bip329);
 
@@ -57,7 +65,7 @@ void main() {
 
   test('a failed read becomes a typed failure carrying no reason: the reason '
       "quotes the user's own label text", () async {
-    when(() => repository.fetchAll())
+    when(() => repository.withAll<FormattedLabels>(any()))
         .thenThrow(Exception('drift: row "rent to Alice Smith"'));
 
     final result = await usecase.call(LabelFormat.bip329);
@@ -73,7 +81,7 @@ void main() {
   });
 
   test('a failed freeze read is also contained', () async {
-    when(() => repository.fetchAll()).thenAnswer((_) async => []);
+    givenLabels([]);
     when(() => walletFreeze.getAllFrozen()).thenThrow(Exception('boom'));
 
     final result = await usecase.call(LabelFormat.bip329);
