@@ -1,5 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:bbx_api/bbx_api_testing.dart';
+import 'package:dio/dio.dart';
+
+import 'package:exchange/exchange.dart' show ExchangeNotAuthenticatedFailure;
 import 'package:exchange/migration.dart';
 import 'package:exchange/setup.dart';
 import 'package:exchange/src/data/storage/exchange_credential_import.dart'
@@ -20,6 +25,44 @@ T _value<T, F extends Failure>(Result<T, F> result) => switch (result) {
   Ok(:final value) => value,
   Err() => fail('operation failed'),
 };
+
+final class _EmptyOrders implements HttpClientAdapter {
+  final endpoints = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    endpoints.add(options.uri.host);
+    return ResponseBody.fromString(
+      '{"result":{"elements":[]}}',
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+final class _NativeStores implements NativeStoreRelease {
+  final released = <String>[];
+
+  @override
+  Future<Result<void, Failure>> release(
+    String walletId,
+    String network, {
+    required Future<bool> Function() stillReleased,
+  }) async {
+    expect(await stillReleased(), isTrue);
+    released.add(walletId);
+    return const Ok(null);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -201,7 +244,7 @@ void main() {
     },
   );
 
-  test('legacy import without a credential defers custody deletion', () async {
+  test('unknown mainnet history holds custody until sign-in, independently of testnet', () async {
     final legacy = sqlite3.open(source.path);
     try {
       legacy.userVersion = 16;
@@ -267,9 +310,46 @@ void main() {
         final session =
             inventory.foregroundSession.capture() ??
             fail('Expected an open session');
-        final orders = ExchangeCustodyOrders.open(storage);
+        final http = _EmptyOrders();
+        final orders = ExchangeCustodyOrders.open(
+          storage,
+          openClient: (endpoint, readKey) => bbxForTesting(
+            endpoint: endpoint.toString(),
+            adapter: http,
+            readActiveApiKey: readKey,
+          ),
+        );
+        expect(
+          await orders.hasPendingOrders({NetworkEnv.mainnet}),
+          isA<Err>().having(
+            (result) => result.failure,
+            'failure',
+            isA<ExchangeNotAuthenticatedFailure>(),
+          ),
+        );
+        expect(
+          await orders.hasPendingOrders({NetworkEnv.regtest}),
+          isA<Ok>().having((result) => result.value, 'pending', isFalse),
+        );
+        expect(http.endpoints, isEmpty);
+        final wallet = RegisteredWallet(
+          id: 'mainnet-wallet',
+          secretFingerprint: seed.hex,
+          masterFingerprint: seed.hex,
+          signer: 'local',
+          network: BitcoinNetwork.mainnet.persistenceCode,
+          xpub: 'public-key-fixture',
+          externalDescriptor: 'wpkh(public-key-fixture/0/*)',
+          internalDescriptor: 'wpkh(public-key-fixture/1/*)',
+          label: null,
+          birthday: null,
+          isDefault: false,
+        );
+        _value(await inventory.registerProvedWalletForTesting(wallet));
+        final nativeStores = _NativeStores();
         final dependencies = InstallationCustodyDependencies(
           walletsForSeed: inventory.recoveryWalletIdsForSeed,
+          networksForSeed: inventory.recoveryNetworksForSeed,
           silent: (_) async => CustodyHold.none,
           swaps: (_) async => CustodyHold.none,
           payjoin: (_) async => const Ok(false),
@@ -286,14 +366,50 @@ void main() {
           ),
           backupVerification: backups,
           dependencies: dependencies,
+          nativeStores: nativeStores,
         );
         final view =
             inventory.viewScope.capture() ?? fail('Expected an open view');
         expect(_value(await view.holdsSeed(seed)), isTrue);
-        _value(await references.releaseSeed(custody, seed, session: session));
+        _value(await inventory.removeWallet(wallet.id, session: session));
         _value(await references.completeDeletions(custody));
         expect(_value(await secrets.exists(seed)), isTrue);
         expect(_value(await view.holdsSeed(seed)), isFalse);
+
+        expect(nativeStores.released, isEmpty);
+        expect(http.endpoints, isEmpty);
+        final credential = _value(
+          ExchangeApiKey.create(
+            id: 'fixture',
+            key: 'custody-fixture',
+            name: 'fixture',
+            userId: 'fixture',
+            isActive: true,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+        _value(
+          await ExchangeCredentials.open(storage)
+              .saveApiKey(credential, isTestnet: false),
+        );
+        expect(
+          (await storage.readCustodyApiKeyRecord(isTestnet: false))
+              .everHadAccount,
+          isTrue,
+        );
+        _value(await references.completeDeletions(custody));
+        expect(nativeStores.released, [wallet.id]);
+        expect(_value(await secrets.exists(seed)), isFalse);
+        expect(http.endpoints, hasLength(3));
+        expect(
+          await orders.hasPendingOrders({NetworkEnv.testnet}),
+          isA<Err>().having(
+            (result) => result.failure,
+            'failure',
+            isA<ExchangeNotAuthenticatedFailure>(),
+          ),
+        );
       } finally {
         await inventory.close();
       }

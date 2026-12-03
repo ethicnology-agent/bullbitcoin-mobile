@@ -103,6 +103,19 @@ class WalletMembers extends Table {
   Set<Column> get primaryKey => {viewId, walletId};
 }
 
+/// Network evidence from deleted local wallets, retained until their seed
+/// is physically deleted.
+class SeedCustodyNetworks extends Table {
+  @internal
+  SeedCustodyNetworks();
+
+  TextColumn get fingerprint => text()();
+  TextColumn get network => text()();
+
+  @override
+  Set<Column> get primaryKey => {fingerprint, network};
+}
+
 /// A physical deletion decided but not yet confirmed: a seed's keystore entry
 /// (`seed`, by fingerprint) or a wallet's native store (`wallet_native`, by
 /// wallet id and network). Kept until the deletion is confirmed, so an
@@ -184,6 +197,7 @@ class AccessState extends Table {
     ViewMembers,
     WalletMembers,
     DeletionIntents,
+    SeedCustodyNetworks,
     AccessState,
   ],
 )

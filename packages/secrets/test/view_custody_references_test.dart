@@ -36,7 +36,8 @@ final class _None implements CustodyDependencies {
   const _None();
 
   @override
-  Future<CustodyHold> wallet(String walletId) async => CustodyHold.none;
+  Future<CustodyHold> wallet(String walletId, NetworkEnv network) async =>
+      CustodyHold.none;
 
   @override
   Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.none;

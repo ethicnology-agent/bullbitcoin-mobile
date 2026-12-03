@@ -18,7 +18,7 @@ enum CustodyHold {
 /// exits, a Silent Payments instance, pending exchange orders. Asked only
 /// before a physical deletion, never to decide a visible outcome.
 abstract interface class CustodyDependencies {
-  Future<CustodyHold> wallet(String walletId);
+  Future<CustodyHold> wallet(String walletId, NetworkEnv network);
   Future<CustodyHold> seed(Fingerprint seed);
 }
 
@@ -28,7 +28,8 @@ final class UnwiredCustodyDependencies implements CustodyDependencies {
   const UnwiredCustodyDependencies();
 
   @override
-  Future<CustodyHold> wallet(String walletId) async => CustodyHold.unknown;
+  Future<CustodyHold> wallet(String walletId, NetworkEnv network) async =>
+      CustodyHold.unknown;
 
   @override
   Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.unknown;

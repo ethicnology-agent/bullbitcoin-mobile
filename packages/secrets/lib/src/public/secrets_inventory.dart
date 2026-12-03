@@ -552,6 +552,27 @@ final class SecretsInventory implements WalletInventory {
     Fingerprint seed,
   ) => _wallets.recoveryWalletIdsForSeed(seed);
 
+  /// Reads all wallet networks attributed to a seed for physical deletion.
+  /// An empty set means there is no wallet network evidence for this seed.
+  @useResult
+  Future<Result<Set<NetworkEnv>, SecretFailure>> recoveryNetworksForSeed(
+    Fingerprint seed,
+  ) async {
+    final result = await boundary(
+      () => DeletionIntentRepository(_store.database).seedNetworks(seed.hex),
+      orElse: FetchSecretFailure.new,
+    );
+    return result.fold((codes) {
+      final networks = <NetworkEnv>{};
+      for (final code in codes) {
+        final network = tryNetworkFromPersistenceCode(code);
+        if (network == null) return const Err(UnreadableWalletFailure());
+        networks.add(network.env);
+      }
+      return Ok(networks);
+    }, Err.new);
+  }
+
   /// The destination views for a system write about a stored wallet.
   Future<Result<List<String>, SecretFailure>> systemLabelDestinations(
     String id,
@@ -781,6 +802,16 @@ final class SecretsInventory implements WalletInventory {
   ) => _inSession(
     (_, _) => boundary(
       () => DeletionIntentRepository(_store.database).finishWallet(intent),
+      orElse: StoreSecretFailure.new,
+    ),
+  );
+
+  @internal
+  Future<Result<void, SecretFailure>> finishSeedDeletion(
+    PendingDeletion intent,
+  ) => _inSession(
+    (_, _) => boundary(
+      () => DeletionIntentRepository(_store.database).finishSeed(intent),
       orElse: StoreSecretFailure.new,
     ),
   );

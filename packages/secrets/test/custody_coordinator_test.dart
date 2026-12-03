@@ -36,7 +36,7 @@ final class _Dependencies implements CustodyDependencies {
   CustodyHold hold = CustodyHold.none;
 
   @override
-  Future<CustodyHold> wallet(String walletId) async => hold;
+  Future<CustodyHold> wallet(String walletId, NetworkEnv network) async => hold;
 
   @override
   Future<CustodyHold> seed(Fingerprint seed) async => hold;

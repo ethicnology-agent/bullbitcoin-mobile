@@ -147,7 +147,10 @@ class SeedReferences {
         return;
       case Ok():
     }
-    if (await _dependencies.wallet(intent.identity) != CustodyHold.none) {
+    final network = tryNetworkFromPersistenceCode(intent.network);
+    if (network == null ||
+        await _dependencies.wallet(intent.identity, network.env) !=
+            CustodyHold.none) {
       return;
     }
     final stores = _nativeStores;
@@ -162,7 +165,8 @@ class SeedReferences {
             Ok(value: false) => true,
             _ => false,
           } &&
-          await _dependencies.wallet(intent.identity) == CustodyHold.none,
+          await _dependencies.wallet(intent.identity, network.env) ==
+              CustodyHold.none,
     );
     if (released is! Ok) {
       log.fine('Wallet store deletion kept reason=native');
@@ -230,7 +234,7 @@ class SeedReferences {
       if (state != ParentCustodyState.deleted) {
         if (lease.markDeleted() case Err(:final failure)) return Err(failure);
       }
-      return _forget(inventory, intent);
+      return _finishSeed(inventory, intent);
     }
     if (state == ParentCustodyState.deleted) {
       // Words are back under a completed tombstone: this deletion starts
@@ -257,13 +261,13 @@ class SeedReferences {
       return const Err(ParentCustodyDeletionFailure());
     }
     log.fine('Seed deleted source=custody');
-    return _forget(inventory, intent);
+    return _finishSeed(inventory, intent);
   });
 
-  static Future<Result<void, ParentCustodyFailure>> _forget(
+  static Future<Result<void, ParentCustodyFailure>> _finishSeed(
     SecretsInventory inventory,
     PendingDeletion intent,
-  ) async => switch (await inventory.forgetDeletion(intent)) {
+  ) async => switch (await inventory.finishSeedDeletion(intent)) {
     Ok() => const Ok(null),
     Err() => const Err(ParentCustodyDeletionFailure()),
   };

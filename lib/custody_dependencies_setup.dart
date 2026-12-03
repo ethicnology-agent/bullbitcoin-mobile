@@ -12,6 +12,7 @@ import 'package:swaps/swaps.dart';
 CustodyDependencies custodyDependencies(GetIt services) =>
     InstallationCustodyDependencies(
       walletsForSeed: services<SecretsInventory>().recoveryWalletIdsForSeed,
+      networksForSeed: services<SecretsInventory>().recoveryNetworksForSeed,
       silent: (seed) =>
           services.maybeGet<SilentFeature>()?.seedDeletionHold(seed),
       swaps: (walletIds) {
@@ -30,6 +31,7 @@ CustodyDependencies custodyDependencies(GetIt services) =>
           services.maybeGet<SqliteArkFundingReservations>()?.holdsSourceWallet,
       arkRemainsUnprovisioned: () =>
           services<ArkInstallationState>().remainsUnprovisioned(),
-      exchange: () =>
-          services.maybeGet<ExchangeCustodyOrders>()?.hasPendingOrders(),
+      exchange: (networks) => services
+          .maybeGet<ExchangeCustodyOrders>()
+          ?.hasPendingOrders(networks),
     );

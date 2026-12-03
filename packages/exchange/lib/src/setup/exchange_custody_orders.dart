@@ -11,15 +11,18 @@ import '../domain/exchange_failure.dart';
 /// Pending order evidence for physical custody deletion. The exchange does
 /// not supply local wallet IDs, so a pending order keeps custody.
 final class ExchangeCustodyOrders {
-  final List<PendingOrders> _inventories;
+  final Map<ExchangeEnvironment, PendingOrders> _inventories;
 
   const ExchangeCustodyOrders._(this._inventories);
 
-  factory ExchangeCustodyOrders.open(ExchangeCredentialStorage storage) {
+  factory ExchangeCustodyOrders.open(
+    ExchangeCredentialStorage storage, {
+    OpenInventoryClient? openClient,
+  }) {
     final credentials = StoredExchangeCredentials(storage: storage);
-    return ExchangeCustodyOrders._([
+    return ExchangeCustodyOrders._({
       for (final environment in ExchangeEnvironment.values)
-        PendingOrders(
+        environment: PendingOrders(
           readSession: () async {
             final testnet = environment == ExchangeEnvironment.testnet;
             final credential = await credentials.readCustodyApiKey(
@@ -41,15 +44,31 @@ final class ExchangeCustodyOrders {
                     ),
             );
           },
-          openClient: (endpoint, readKey) => Bbx.open(
-            endpoint: endpoint.toString(),
-            readActiveApiKey: readKey,
-            timeouts: BbxTimeouts.standard,
-          ),
+          openClient:
+              openClient ??
+              (endpoint, readKey) => Bbx.open(
+                endpoint: endpoint.toString(),
+                readActiveApiKey: readKey,
+                timeouts: BbxTimeouts.standard,
+              ),
         ),
-    ]);
+    });
   }
 
-  Future<Result<bool, ExchangeFailure>> hasPendingOrders() =>
-      hasPendingCustodyOrders(_inventories);
+  /// Checks only backends serving the recorded wallet networks. An empty
+  /// set means no network could be attributed, so both backends are checked.
+  Future<Result<bool, ExchangeFailure>> hasPendingOrders([
+    Set<NetworkEnv> networks = const {},
+  ]) => hasPendingCustodyOrders(
+    networks.isEmpty
+        ? _inventories.values
+        : _inventories.entries
+              .where(
+                (entry) => networks.contains(switch (entry.key) {
+                  ExchangeEnvironment.mainnet => NetworkEnv.mainnet,
+                  ExchangeEnvironment.testnet => NetworkEnv.testnet,
+                }),
+              )
+              .map((entry) => entry.value),
+  );
 }

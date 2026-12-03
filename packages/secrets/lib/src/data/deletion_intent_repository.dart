@@ -120,13 +120,42 @@ final class DeletionIntentRepository {
   /// The store of [intent] is deleted: its shared row goes, unless a view
   /// lists the wallet again, and the deletion is forgotten, in one
   /// transaction.
-  Future<void> finishWallet(PendingDeletion intent) =>
+  Future<void> finishWallet(PendingDeletion intent) => _database.transaction(
+    () async {
+      if (!await walletHeld(intent.identity)) {
+        await _database.customStatement(
+          'INSERT OR IGNORE INTO seed_custody_networks (fingerprint, network) '
+          'SELECT secret_fingerprint, network FROM wallets WHERE id = ? '
+          "AND signer = 'local' AND secret_fingerprint IS NOT NULL",
+          [intent.identity],
+        );
+        await (_database.delete(
+          _database.wallets,
+        )..where((row) => row.id.equals(intent.identity))).go();
+      }
+      await clear(intent);
+    },
+  );
+
+  Future<List<String>> seedNetworks(String fingerprint) async => [
+    for (final row
+        in await _database
+            .customSelect(
+              'SELECT network FROM seed_custody_networks WHERE fingerprint = ? '
+              'UNION SELECT network FROM wallets '
+              "WHERE secret_fingerprint = ? AND signer = 'local'",
+              variables: [Variable(fingerprint), Variable(fingerprint)],
+              readsFrom: {_database.seedCustodyNetworks, _database.wallets},
+            )
+            .get())
+      row.read<String>('network'),
+  ];
+
+  Future<void> finishSeed(PendingDeletion intent) =>
       _database.transaction(() async {
-        if (!await walletHeld(intent.identity)) {
-          await (_database.delete(
-            _database.wallets,
-          )..where((row) => row.id.equals(intent.identity))).go();
-        }
+        await (_database.delete(
+          _database.seedCustodyNetworks,
+        )..where((row) => row.fingerprint.equals(intent.identity))).go();
         await clear(intent);
       });
 

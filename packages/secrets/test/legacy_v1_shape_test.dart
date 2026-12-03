@@ -103,6 +103,28 @@ void main() {
         .close();
   });
 
+  test('a v1 file missing custody networks gains them and preserves them on reopen', () async {
+    await (await open()).close();
+    await fixture.sql(['DROP TABLE seed_custody_networks']);
+
+    final refused = await BackgroundWalletDescriptors.open(
+      file: fixture.file,
+      admission: fixture.admission,
+    );
+    expect((refused as Err).failure, isA<DatabaseNotReady>());
+    await adaptInForeground();
+    expect(await select('SELECT * FROM seed_custody_networks'), isEmpty);
+
+    await fixture.sql([
+      "INSERT INTO seed_custody_networks (fingerprint, network) "
+          "VALUES ('aaaaaaaa', 'bitcoinMainnet')",
+    ]);
+    await adaptInForeground();
+    expect(await select('SELECT * FROM seed_custody_networks'), [
+      {'fingerprint': 'aaaaaaaa', 'network': 'bitcoinMainnet'},
+    ]);
+  });
+
   test('two foreground adaptations at once both succeed and add the column '
       'once', () async {
     await fixture.sql(['ALTER TABLE access_state DROP COLUMN last_view_id']);

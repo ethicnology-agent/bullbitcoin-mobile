@@ -27,6 +27,7 @@ void main() {
     funding = {};
     dependencies = InstallationCustodyDependencies(
       walletsForSeed: (_) async => Ok(wallets),
+      networksForSeed: (_) async => const Ok({NetworkEnv.mainnet}),
       silent: (_) async => silent,
       swaps: (_) async => CustodyHold.none,
       payjoin: (_) {
@@ -36,13 +37,16 @@ void main() {
       arkFunding: () =>
           arkAvailable ? (id) async => funding[id] ?? const Ok(false) : null,
       arkRemainsUnprovisioned: () async => arkUnprovisioned,
-      exchange: () async => exchange,
+      exchange: (_) async => exchange,
     );
   });
 
   test('unverified exchange orders retain a wallet and a seed', () async {
     exchange = const Err(_Unavailable());
-    expect(await dependencies.wallet('first'), CustodyHold.unknown);
+    expect(
+      await dependencies.wallet('first', NetworkEnv.mainnet),
+      CustodyHold.unknown,
+    );
     expect(await dependencies.seed(seed), CustodyHold.unknown);
     wallets = {};
     expect(await dependencies.seed(seed), CustodyHold.unknown);
@@ -54,14 +58,23 @@ void main() {
 
   test('an unavailable Ark store requires proof of no provisioning', () async {
     arkAvailable = false;
-    expect(await dependencies.wallet('first'), CustodyHold.unknown);
+    expect(
+      await dependencies.wallet('first', NetworkEnv.mainnet),
+      CustodyHold.unknown,
+    );
     arkUnprovisioned = true;
-    expect(await dependencies.wallet('first'), CustodyHold.none);
+    expect(
+      await dependencies.wallet('first', NetworkEnv.mainnet),
+      CustodyHold.none,
+    );
   });
 
   test('checks Ark funding for all recovery wallets of a seed', () async {
     funding['second'] = const Ok(true);
-    expect(await dependencies.wallet('first'), CustodyHold.none);
+    expect(
+      await dependencies.wallet('first', NetworkEnv.mainnet),
+      CustodyHold.none,
+    );
     expect(await dependencies.seed(seed), CustodyHold.held);
     funding['second'] = const Err(_Unavailable());
     expect(await dependencies.seed(seed), CustodyHold.unknown);
@@ -71,7 +84,10 @@ void main() {
     'a missing Payjoin inventory and a Silent Payments hold retain custody',
     () async {
       payjoin = null;
-      expect(await dependencies.wallet('first'), CustodyHold.unknown);
+      expect(
+        await dependencies.wallet('first', NetworkEnv.mainnet),
+        CustodyHold.unknown,
+      );
       silent = CustodyHold.held;
       expect(await dependencies.seed(seed), CustodyHold.held);
     },

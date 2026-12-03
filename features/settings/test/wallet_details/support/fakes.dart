@@ -1,5 +1,5 @@
 import 'package:primitives/primitives.dart'
-    show Err, Failure, Fingerprint, Ok, Result;
+    show Err, Failure, Fingerprint, NetworkEnv, Ok, Result;
 import 'package:secrets/secrets.dart' show SeedReferencePort;
 import 'package:secrets/custody.dart'
     show CustodyDependencies, CustodyHold, NativeStoreRelease;
@@ -38,7 +38,8 @@ final class NoCustodyDependencies implements CustodyDependencies {
   const NoCustodyDependencies();
 
   @override
-  Future<CustodyHold> wallet(String walletId) async => CustodyHold.none;
+  Future<CustodyHold> wallet(String walletId, NetworkEnv network) async =>
+      CustodyHold.none;
 
   @override
   Future<CustodyHold> seed(Fingerprint seed) async => CustodyHold.none;

@@ -6,7 +6,7 @@ import 'secrets_database.dart';
 /// Schema v1 is unpublished, and files written by earlier development builds
 /// keep `user_version` 1 without `last_view_id` (D102), `mirage_active`,
 /// `decay_boot_ms`, `cooldown_ms`, `cooldown_boot_ms`, the boot identifiers,
-/// `wallet_members` or `deletion_intents`.
+/// `wallet_members`, `deletion_intents` or `seed_custody_networks`.
 ///
 /// Only the foreground app adapts such a file: a WorkManager task that opened
 /// it first would migrate alongside the app, which the storage rules forbid.
@@ -76,11 +76,17 @@ Future<void> adaptEarlyV1Shape(SecretsDatabase database) async {
     done: () => _hasTable(database, _deletionIntents),
     apply: () => database.addTable(database.deletionIntents),
   );
+  await _once(
+    database,
+    done: () => _hasTable(database, _seedCustodyNetworks),
+    apply: () => database.addTable(database.seedCustodyNetworks),
+  );
 }
 
 const _walletMembers = 'wallet_members';
 const _deletionIntents = 'deletion_intents';
-const _tables = [_walletMembers, _deletionIntents];
+const _seedCustodyNetworks = 'seed_custody_networks';
+const _tables = [_walletMembers, _deletionIntents, _seedCustodyNetworks];
 
 const _projectMemberships = '''
   INSERT OR IGNORE INTO wallet_members
