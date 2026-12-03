@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:bull_ark/ark_setup.dart' show ArkViewScope;
 import 'package:bull_ark/bull_ark.dart'
     show ArkFailure, ArkFeatureStorageFailure;
+import 'package:legacy_storage/coordination.dart' show RuntimeAdmission;
 import 'package:notifications/notifications.dart';
 import 'package:notifications/setup.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show SecretFailure;
+import 'package:secrets/secrets.dart' show FetchSecretFailure, SecretFailure;
 import 'package:secrets/storage.dart';
 
 final class ViewNotificationPolicy implements NotificationPolicyPort {
@@ -87,6 +89,26 @@ final class BackgroundViewNotificationPolicy implements NotificationPolicyPort {
   final Future<Result<bool, SecretFailure>> Function() _readMirageActive;
 
   const BackgroundViewNotificationPolicy(this._readMirageActive);
+
+  static Future<BackgroundViewNotificationPolicy> open({
+    required File file,
+    required RuntimeAdmission? admission,
+    required void Function(Future<void> Function()) onClose,
+  }) async {
+    if (admission != null) {
+      final opened = await BackgroundWalletDescriptors.open(
+        file: file,
+        admission: admission,
+      );
+      if (opened case Ok(:final value)) {
+        onClose(value.close);
+        return BackgroundViewNotificationPolicy(value.mirageActive);
+      }
+    }
+    return BackgroundViewNotificationPolicy(
+      () async => const Err(FetchSecretFailure()),
+    );
+  }
 
   @override
   Future<Result<bool, NotificationsFailure>> mayNotify(

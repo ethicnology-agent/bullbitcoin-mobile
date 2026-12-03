@@ -1,8 +1,5 @@
 import 'package:legacy_rescue/probe.dart' show LegacyRescueProbe;
 import 'package:secrets/migration.dart' show SecretsImport;
-import 'package:secrets/storage.dart' show BackgroundWalletDescriptors;
-import 'package:secrets/secrets.dart' show FetchSecretFailure;
-import 'package:notifications/setup.dart' show NotificationPolicyPort;
 
 import 'dart:io';
 
@@ -101,16 +98,18 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
         resources,
         documents,
         preferencesFile: preferencesFile,
-        notificationPolicy: await _backgroundNotificationPolicy(
-          secretsFile,
-          resources,
+        notificationPolicy: await BackgroundViewNotificationPolicy.open(
+          file: secretsFile,
+          admission: resources.storageAdmission,
+          onClose: resources.onClose,
         ),
       ),
       BackgroundTask.logsPrune: (_) async => logger.prune,
       BackgroundTask.walletsSync: (resources) async {
-        final policy = await _backgroundNotificationPolicy(
-          secretsFile,
-          resources,
+        final policy = await BackgroundViewNotificationPolicy.open(
+          file: secretsFile,
+          admission: resources.storageAdmission,
+          onClose: resources.onClose,
         );
         return setupBackgroundWalletTask(
           resources,
@@ -130,29 +129,6 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
         );
       },
     },
-  );
-}
-
-Future<NotificationPolicyPort> _backgroundNotificationPolicy(
-  File file,
-  BackgroundTaskResources resources,
-) async {
-  final admission = resources.storageAdmission;
-  if (admission == null) {
-    return BackgroundViewNotificationPolicy(
-      () async => const Err(FetchSecretFailure()),
-    );
-  }
-  final opened = await BackgroundWalletDescriptors.open(
-    file: file,
-    admission: admission,
-  );
-  if (opened case Ok(:final value)) {
-    resources.onClose(value.close);
-    return BackgroundViewNotificationPolicy(value.mirageActive);
-  }
-  return BackgroundViewNotificationPolicy(
-    () async => const Err(FetchSecretFailure()),
   );
 }
 
