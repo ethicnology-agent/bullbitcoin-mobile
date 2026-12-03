@@ -271,6 +271,7 @@ final class Swaps
               },
           wallets: ({required environment}) => wallets(environment),
           swapMasterKeySource: keySource.swapMasterKey,
+          keyViews: views,
         ),
       );
     }

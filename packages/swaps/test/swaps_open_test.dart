@@ -1,3 +1,6 @@
+import 'package:flutter/widgets.dart';
+import 'package:swaps/src/data/models/swap_master_key_model.dart';
+import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/data/db/boltz_swaps_database.dart'
     show BoltzSwapsDatabase;
 import 'package:swaps/src/data/db/drift_swap_row_store.dart'
@@ -62,8 +65,10 @@ void main() {
   var environment = settings.Environment.mainnet;
 
   Future<({Swaps swaps, BoltzSwapsDatabase database})> open(
-    SwapsViewScope views,
-  ) async {
+    SwapsViewScope views, {
+    List<SwapWalletInfo>? wallets,
+    Future<void> Function(SwapStorage)? seedStorage,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     FakeSecureStoragePlatform().install();
     final prefs = _Preferences();
@@ -79,18 +84,26 @@ void main() {
     );
     final database = BoltzSwapsDatabase(NativeDatabase.memory());
     addTearDown(database.close);
+    final secrets = Secrets(
+      authority: unlockedSessionAuthority(),
+      scratchDirectory: () async => '/unused',
+    );
+    await seedStorage?.call(
+      SwapStorage(
+        rows: DriftSwapRowStore(database),
+        secrets: secrets.swapKeychain,
+      ),
+    );
     final opened = await Swaps.open(
       database: database,
       views: views,
       preferences: prefs,
-      secrets: Secrets(
-        authority: unlockedSessionAuthority(),
-        scratchDirectory: () async => '/unused',
-      ),
+      secrets: secrets,
       electrum: _Electrum(),
       connections: _Chain(),
       fees: _Fees(),
-      wallets: (_) async => throw StateError('open must not read wallets'),
+      wallets: (_) async =>
+          wallets ?? (throw StateError('open must not read wallets')),
       defaultBitcoinFingerprint: (_) async =>
           throw StateError('open must not derive a key'),
       newAddressFor: (_) async => throw StateError('no address expected'),
@@ -307,6 +320,91 @@ void main() {
       expect(await database.managers.swaps.get(), isEmpty);
     },
   );
+
+  const hiddenKey = SwapMasterKeyInfo(
+    fingerprint: 'key-a',
+    walletFingerprint: 'abcdef12',
+    network: 'mainnet',
+  );
+  const unknownKey = SwapMasterKeyInfo(
+    fingerprint: 'key-a',
+    walletFingerprint: 'abcdef13',
+    network: 'mainnet',
+  );
+
+  Future<Swaps> openWithKey(FakeSwapsViewScope views) async {
+    final (:swaps, database: _) = await open(
+      views,
+      wallets: const [
+        SwapWalletInfo(
+          id: 'hidden-bitcoin',
+          isLiquid: false,
+          isDefault: true,
+          fingerprint: 'abcdef12',
+        ),
+      ],
+      seedStorage: (storage) => storage.storeSwapMasterKey(
+        const SwapMasterKeyModel(
+          xprv: '',
+          xpub: '',
+          mnemonic: 'private test value',
+          network: 'mainnet',
+          fingerprint: 'key-a',
+        ),
+        walletFingerprint: hiddenKey.walletFingerprint,
+      ),
+    );
+    return swaps;
+  }
+
+  test(
+    'metadata and deletion hide another wallet view’s stored rescue key',
+    () async {
+      final views = FakeSwapsViewScope(wallets: {});
+      final swaps = await openWithKey(views);
+      final hidden = await swaps.boltz.deleteMasterKey(hiddenKey);
+      final unknown = await swaps.boltz.deleteMasterKey(unknownKey);
+      expect(
+        (hidden as Err).failure.runtimeType,
+        (unknown as Err).failure.runtimeType,
+      );
+      expect((await swaps.boltz.masterKeyInfo() as Ok).value, isNull);
+      views
+        ..id = 'owner'
+        ..wallets = {'hidden-bitcoin'};
+      expect(
+        (await swaps.boltz.masterKeyInfo() as Ok).value,
+        isA<SwapMasterKeyInfo>(),
+      );
+      expect(await swaps.boltz.deleteMasterKey(hiddenKey), isA<Ok>());
+    },
+  );
+
+  testWidgets('a confirmed hidden rescue key renders the missing-key widget', (
+    tester,
+  ) async {
+    final swaps = await tester.runAsync(
+      () => openWithKey(FakeSwapsViewScope(wallets: {})),
+    );
+    if (swaps == null) fail('Could not open swaps');
+    const failure = SizedBox(key: ValueKey('missing key'));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: swaps.boltz.masterKeyView(
+            key: hiddenKey,
+            style: const TextStyle(),
+            failure: failure,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+    });
+    await tester.pump();
+    expect(find.byWidget(failure), findsOneWidget);
+    expect(find.byType(ExcludeSemantics), findsNothing);
+  });
 
   test('the consumer Boltz handle exposes only Boltz operations', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());

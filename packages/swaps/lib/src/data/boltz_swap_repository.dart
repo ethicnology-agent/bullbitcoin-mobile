@@ -12,6 +12,7 @@ import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
 import 'package:swaps/src/domain/view_scoped_swap_store.dart';
+import 'package:swaps/src/domain/swaps_view_scope.dart';
 import 'package:primitives/primitives.dart'
     show Err, Network, NetworkPersistenceCode, Ok, Result, NetworkEnv;
 import 'package:swaps/src/data/models/swap_model.dart';
@@ -79,6 +80,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   final WalletsList _wallets;
   final SwapMasterKeySource _swapMasterKeySource;
   final LockupChain _lockupChain;
+  final SwapsViewScope? _keyViews;
 
   /// Serializes swap creation so two concurrent creations can never compute
   /// the same key index from a stale table scan.
@@ -107,6 +109,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required this._wallets,
     required this._swapMasterKeySource,
     required this._lockupChain,
+    this._keyViews,
   }) : _newAddressFor = newAddressFor,
        _recoveryAddressFor = recoveryAddressFor ?? newAddressFor {
     if (_boltz.environment != _environment) {
@@ -157,6 +160,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required FastestFee fastestFee,
     required WalletsList wallets,
     required SwapMasterKeySource swapMasterKeySource,
+    SwapsViewScope? keyViews,
   }) => BoltzSwapRepository(
     boltz: BoltzDatasource(
       url: url,
@@ -177,6 +181,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     fastestFee: fastestFee,
     wallets: wallets,
     swapMasterKeySource: swapMasterKeySource,
+    keyViews: keyViews,
   );
 
   /// Closes the backend connection; the provider is unusable afterwards.
@@ -2443,12 +2448,46 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     return swap;
   }
 
+  Future<SwapViewFilter?> _openKeyView() async {
+    final scope = _keyViews;
+    if (scope == null) return null;
+    return switch (await SwapViewFilter.open(scope)) {
+      Ok(:final value) => value,
+      Err(:final failure) => throw failure,
+    };
+  }
+
+  Future<bool> _holdsKeyWallet(SwapViewFilter? view, String fingerprint) async {
+    if (view == null) return true;
+    _requireCurrentView(view);
+    for (final wallet in await _wallets(environment: _environment)) {
+      if (wallet.isLiquid || wallet.fingerprint != fingerprint) continue;
+      switch (await view.holds(wallet.id)) {
+        case Ok(value: true):
+          _requireCurrentView(view);
+          return true;
+        case Ok():
+          break;
+        case Err(:final failure):
+          throw failure;
+      }
+    }
+    _requireCurrentView(view);
+    return false;
+  }
+
   @override
   Future<Result<SwapMasterKeyInfo?, SwapsFailure>> masterKeyInfo() =>
       _guard(() async {
+        final view = await _openKeyView();
         final fingerprint = await defaultBitcoinFingerprint();
-        if (fingerprint == null) return null;
-        return getSwapMasterKeyInfo(walletFingerprint: fingerprint);
+        if (fingerprint == null || !await _holdsKeyWallet(view, fingerprint)) {
+          _requireCurrentView(view);
+          return null;
+        }
+        final key = await getSwapMasterKeyInfo(walletFingerprint: fingerprint);
+        _requireCurrentView(view);
+        return key;
       }, classify: _classifyMasterKeyFailure);
 
   @override
@@ -2461,6 +2500,11 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     style: style,
     failure: failure,
     readWords: () => _guard(() async {
+      final view = await _openKeyView();
+      if (key.network != _environment.name ||
+          !await _holdsKeyWallet(view, key.walletFingerprint)) {
+        return null;
+      }
       final current = await _boltz.getSwapMasterKeyForWallet(
         walletFingerprint: key.walletFingerprint,
         environment: _environment,
@@ -2470,6 +2514,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
           current.fingerprint != key.fingerprint) {
         return null;
       }
+      _requireCurrentView(view);
       return current.mnemonic;
     }, classify: _classifyMasterKeyFailure),
   );
@@ -2481,14 +2526,16 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (key.network != _environment.name) {
       return const Err(SwapsMasterKeyUnavailableFailure());
     }
-    final result = await _guard(
-      () => _boltz.deleteConfirmedSwapMasterKey(
+    final result = await _guard(() async {
+      final view = await _openKeyView();
+      if (!await _holdsKeyWallet(view, key.walletFingerprint)) return false;
+      return _boltz.deleteConfirmedSwapMasterKey(
         walletFingerprint: key.walletFingerprint,
         keyFingerprint: key.fingerprint,
         environment: _environment,
-      ),
-      classify: _classifyMasterKeyFailure,
-    );
+        isCurrent: view == null ? null : () => view.isCurrent,
+      );
+    }, classify: _classifyMasterKeyFailure);
     return switch (result) {
       Err(:final failure) => Err(failure),
       Ok(value: true) => const Ok(null),

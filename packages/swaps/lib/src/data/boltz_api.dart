@@ -455,12 +455,14 @@ class BoltzDatasource {
     required String walletFingerprint,
     required String keyFingerprint,
     required NetworkEnv environment,
+    bool Function()? isCurrent,
   }) async {
     _requireEnvironment(environment);
     final deleted = await _boltzStore.deleteSwapMasterKeyIfMatches(
       BoltzNetwork.fromEnvironment(environment),
       walletFingerprint: walletFingerprint,
       keyFingerprint: keyFingerprint,
+      isCurrent: isCurrent,
     );
     if (deleted && _swapMasterKeyWalletFingerprint == walletFingerprint) {
       _swapMasterKeyWalletFingerprint = null;

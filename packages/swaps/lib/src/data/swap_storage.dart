@@ -396,9 +396,11 @@ class SwapStorage {
     BoltzNetwork network, {
     required String walletFingerprint,
     required String keyFingerprint,
+    bool Function()? isCurrent,
   }) {
     final key = _swapMasterKeyStorageKey(network, walletFingerprint);
     return (_masterKeyLocks[key] ??= Lock()).synchronized(() async {
+      if (isCurrent?.call() == false) return false;
       final stored = await _readSecret(key);
       if (stored == null) return false;
       final model = _decodeMasterKey(stored);
@@ -406,6 +408,7 @@ class SwapStorage {
           model.network != network.value) {
         return false;
       }
+      if (isCurrent?.call() == false) return false;
       await _deleteSecret(key);
       return true;
     });
