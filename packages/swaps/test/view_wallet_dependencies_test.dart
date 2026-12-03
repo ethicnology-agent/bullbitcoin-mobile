@@ -59,6 +59,14 @@ void main() {
       (_) async => Ok([(swap as ChainSwap).copyWith(receiveWalletId: null)]),
     );
     expect(await hold({'source'}), CustodyHold.held);
+    when(() => swaps.all()).thenAnswer(
+      (_) async =>
+          Ok([(swap as ChainSwap).copyWith(status: SwapStatus.completed)]),
+    );
+    expect(
+      await viewWalletDependencies([swaps], orders, null, {'source'}),
+      CustodyHold.none,
+    );
   });
 
   test('an order blocks only a view holding all of its wallet sides', () async {
