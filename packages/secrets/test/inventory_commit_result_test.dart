@@ -76,6 +76,7 @@ void main() {
             () => repo.detach(
               view: view,
               secret: secret,
+              dependencies: null,
               stillCurrent: () => true,
             ),
             isCurrent: () => true,
@@ -429,7 +430,7 @@ void main() {
         unorderedEquals([
           'setCredential',
           'setBackgroundEnabled',
-          'removeWallet',
+          '_removeWallet',
           'releaseSeed',
           'registerWallet',
           'setWalletProperties',

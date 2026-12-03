@@ -9,11 +9,13 @@ import '../domain/domain.dart';
 import '../domain/metadata_backup_wallet.dart';
 import '../domain/registered_wallet.dart';
 import '../domain/wallet_registration.dart';
+import '../public/custody_ports.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
 import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
+import 'wallet_dependency_veto.dart';
 import 'wallet_registration_mapper.dart';
 
 final class InventoryRepository {
@@ -741,35 +743,56 @@ final class InventoryRepository {
     required String id,
     required BackupGuard guard,
     required bool Function() stillCurrent,
-  }) async => (await boundary(
-    () => guardedTransaction(_database, () async {
-      await serializeInventoryWrites(_database);
-      if (!stillCurrent()) throw const InventorySessionEnded();
-      final wallet = await _requireWallet(view, id);
-      await (_database.delete(_database.walletMembers)..where(
-            (member) => member.viewId.equals(view) & member.walletId.equals(id),
-          ))
-          .go();
-      final intents = DeletionIntentRepository(_database);
-      if (!await intents.walletHeld(id)) {
-        await intents.releaseWallet(id, wallet.network);
-      }
-      final secret = wallet.signer == 'local'
-          ? Fingerprint.tryParse(wallet.secretFingerprint ?? '')
-          : null;
-      if (secret != null && await _releasable(view, secret, guard)) {
-        await (_database.delete(_database.viewMembers)..where(
+    bool checkDependencies = false,
+    ViewWalletDependencies? dependencies,
+  }) async {
+    SecretFailure? refused;
+    final result = await boundary(
+      () => guardedTransaction(_database, () async {
+        await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
+        final wallet = await _requireWallet(view, id);
+        if (checkDependencies) {
+          refused = wallet.isDefault
+              ? const SecretInUseFailure()
+              : await walletDependencyVeto(
+                  dependencies,
+                  {
+                    for (final row in await _listRows(view))
+                      row.read<String>('id'),
+                  },
+                  {id},
+                );
+          if (refused != null) return false;
+        }
+        await (_database.delete(_database.walletMembers)..where(
               (member) =>
-                  member.viewId.equals(view) &
-                  member.member.equals('secret:${secret.hex}'),
+                  member.viewId.equals(view) & member.walletId.equals(id),
             ))
             .go();
-      }
-      if (secret != null) await intents.releaseSeedIfUnheld(secret.hex);
-      return true;
-    }, catalogueChanged: (removed) => removed),
-    orElse: TrashSecretFailure.new,
-  )).map((_) {});
+        final intents = DeletionIntentRepository(_database);
+        if (!await intents.walletHeld(id)) {
+          await intents.releaseWallet(id, wallet.network);
+        }
+        final secret = wallet.signer == 'local'
+            ? Fingerprint.tryParse(wallet.secretFingerprint ?? '')
+            : null;
+        if (secret != null && await _releasable(view, secret, guard)) {
+          await (_database.delete(_database.viewMembers)..where(
+                (member) =>
+                    member.viewId.equals(view) &
+                    member.member.equals('secret:${secret.hex}'),
+              ))
+              .go();
+        }
+        if (secret != null) await intents.releaseSeedIfUnheld(secret.hex);
+        return true;
+      }, catalogueChanged: (removed) => removed),
+      orElse: TrashSecretFailure.new,
+    );
+    final refusal = refused;
+    return refusal == null ? result.map((_) {}) : Err(refusal);
+  }
 
   /// Whether [view] can let [secret] go with its last wallet: no other local
   /// wallet of it listed, no BIP85 child of it recorded, and a verified

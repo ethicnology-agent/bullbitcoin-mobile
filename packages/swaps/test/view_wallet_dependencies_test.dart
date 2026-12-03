@@ -17,11 +17,12 @@ void main() {
     swaps = _Store();
     orders = _Orders();
     when(() => swaps.ongoing()).thenAnswer((_) async => const Ok([]));
-    when(orders.getPendingOrders).thenAnswer((_) async => const Ok([]));
+    when(() => orders.getPendingOrders(recoverInterruptedCreations: false))
+        .thenAnswer((_) async => const Ok([]));
   });
 
-  Future<CustodyHold> hold(Set<String> wallets) =>
-      viewWalletDependencies([swaps], orders, wallets);
+  Future<CustodyHold> hold(Set<String> wallets, {Set<String>? departing}) =>
+      viewWalletDependencies([swaps], orders, wallets, departing ?? wallets);
 
   test('a pending chain swap blocks only a view holding both sides', () async {
     final swap = Swap.chain(
@@ -40,6 +41,14 @@ void main() {
     expect(await hold({'source', 'unrelated'}), CustodyHold.none);
     expect(await hold({'destination'}), CustodyHold.none);
     expect(await hold({'source', 'destination'}), CustodyHold.held);
+    expect(
+      await hold({'source', 'destination'}, departing: {'destination'}),
+      CustodyHold.held,
+    );
+    expect(
+      await hold({'source', 'destination', 'other'}, departing: {'other'}),
+      CustodyHold.none,
+    );
     when(() => swaps.ongoing()).thenAnswer(
       (_) async => Ok([(swap as ChainSwap).copyWith(receiveWalletId: null)]),
     );
@@ -62,14 +71,23 @@ void main() {
       createdAt: DateTime.utc(2026),
       localStatus: OrderSwapLocalStatus.creationUnknown,
     );
-    when(orders.getPendingOrders).thenAnswer((_) async => Ok([order]));
+    when(() => orders.getPendingOrders(recoverInterruptedCreations: false))
+        .thenAnswer((_) async => Ok([order]));
     expect(await hold({'source'}), CustodyHold.none);
     expect(await hold({'destination'}), CustodyHold.none);
     expect(await hold({'source', 'destination'}), CustodyHold.held);
+    expect(
+      await hold({'source', 'destination'}, departing: {'destination'}),
+      CustodyHold.held,
+    );
+    expect(
+      await hold({'source', 'destination', 'other'}, departing: {'other'}),
+      CustodyHold.none,
+    );
   });
 
   test('an unreadable dependency remains unknown', () async {
-    when(orders.getPendingOrders)
+    when(() => orders.getPendingOrders(recoverInterruptedCreations: false))
         .thenAnswer((_) async => const Err(SwapStorageFailure('unreadable')));
     expect(await hold({'source'}), CustodyHold.unknown);
   });

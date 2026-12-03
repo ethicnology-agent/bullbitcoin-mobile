@@ -84,7 +84,8 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
   /// Checks ongoing dependencies of the supplied view across stored networks.
   Future<CustodyHold> viewDeletionHold(
     OrderSwaps orders,
-    Set<String> walletIds,
+    Set<String> visibleWalletIds,
+    Set<String> departingWalletIds,
   ) => viewWalletDependencies(
     [
       for (final environment in [
@@ -95,7 +96,8 @@ final class Swaps implements SwapServerSettings, AutoSwapSettings, SwapRouting {
         SwapStoreImpl(storage: _storage, environment: environment),
     ],
     orders,
-    walletIds,
+    visibleWalletIds,
+    departingWalletIds,
   );
 
   /// Opens an engine over databases already admitted by the storage owner.

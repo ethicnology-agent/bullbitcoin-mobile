@@ -52,8 +52,9 @@ abstract interface class ReleasedWalletCleanup {
   Future<Result<void, Failure>> walletReleased(String walletId);
 }
 
-/// Checks ongoing dependencies visible through the complete wallet membership
-/// of the view being deleted.
+/// Checks ongoing dependencies involving a departing wallet and visible
+/// through the view's complete wallet membership.
 typedef ViewWalletDependencies = Future<CustodyHold> Function(
-  Set<String> walletIds,
+  Set<String> visibleWalletIds,
+  Set<String> departingWalletIds,
 );

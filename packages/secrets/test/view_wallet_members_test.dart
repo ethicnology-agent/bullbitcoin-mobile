@@ -28,20 +28,23 @@ void _suite() {
   final watch = viewWallet('watch');
   late CustodyHold dependency;
   late Set<String> checkedWallets;
+  late Set<String> departingWallets;
 
   setUp(() async {
     fixture = await ViewFixture.create();
     authority = SessionAuthority();
     dependency = CustodyHold.none;
     checkedWallets = {};
+    departingWallets = {};
     inventory = ok(
       await SecretsInventory.open(
         file: fixture.file,
         admission: fixture.admission,
         backupVerification: ViewProofs(),
         authority: authority,
-        viewWalletDependencies: (wallets) async {
+        viewWalletDependencies: (wallets, departing) async {
           checkedWallets = wallets;
+          departingWallets = departing;
           return dependency;
         },
       ),
@@ -300,6 +303,48 @@ void _suite() {
     );
     await use(work.id);
     expect((await shown(mine.id)).label, 'Mine here');
+  });
+
+  test('refusing seed detach preserves every membership', () async {
+    final sibling = viewWallet(
+      'second',
+      signer: 'local',
+      fingerprint: seed.hex,
+    );
+    ok(
+      await inventory.registerWallet(
+        sibling,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
+    final session = present(inventory.foregroundSession.capture());
+    final admin = opened.administration(session);
+    final before = await listed();
+
+    dependency = CustodyHold.held;
+    final refused = await admin.detach(seed);
+    expect(refused, isA<Err<void, SecretFailure>>());
+    expect((refused as Err).failure, isA<SecretInUseFailure>());
+    expect(checkedWallets, {mine.id, sibling.id, watch.id});
+    expect(departingWallets, {mine.id, sibling.id});
+    expect(await listed(), before);
+    expect(ok(await inventory.referencedFingerprints()), contains(seed));
+    expect(ok(await inventory.pendingDeletions()), isEmpty);
+
+    dependency = CustodyHold.none;
+    ok(
+      await inventory.setWalletProperties(
+        id: sibling.id,
+        label: null,
+        birthday: null,
+        isDefault: true,
+      ),
+    );
+    final defaultRefusal = await admin.detach(seed);
+    expect((defaultRefusal as Err).failure, isA<SecretInUseFailure>());
+    expect(await listed(), before);
+    expect(ok(await inventory.referencedFingerprints()), contains(seed));
+    expect(ok(await inventory.pendingDeletions()), isEmpty);
   });
 
   test('detaching a seed takes its wallets out of that view only', () async {

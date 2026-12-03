@@ -400,7 +400,9 @@ class OrderSwapRepositoryImpl implements OrderSwaps {
   }
 
   @override
-  Future<Result<List<OrderSwapRecord>, SwapFailure>> getPendingOrders() async {
+  Future<Result<List<OrderSwapRecord>, SwapFailure>> getPendingOrders({
+    bool recoverInterruptedCreations = true,
+  }) async {
     try {
       final terminal = OrderSwapLocalStatus.values
           .where((status) => status.isTerminal)
@@ -422,7 +424,8 @@ class OrderSwapRepositoryImpl implements OrderSwaps {
       for (final row in await _local.getByLocalStatuses(pendingNames)) {
         var record = row.toEntity();
         if (!record.isPollable) continue;
-        if (record.localStatus == OrderSwapLocalStatus.creating &&
+        if (recoverInterruptedCreations &&
+            record.localStatus == OrderSwapLocalStatus.creating &&
             _now().difference(record.createdAt) >= const Duration(minutes: 1)) {
           // `createOrder` may still be actively writing this very row (e.g.
           // a slow server response). Take the same per-record lock it uses

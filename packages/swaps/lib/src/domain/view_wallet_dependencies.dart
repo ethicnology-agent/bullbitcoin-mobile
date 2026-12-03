@@ -9,7 +9,8 @@ import 'swap_store.dart';
 Future<CustodyHold> viewWalletDependencies(
   Iterable<SwapStore> stores,
   OrderSwaps orders,
-  Set<String> walletIds,
+  Set<String> visibleWalletIds,
+  Set<String> departingWalletIds,
 ) async {
   for (final store in stores) {
     switch (await store.ongoing()) {
@@ -21,23 +22,26 @@ Future<CustodyHold> viewWalletDependencies(
             ChainSwap(:final receiveWalletId) => receiveWalletId,
             _ => null,
           };
-          if (walletIds.contains(swap.walletId) &&
-              (receive == null || walletIds.contains(receive))) {
+          if (visibleWalletIds.contains(swap.walletId) &&
+              (receive == null || visibleWalletIds.contains(receive)) &&
+              (departingWalletIds.contains(swap.walletId) ||
+                  departingWalletIds.contains(receive))) {
             return CustodyHold.held;
           }
         }
     }
   }
-  switch (await orders.getPendingOrders()) {
+  switch (await orders.getPendingOrders(recoverInterruptedCreations: false)) {
     case Err():
       return CustodyHold.unknown;
     case Ok(:final value):
       for (final order in value) {
         final source = order.sourceWalletId;
         final destination = order.destinationWalletId;
-        if ((source != null || destination != null) &&
-            (source == null || walletIds.contains(source)) &&
-            (destination == null || walletIds.contains(destination))) {
+        if ((departingWalletIds.contains(source) ||
+                departingWalletIds.contains(destination)) &&
+            (source == null || visibleWalletIds.contains(source)) &&
+            (destination == null || visibleWalletIds.contains(destination))) {
           return CustodyHold.held;
         }
       }

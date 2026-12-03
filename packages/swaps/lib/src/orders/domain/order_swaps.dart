@@ -45,8 +45,12 @@ abstract interface class OrderSwaps implements ReadOrderSwaps {
   @useResult
   Future<Result<OrderSwapRecord, SwapFailure>> getOrder(String localId);
 
+  /// Pollable orders. A dependency check disables recovery to keep the read
+  /// free of writes, including writes to orders outside the active view.
   @useResult
-  Future<Result<List<OrderSwapRecord>, SwapFailure>> getPendingOrders();
+  Future<Result<List<OrderSwapRecord>, SwapFailure>> getPendingOrders({
+    bool recoverInterruptedCreations = true,
+  });
 
   @useResult
   Future<Result<List<OrderSwapRecord>, SwapFailure>> getOrdersAwaitingLabels({

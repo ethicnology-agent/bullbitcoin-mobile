@@ -4,8 +4,6 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/custody.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
-import 'package:swaps/order_swaps.dart';
-import 'package:swaps/swaps.dart';
 
 import 'wallet_details_failure.dart';
 
@@ -17,15 +15,11 @@ import 'wallet_details_failure.dart';
 /// any view or owner holds them any more.
 class DeleteWalletUsecase {
   final SecretsInventory _inventory;
-  final SwapStore _swaps;
-  final OrderSwaps _orders;
   final SeedReferences _references;
   final Secrets _secrets;
 
   const DeleteWalletUsecase({
     required this._inventory,
-    required this._swaps,
-    required this._orders,
     required this._references,
     required this._secrets,
   });
@@ -36,24 +30,6 @@ class DeleteWalletUsecase {
     if (session == null) {
       return const Err(WalletDetailsUnavailableFailure('session'));
     }
-    // An Exchange order in flight would be stranded with its wallet.
-    switch (await _orders.getPendingOrders()) {
-      case Ok(:final value)
-          when value.any(
-            (order) =>
-                order.sourceWalletId == walletId ||
-                order.destinationWalletId == walletId,
-          ):
-        return const Err(WalletDetailsOngoingSwapsFailure());
-      case Err(:final failure):
-        return Err(
-          WalletDetailsUnavailableFailure(
-            'pending order check: ${failure.runtimeType}',
-          ),
-        );
-      case Ok():
-    }
-
     final WalletRegistration wallet;
     switch (await _inventory.readWallet(walletId)) {
       case Ok(:final value):
@@ -65,26 +41,14 @@ class DeleteWalletUsecase {
     }
     if (wallet.isDefault) return const Err(WalletDetailsDefaultFailure());
 
-    switch (await _swaps.ongoing(walletId: walletId)) {
-      case Ok(:final value) when value.isNotEmpty:
+    switch (await _inventory.deleteWallet(walletId, session: session)) {
+      case Err(failure: SecretInUseFailure()):
         return const Err(WalletDetailsOngoingSwapsFailure());
-      case Err(:final failure):
-        log.warning('Wallet delete failed stage=swap reason=storage');
-        return Err(
-          WalletDetailsUnavailableFailure(
-            'ongoing swap check: ${failure.runtimeType}',
-          ),
-        );
+      case Err():
+        log.warning('Wallet delete failed reason=inventory');
+        return const Err(WalletDetailsUnavailableFailure('inventory'));
       case Ok():
-    }
-
-    if (await _inventory.removeWallet(walletId, session: session) case Err()) {
-      log.severe(
-        message: 'Wallet delete failed reason=storage',
-        error: 'storage',
-        trace: StackTrace.empty,
-      );
-      return const Err(WalletDetailsUnavailableFailure('inventory'));
+        break;
     }
     log.fine('Wallet deleted outcome=ok');
     // Best effort: what cannot go now stays recorded and goes on a later

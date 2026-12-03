@@ -185,7 +185,7 @@ final class ViewAdministration {
   }
 
   /// Removes a seed and its wallets from the view in use, once its tested
-  /// backup is verified, whether or not another view holds it.
+  /// backup is verified and its wallets have no removal veto in this view.
   @useResult
   Future<Result<void, SecretFailure>> detach(Fingerprint secret) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
@@ -194,6 +194,7 @@ final class ViewAdministration {
         (_, view) => _inventory._administration.detach(
           view: view,
           secret: secret,
+          dependencies: _inventory._viewWalletDependencies,
           stillCurrent: _stillCurrent,
         ),
         preserveCommittedCommand: true,

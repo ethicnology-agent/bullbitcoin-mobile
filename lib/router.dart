@@ -8,7 +8,7 @@ import 'package:receive/receive.dart' show Receive;
 import 'package:secrets/custody.dart' show SeedReferences;
 import 'package:signers/storage.dart' show SignerDevices;
 import 'package:silent/silent.dart' show Silent;
-import 'package:swaps/swaps.dart' show SwapStore, Swaps;
+import 'package:swaps/swaps.dart' show Swaps;
 import 'package:sync/sync.dart' show WalletCatalogPort, WalletKey;
 import 'package:sync/write.dart'
     show ElectrumSync, ForegroundWalletSynchronization, WalletNativeRuntime;
@@ -542,8 +542,6 @@ class AppRouter {
             SettingsFeature.walletDetails(
               inventory: locator<SecretsInventory>(),
               devices: locator<SignerDevices>(),
-              swaps: locator<SwapStore>(),
-              orders: locator<OrderSwaps>(),
               references: locator<SeedReferences>(),
               secrets: locator<Secrets>(),
               discover: (walletId) => locator<OverviewSynchronization>()

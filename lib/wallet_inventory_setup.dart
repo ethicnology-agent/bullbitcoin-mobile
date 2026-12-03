@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:bull_recoverbull/migration.dart'
     show RecoverBullCutover, RecoverBullFailure;
 import 'package:bull_recoverbull/storage.dart';
@@ -50,14 +51,23 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
     admission: admission,
     authority: authority,
     backupVerification: backupVerification,
-    viewWalletDependencies: (wallets) async {
+    viewWalletDependencies: (visible, departing) async {
+      if (!services.isRegistered<PayjoinSessions>()) {
+        return CustodyHold.unknown;
+      }
+      final payjoin = await payjoinDeletionHold(
+        services<PayjoinSessions>(),
+        departing,
+      );
+      if (payjoin != CustodyHold.none) return payjoin;
       if (!services.isRegistered<Swaps>() ||
           !services.isRegistered<OrderSwaps>()) {
         return CustodyHold.unknown;
       }
       return services<Swaps>().viewDeletionHold(
         services<OrderSwaps>(),
-        wallets,
+        visible,
+        departing,
       );
     },
   );
@@ -81,4 +91,24 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
   );
   // RegisteredWallet is the only catalog. Feature stores own its decorations.
   return Ok(inventory);
+}
+
+/// An unfinished Payjoin session belongs to its one wallet.
+Future<CustodyHold> payjoinDeletionHold(
+  PayjoinSessions sessions,
+  Set<String> departingWalletIds,
+) async {
+  for (final walletId in departingWalletIds) {
+    switch (await sessions.list(
+      PayjoinSessionFilter(walletId: walletId, ongoingOnly: true),
+    )) {
+      case Err():
+        return CustodyHold.unknown;
+      case Ok(:final value) when value.isNotEmpty:
+        return CustodyHold.held;
+      case Ok():
+        break;
+    }
+  }
+  return CustodyHold.none;
 }

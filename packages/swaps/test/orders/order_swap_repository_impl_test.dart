@@ -11,6 +11,8 @@ import 'package:swaps/src/orders/data/models/order_swap_model.dart';
 import 'package:swaps/src/orders/data/models/order_swap_quote_model.dart';
 import 'package:swaps/src/orders/data/order_swap_repository_impl.dart';
 import 'package:swaps/order_swaps.dart';
+import 'package:secrets/custody.dart';
+import 'package:swaps/src/domain/view_wallet_dependencies.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -970,6 +972,43 @@ void main() {
           fallbackAddress: 'fallback',
         ),
       ).called(1);
+    },
+  );
+
+  test(
+    'a hidden-side order changes neither the veto nor its stored row',
+    () async {
+      final withoutOrder = await viewWalletDependencies(
+        [],
+        repository,
+        {'source'},
+        {'source'},
+      );
+      await _insertRecord(
+        database,
+        localId: 'hidden',
+        sourceWalletId: 'source',
+        destinationWalletId: 'hidden-destination',
+      );
+      now = now.add(const Duration(minutes: 2));
+      final before = await database.select(database.orderSwaps).getSingle();
+      final changesBefore = await database
+          .customSelect('SELECT total_changes() AS writes')
+          .getSingle();
+
+      expect(
+        await viewWalletDependencies([], repository, {'source'}, {'source'}),
+        withoutOrder,
+      );
+      expect(withoutOrder, CustodyHold.none);
+      expect(await database.select(database.orderSwaps).getSingle(), before);
+      final changesAfter = await database
+          .customSelect('SELECT total_changes() AS writes')
+          .getSingle();
+      expect(
+        changesAfter.read<int>('writes'),
+        changesBefore.read<int>('writes'),
+      );
     },
   );
 

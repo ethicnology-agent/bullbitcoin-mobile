@@ -619,6 +619,8 @@ final class SecretsInventory implements WalletInventory {
     preserveCommittedCommand: true,
   );
 
+  /// Removes a registration when compensating for failed provisioning.
+  /// User-requested deletion goes through [deleteWallet].
   /// Removes the wallet from this session's view only, with the same outcome
   /// whether or not another view lists it. Its native store and its seed are
   /// recorded for deletion once nothing holds them, and deleted later by
@@ -631,12 +633,28 @@ final class SecretsInventory implements WalletInventory {
   Future<Result<void, SecretFailure>> removeWallet(
     String id, {
     required SessionToken session,
+  }) => _removeWallet(id, session: session, checkDependencies: false);
+
+  /// Removes a wallet from the captured view after checking its default flag
+  /// and the ongoing dependencies visible through that view.
+  @useResult
+  Future<Result<void, SecretFailure>> deleteWallet(
+    String id, {
+    required SessionToken session,
+  }) => _removeWallet(id, session: session, checkDependencies: true);
+
+  Future<Result<void, SecretFailure>> _removeWallet(
+    String id, {
+    required SessionToken session,
+    required bool checkDependencies,
   }) => CustodyLock.run(
     () => _inSession(
       (_, view) => _wallets.remove(
         view: view,
         id: id,
         guard: _guard,
+        checkDependencies: checkDependencies,
+        dependencies: _viewWalletDependencies,
         stillCurrent: () => _authority.isCurrent(session),
       ),
       preserveCommittedCommand: true,

@@ -12,6 +12,7 @@ import 'boundary.dart';
 import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
+import 'wallet_dependency_veto.dart';
 
 /// Changes to the set of views, always decided from the view in use and the
 /// views the session opened. A caller names views by id, and an id is only an
@@ -185,23 +186,8 @@ final class ViewAdministrationRepository {
         refused = await _guard.require(await viewSecrets(_database, id));
         if (refused != null) return false;
         final listed = await _listed(id);
-        if (listed.any((wallet) => wallet.member.isDefault)) {
-          refused = const SecretInUseFailure();
-          return false;
-        }
-        if (listed.isNotEmpty) {
-          final walletIds = {for (final wallet in listed) wallet.id};
-          switch (await dependencies?.call(walletIds) ?? CustodyHold.unknown) {
-            case CustodyHold.held:
-              refused = const SecretInUseFailure();
-              return false;
-            case CustodyHold.unknown:
-              refused = const StoreSecretFailure();
-              return false;
-            case CustodyHold.none:
-              break;
-          }
-        }
+        refused = await _walletRemovalVeto(listed, listed, dependencies);
+        if (refused != null) return false;
         await (_database.delete(
           _database.walletMembers,
         )..where((row) => row.viewId.equals(id))).go();
@@ -319,6 +305,7 @@ final class ViewAdministrationRepository {
   Future<Result<void, SecretFailure>> detach({
     required String view,
     required Fingerprint secret,
+    required ViewWalletDependencies? dependencies,
     required bool Function() stillCurrent,
   }) async {
     SecretFailure? refused;
@@ -333,14 +320,17 @@ final class ViewAdministrationRepository {
         }
         refused = await _guard.require([secret]);
         if (refused != null) return false;
+        final listed = await _listed(view);
+        final released = [
+          for (final wallet in listed)
+            if (wallet.secret == secret.hex) wallet,
+        ];
+        refused = await _walletRemovalVeto(listed, released, dependencies);
+        if (refused != null) return false;
         await (_database.delete(_database.viewMembers)..where(
               (row) => row.member.equals(member) & row.viewId.equals(view),
             ))
             .go();
-        final released = [
-          for (final wallet in await _listed(view))
-            if (wallet.secret == secret.hex) wallet,
-        ];
         for (final wallet in released) {
           await (_database.delete(_database.walletMembers)..where(
                 (row) =>
@@ -435,6 +425,22 @@ final class ViewAdministrationRepository {
           member: row.readTable(_database.walletMembers),
         ),
     ];
+  }
+
+  Future<SecretFailure?> _walletRemovalVeto(
+    List<_Listed> visible,
+    List<_Listed> departing,
+    ViewWalletDependencies? dependencies,
+  ) async {
+    if (departing.any((wallet) => wallet.member.isDefault)) {
+      return const SecretInUseFailure();
+    }
+    if (departing.isEmpty) return null;
+    return walletDependencyVeto(
+      dependencies,
+      {for (final wallet in visible) wallet.id},
+      {for (final wallet in departing) wallet.id},
+    );
   }
 
   static String? _validName(String name) {

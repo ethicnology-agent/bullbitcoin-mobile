@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/custody.dart';
 import 'package:secrets/secrets.dart';
@@ -11,13 +10,9 @@ import 'package:secrets/testing.dart';
 import 'package:settings/src/wallet_details/domain/delete_wallet_usecase.dart';
 import 'package:settings/src/wallet_details/domain/wallet_details_failure.dart';
 import 'package:signers/signers.dart' show SignerDevice;
-import 'package:swaps/order_swaps.dart';
-import 'package:swaps/swaps.dart';
 
 import '../support/fakes.dart';
 import '../support/inventory.dart';
-
-class _MockOrderSwaps extends Mock implements OrderSwaps {}
 
 /// The backup proofs the deletion stage judges, per test. A seed is missing
 /// unless this test states it is verified.
@@ -46,11 +41,6 @@ final class _Proofs implements InventoryBackupVerification {
 /// origin does not, an unprovable read refuses — are asserted on the stores the
 /// product uses rather than on mocks that would agree with the usecase.
 ///
-/// Stage order, as asserted below: pending Exchange orders, inventory read,
-/// default refusal, ongoing swaps, removal from the view, then the custody
-/// coordinator's deferred deletions: native store, inventory removal, catalog
-/// confirmation, then signer-device cleanup and orphan-seed cleanup. Any
-/// failure before the confirmation leaves the association and the seed alone.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -77,8 +67,8 @@ void main() {
   late String seedKey;
   late InventoryFixture inventory;
   late FakeNativeStores native;
-  late FakeSwapStore swaps;
-  late _MockOrderSwaps orders;
+  late ViewWalletDependencies dependencies;
+  late List<(Set<String>, Set<String>)> dependencyQueries;
   late _Proofs proofs;
   late SeedReferences references;
   late DeleteWalletUsecase usecase;
@@ -155,13 +145,16 @@ void main() {
     seedKey = 'seed_$fingerprint';
 
     proofs = _Proofs()..verified.add(Fingerprint(fingerprint));
-    inventory = await InventoryFixture.open(backupVerification: proofs);
+    dependencies = (_, _) async => CustodyHold.none;
+    dependencyQueries = [];
+    inventory = await InventoryFixture.open(
+      backupVerification: proofs,
+      viewWalletDependencies: (visible, departing) {
+        dependencyQueries.add((visible, departing));
+        return dependencies(visible, departing);
+      },
+    );
     native = FakeNativeStores();
-    swaps = FakeSwapStore();
-    orders = _MockOrderSwaps();
-    when(
-      () => orders.getPendingOrders(),
-    ).thenAnswer((_) async => const Ok<List<OrderSwapRecord>, SwapFailure>([]));
     references = SeedReferences.forInventory(
       inventory.inventory,
       admission: SqliteParentCustodyAdmission(
@@ -174,8 +167,6 @@ void main() {
     )..registerCleanup(inventory.devices);
     usecase = DeleteWalletUsecase(
       inventory: inventory.inventory,
-      swaps: swaps,
-      orders: orders,
       references: references,
       secrets: secrets,
     );
@@ -191,15 +182,15 @@ void main() {
     'a wallet deletion cannot use a session opened during its checks',
     () async {
       await registerLocal(walletId);
-      when(() => orders.getPendingOrders()).thenAnswer((_) async {
-        await inventory.inventory.lock();
-        expect(await inventory.inventory.authenticate(''), isA<Ok>());
-        return const Ok([]);
-      });
+      dependencies = (_, _) async {
+        await inventory.inventory.lock(drain: Duration.zero);
+        return CustodyHold.none;
+      };
 
       final result = await usecase.execute(walletId);
 
       expect((result as Err).failure, isA<WalletDetailsUnavailableFailure>());
+      expect(await inventory.inventory.authenticate(''), isA<Ok>());
       expect(await findWallet(walletId), isNotNull);
       expect(native.released, isEmpty);
     },
@@ -404,8 +395,6 @@ void main() {
       await registerLocal(walletId);
       final unwired = DeleteWalletUsecase(
         inventory: inventory.inventory,
-        swaps: swaps,
-        orders: orders,
         references: SeedReferences.forInventory(
           inventory.inventory,
           admission: references.admission,
@@ -429,47 +418,34 @@ void main() {
   });
 
   group('keeps the seed and refuses unsafe deletions', () {
-    test('for a pending Exchange order sending from the wallet', () async {
+    test('before changing membership when a dependency is visible', () async {
       await registerLocal(walletId);
-      when(() => orders.getPendingOrders())
-          .thenAnswer((_) async => Ok([_order(sourceWalletId: walletId)]));
+      dependencies = (_, _) async => CustodyHold.held;
 
       final result = await usecase.execute(walletId);
 
       expect(_failureOf(result), isA<WalletDetailsOngoingSwapsFailure>());
+      expect(dependencyQueries.single.$1, {walletId});
+      expect(dependencyQueries.single.$2, {walletId});
       expect(await findWallet(walletId), isNotNull);
       expect(native.released, isEmpty);
       expect(storedSeeds(), [seedKey]);
     });
 
-    test('for a pending Exchange order paying into the wallet', () async {
-      await registerLocal(walletId);
-      when(() => orders.getPendingOrders())
-          .thenAnswer((_) async => Ok([_order(destinationWalletId: walletId)]));
+    test(
+      'before changing membership when dependencies cannot be read',
+      () async {
+        await registerLocal(walletId);
+        dependencies = (_, _) async => CustodyHold.unknown;
 
-      final result = await usecase.execute(walletId);
+        final result = await usecase.execute(walletId);
 
-      expect(_failureOf(result), isA<WalletDetailsOngoingSwapsFailure>());
-      expect(native.released, isEmpty);
-    });
-
-    test('when the pending orders cannot be read', () async {
-      await registerLocal(walletId);
-      when(() => orders.getPendingOrders()).thenAnswer(
-        (_) async => const Err(SwapStorageFailure('database unavailable')),
-      );
-
-      final result = await usecase.execute(walletId);
-
-      final failure = _failureOf(result);
-      expect(failure, isA<WalletDetailsUnavailableFailure>());
-      // The swap feature's reason stays in the log; the wallet family carries
-      // only its own wording.
-      expect(failure.logMessage, contains('pending order check'));
-      expect(failure.logMessage, isNot(contains('database unavailable')));
-      expect(native.released, isEmpty);
-      expect(storedSeeds(), [seedKey]);
-    });
+        expect(_failureOf(result), isA<WalletDetailsUnavailableFailure>());
+        expect(await findWallet(walletId), isNotNull);
+        expect(native.released, isEmpty);
+        expect(storedSeeds(), [seedKey]);
+      },
+    );
 
     test('for a default wallet, before the swap and native stages', () async {
       await registerLocal(walletId, isDefault: true);
@@ -477,7 +453,7 @@ void main() {
       final result = await usecase.execute(walletId);
 
       expect(_failureOf(result), isA<WalletDetailsDefaultFailure>());
-      expect(swaps.ongoingQueries, isEmpty);
+      expect(dependencyQueries, isEmpty);
       expect(native.released, isEmpty);
       expect(await findWallet(walletId), isNotNull);
       expect(storedSeeds(), [seedKey]);
@@ -487,7 +463,7 @@ void main() {
       final result = await usecase.execute(walletId);
 
       expect(_failureOf(result), isA<WalletDetailsNotFoundFailure>());
-      expect(swaps.ongoingQueries, isEmpty);
+      expect(dependencyQueries, isEmpty);
       expect(native.released, isEmpty);
       expect(storedSeeds(), [seedKey]);
     });
@@ -499,47 +475,6 @@ void main() {
       final result = await usecase.execute(walletId);
 
       expect(_failureOf(result), isA<WalletDetailsUnavailableFailure>());
-      expect(native.released, isEmpty);
-      expect(storedSeeds(), [seedKey]);
-    });
-
-    test('for an ongoing swap on the wallet', () async {
-      await registerLocal(walletId);
-      swaps.ongoingOutcome = Ok([_swap()]);
-
-      final result = await usecase.execute(walletId);
-
-      expect(_failureOf(result), isA<WalletDetailsOngoingSwapsFailure>());
-      expect(swaps.ongoingQueries, [walletId]);
-      expect(native.released, isEmpty);
-      expect(await findWallet(walletId), isNotNull);
-      expect(storedSeeds(), [seedKey]);
-    });
-
-    test('when the swap store cannot be read', () async {
-      await registerLocal(walletId);
-      swaps.ongoingOutcome = const Err(SwapsStorageFailure('db locked'));
-
-      final result = await usecase.execute(walletId);
-
-      final failure = _failureOf(result);
-      expect(failure, isA<WalletDetailsUnavailableFailure>());
-      expect(failure.logMessage, contains('ongoing swap check'));
-      expect(native.released, isEmpty);
-      expect(storedSeeds(), [seedKey]);
-    });
-
-    test('when the inventory removal fails', () async {
-      await registerLocal(walletId);
-      // The inventory locks after the checks, so the removal itself fails:
-      // nothing is deleted.
-      swaps.onOngoing = inventory.inventory.lock;
-
-      final result = await usecase.execute(walletId);
-
-      final failure = _failureOf(result);
-      expect(failure, isA<WalletDetailsUnavailableFailure>());
-      expect(failure.logMessage, 'inventory');
       expect(native.released, isEmpty);
       expect(storedSeeds(), [seedKey]);
     });
@@ -654,31 +589,3 @@ WalletDetailsFailure _failureOf(Result<void, WalletDetailsFailure> result) =>
       Err(:final failure) => failure,
       Ok() => fail('expected a refusal'),
     };
-
-OrderSwapRecord _order({String? sourceWalletId, String? destinationWalletId}) =>
-    OrderSwapRecord(
-      localId: 'local-1',
-      purpose: OrderSwapPurpose.sendLightning,
-      network: LiquidNetwork.testnet,
-      inNetwork: OrderSwapNetwork.liquid,
-      outNetwork: OrderSwapNetwork.lightning,
-      isInAmountFixed: false,
-      requestedAmountSat: BigInt.from(1000),
-      sourceWalletId: sourceWalletId,
-      destinationWalletId: destinationWalletId,
-      destination: 'invoice',
-      fallback: 'fallback',
-      createdAt: DateTime.utc(2026),
-      localStatus: OrderSwapLocalStatus.creationUnknown,
-    );
-
-Swap _swap() => Swap.lnReceive(
-  id: 'swap-1',
-  keyIndex: 0,
-  type: SwapType.lightningToLiquid,
-  status: SwapStatus.pending,
-  network: LiquidNetwork.testnet,
-  creationTime: DateTime.utc(2026),
-  receiveWalletId: 'wallet-1',
-  invoice: 'lnbc1',
-);

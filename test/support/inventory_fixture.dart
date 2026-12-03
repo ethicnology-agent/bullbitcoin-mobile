@@ -10,6 +10,7 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/testing.dart';
+import 'package:secrets/custody.dart';
 import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
@@ -65,6 +66,7 @@ final class InventoryFixture {
     bool withSignerDevices = false,
     InventoryBackupVerification backupVerification = const VerifiedBackups(),
     SessionAuthority? authority,
+    ViewWalletDependencies? viewWalletDependencies,
   }) async {
     final file = File('${directory.path}/test-secrets.sqlite');
     final gate = NativeFileGate(File('${directory.path}/test-secrets.gate'));
@@ -115,6 +117,7 @@ final class InventoryFixture {
         file: file,
         admission: admission,
         backupVerification: backupVerification,
+        viewWalletDependencies: viewWalletDependencies,
       );
       if (opened case Err()) throw StateError('Inventory open failed');
       inventory = (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;
