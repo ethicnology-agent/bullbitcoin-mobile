@@ -661,7 +661,8 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
           if (!await stillAdmitted()) {
             throw const _HostFailure(ArkServiceUnavailableFailure());
           }
-          // A failed CAS may follow a durable irreversible seal.
+          // A failed CAS may follow a durable seal; it is undone below only
+          // when no signature was produced.
           admitted = true;
           _sync(
             await _authority.admitBoardSigning(
@@ -672,19 +673,31 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
         }),
       );
       // The normal source lease is actually CLOSED before the first signer.
-      _unexpired(review);
-      // No session check past the seal: a refusal between the signing
-      // admission and the signature would leave the journal in 'signing',
-      // and its reserved coins stuck. The admission above is the last check.
-      final secret = _secret(await _secrets.fetch(entry.binding.sourceParent));
-      _require(secret.info.isMnemonic);
-      final signed = _secret(
-        await secret.sign.psbt(
-          entry.binding.unsignedPsbt,
-          network: BitcoinNetwork.regtest,
-          scriptType: metadata.scriptType,
-        ),
-      );
+      final String signed;
+      try {
+        _unexpired(review);
+        // The seed is read under the session in use: a lock or a view switch
+        // right after the seal refuses it here, before any signature.
+        final secret = _secret(
+          await _secrets.fetch(entry.binding.sourceParent),
+        );
+        _require(secret.info.isMnemonic);
+        signed = _secret(
+          await secret.sign.psbt(
+            entry.binding.unsignedPsbt,
+            network: BitcoinNetwork.regtest,
+            scriptType: metadata.scriptType,
+          ),
+        );
+      } on Exception {
+        // No signature exists: undo the seal so the reserved coins never stay
+        // stuck in 'signing'. If the undo fails, the outcome stays uncertain.
+        final released = await _authority.releaseUnsignedBoardSeal(
+          expected: entry.binding,
+        );
+        if (released is Ok) admitted = false;
+        rethrow;
+      }
       _sync(await _authority.recordSigned(operationId, signed));
       _sync(
         await _authority.advanceBoardDelivery(

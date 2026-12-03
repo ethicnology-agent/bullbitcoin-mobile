@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ark/ark.dart';
 import 'package:fees/fees.dart';
@@ -10,7 +11,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
+import 'package:legacy_storage/coordination.dart';
+import 'package:legacy_storage/legacy_storage.dart';
+import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart';
 import 'package:secrets/testing.dart';
 import 'package:sync/sync.dart';
 import 'package:sync/write.dart';
@@ -780,12 +785,10 @@ void main() {
       );
       expect(sourceOk(await fixture.store.reservations()), isNotEmpty);
 
-      // Nothing is stuck: the owning view confirms it again up to the seal.
+      // Nothing is stuck: the owning view confirms it again, through the
+      // seal up to the seed read.
       await actor.confirm(account, 'operation', data.$2);
-      expect(
-        sourceOk(await fixture.store.readBoardReview('operation')).phase,
-        isNot('prepared'),
-      );
+      expect(keystore.reads, greaterThan(0));
     });
 
     test('a lock landing after the seal is never asked: signing goes on '
@@ -804,6 +807,67 @@ void main() {
       // happened although the session ended right after it.
       expect(asked, 1);
       expect(keystore.reads, greaterThan(0));
+      // This fixture holds no seed: the read failed, no signature exists,
+      // and the seal is undone instead of leaving the coins stuck.
+      expect(
+        sourceOk(await fixture.store.readBoardReview('operation')).phase,
+        'prepared',
+      );
+    });
+
+    test('a real session locked right after the seal leaves the journal '
+        'prepared, the reservation releasable and the Board confirmable '
+        'again', () async {
+      final data = await reachable();
+      final session = await _lockableSession(fixture.directory);
+      addTearDown(session.close);
+      secrets = Secrets(
+        authority: session.authority,
+        scratchDirectory: () async => fixture.directory.path,
+      );
+      await actor.close();
+      actor = createActor();
+      // Opening the store reads its own key; the seed is read only by signing.
+      final readsBefore = keystore.reads;
+
+      final result = await actor.confirm(
+        account,
+        'operation',
+        data.$2,
+        // Admitted, then the lock lands before the seal is written.
+        stillAdmitted: () async {
+          expect(await session.inventory.lock(), isTrue);
+          return true;
+        },
+      );
+
+      expect(result, isA<Err<ArkOperation, ArkFailure>>());
+      expect(
+        result,
+        isNot(
+          isA<Err<ArkOperation, ArkFailure>>().having(
+            (e) => e.failure,
+            'failure',
+            isA<ArkSubmissionUncertainFailure>(),
+          ),
+        ),
+      );
+      // The session refused the seed: nothing was read, nothing was signed.
+      expect(keystore.reads, readsBefore);
+      final entry = sourceOk(await fixture.store.readBoardReview('operation'));
+      expect(entry.phase, 'prepared');
+      expect(entry.signedPsbt, isNull);
+      expect(sourceOk(await fixture.store.reservations()), isNotEmpty);
+
+      // Reopened as after a restart: the same Board is confirmable again.
+      secrets = Secrets(
+        authority: unlockedSessionAuthority(),
+        scratchDirectory: () async => fixture.directory.path,
+      );
+      await actor.close();
+      actor = createActor();
+      await actor.confirm(account, 'operation', data.$2);
+      expect(keystore.reads, greaterThan(readsBefore));
     });
   });
   test(
@@ -980,4 +1044,63 @@ void main() {
     );
     expect(keystore.reads, 0);
   });
+}
+
+final class _Verified implements InventoryBackupVerification {
+  @override
+  Future<Result<BackupProof, SecretFailure>> verify(
+    Fingerprint secret, {
+    String? replacingWallet,
+  }) async => const Ok(BackupProof.verified);
+}
+
+/// A real unlocked session over a fresh secrets store, which [inventory]
+/// locks like the app does.
+Future<
+  ({
+    SessionAuthority authority,
+    SecretsInventory inventory,
+    Future<void> Function() close,
+  })
+>
+_lockableSession(Directory directory) async {
+  final file = File('${directory.path}/secrets.sqlite');
+  final gate = NativeFileGate(File('${directory.path}/gate'));
+  final exclusive = await gate.acquire(
+    exclusive: true,
+    timeout: Duration.zero,
+  ) as ExclusiveAdmission;
+  try {
+    final prepared = await SecretsImport(file: file)
+        .prepare(exclusive, OwnerOrigin.fresh);
+    final owner = (prepared as Ok<PreparedOwner, LegacyImportFailure>).value;
+    expect(await owner.initializeFresh(), isA<Ok>());
+    expect(await owner.close(), isA<Ok>());
+  } finally {
+    await exclusive.close();
+  }
+  final admission = await gate.acquire(
+    exclusive: false,
+    timeout: Duration.zero,
+  ) as RuntimeAdmission;
+  final authority = SessionAuthority();
+  final opened = await SecretsInventory.open(
+    authority: authority,
+    file: file,
+    admission: admission,
+    backupVerification: _Verified(),
+  );
+  final inventory = switch (opened) {
+    Ok(:final value) => value,
+    Err(:final failure) => throw StateError('Inventory unavailable: $failure'),
+  };
+  expect(authority.current, isNotNull, reason: 'opened unlocked');
+  return (
+    authority: authority,
+    inventory: inventory,
+    close: () async {
+      await inventory.close();
+      await admission.close();
+    },
+  );
 }

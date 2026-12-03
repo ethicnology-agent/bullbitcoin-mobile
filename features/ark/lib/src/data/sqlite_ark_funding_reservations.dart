@@ -1304,6 +1304,36 @@ final class SqliteArkFundingReservations
     );
   }, write: true);
 
+  /// Undoes [admitBoardSigning] in one transaction, for a confirmation that
+  /// stopped after the seal without producing a signature in this process:
+  /// the journal is 'prepared' again and the Board can be confirmed or
+  /// released as never signed. Refused once signed bytes exist.
+  @useResult
+  Future<Result<void, SyncFailure>> releaseUnsignedBoardSeal({
+    required ArkFundingBinding expected,
+  }) async => _run(() {
+    _inventory();
+    final row = _operation(expected.operationId);
+    final binding = _binding(row);
+    if (binding.unsignedTxid != expected.unsignedTxid ||
+        binding.unsignedPsbt != expected.unsignedPsbt ||
+        _isExitReserveContext(row['context']) ||
+        _state(row) != 'reserved' ||
+        row['signed_psbt'] != null ||
+        _authority(row)?['signing'] != 'started' ||
+        _boardReview(expected.operationId)['phase'] != 'signing') {
+      _refuse();
+    }
+    _db.execute(
+      "UPDATE ark_funding_authority SET signing='never_started' WHERE operation=?",
+      [expected.operationId],
+    );
+    _db.execute(
+      "UPDATE ark_board_reviews SET phase='prepared' WHERE operation=?",
+      [expected.operationId],
+    );
+  }, write: true);
+
   @useResult
   Future<Result<void, SyncFailure>> advanceBoardDelivery(
     String operationId, {
