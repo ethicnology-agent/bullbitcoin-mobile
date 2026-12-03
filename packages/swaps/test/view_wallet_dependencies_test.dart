@@ -59,10 +59,16 @@ void main() {
       (_) async => Ok([(swap as ChainSwap).copyWith(receiveWalletId: null)]),
     );
     expect(await hold({'source'}), CustodyHold.held);
-    when(() => swaps.all()).thenAnswer(
-      (_) async =>
-          Ok([(swap as ChainSwap).copyWith(status: SwapStatus.completed)]),
+    final providerCompleted = (swap as ChainSwap).copyWith(
+      status: SwapStatus.completed,
     );
+    when(() => swaps.all()).thenAnswer((_) async => Ok([providerCompleted]));
+    expect(
+      await viewWalletDependencies([swaps], orders, null, {'source'}),
+      CustodyHold.held,
+    );
+    final claimed = providerCompleted.copyWith(receiveTxid: 'a' * 64);
+    when(() => swaps.all()).thenAnswer((_) async => Ok([claimed]));
     expect(
       await viewWalletDependencies([swaps], orders, null, {'source'}),
       CustodyHold.none,
