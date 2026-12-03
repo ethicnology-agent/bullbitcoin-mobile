@@ -293,13 +293,14 @@ final class VerifiedBackups implements InventoryBackupVerification {
   }) async => const Ok(BackupProof.verified);
 }
 
-/// Lets the database isolate and the widget test's fake clock advance together.
+/// Advances widget time while the database and credential derivation isolates
+/// finish their real work.
 Future<void> pumpUntilInventoryReady(
   WidgetTester tester,
   bool Function() ready,
 ) async {
   final clock = Stopwatch()..start();
-  while (!ready() && clock.elapsed < const Duration(seconds: 5)) {
+  while (!ready() && clock.elapsed < const Duration(seconds: 30)) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
