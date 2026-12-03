@@ -454,6 +454,11 @@ class SwapStorage {
       });
 
   // SECURE STORAGE — BULL_SDK SWAP OBJECTS
+  /// Writes a swap blob already serialized, so a caller can prepare it before
+  /// a critical section and write it there without a native call.
+  Future<void> storeSwapBlob(Network network, String swapId, String json) =>
+      _writeSecret(_swapBlobKey(network, swapId), json);
+
   Future<void> storeBtcLnSwap(Network network, BtcLnSwap swap) async {
     await _writeSecret(_swapBlobKey(network, swap.id), await swap.toJson());
   }

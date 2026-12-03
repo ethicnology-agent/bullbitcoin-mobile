@@ -608,11 +608,12 @@ void main() {
     late FakeSwapsViewScope views;
     late void Function() change;
     late _Watcher watcher;
+    late _NativeChainSwap scanned;
 
     setUp(() {
       views = FakeSwapsViewScope(id: 'a');
       watcher = _Watcher();
-      final scanned = _NativeChainSwap();
+      scanned = _NativeChainSwap();
       when(() => scanned.id).thenReturn(_id);
       when(() => scanned.direction)
           .thenReturn(native.ChainSwapDirection.lbtcToBtc);
@@ -652,6 +653,16 @@ void main() {
 
     test('a wallet the rescue names leaving the view', () async {
       change = () => views.wallets = {'open-btc'};
+      await expectNothingWritten();
+    });
+
+    test('a view switch while the recovery blob is serialized', () async {
+      change = () {};
+      when(scanned.toJson).thenAnswer((_) async {
+        await pumpEventQueue();
+        views.id = 'b';
+        return 'claim-blob';
+      });
       await expectNothingWritten();
     });
   });

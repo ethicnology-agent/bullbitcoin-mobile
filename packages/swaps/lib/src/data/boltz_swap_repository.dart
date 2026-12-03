@@ -1311,8 +1311,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          storeBlob = () =>
-              _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
+          final blob = await obj.toJson();
+          storeBlob = () => _boltz.storage.storeSwapBlob(
+            _network(isLiquid: true),
+            obj.id,
+            blob,
+          );
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToLiquid.name,
@@ -1341,8 +1345,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          storeBlob = () =>
-              _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
+          final blob = await obj.toJson();
+          storeBlob = () => _boltz.storage.storeSwapBlob(
+            _network(isLiquid: false),
+            obj.id,
+            blob,
+          );
           model = SwapModel.lnReceive(
             id: obj.id,
             type: SwapType.lightningToBitcoin.name,
@@ -1373,8 +1381,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          storeBlob = () =>
-              _boltz.storage.storeLbtcLnSwap(_network(isLiquid: true), obj);
+          final blob = await obj.toJson();
+          storeBlob = () => _boltz.storage.storeSwapBlob(
+            _network(isLiquid: true),
+            obj.id,
+            blob,
+          );
           model = SwapModel.lnSend(
             id: obj.id,
             type: SwapType.liquidToLightning.name,
@@ -1405,8 +1417,12 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
             (s) => s.id == id,
             orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
           );
-          storeBlob = () =>
-              _boltz.storage.storeBtcLnSwap(_network(isLiquid: false), obj);
+          final blob = await obj.toJson();
+          storeBlob = () => _boltz.storage.storeSwapBlob(
+            _network(isLiquid: false),
+            obj.id,
+            blob,
+          );
           model = SwapModel.lnSend(
             id: obj.id,
             type: SwapType.bitcoinToLightning.name,
@@ -1445,14 +1461,16 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
           (s) => s.id == id && s.direction == direction,
           orElse: () => _missingFromRestore(id, restoredSwaps.skipped),
         );
-        storeBlob = () => _boltz.storage.storeChainSwap(
+        final blob = await obj.toJson();
+        storeBlob = () => _boltz.storage.storeSwapBlob(
           swapNetworkForType(
             restored.fromAsset == 'BTC'
                 ? SwapType.bitcoinToLiquid
                 : SwapType.liquidToBitcoin,
             _environment,
           ),
-          obj,
+          obj.id,
+          blob,
         );
         final lockupTxid = await _boltz.chainSwapUserLockupTxid(obj);
         model = SwapModel.chain(
@@ -1517,7 +1535,9 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   }) => _boltz.storage.mutate(network, model.id, () async {
     if (await _boltz.storage.holdsAny({network}, model.id)) return false;
     // The session may have been locked or switched during the scan: write
-    // nothing unless it still holds every wallet the rescue names.
+    // nothing unless it still holds every wallet the rescue names. Everything
+    // the writes need is prepared before this point, so no await on a native
+    // call separates the confirmation from them.
     if (confirm != null && !await confirm()) {
       throw SwapsException('rescue no longer authorized');
     }
