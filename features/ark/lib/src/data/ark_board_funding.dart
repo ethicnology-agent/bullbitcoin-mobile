@@ -7,6 +7,7 @@ import 'package:ark/ark.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:bull_ark/ark_setup.dart';
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart' as sync;
@@ -18,6 +19,13 @@ import 'sqlite_ark_funding_reservations.dart';
 
 /// Main-wallet Board funding. No Bark key, raw PSBT or data binding leaves here.
 /// Every ambiguous signer/delivery result retains the original operation/holds.
+/// Runs [use] under the normal Bitcoin spend admission of [key]; see
+/// `WalletNativeRuntime.withBitcoinRevisionAdmission`.
+typedef ArkRevisionAdmission = Future<Result<void, sync.SyncFailure>> Function(
+  sync.WalletKey key,
+  Future<void> Function(sync.WalletRevision revision) use,
+);
+
 final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
   final ArkClient _client;
   final WalletNativeRuntime _runtime;
@@ -29,6 +37,10 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
   final Fees _fees;
   final ParentCustodyAdmissionPort _custody;
   final Future<String> Function(ArkAccountId) _sourceWalletId;
+
+  /// The runtime's Bitcoin revision admission, the lease under which the
+  /// signing seal is written; a test seam, never another implementation.
+  final ArkRevisionAdmission _revisionAdmission;
   final Set<Future<void>> _requests = {};
   final Map<
     (ArkAccountId, String, String),
@@ -48,7 +60,9 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
     required this._fees,
     required this._custody,
     required this._sourceWalletId,
-  });
+    @visibleForTesting ArkRevisionAdmission? revisionAdmission,
+  }) : _revisionAdmission =
+           revisionAdmission ?? _runtime.withBitcoinRevisionAdmission;
 
   @override
   Future<Result<ArkBoardPreparation, ArkFailure>> prepare(
@@ -217,9 +231,7 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
             if (tx.txid != binding.unsignedTxid) continue;
             if ((tx.confirmationTime ?? 0) > 0) {
               _sync(
-                await _runtime.withBitcoinRevisionAdmission(key, (
-                  revision,
-                ) async {
+                await _revisionAdmission(key, (revision) async {
                   _require(revision == loaded);
                   _sync(
                     await _authority.observe(
@@ -256,7 +268,7 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
           ownership,
         );
         _sync(
-          await _runtime.withBitcoinRevisionAdmission(key, (revision) async {
+          await _revisionAdmission(key, (revision) async {
             _require(revision == loaded);
             _sync(
               await _authority.admitExitReserveSigning(
@@ -624,9 +636,19 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
     ArkFundingBinding? sealed;
     var signatureProduced = false;
     try {
-      final entry = _sync(await _authority.readBoardReview(operationId));
-      final review = _Review(entry, account);
+      var entry = _sync(await _authority.readBoardReview(operationId));
+      var review = _Review(entry, account);
       _require(review.display.reviewBinding == reviewBinding);
+      if (entry.phase == 'signing' && entry.signedPsbt == null) {
+        // A seal left without a signature (an interrupted confirmation, or
+        // an undo that failed): signed bytes are recorded before anything
+        // leaves this process, so none exist. Undo it and confirm afresh.
+        _sync(
+          await _authority.releaseUnsignedBoardSeal(expected: entry.binding),
+        );
+        entry = _sync(await _authority.readBoardReview(operationId));
+        review = _Review(entry, account);
+      }
       if (entry.phase == 'broadcast') {
         return Ok(_packageOperation(_ark(await _client.read(account)), review));
       }
@@ -656,9 +678,7 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
         ownership,
       );
       _sync(
-        await _runtime.withBitcoinRevisionAdmission(entry.binding.key, (
-          revision,
-        ) async {
+        await _revisionAdmission(entry.binding.key, (revision) async {
           _require(revision == loaded);
           // The session that confirmed must still hold the seed: a lock or a
           // view switch during the awaits above stops here, before the seal,
@@ -869,7 +889,7 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
             history.data != null,
       );
       _sync(
-        await _runtime.withBitcoinRevisionAdmission(key, (revision) async {
+        await _revisionAdmission(key, (revision) async {
           _require(revision == loaded);
           if (request != null) {
             _sync(
@@ -934,6 +954,22 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
         return const Err(ArkFeatureStorageFailure());
     }
     if (pending == null) return const Ok(null);
+    // Sealed without a signature, and no confirmation of this app is
+    // signing it now: undo the seal, then settle as usual. Idempotent.
+    if (!_confirming.keys.any((key) => key.$2 == pending)) {
+      if (await _authority.readBoardReview(pending) case Ok(
+        value: ArkBoardJournalEntry(
+          phase: 'signing',
+          signedPsbt: null,
+          :final binding,
+        ),
+      )) {
+        final released = await _authority.releaseUnsignedBoardSeal(
+          expected: binding,
+        );
+        if (released is Err) return const Err(ArkFeatureStorageFailure());
+      }
+    }
     // Signed but never broadcast: finish it, then settle as usual.
     if (await _authority.readBoardReview(pending) case Ok(
       value: ArkBoardJournalEntry(phase: 'signed' || 'broadcasting'),

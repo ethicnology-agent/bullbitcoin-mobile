@@ -88,7 +88,9 @@ void main() {
   Future<String> Function(ArkAccountId) selectSource = (_) async =>
       fundingWalletId;
 
-  WalletArkBoardFunding createActor() => WalletArkBoardFunding(
+  WalletArkBoardFunding createActor({
+    ArkRevisionAdmission? revisionAdmission,
+  }) => WalletArkBoardFunding(
     client: client,
     runtime: runtime,
     authority: fixture.store,
@@ -98,6 +100,7 @@ void main() {
     fees: fees,
     custody: custody,
     sourceWalletId: (a) => selectSource(a),
+    revisionAdmission: revisionAdmission,
   );
   ArkAccountConfig config(ArkAccountId id) => ArkAccountConfig(
     id: id,
@@ -569,9 +572,10 @@ void main() {
     verifyNever(() => metadata.readWallet(any()));
     expect(keystore.reads, 0);
   });
-  test(
-    'signing seal with no saved signature is uncertain, never reviewable again',
-    () async {
+  group('a seal left without a signature', () {
+    // The journal state after an interrupted confirmation, or after an undo
+    // that failed: sealed, no signed bytes recorded.
+    Future<(ArkFundingBinding, String)> sealedUnsigned() async {
       final data = await review();
       sourceOk(
         await fixture.store.admitBoardSigning(
@@ -579,27 +583,56 @@ void main() {
           admittedRevision: fundingStamp,
         ),
       );
-      for (final result in [
-        await actor.readPrepared(account, 'operation'),
-        await actor.confirm(account, 'operation', data.$2),
-      ]) {
-        expect(
-          result,
-          isA<Err>().having(
-            (e) => e.failure,
-            'failure',
-            isA<ArkSubmissionUncertainFailure>(),
-          ),
-        );
-      }
-      expect(keystore.reads, 0);
-      verifyNever(() => metadata.readWallet(any()));
+      return data;
+    }
+
+    test('a read stays uncertain and changes nothing', () async {
+      await sealedUnsigned();
       expect(
-        sourceOk(await fixture.store.readBoardReview('operation')).signedPsbt,
-        isNull,
+        await actor.readPrepared(account, 'operation'),
+        isA<Err>().having(
+          (e) => e.failure,
+          'failure',
+          isA<ArkSubmissionUncertainFailure>(),
+        ),
       );
-    },
-  );
+      expect(
+        sourceOk(await fixture.store.readBoardReview('operation')).phase,
+        'signing',
+      );
+    });
+
+    test('a later confirmation undoes it and confirms afresh', () async {
+      final data = await sealedUnsigned();
+
+      final result = await actor.confirm(account, 'operation', data.$2);
+
+      expect(
+        result,
+        isA<Err<ArkOperation, ArkFailure>>().having(
+          (e) => e.failure,
+          'failure',
+          isNot(isA<ArkSubmissionUncertainFailure>()),
+        ),
+      );
+      final entry = sourceOk(await fixture.store.readBoardReview('operation'));
+      expect(entry.phase, 'prepared');
+      expect(entry.signedPsbt, isNull);
+      expect(keystore.reads, 0);
+    });
+
+    test('reconciliation undoes it, so the reservation is not stuck', () async {
+      await openNativeSource();
+      await sealedUnsigned();
+
+      await actor.reconcilePending(account);
+
+      // Undone: the journal is never left sealed without a signature.
+      final entry = sourceOk(await fixture.store.readBoardReview('operation'));
+      expect(entry.phase, 'prepared');
+      expect(entry.signedPsbt, isNull);
+    });
+  });
   for (final phase in ['signed', 'broadcasting']) {
     test(
       '$phase journal never reissues a review or reaches another signer',
@@ -813,6 +846,43 @@ void main() {
         sourceOk(await fixture.store.readBoardReview('operation')).phase,
         'prepared',
       );
+    });
+
+    test('the admission closing with a failure after the seal is written '
+        'undoes the seal', () async {
+      final data = await reachable();
+      await actor.close();
+      var sealedWhenClosing = false;
+      actor = createActor(
+        // The real admission, whose close then fails after the seal.
+        revisionAdmission: (key, use) async {
+          final admitted = await runtime.withBitcoinRevisionAdmission(key, use);
+          expect(admitted, isA<Ok>());
+          sealedWhenClosing =
+              sourceOk(await fixture.store.readBoardReview('operation'))
+                  .phase ==
+              'signing';
+          throw const FileSystemException('admission close failed');
+        },
+      );
+      final readsBefore = keystore.reads;
+
+      final result = await actor.confirm(account, 'operation', data.$2);
+
+      expect(sealedWhenClosing, isTrue, reason: 'the seal was durable');
+      expect(
+        result,
+        isA<Err<ArkOperation, ArkFailure>>().having(
+          (e) => e.failure,
+          'failure',
+          isNot(isA<ArkSubmissionUncertainFailure>()),
+        ),
+      );
+      final entry = sourceOk(await fixture.store.readBoardReview('operation'));
+      expect(entry.phase, 'prepared');
+      expect(entry.signedPsbt, isNull);
+      expect(keystore.reads, readsBefore, reason: 'no seed read, no signature');
+      expect(sourceOk(await fixture.store.reservations()), isNotEmpty);
     });
 
     test('a real session locked right after the seal leaves the journal '
