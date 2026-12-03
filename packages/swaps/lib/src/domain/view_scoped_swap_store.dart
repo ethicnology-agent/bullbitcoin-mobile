@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 
@@ -89,7 +91,25 @@ final class ViewScopedSwapStore implements SwapStore {
   @override
   Stream<Result<Swap, SwapsFailure>> watch(String swapId) => _candidates
       .changes(swapId)
-      .asyncMap((_) async => _unique(await _candidates.candidatesById(swapId)))
+      .map<Result<void, SwapsFailure>>((_) => const Ok(null))
+      // A failed change signal is a modeled failure here, at the boundary;
+      // only a programmer error stays a stream error.
+      .transform(
+        StreamTransformer<
+          Result<void, SwapsFailure>,
+          Result<void, SwapsFailure>
+        >.fromHandlers(
+          handleError: (error, stackTrace, sink) => error is Error
+              ? sink.addError(error, stackTrace)
+              : sink.add(Err(classifySwapsFailure(error))),
+        ),
+      )
+      .asyncMap(
+        (signal) async => switch (signal) {
+          Ok() => await _unique(await _candidates.candidatesById(swapId)),
+          Err(:final failure) => Err<Swap?, SwapsFailure>(failure),
+        },
+      )
       .expand<Result<Swap, SwapsFailure>>(
         (read) => switch (read) {
           Ok(value: final swap?) => [Ok(swap)],

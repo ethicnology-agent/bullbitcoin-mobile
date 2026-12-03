@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show TableUpdate;
 import 'package:drift/native.dart';
 import 'package:electrum/setup.dart';
 import 'package:fees/fees.dart';
@@ -369,5 +370,24 @@ void main() {
       (await swaps.readAutoSwap(network: LiquidNetwork.mainnet) as Ok).value,
       mine,
     );
+  });
+
+  test('a storage error on a watch reaches subscribers as a failure', () async {
+    final (:swaps, :database) = await open(FakeSwapsViewScope());
+    final reads = <Result<Swap, SwapsFailure>>[];
+    final errors = <Object>[];
+    final subscription = swaps.store
+        .watch('watchedswap1')
+        .listen(reads.add, onError: errors.add);
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+
+    await database.customStatement('DROP TABLE swaps');
+    database.notifyUpdates({const TableUpdate('swaps')});
+    await pumpEventQueue();
+
+    expect(errors, isEmpty);
+    expect(reads, isNotEmpty);
+    expect(reads.last, isA<Err<Swap, SwapsFailure>>());
   });
 }
