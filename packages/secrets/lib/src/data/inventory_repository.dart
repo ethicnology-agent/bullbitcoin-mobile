@@ -755,7 +755,7 @@ final class InventoryRepository {
         final wallet = await _requireWallet(view, id);
         if (checkDependencies) {
           refused = wallet.isDefault
-              ? const SecretInUseFailure()
+              ? secretInUseFailure
               : await walletDependencyVeto(
                   dependencies,
                   {

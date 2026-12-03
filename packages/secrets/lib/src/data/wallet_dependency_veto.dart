@@ -1,5 +1,6 @@
 import '../domain/domain.dart';
 import '../public/custody_ports.dart';
+import 'boundary.dart';
 
 Future<SecretFailure?> walletDependencyVeto(
   ViewWalletDependencies? dependencies,
@@ -8,6 +9,6 @@ Future<SecretFailure?> walletDependencyVeto(
 ) async => switch (await dependencies?.call(visible, departing) ??
     CustodyHold.unknown) {
   CustodyHold.none => null,
-  CustodyHold.held => const SecretInUseFailure(),
-  CustodyHold.unknown => const StoreSecretFailure(),
+  CustodyHold.held => secretInUseFailure,
+  CustodyHold.unknown => walletDependenciesUnavailableFailure,
 };
