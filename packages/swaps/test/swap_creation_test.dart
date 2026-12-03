@@ -408,29 +408,67 @@ void main() {
   });
 
   group('RetrySwapUsecase', () {
-    test('retries a swap the open view sees', () async {
-      final swap = _MockChainSwap();
-      when(() => swap.id).thenReturn('s1');
-      when(() => store.get('s1')).thenAnswer((_) async => Ok(swap));
-      when(() => watcher.retry(swap)).thenAnswer((_) async => Ok(swap));
+    Swap chain({required Network network, required String send}) => Swap.chain(
+      id: 'shared000001',
+      keyIndex: 0,
+      type: network is LiquidNetwork
+          ? SwapType.liquidToBitcoin
+          : SwapType.bitcoinToLiquid,
+      status: SwapStatus.refundable,
+      network: network,
+      creationTime: DateTime(2026, 12),
+      sendWalletId: send,
+      paymentAddress: 'lockup',
+      paymentAmount: 100000,
+      sendTxid: 'lockup-txid',
+    );
 
-      final result = await RetrySwapUsecase(watcher, store).execute(swap: swap);
+    test('retries the swap the view-scoped read authorizes', () async {
+      final visible = chain(network: LiquidNetwork.mainnet, send: 'liquid');
+      final stale = visible.copyWith(status: SwapStatus.pending);
+      when(() => store.get(visible.id)).thenAnswer((_) async => Ok(visible));
+      when(() => watcher.retry(visible)).thenAnswer((_) async => Ok(visible));
 
-      expect((result as Ok).value, same(swap));
-      verify(() => watcher.retry(swap)).called(1);
+      final result = await RetrySwapUsecase(
+        watcher,
+        store,
+      ).execute(swap: stale);
+
+      expect((result as Ok).value, same(visible));
+      verify(() => watcher.retry(visible)).called(1);
+      verifyNever(() => watcher.retry(stale));
     });
 
     test('never drives a swap hidden from the open view', () async {
-      final swap = _MockChainSwap();
-      when(() => swap.id).thenReturn('s1');
-      when(() => store.get('s1')).thenAnswer(
-        (_) async => const Err(SwapsUnexpectedFailure('swap s1 not stored')),
+      final hidden = chain(network: LiquidNetwork.mainnet, send: 'hidden');
+      when(() => store.get(hidden.id)).thenAnswer(
+        (_) async => const Err(SwapsUnexpectedFailure('swap not stored')),
       );
 
-      final result = await RetrySwapUsecase(watcher, store).execute(swap: swap);
+      final result = await RetrySwapUsecase(
+        watcher,
+        store,
+      ).execute(swap: hidden);
 
       expect(result, isA<Err>());
       verifyNever(() => watcher.retry(any()));
     });
+
+    test(
+      'a hidden swap is refused even when its id has a visible twin',
+      () async {
+        final twin = chain(network: BitcoinNetwork.mainnet, send: 'bitcoin');
+        final hidden = chain(network: LiquidNetwork.mainnet, send: 'hidden');
+        when(() => store.get(hidden.id)).thenAnswer((_) async => Ok(twin));
+
+        final result = await RetrySwapUsecase(
+          watcher,
+          store,
+        ).execute(swap: hidden);
+
+        expect(result, isA<Err>());
+        verifyNever(() => watcher.retry(any()));
+      },
+    );
   });
 }
