@@ -212,7 +212,7 @@ void main() {
       final messages = ReceivePort();
       addTearDown(messages.close);
       final events = StreamIterator(messages);
-      await Isolate.spawn(_holdSection, (path, messages.sendPort));
+      await Isolate.spawn(_holdSection, (path, messages.sendPort, 300));
       expect(await events.moveNext(), isTrue);
       expect(events.current, 'entered');
 
@@ -223,6 +223,53 @@ void main() {
       expect(await events.moveNext(), isTrue);
       final leftAt = events.current as int;
       expect(returnedAt, greaterThanOrEqualTo(leftAt));
+    });
+
+    test('waiting for another isolate never blocks this one', () async {
+      final path = '${directory.path}/notifications.sqlite';
+      final messages = ReceivePort();
+      addTearDown(messages.close);
+      final events = StreamIterator(messages);
+      await Isolate.spawn(_holdSection, (path, messages.sendPort, 500));
+      expect(await events.moveNext(), isTrue);
+      var ticks = 0;
+      final clock = Timer.periodic(
+        const Duration(milliseconds: 20),
+        (_) => ticks++,
+      );
+      addTearDown(clock.cancel);
+
+      expect(await facade.withdrawAll(), isA<Ok>());
+
+      clock.cancel();
+      expect(ticks, greaterThanOrEqualTo(5), reason: 'the event loop ran');
+      expect(facade.withdrawalOwed, isFalse);
+    });
+
+    test('a withdrawal that cannot enter stays owed and is done first by '
+        'the next call', () async {
+      expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
+      final path = '${directory.path}/notifications.sqlite';
+      final messages = ReceivePort();
+      addTearDown(messages.close);
+      final events = StreamIterator(messages);
+      await Isolate.spawn(_holdSection, (path, messages.sendPort, 600));
+      expect(await events.moveNext(), isTrue);
+
+      final failed = await facade.withdrawAll(
+        wait: const Duration(milliseconds: 100),
+      );
+
+      expect(failed, isA<Err>());
+      expect(facade.withdrawalOwed, isTrue);
+      expect(gateway.cancelledAll, 0);
+      expect(await events.moveNext(), isTrue, reason: 'the holder left');
+
+      // The next delivery withdraws first: the old aggregate never shows.
+      expect(await facade.deliverPending(), isA<Ok>());
+      expect(gateway.cancelledAll, 1);
+      expect(gateway.shownIds, isEmpty);
+      expect(facade.withdrawalOwed, isFalse);
     });
 
     test('an aggregate whose owner is unreadable is never shown', () async {
@@ -282,14 +329,14 @@ void main() {
 
 /// Another isolate's delivery: holds the store's exclusive section for a
 /// while, then reports when it left it.
-Future<void> _holdSection((String, SendPort) args) async {
-  final (path, port) = args;
+Future<void> _holdSection((String, SendPort, int) args) async {
+  final (path, port, milliseconds) = args;
   final store = (openExistingNotificationStore(
     path,
   ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
   final held = await store.exclusive(() async {
     port.send('entered');
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(Duration(milliseconds: milliseconds));
   });
   port.send(held is Ok ? DateTime.now().microsecondsSinceEpoch : 'failed');
   await store.close();

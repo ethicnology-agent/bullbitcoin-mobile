@@ -77,11 +77,13 @@ abstract interface class NotificationStoreRepository {
 
   /// Runs [body] as the store's exclusive section: no other connection, in
   /// any isolate, enters one or writes the store until it ends. Writes of
-  /// this repository made by [body] belong to the section.
+  /// this repository made by [body] belong to the section. Waits up to [wait]
+  /// for another isolate's section, without blocking this isolate.
   @useResult
   Future<Result<T, NotificationsFailure>> exclusive<T>(
-    Future<T> Function() body,
-  );
+    Future<T> Function() body, {
+    Duration wait,
+  });
 
   /// Deletes every aggregate, pending or being delivered, so none surfaces
   /// later. Their events stay observed. Returns how many were deleted.

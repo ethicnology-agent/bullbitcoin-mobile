@@ -89,7 +89,9 @@ final class SqliteNotificationStoreRepository
       return const Err(NotificationsStoreUnavailableFailure());
     }
     try {
-      database.execute('PRAGMA busy_timeout = 5000');
+      // Opening waits briefly; afterwards SQLite never blocks the isolate:
+      // every write retries asynchronously (see _begin).
+      database.execute('PRAGMA busy_timeout = 100');
       // One transaction: the version read and the creation cannot race
       // another connection opening the same new file.
       database.execute('BEGIN IMMEDIATE');
@@ -104,6 +106,7 @@ final class SqliteNotificationStoreRepository
         return Err(NotificationsStoreVersionFailure(version));
       }
       database.execute('COMMIT');
+      database.execute('PRAGMA busy_timeout = 0');
       return Ok(database);
     } on SqliteException {
       _rollback(database);
@@ -318,12 +321,15 @@ final class SqliteNotificationStoreRepository
 
   @override
   Future<Result<T, NotificationsFailure>> exclusive<T>(
-    Future<T> Function() body,
-  ) async {
+    Future<T> Function() body, {
+    Duration wait = busyWait,
+  }) async {
     // Reentrant: the section's own writes run as savepoints inside it.
     if (_inSection) return Ok(await body());
     return _inTurn(() async {
-      if (!await _begin()) return const Err(NotificationsStorageFailure());
+      if (!await _begin(wait)) {
+        return const Err(NotificationsStorageFailure());
+      }
       try {
         final value = await runZoned(body, zoneValues: {_section: true});
         _database.execute('COMMIT');
@@ -364,8 +370,8 @@ final class SqliteNotificationStoreRepository
   /// Takes the write lock, waiting while another isolate holds it. The wait
   /// yields to the event loop: SQLite's own busy handler is not relied on,
   /// and would block this isolate.
-  Future<bool> _begin() async {
-    final deadline = DateTime.now().add(busyWait);
+  Future<bool> _begin([Duration wait = busyWait]) async {
+    final deadline = DateTime.now().add(wait);
     while (true) {
       try {
         _database.execute('BEGIN IMMEDIATE');

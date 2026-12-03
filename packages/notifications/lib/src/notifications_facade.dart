@@ -65,21 +65,42 @@ final class NotificationsFacade {
   /// It runs as the store's exclusive section, like every decision to show:
   /// a show decided before it, in any isolate, ends before it removes
   /// everything, and every show decided after it reads the new policy. Once
-  /// it returns, nothing authorized under the old state is displayed.
-  Future<Result<void, NotificationsFailure>> withdrawAll() async {
-    final withdrawn = await _outbox.exclusive(() async {
-      final discarded = await _outbox.discardPending();
-      if (discarded case Err(:final failure)) {
-        return Err<void, NotificationsFailure>(failure);
-      }
-      return _gateway.cancelAll();
-    });
+  /// it returns Ok, nothing authorized under the old state is displayed.
+  ///
+  /// It waits up to [wait] for another isolate's section, without blocking
+  /// this isolate. If it still fails, it returns the failure and stays owed:
+  /// the next call to this facade (another withdrawal, a delivery, a show)
+  /// withdraws first, and the integrator retries on the next transition.
+  Future<Result<void, NotificationsFailure>> withdrawAll({
+    Duration wait = withdrawalWait,
+  }) async {
+    _withdrawalOwed = true;
+    final withdrawn = await _outbox.exclusive(_settleOwed, wait: wait);
     final result = switch (withdrawn) {
       Err(:final failure) => Err<void, NotificationsFailure>(failure),
       Ok(:final value) => value,
     };
-    if (result is Ok) log.fine('Notifications withdrawn');
+    if (result is Err) log.warning('Notification withdrawal still owed');
     return result;
+  }
+
+  /// How long a withdrawal waits for another isolate's section.
+  static const withdrawalWait = Duration(seconds: 30);
+
+  /// Whether a withdrawal failed and is still to be done.
+  bool get withdrawalOwed => _withdrawalOwed;
+  bool _withdrawalOwed = false;
+
+  /// Within the section: does an owed withdrawal, if any.
+  Future<Result<void, NotificationsFailure>> _settleOwed() async {
+    if (!_withdrawalOwed) return const Ok(null);
+    final discarded = await _outbox.discardPending();
+    if (discarded case Err(:final failure)) return Err(failure);
+    final cancelled = await _gateway.cancelAll();
+    if (cancelled case Err(:final failure)) return Err(failure);
+    _withdrawalOwed = false;
+    log.fine('Notifications withdrawn');
+    return const Ok(null);
   }
 
   /// Runs [show] only when the policy lets [owner] surface now, decided and
@@ -91,6 +112,9 @@ final class NotificationsFacade {
     Future<Result<void, NotificationsFailure>> Function() show,
   ) async {
     final surfaced = await _outbox.exclusive(() async {
+      if (await _settleOwed() case Err(:final failure)) {
+        return Err<bool, NotificationsFailure>(failure);
+      }
       if (!await _permits(owner)) {
         return const Ok<bool, NotificationsFailure>(false);
       }
@@ -106,7 +130,13 @@ final class NotificationsFacade {
   /// decides and schedules several notifications at once.
   Future<Result<T, NotificationsFailure>> exclusively<T>(
     Future<T> Function() body,
-  ) => _outbox.exclusive(body);
+  ) async {
+    final settled = await _outbox.exclusive(_settleOwed);
+    if (settled case Err(:final failure) || Ok(value: Err(:final failure))) {
+      return Err(failure);
+    }
+    return _outbox.exclusive(body);
+  }
 
   Future<Result<void, NotificationsFailure>> deliverPending() async {
     final enabled = await _gateway.isEnabled();
@@ -141,6 +171,9 @@ final class NotificationsFacade {
     var unreadable = false;
     while (true) {
       final step = await _outbox.exclusive(() async {
+        if (await _settleOwed() case Err(:final failure)) {
+          return Err<bool, NotificationsFailure>(failure);
+        }
         final ClaimedNotification claim;
         switch (await _outbox.claimNext()) {
           case Err(:final failure):
