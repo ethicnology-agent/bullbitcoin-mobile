@@ -65,6 +65,7 @@ void main() {
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
     stubStoredFromFetch(configRepository);
+    when(() => configRepository.setUpGeneration).thenReturn(0);
     getSpSecretUsecase = MockGetSpSecretUsecase();
     // One guard, as the locator registers it: it is what keeps a recreate and
     // a revoke off the same session.

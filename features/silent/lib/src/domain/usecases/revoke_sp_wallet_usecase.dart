@@ -56,7 +56,17 @@ class RevokeSpWalletUsecase {
   /// Returns `Err` when the on-disk delete failed; the `.revoked` sentinel is
   /// already written and observers already dropped the SP card, so the caller
   /// only needs to surface a retry prompt.
-  Future<Result<void, SilentFailure>> execute() => _guard.exclusive(() async {
+  Future<Result<void, SilentFailure>> execute() {
+    // The view that asked, captured before waiting for the guard: a view
+    // change during the wait must not let the next view's rights run it.
+    final generation = _configRepository.setUpGeneration;
+    return _guard.exclusive(() => _revoke(generation));
+  }
+
+  Future<Result<void, SilentFailure>> _revoke(int generation) async {
+    if (_configRepository.setUpGeneration != generation) {
+      return const Err(SilentUnexpected('SP revoke failed'));
+    }
     switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
@@ -92,7 +102,7 @@ class RevokeSpWalletUsecase {
     } finally {
       _repository.endTeardown();
     }
-  });
+  }
 
   Future<Result<void, SilentFailure>> _revokeOnDisk() async {
     final bool accountDirExists;
