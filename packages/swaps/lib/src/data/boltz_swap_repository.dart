@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart' show TextStyle, Widget;
+import 'package:meta/meta.dart' show internal;
 import 'package:swaps/src/widgets/swap_mnemonic_view.dart';
 
 import 'dart:async';
@@ -1276,6 +1277,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// an orphaned claim/refund can be completed. [sendWalletId] funds the
   /// lockup/refund side; [receiveWalletId] receives the claim (required for
   /// reverse, optional for chain).
+  @internal
   Future<Swap?> rescueSwap({
     required RestoredSwap restored,
     required String sendWalletId,
@@ -1528,6 +1530,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// `(network, id)`, readable or not, with the check and both writes under
   /// that row's lock, which every by-id writer also takes: a rescue never
   /// replaces or merges into an existing row, nor overwrites its blob.
+  @internal
   Future<bool> insertRescued(
     SwapModel model, {
     required Network network,
@@ -2083,10 +2086,12 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   });
 
   @override
+  @internal
   Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
       _guard(_restore);
 
   @override
+  @internal
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,

@@ -5,6 +5,7 @@ import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:test/test.dart';
@@ -73,7 +74,7 @@ final class _Stored implements SwapStore, SwapCandidates {
       updates.stream.where((swap) => swap.id == swapId).map((_) {});
 }
 
-class _Resolver extends Mock implements SwapResolver {}
+class _Resolver extends Mock implements SwapResolver, SwapRescuer {}
 
 RestoredSwap _restored(String id) => RestoredSwap(
   environment: NetworkEnv.mainnet,

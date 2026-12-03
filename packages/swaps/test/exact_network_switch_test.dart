@@ -7,6 +7,7 @@ import 'package:preferences/preferences.dart' as settings;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 
 class _Settings extends Mock implements Preferences {}

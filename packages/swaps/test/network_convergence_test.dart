@@ -8,6 +8,7 @@ import 'package:swaps/src/switchable_swap_engine.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 
 import 'support/real_swap_backends.dart';

@@ -2,26 +2,42 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// Rule 1: consumers rescue only through the view-scoped `SwapRescue`
-/// command of `Swaps`; the engine's rescue, which takes the caller's wallet
-/// authorization, is never part of the published API.
+/// Rule 1, from a consumer's point of view: everything a consumer can reach
+/// through the package's published libraries — those files and every file
+/// they re-export, transitively — names no provider `restore` or engine
+/// `rescue`. Consumers see the provider's swaps only through the view-scoped
+/// `SwapRestore` and `SwapRescue` commands of `Swaps`.
 void main() {
-  test('the published resolver has no rescue', () {
-    final resolver = File('lib/src/domain/swap_resolver.dart')
-        .readAsStringSync();
+  test('no published library reaches the unscoped restore or rescue', () {
+    final reachable = <String>{};
 
-    expect(resolver, isNot(contains('rescue(')));
-  });
-
-  test('no published library exports the engine rescue', () {
-    for (final library in ['swaps', 'setup', 'testing', 'order_swaps']) {
-      final source = File('lib/$library.dart').readAsStringSync();
-      expect(source, isNot(contains('swap_rescuer.dart')), reason: library);
-      expect(
-        source,
-        isNot(contains('rescue_swap_usecase.dart')),
-        reason: library,
-      );
+    void walk(String path) {
+      if (!reachable.add(path)) return;
+      final source = File(path).readAsStringSync();
+      for (final match in RegExp(
+        r"^export\s+'([^']+)'",
+        multiLine: true,
+      ).allMatches(source)) {
+        final uri = match.group(1) ?? '';
+        if (uri.startsWith('package:swaps/')) {
+          walk('lib/${uri.substring('package:swaps/'.length)}');
+        } else if (!uri.startsWith('package:') && !uri.startsWith('dart:')) {
+          walk(File(path).parent.uri.resolve(uri).toFilePath());
+        }
+      }
     }
+
+    for (final library in ['swaps', 'setup', 'testing', 'order_swaps']) {
+      walk('lib/$library.dart');
+    }
+
+    final offending = [
+      for (final path in reachable)
+        if (RegExp(r'\b(rescue|restore)\s*\(')
+            .hasMatch(File(path).readAsStringSync()))
+          path,
+    ];
+    expect(reachable, contains('lib/src/swaps.dart'));
+    expect(offending, isEmpty);
   });
 }

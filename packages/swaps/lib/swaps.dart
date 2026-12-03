@@ -13,7 +13,6 @@ export 'src/domain/entities/auto_swap.dart';
 export 'src/domain/entities/swap_server.dart';
 
 export 'package:swaps/src/data/models/boltz_network.dart';
-export 'package:swaps/src/data/boltz_swap_repository.dart';
 
 export 'src/log.dart';
 

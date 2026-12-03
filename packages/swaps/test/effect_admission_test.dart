@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:rust_bindings/boltz.dart' as native;
 import 'package:mocktail/mocktail.dart';
 import 'package:swaps/src/data/boltz_api.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
 

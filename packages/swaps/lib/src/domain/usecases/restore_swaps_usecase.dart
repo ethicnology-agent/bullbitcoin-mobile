@@ -3,7 +3,7 @@ import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_candidates.dart';
-import 'package:swaps/src/domain/swap_resolver.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/log.dart';
 
@@ -19,7 +19,7 @@ import 'package:swaps/src/log.dart';
 /// installation would list it as restorable; that residual difference is
 /// documented in the package README.
 class RestoreSwapsUsecase {
-  final SwapResolver _resolver;
+  final SwapRescuer _resolver;
   final SwapStore _store;
   final SwapCandidates _stored;
 

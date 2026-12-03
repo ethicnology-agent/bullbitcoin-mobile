@@ -10,6 +10,7 @@ import 'package:rust_bindings/rust_bindings.dart';
 import 'package:rust_bindings/boltz.dart' as native;
 import 'package:drift/native.dart';
 import 'package:primitives/primitives.dart' show Err, Ok;
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
 

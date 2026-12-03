@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart' show NetworkEnv, Err;
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
 

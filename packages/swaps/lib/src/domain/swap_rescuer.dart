@@ -4,10 +4,14 @@ import 'entities/restored_swap.dart';
 import 'entities/swap.dart';
 import 'entities/swap_failure.dart';
 
-/// The engine's rescue, internal to the package: consumers rescue through
-/// the view-scoped `SwapRescue` command of `Swaps`, which supplies the
-/// wallet authorization this needs.
+/// The engine's provider restore and rescue, internal to the package:
+/// consumers reach them only through the view-scoped `SwapRestore` and
+/// `SwapRescue` commands of `Swaps`, which filter what the open view may see
+/// and supply the wallet authorization a rescue needs.
 abstract interface class SwapRescuer {
+  /// Swaps recoverable from the provider with our rescue key, unfiltered.
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
+
   /// Stores a restored swap so it is driven again; funds land in
   /// [walletId] on the swap's acting chain. A swap already stored here is
   /// left exactly as it is, whichever wallet view holds it, and returned for

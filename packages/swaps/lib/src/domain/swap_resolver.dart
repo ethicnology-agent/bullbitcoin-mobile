@@ -61,7 +61,4 @@ abstract interface class SwapResolver {
     required String txid,
     int? lockupFeeSat,
   });
-
-  /// Swaps recoverable from the provider with our rescue key.
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
 }

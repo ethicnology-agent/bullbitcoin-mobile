@@ -13,6 +13,7 @@ import 'package:swaps/src/data/models/swap_master_key_model.dart';
 import 'package:swaps/src/data/models/swap_model.dart';
 import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/data/swap_store_impl.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
 import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/domain/swap_watcher.dart';
@@ -31,7 +32,7 @@ class _Datasource extends Mock implements BoltzDatasource {}
 
 class _NativeChainSwap extends Mock implements native.ChainSwap {}
 
-class _Resolver extends Mock implements SwapResolver {}
+class _Resolver extends Mock implements SwapResolver, SwapRescuer {}
 
 class _Watcher extends Mock implements SwapWatcher {}
 
