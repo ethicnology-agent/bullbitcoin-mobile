@@ -60,6 +60,14 @@ abstract class SwapRowStore {
     required String txId,
   });
 
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  );
+
+  Future<int?> rescuedClaimAmount(Network network, String swapId);
+
   Future<void> trash(Network network, String swapId);
 
   /// The raw `(network persistence code, id)` of every row on [networks],
@@ -524,6 +532,31 @@ class SwapStorage {
       '${network.persistenceCode} — the row exists but its '
       'key material is gone (keychain cleared or partial delete)',
     );
+  }
+
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  ) => _rows.rememberRescuedClaimAmount(network, swapId, amountSat);
+
+  /// Supplies an approved amount to a claim without rewriting its recovery
+  /// blob. An amount already committed in the blob always takes precedence.
+  Future<String> readClaimBlob(
+    Network network,
+    String swapId, {
+    required String Function(String blob) onLoad,
+  }) async {
+    final blob = await readSwapBlob(network, swapId, onLoad: onLoad);
+    final data = jsonDecode(blob);
+    if (data is! Map<String, dynamic> ||
+        data['expected_onchain_amount'] is int) {
+      return blob;
+    }
+    final amount = await _rows.rescuedClaimAmount(network, swapId);
+    if (amount == null) return blob;
+    data['expected_onchain_amount'] = amount;
+    return jsonEncode(data);
   }
 
   Future<String?> storedSwapBlob(Network network, String swapId) =>

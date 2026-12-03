@@ -556,6 +556,54 @@
     },
     {
       "id": 4,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "rescued_claim_amounts",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "network",
+            "getter_name": "network",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "swap_id",
+            "getter_name": "swapId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount_sat",
+            "getter_name": "amountSat",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "explicit_pk": [
+          "network",
+          "swap_id"
+        ]
+      }
+    },
+    {
+      "id": 5,
       "references": [
         2
       ],
@@ -612,6 +660,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"legacy_import_receipts\" (\"id\" TEXT NOT NULL, PRIMARY KEY (\"id\"));"
+        }
+      ]
+    },
+    {
+      "name": "rescued_claim_amounts",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"rescued_claim_amounts\" (\"network\" TEXT NOT NULL, \"swap_id\" TEXT NOT NULL, \"amount_sat\" INTEGER NOT NULL, PRIMARY KEY (\"network\", \"swap_id\"));"
         }
       ]
     },

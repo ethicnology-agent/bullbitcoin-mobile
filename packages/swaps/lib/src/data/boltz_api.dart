@@ -191,12 +191,23 @@ class BoltzDatasource {
   /// Resolves the row first, including ambiguity, then reads key material only
   /// from its network. A keychain failure can never fall through to the other
   /// chain and a duplicate provider id cannot select an arbitrary blob.
-  Future<ChainSwap> _requireChainSwap(String swapId) async {
+  Future<ChainSwap> _requireChainSwap(
+    String swapId, {
+    bool forClaim = false,
+  }) async {
     final model = await _boltzStore.fetchUnique(_networks, swapId);
     if (model == null) {
       throw SwapsException('chain swap $swapId is not stored');
     }
-    return fetchChainSwap(model.networkObject, swapId);
+    final network = model.networkObject;
+    if (!forClaim) return fetchChainSwap(network, swapId);
+    return ChainSwap.fromJson(
+      jsonStr: await _boltzStore.readClaimBlob(
+        network,
+        swapId,
+        onLoad: _blobOnLoad,
+      ),
+    );
   }
 
   /// A stored blob as this datasource reads it: pointed at the server it talks
@@ -655,7 +666,13 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final btcLnSwap = await fetchBtcLnSwap(swapId);
+      final btcLnSwap = await BtcLnSwap.fromJson(
+        jsonStr: await _boltzStore.readClaimBlob(
+          _swapNetwork(isLiquid: false),
+          swapId,
+          onLoad: _blobOnLoad,
+        ),
+      );
       effectAdmission?.call();
 
       return await btcLnSwap.claim(
@@ -761,7 +778,13 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final lbtcLnSwap = await fetchLbtcLnSwap(swapId);
+      final lbtcLnSwap = await LbtcLnSwap.fromJson(
+        jsonStr: await _boltzStore.readClaimBlob(
+          _swapNetwork(isLiquid: true),
+          swapId,
+          onLoad: _blobOnLoad,
+        ),
+      );
       effectAdmission?.call();
 
       return await lbtcLnSwap.claim(
@@ -1309,7 +1332,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final chainSwap = await _requireChainSwap(swapId);
+      final chainSwap = await _requireChainSwap(swapId, forClaim: true);
       effectAdmission?.call();
       // The claim spends the server lockup on the RECEIVING chain (Liquid).
       return await chainSwap.claim(
@@ -1337,7 +1360,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final chainSwap = await _requireChainSwap(swapId);
+      final chainSwap = await _requireChainSwap(swapId, forClaim: true);
       effectAdmission?.call();
       // The claim spends the server lockup on the RECEIVING chain (Bitcoin).
       return await chainSwap.claim(

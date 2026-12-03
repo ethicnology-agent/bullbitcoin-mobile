@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/boltz_api.dart';
 import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/src/data/db/boltz_swaps_database.dart';
@@ -36,6 +37,10 @@ class _NativeChainSwap extends Mock implements native.ChainSwap {}
 class _Resolver extends Mock implements SwapResolver, SwapRescuer {}
 
 class _Watcher extends Mock implements SwapWatcher {}
+
+class _Views extends Mock implements SwapsViewScope {}
+
+class _View extends Mock implements SwapsView {}
 
 class _Store extends Mock implements SwapStore {}
 
@@ -209,6 +214,80 @@ void main() {
     expect((result as Ok<Swap?, SwapsFailure>).value, isNull);
     expect(await rawRows(), before);
     expect(walletReads, 0);
+  });
+
+  test(
+    'rescues a stored claim without rewriting its row or recovery blob',
+    () async {
+      const network = LiquidNetwork.mainnet;
+      const blob = '{"keys":"original"}';
+      await rows.store(_chain(status: 'claimable'));
+      await storage.storeSwapBlob(network, _id, blob);
+      final before = await rawRows();
+
+      Future<String> claimBlob() =>
+          storage.readClaimBlob(network, _id, onLoad: (value) => value);
+
+      Future<Result<Swap?, SwapsFailure>> rescue(
+        int amount,
+        RescueConfirmation confirm,
+      ) => repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: _holdsAll,
+        confirm: confirm,
+        confirmedLockupSat: amount,
+      );
+
+      expect(await rescue(95000, (_) async => const Ok(false)), isA<Ok>());
+      expect(await claimBlob(), blob);
+      expect(
+        await rescue(98000, (wallets) async {
+          expect(wallets, {'hidden-liquid', 'hidden-btc'});
+          return const Ok(true);
+        }),
+        isA<Ok>(),
+      );
+      expect(await rescue(97000, _confirmAll), isA<Ok>());
+
+      expect(await rawRows(), before);
+      expect(await storage.storedSwapBlob(network, _id), blob);
+      final data = jsonDecode(await claimBlob()) as Map<String, dynamic>;
+      expect(data, {'keys': 'original', 'expected_onchain_amount': 98000});
+    },
+  );
+
+  test('a view switch during the last stored-claim wallet check cannot pin an amount', () async {
+    const network = LiquidNetwork.mainnet;
+    const blob = '{"keys":"original"}';
+    await rows.store(_chain(status: 'claimable'));
+    await storage.storeSwapBlob(network, _id, blob);
+    final watcher = _Watcher();
+    final views = _Views();
+    final view = _View();
+    var current = true;
+    when(views.current).thenAnswer((_) async => Ok(view));
+    when(() => view.id).thenReturn('original-view');
+    when(() => view.isCurrent).thenAnswer((_) => current);
+    when(() => view.holdsWallet(any())).thenAnswer((invocation) async {
+      if (invocation.positionalArguments.single == 'hidden-btc') {
+        current = false;
+      }
+      return const Ok(true);
+    });
+
+    final result = await RescueSwapUsecase(repository, watcher, views).execute(
+      restored: _restored(),
+      selectedWalletId: 'open-btc',
+      confirmedLockupSat: 98000,
+    );
+
+    expect(result, isA<Err>());
+    expect(
+      await storage.readClaimBlob(network, _id, onLoad: (value) => value),
+      blob,
+    );
+    verifyZeroInteractions(watcher);
   });
 
   test(

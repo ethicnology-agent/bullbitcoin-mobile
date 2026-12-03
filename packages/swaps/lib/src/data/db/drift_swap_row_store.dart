@@ -116,11 +116,41 @@ class DriftSwapRowStore implements SwapRowStore {
   }
 
   @override
-  Future<void> trash(Network network, String swapId) async {
-    await _db.managers.swaps
-        .filter((f) => f.network(_code(network)) & f.id(swapId))
-        .delete();
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  ) async {
+    await _db
+        .into(_db.rescuedClaimAmounts)
+        .insert(
+          RescuedClaimAmountsCompanion.insert(
+            network: _code(network),
+            swapId: swapId,
+            amountSat: amountSat,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
   }
+
+  @override
+  Future<int?> rescuedClaimAmount(Network network, String swapId) async {
+    final row = await _db.managers.rescuedClaimAmounts
+        .filter((f) => f.network(_code(network)) & f.swapId(swapId))
+        .getSingleOrNull();
+    return row?.amountSat;
+  }
+
+  @override
+  Future<void> trash(Network network, String swapId) =>
+      _db.transaction(() async {
+        await _db.managers.rescuedClaimAmounts
+            .filter((f) => f.network(_code(network)) & f.swapId(swapId))
+            .delete();
+        await _db.managers.swaps
+            .filter((f) => f.network(_code(network)) & f.id(swapId))
+            .delete();
+      });
 }
 
 String _networkCode(Network network) => network.persistenceCode;

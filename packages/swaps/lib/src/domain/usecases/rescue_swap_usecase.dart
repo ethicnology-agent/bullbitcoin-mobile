@@ -108,6 +108,6 @@ class RescueSwapUsecase {
           return Err(failure);
       }
     }
-    return const Ok(true);
+    return Ok(captured.isCurrent && now.isCurrent);
   }
 }

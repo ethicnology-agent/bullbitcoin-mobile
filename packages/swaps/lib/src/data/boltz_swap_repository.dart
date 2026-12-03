@@ -3490,16 +3490,51 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// an unreadable row is never taken for an absent one and a same-id swap on
   /// the other chain is neither returned nor in the way. The stored swap is
   /// returned for the watcher to re-evaluate.
-  Future<({bool stored, Swap? swap})> _keepStored(RestoredSwap restored) {
+  Future<({bool stored, Swap? swap})> _keepStored(
+    RestoredSwap restored, {
+    required RescueConfirmation confirm,
+    required int? confirmedLockupSat,
+  }) {
     final network = _restoredNetwork(restored);
     return _boltz.storage.mutate(network, restored.id, () async {
       if (!await _boltz.storage.holdsAny({network}, restored.id)) {
         return (stored: false, swap: null);
       }
-      return (
-        stored: true,
-        swap: (await _boltz.storage.fetch(network, restored.id))?.toEntity(),
+      final swap = (await _boltz.storage.fetch(
+        network,
+        restored.id,
+      ))?.toEntity();
+      if (swap == null) return (stored: true, swap: null);
+      final amount = restored.expectedLockupSat(
+        seenOnChainSat: confirmedLockupSat,
       );
+      if (restored.recoverable &&
+          amount != null &&
+          amount > 0 &&
+          !swap.isLocallySettled(onChainRecoverable: true)) {
+        final recorded = switch ((restored.kind, swap)) {
+          (RestoredSwapKind.lightningReceive, final LnReceiveSwap receive) =>
+            receive.expectedOnchainAmount ?? amount,
+          (RestoredSwapKind.crossChain, final ChainSwap chain) =>
+            chain.expectedOnchainAmount ?? amount,
+          _ => null,
+        };
+        if (recorded != null) {
+          switch (await confirm(swap.walletIds)) {
+            case Ok(value: true):
+              await _boltz.storage.rememberRescuedClaimAmount(
+                network,
+                restored.id,
+                recorded,
+              );
+            case Ok():
+              break;
+            case Err(:final failure):
+              throw failure;
+          }
+        }
+      }
+      return (stored: true, swap: swap);
     });
   }
 
@@ -3551,7 +3586,11 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
     }
-    final kept = await _keepStored(restored);
+    final kept = await _keepStored(
+      restored,
+      confirm: confirm,
+      confirmedLockupSat: confirmedLockupSat,
+    );
     if (kept.stored) {
       swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
       return kept.swap;
