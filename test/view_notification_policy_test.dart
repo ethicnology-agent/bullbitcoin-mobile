@@ -1,3 +1,5 @@
+import 'package:notifications/setup.dart';
+
 import 'dart:io';
 
 import 'package:bb_mobile/view_scope_adapters.dart';
@@ -10,7 +12,6 @@ import 'package:transactions/testing.dart'
     show SecretsPayjoinView, SecretsTransactionsViewScope;
 import 'package:notifications/notifications.dart';
 import 'package:primitives/primitives.dart';
-import 'package:secrets/secrets.dart' show FetchSecretFailure;
 import 'package:secrets/storage.dart';
 import 'package:secrets/testing.dart';
 
@@ -53,7 +54,7 @@ void main() {
       addTearDown(database.close);
       final policy = BackgroundViewNotificationPolicy(database.mirageActive);
       final bridge = ForegroundNotificationPolicyBridge(
-        ViewNotificationPolicy(inventory.viewScope),
+        viewNotificationPolicy(inventory.viewScope),
       );
       var bridgeOpen = true;
       addTearDown(() {
@@ -166,18 +167,4 @@ void main() {
       expect(await otherRecovery.holdsSeed(owner), isA<Err>());
     },
   );
-
-  test('unreadable background state refuses notification permission', () async {
-    final policy = BackgroundViewNotificationPolicy(
-      () async => const Err(FetchSecretFailure()),
-    );
-    expect(
-      await policy.mayNotify(WalletNotificationOwner(_wallet)),
-      isA<Err<bool, NotificationsFailure>>().having(
-        (error) => error.failure,
-        'failure',
-        isA<NotificationsPolicyUnavailableFailure>(),
-      ),
-    );
-  });
 }

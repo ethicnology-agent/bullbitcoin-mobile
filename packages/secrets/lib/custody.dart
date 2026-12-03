@@ -13,3 +13,5 @@ export 'src/public/custody_ports.dart'
 export 'src/public/seed_references.dart' show SeedReferences;
 export 'src/data/sqlite_parent_custody_admission.dart'
     show SqliteParentCustodyAdmission;
+export 'src/public/installation_custody_dependencies.dart'
+    show InstallationCustodyDependencies;
