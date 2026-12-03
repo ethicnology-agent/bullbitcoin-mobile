@@ -8,6 +8,7 @@ import 'package:swaps/src/data/boltz_api.dart';
 import 'package:swaps/src/data/swap_storage.dart';
 import 'package:swaps/src/domain/boltz_swaps.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
 import 'package:primitives/primitives.dart'
     show Err, Network, NetworkPersistenceCode, Ok, Result, NetworkEnv;
@@ -64,7 +65,7 @@ typedef SwapMasterKeySource = Future<DerivedSwapMasterKey?> Function({
   required NetworkEnv environment,
 });
 
-class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
+class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   final BoltzDatasource _boltz;
   final NetworkEnv _environment;
   final ElectrumRunner _electrum;

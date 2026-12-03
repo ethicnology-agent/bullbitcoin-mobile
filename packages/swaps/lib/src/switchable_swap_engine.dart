@@ -10,6 +10,7 @@ import 'domain/entities/restored_swap.dart';
 import 'domain/entities/swap.dart';
 import 'domain/entities/swap_failure.dart';
 import 'domain/entities/swap_master_key_info.dart';
+import 'domain/swap_rescuer.dart';
 import 'domain/swap_resolver.dart';
 import 'domain/swap_candidates.dart';
 import 'domain/swap_store.dart';
@@ -21,7 +22,12 @@ typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
 /// for the current network and can [replace] it, so a network or server
 /// switch reaches every holder without re-registering them.
 class SwitchableSwapEngine
-    implements SwapStore, SwapCandidates, SwapResolver, BoltzSwaps {
+    implements
+        SwapStore,
+        SwapCandidates,
+        SwapResolver,
+        SwapRescuer,
+        BoltzSwaps {
   SwapEngineParts _parts;
   final StreamController<Swap> _updates = StreamController<Swap>.broadcast();
   StreamSubscription<Swap>? _forwarding;

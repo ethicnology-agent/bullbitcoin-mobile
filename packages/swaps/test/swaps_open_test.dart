@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
@@ -232,7 +233,9 @@ void main() {
 
     // The engine's own read of the wallets would throw: an already stored
     // swap returns before any wallet, key or provider is touched.
-    final rescued = await swaps.resolver.rescue(
+    // Engine-level: the public API exposes only the view-scoped command.
+    final engine = swaps.resolver as SwapRescuer;
+    final rescued = await engine.rescue(
       RestoredSwap(
         environment: NetworkEnv.mainnet,
         id: 'hiddenswap01',

@@ -2,7 +2,7 @@ import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
-import 'package:swaps/src/domain/swap_resolver.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_watcher.dart';
 import 'package:swaps/src/domain/swaps_view_scope.dart';
 import 'package:swaps/src/domain/view_scoped_swap_store.dart';
@@ -15,7 +15,7 @@ import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 /// stored is left as it is, whichever view holds it, and the outcome is the
 /// same success either way: nothing about another view's swap is returned.
 class RescueSwapUsecase {
-  final SwapResolver _resolver;
+  final SwapRescuer _resolver;
   final SwapWatcher _swapWatcher;
   final SwapsViewScope _views;
 

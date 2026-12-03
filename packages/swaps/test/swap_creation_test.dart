@@ -2,6 +2,7 @@ import 'package:swaps/src/domain/usecases/rescue_swap_usecase.dart';
 import 'package:swaps/src/domain/usecases/restore_swaps_usecase.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/src/domain/swap_candidates.dart';
+import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/util.dart';
 import 'package:swaps/testing.dart';
 import 'package:mocktail/mocktail.dart';
@@ -10,7 +11,7 @@ import 'package:test/test.dart';
 
 class _MockBoltzSwaps extends Mock implements BoltzSwaps {}
 
-class _MockSwapResolver extends Mock implements SwapResolver {}
+class _MockSwapResolver extends Mock implements SwapResolver, SwapRescuer {}
 
 class _MockSwapStore extends Mock implements SwapStore {}
 
