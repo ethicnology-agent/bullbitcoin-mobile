@@ -52,14 +52,19 @@ class StoredExchangeCredentials implements ExchangeCredentials {
       final state = await _storage.readCustodyApiKeyRecord(
         isTestnet: isTestnet,
       );
-      if (state.everHadAccount == null) {
+      final record = state.record;
+      if (state.hasUnattributedHistory) {
         return const Err(ExchangeNotAuthenticatedFailure());
       }
-      final record = state.record;
-      if (record != null) return _decodeKey(record, requireActiveRecord: true);
-      return state.everHadAccount == false
-          ? const Ok(null)
-          : const Err(ExchangeNotAuthenticatedFailure());
+      if (state.accountIds.isEmpty && record == null) return const Ok(null);
+      // Only one credential is available per environment. It must cover
+      // every historical account before a clear scan can release custody.
+      if (record == null ||
+          state.accountIds.length != 1 ||
+          !state.accountIds.contains(ExchangeApiKeyMapper.readUserId(record))) {
+        return const Err(ExchangeNotAuthenticatedFailure());
+      }
+      return _decodeKey(record, requireActiveRecord: true);
     } on Exception {
       return const Err(ExchangeCredentialReadFailure());
     }

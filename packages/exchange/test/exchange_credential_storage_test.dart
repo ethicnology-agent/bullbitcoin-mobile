@@ -193,7 +193,7 @@ void main() {
           isA<Ok<bool, ExchangeFailure>>(),
         );
         await storage.writeApiKeyRecord(
-          '{"key":"session-key","isActive":true}',
+          '{"key":"session-key","isActive":true,"userId":"account-a"}',
           isTestnet: true,
         );
         expect(
@@ -212,6 +212,31 @@ void main() {
         await reopenedAdmission.close();
       });
       expect(await reopened.readApiKeyRecord(isTestnet: true), isNull);
+      expect(
+        (await reopened.readCustodyApiKeyRecord(isTestnet: true)).accountIds,
+        {'account-a'},
+      );
+      expect(
+        await ExchangeCustodyOrders.open(reopened).hasPendingOrders(),
+        isA<Err<bool, ExchangeFailure>>().having(
+          (err) => err.failure,
+          'failure',
+          isA<ExchangeNotAuthenticatedFailure>(),
+        ),
+      );
+
+      const second =
+          '{"key":"second-key","isActive":true,"userId":"account-b"}';
+      await reopened.writeApiKeyRecord(second, isTestnet: true);
+      await reopened.writeApiKeyRecord(second, isTestnet: true);
+      expect(
+        (await reopened.readCustodyApiKeyRecord(isTestnet: true)).accountIds,
+        {'account-a', 'account-b'},
+      );
+      expect(
+        (await reopened.readCustodyApiKeyRecord(isTestnet: false)).accountIds,
+        isEmpty,
+      );
       expect(
         await ExchangeCustodyOrders.open(reopened).hasPendingOrders(),
         isA<Err<bool, ExchangeFailure>>().having(

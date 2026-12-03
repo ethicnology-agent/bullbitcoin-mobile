@@ -85,6 +85,7 @@ void main() {
     storage.entries['testnet'] = jsonEncode({
       'key': 'synthetic-key',
       'isActive': false,
+      'userId': 'account-a',
     });
     expect(
       await custody.hasPendingOrders(),

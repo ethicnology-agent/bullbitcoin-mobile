@@ -7,8 +7,8 @@ class ExchangeApiCredentials extends Table {
     "NOT NULL CHECK (environment IN ('mainnet', 'testnet'))",
   )();
   TextColumn get encodedRecord => text().nullable()();
-  // Remains set when the credential is removed, for physical custody checks.
-  BoolColumn get everHadAccount =>
+  TextColumn get accountIds => text().withDefault(const Constant('[]'))();
+  BoolColumn get hasUnattributedHistory =>
       boolean().withDefault(const Constant(false))();
 
   @override

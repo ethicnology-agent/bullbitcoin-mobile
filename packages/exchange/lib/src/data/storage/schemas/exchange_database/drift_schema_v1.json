@@ -36,14 +36,24 @@
             "dsl_features": []
           },
           {
-            "name": "ever_had_account",
-            "getter_name": "everHadAccount",
+            "name": "account_ids",
+            "getter_name": "accountIds",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('\\'[]\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "has_unattributed_history",
+            "getter_name": "hasUnattributedHistory",
             "moor_type": "bool",
             "nullable": false,
             "customConstraints": null,
-            "defaultConstraints": "CHECK (\"ever_had_account\" IN (0, 1))",
+            "defaultConstraints": "CHECK (\"has_unattributed_history\" IN (0, 1))",
             "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"ever_had_account\" IN (0, 1))"
+              "sqlite": "CHECK (\"has_unattributed_history\" IN (0, 1))"
             },
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
@@ -139,7 +149,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"exchange_api_credentials\" (\"environment\" TEXT NOT NULL CHECK (environment IN ('mainnet', 'testnet')), \"encoded_record\" TEXT NULL, \"ever_had_account\" INTEGER NOT NULL DEFAULT 0 CHECK (\"ever_had_account\" IN (0, 1)), PRIMARY KEY (\"environment\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"exchange_api_credentials\" (\"environment\" TEXT NOT NULL CHECK (environment IN ('mainnet', 'testnet')), \"encoded_record\" TEXT NULL, \"account_ids\" TEXT NOT NULL DEFAULT '[]', \"has_unattributed_history\" INTEGER NOT NULL DEFAULT 0 CHECK (\"has_unattributed_history\" IN (0, 1)), PRIMARY KEY (\"environment\"));"
         }
       ]
     },
