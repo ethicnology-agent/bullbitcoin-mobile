@@ -217,6 +217,7 @@ abstract interface class _PayjoinRuntimeContract {
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(String id);
   Future<Result<void, PayjoinFailure>> cancel(String id);
   Future<Result<void, PayjoinFailure>> disableAll();
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds);
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(String id);
   Future<Result<List<PayjoinSession>, PayjoinFailure>> byTransactionId(
     String transactionId,
@@ -584,6 +585,20 @@ final class _PayjoinRoles implements _PayjoinRuntimeContract {
   }
 
   @override
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async {
+    try {
+      for (final walletId in walletIds) {
+        if (await _engine.needsWallet(walletId)) return PayjoinWalletHold.held;
+      }
+      return PayjoinWalletHold.none;
+    } on ParallelWaitError {
+      return PayjoinWalletHold.unknown;
+    } on Exception {
+      return PayjoinWalletHold.unknown;
+    }
+  }
+
+  @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId) async {
     try {
       final value = await _engine.getPayjoinById(sessionId);
@@ -845,6 +860,10 @@ final class _SessionsRole implements PayjoinSessions {
   final _PayjoinRuntimeContract _runtime;
 
   const _SessionsRole(this._runtime);
+
+  @override
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) =>
+      _runtime.walletDeletionHold(walletIds);
 
   @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(String id) =>

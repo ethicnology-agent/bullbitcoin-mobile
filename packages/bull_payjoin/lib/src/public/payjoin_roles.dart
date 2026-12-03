@@ -39,7 +39,13 @@ abstract interface class PayjoinReceiver {
   Future<Result<void, PayjoinFailure>> disableAll();
 }
 
+/// Whether Payjoin still needs any of the supplied wallets.
+enum PayjoinWalletHold { none, held, unknown }
+
 abstract interface class PayjoinSessions {
+  /// Checks recovery dependencies only for the supplied wallet IDs. Callers
+  /// deciding a view-visible outcome must pass IDs authorized in that view.
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds);
   @useResult
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId);
 

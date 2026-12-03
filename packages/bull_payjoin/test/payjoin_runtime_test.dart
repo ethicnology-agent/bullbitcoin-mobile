@@ -321,6 +321,102 @@ void main() {
     },
   );
 
+  test(
+    'an expired receiver with an original holds its wallet after reopening',
+    () async {
+      Future<PayjoinLifecycle> start() async => switch (await open()) {
+        Ok(:final value) => value,
+        Err(:final failure) => throw failure,
+      };
+
+      final initial = await start();
+      final database = openPayjoinDatabaseForTesting(
+        '${directory.path}/payjoin.sqlite',
+      );
+      final local = LocalPayjoinDatasource(db: database);
+      final receiver = PayjoinReceiverModel(
+        id: 'receiver',
+        address: 'address',
+        network: BitcoinNetwork.mainnet,
+        receiver: '[]',
+        walletId: 'held-wallet',
+        pjUri: 'bitcoin:address',
+        maxFeeRateSatPerVb: BigInt.one,
+        createdAt: 1,
+        expireAfterSec: 3600,
+        isExpired: true,
+        originalTxBytes: Uint8List.fromList([1]),
+        originalTxId: 'original',
+      );
+      try {
+        await local.storeReceiver(receiver);
+        await local.storeReceiver(
+          receiver.copyWith(
+            id: 'idle',
+            walletId: 'idle-wallet',
+            originalTxBytes: null,
+            originalTxId: null,
+          ),
+        );
+        await local.storeReceiver(
+          receiver.copyWith(
+            id: 'settled',
+            walletId: 'settled-wallet',
+            isAborted: true,
+          ),
+        );
+        await local.storeReceiver(
+          receiver.copyWith(
+            id: 'ongoing',
+            walletId: 'ongoing-wallet',
+            isExpired: false,
+            originalTxBytes: null,
+            originalTxId: null,
+          ),
+        );
+        await local.storeSender(
+          PayjoinSenderModel(
+            uri: 'bitcoin:sender',
+            network: BitcoinNetwork.mainnet,
+            sender: '[]',
+            walletId: 'expired-sender-wallet',
+            originalPsbt: 'unused',
+            originalTxId: 'sender-original',
+            amountSat: 1000,
+            createdAt: 1,
+            expireAfterSec: 3600,
+            isExpired: true,
+          ),
+        );
+      } finally {
+        await database.close();
+        await initial.dispose();
+      }
+
+      final reopened = await start();
+      try {
+        final hold = reopened.payjoin.sessions.walletDeletionHold;
+        expect(await hold({'held-wallet'}), PayjoinWalletHold.held);
+        expect(await hold({'ongoing-wallet'}), PayjoinWalletHold.held);
+        expect(await hold({'expired-sender-wallet'}), PayjoinWalletHold.held);
+        expect(
+          await hold({'idle-wallet', 'settled-wallet', 'other-wallet'}),
+          PayjoinWalletHold.none,
+        );
+      } finally {
+        await reopened.dispose();
+      }
+    },
+  );
+
+  test('unavailable Payjoin storage cannot clear a dependency', () async {
+    final payjoin = Payjoin.unavailable(const PayjoinStorageFailure('offline'));
+    expect(
+      await payjoin.sessions.walletDeletionHold({'wallet'}),
+      PayjoinWalletHold.unknown,
+    );
+  });
+
   test('reopened regtest sessions retain their concrete network', () async {
     final initial = switch (await open(profile: fixture.profile)) {
       Ok(:final value) => value,

@@ -292,6 +292,22 @@ class PayjoinRepositoryImpl implements PayjoinRepository {
     return model.toEntity();
   }
 
+  /// Includes the expired rows whose recovery re-arms wallet observers or
+  /// retries a receiver fallback. An expired idle receiver only needs cleanup.
+  Future<bool> needsWallet(String walletId) async {
+    final sessions = await _localPayjoinDatasource.fetchAll(walletId: walletId);
+    return sessions.any((session) {
+      if (session.isCompleted || session.isAborted) return false;
+      return switch (session) {
+        PayjoinSenderModel() => !session.isAwaitingAdmission,
+        PayjoinReceiverModel() =>
+          !session.isExpired ||
+              session.originalTxBytes != null ||
+              session.proposalPsbt != null,
+      };
+    });
+  }
+
   @override
   Future<List<Payjoin>> getPayjoins({
     String? walletId,

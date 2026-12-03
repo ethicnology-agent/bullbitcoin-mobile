@@ -79,6 +79,10 @@ final class _UnavailablePayjoinSessions implements PayjoinSessions {
   const _UnavailablePayjoinSessions(this._failure);
 
   @override
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async =>
+      walletIds.isEmpty ? PayjoinWalletHold.none : PayjoinWalletHold.unknown;
+
+  @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(
     String sessionId,
   ) async => Err(_failure);

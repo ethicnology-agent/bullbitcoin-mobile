@@ -73,6 +73,7 @@ export 'src/public/payjoin_roles.dart'
         PayjoinSender,
         PayjoinReceiver,
         PayjoinSessions,
+        PayjoinWalletHold,
         PayjoinPolicyAccess,
         PayjoinDiagnostics;
 export 'src/engine/recoverable_payjoin.dart'

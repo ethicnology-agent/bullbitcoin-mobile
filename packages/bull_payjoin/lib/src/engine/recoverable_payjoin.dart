@@ -314,6 +314,14 @@ final class _RecoverablePayjoinSessions implements PayjoinSessions {
   const _RecoverablePayjoinSessions(this._owner);
 
   @override
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async {
+    final generation = _owner._generation;
+    final payjoin = await _owner._admit();
+    final hold = await payjoin.sessions.walletDeletionHold(walletIds);
+    return _owner._live(generation) ? hold : PayjoinWalletHold.unknown;
+  }
+
+  @override
   Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId) async {
     final payjoin = await _owner._admit();
     return payjoin.sessions.byId(sessionId);

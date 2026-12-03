@@ -55,11 +55,14 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
       if (!services.isRegistered<PayjoinSessions>()) {
         return CustodyHold.unknown;
       }
-      final payjoin = await payjoinDeletionHold(
-        services<PayjoinSessions>(),
-        departing,
-      );
-      if (payjoin != CustodyHold.none) return payjoin;
+      switch (await services<PayjoinSessions>().walletDeletionHold(departing)) {
+        case PayjoinWalletHold.held:
+          return CustodyHold.held;
+        case PayjoinWalletHold.unknown:
+          return CustodyHold.unknown;
+        case PayjoinWalletHold.none:
+          break;
+      }
       if (!services.isRegistered<Swaps>() ||
           !services.isRegistered<OrderSwaps>()) {
         return CustodyHold.unknown;
@@ -91,24 +94,4 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
   );
   // RegisteredWallet is the only catalog. Feature stores own its decorations.
   return Ok(inventory);
-}
-
-/// An unfinished Payjoin session belongs to its one wallet.
-Future<CustodyHold> payjoinDeletionHold(
-  PayjoinSessions sessions,
-  Set<String> departingWalletIds,
-) async {
-  for (final walletId in departingWalletIds) {
-    switch (await sessions.list(
-      PayjoinSessionFilter(walletId: walletId, ongoingOnly: true),
-    )) {
-      case Err():
-        return CustodyHold.unknown;
-      case Ok(:final value) when value.isNotEmpty:
-        return CustodyHold.held;
-      case Ok():
-        break;
-    }
-  }
-  return CustodyHold.none;
 }
