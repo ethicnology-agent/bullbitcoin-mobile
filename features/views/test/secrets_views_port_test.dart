@@ -64,4 +64,11 @@ void main() {
       isA<ViewsUnavailableFailure>(),
     );
   });
+
+  test('a custody hold on a view keeps a generic failure', () {
+    expect(
+      viewsFailureOf(const SecretInUseFailure()),
+      isA<ViewsUnexpectedFailure>(),
+    );
+  });
 }

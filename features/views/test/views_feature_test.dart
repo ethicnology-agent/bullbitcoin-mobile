@@ -400,8 +400,8 @@ void main() {
   });
 
   group('detail', () {
-    testWidgets('use it, a different PIN without the current one, and the '
-        'delete refusal', (tester) async {
+    testWidgets('use it, a different PIN without the current one, and its '
+        'deletion', (tester) async {
       port = FakeViewsPort(protected: true)
         ..views = [FakeViewsPort(protected: true).views.single, _secondView];
       final semantics = tester.ensureSemantics();
@@ -428,18 +428,30 @@ void main() {
       );
       await tester.tap(find.widgetWithText(BullButton, 'Done'));
       await tester.pumpAndSettle();
-      port.refuseNext = const ViewsHoldsSecretsFailure();
       await tapText(tester, 'Delete this view');
       await tester.tap(find.widgetWithText(BullButton, 'Delete'));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'This view holds a seed no other view holds. Move it to another '
-          'view first.',
-        ),
-        findsOneWidget,
-      );
+      expect(port.calls.last, 'delete:cold');
+      expect(find.byType(MirageScreen), findsOneWidget);
+      expect(find.text('Cold storage'), findsNothing);
+      expect(find.text('Your view'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('a refused deletion reads only as the generic failure, never '
+        'as a reason that depends on other views', (tester) async {
+      port = FakeViewsPort()
+        ..views = [FakeViewsPort().views.single, _secondView];
+      await pumpMirage(tester);
+      await tester.tap(find.text('Cold storage'));
+      await tester.pumpAndSettle();
+      port.refuseNext = const ViewsUnexpectedFailure();
+      await tapText(tester, 'Delete this view');
+      await tester.tap(find.widgetWithText(BullButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Something went wrong.'), findsOneWidget);
+      expect(find.textContaining('other view'), findsNothing);
+      expect(find.textContaining('seed'), findsNothing);
     });
 
     testWidgets('a refused different PIN reads neutrally, starts again, and '

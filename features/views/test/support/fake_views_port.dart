@@ -148,8 +148,16 @@ final class FakeViewsPort implements ViewsPort {
       _answer('rename:${id.value}:$name', null);
 
   @override
-  Future<Result<void, ViewsFailure>> delete(ViewId id) async =>
-      _answer('delete:${id.value}', null);
+  Future<Result<void, ViewsFailure>> delete(ViewId id) async {
+    final result = _answer('delete:${id.value}', null);
+    if (result is Ok) {
+      views = [
+        for (final view in views)
+          if (view.id != id) view,
+      ];
+    }
+    return result;
+  }
 
   @override
   Future<Result<void, ViewsFailure>> setBackground(bool enabled) async =>

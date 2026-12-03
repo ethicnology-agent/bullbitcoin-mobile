@@ -49,6 +49,9 @@ abstract interface class ViewsPort {
 
   Future<Result<void, ViewsFailure>> rename(ViewId id, String name);
 
+  /// Deletes an opened view other than the one in use. Its visible outcome
+  /// never depends on whether another view, opened or not, holds its seeds
+  /// or wallets: that only decides what is physically removed.
   Future<Result<void, ViewsFailure>> delete(ViewId id);
 
   /// Whether the view in use lets background sync read its descriptors.

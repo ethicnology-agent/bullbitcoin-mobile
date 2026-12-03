@@ -59,8 +59,3 @@ final class ViewsUnsupportedFailure extends ViewsFailure {
 final class ViewsUnexpectedFailure extends ViewsFailure {
   const ViewsUnexpectedFailure() : super('unexpected');
 }
-
-/// Deletion could not safely release the view.
-final class ViewsHoldsSecretsFailure extends ViewsFailure {
-  const ViewsHoldsSecretsFailure() : super("view deletion refused");
-}
