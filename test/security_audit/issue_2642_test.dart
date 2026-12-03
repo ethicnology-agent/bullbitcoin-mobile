@@ -50,9 +50,15 @@ void main() {
         contains('LabelFormat.bip329 => Bip329LabelsCodec.maxImportBytes'),
       );
 
+      // One batch call stores every decoded label or none; its freeze step
+      // runs after the commit, under the same view.
       expect(
         usecase,
-        contains('await _labelRepository.storeAll(decoded.labels)'),
+        matches(
+          RegExp(
+            r'await _labelRepository\.storeAll<[^(]*>\(\s*decoded\.labels,',
+          ),
+        ),
       );
       expect(
         usecase,
