@@ -2318,6 +2318,8 @@ void main() {
     inventory.excluded = true;
     final status = await run();
     expect(status.included, isTrue);
+    expect(status.group.excluded, isTrue);
+    expect(status.lastDurableBackup, isNull);
     expect(status.failure, isNull, reason: 'no reason from another view');
     expect(status.actionNeeded, isNull);
     expect(status.pendingChanges, isFalse);

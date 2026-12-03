@@ -542,9 +542,9 @@ class _BackupMetadataFlowState extends State<BackupMetadataFlow> {
         included.isNotEmpty &&
         included.every(
           (entry) =>
-              entry.lastDurableBackup != null &&
               entry.failure == null &&
-              entry.actionNeeded == null,
+              entry.actionNeeded == null &&
+              (entry.lastDurableBackup != null || entry.group.excluded),
         );
     final current = _running || state is BackupMetadataSettingsLoading
         ? BackupMetadataFirstBackupState.running

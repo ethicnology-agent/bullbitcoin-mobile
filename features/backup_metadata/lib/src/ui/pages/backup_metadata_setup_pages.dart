@@ -516,7 +516,10 @@ class BackupMetadataFirstBackupPage extends StatelessWidget {
           BackupOutcome(
             icon: BullIcons.checkCircle,
             title: l10n.successTitle,
-            text: l10n.successText(place, verifiedAt ?? ''),
+            text: switch (verifiedAt) {
+              final moment? => l10n.successText(place, moment),
+              null => null,
+            },
           ),
         ],
         footer: BullButton.primary(label: l10n.done, onPressed: onDone),

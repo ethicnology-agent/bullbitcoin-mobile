@@ -87,7 +87,7 @@ final class _Repository implements BackupMetadataRepository {
           included: included.contains(g.id),
           excluded: included.contains(g.id) && g == group ? excluded : 0,
           pendingChanges: included.contains(g.id) && (pending || g.ambiguous),
-          lastDurableBackup: included.contains(g.id)
+          lastDurableBackup: included.contains(g.id) && !g.excluded
               ? DateTime.utc(2026, 11, 1)
               : null,
           failure: !included.contains(g.id)
@@ -331,6 +331,7 @@ BackupGroup _group(
   String name, {
   bool watchOnly = false,
   bool ambiguous = false,
+  bool excluded = false,
   bool verified = true,
 }) => BackupGroup(
   id: id,
@@ -342,6 +343,7 @@ BackupGroup _group(
   seedBackupVerified: verified,
   secretReference: watchOnly ? null : 'secret$id',
   ambiguous: ambiguous,
+  excluded: excluded,
 );
 
 void main() {
@@ -545,6 +547,23 @@ void main() {
       await accessible(tester);
       await tapText(tester, l10n.done);
       expect(find.text(l10n.statusUpToDate), findsOneWidget);
+    });
+
+    testWidgets('first backup completes when a selected group is skipped', (
+      tester,
+    ) async {
+      repository.others.add(_group('s', 'Spare', excluded: true));
+      await pump(tester);
+      await createToConfirm(tester);
+      await tapText(tester, l10n.turnOn);
+
+      expect(repository.included, {'g', 's'});
+      expect(find.text(l10n.successTitle), findsOneWidget);
+      expect(find.text(l10n.retry), findsNothing);
+      await tapText(tester, l10n.done);
+      expect(find.text(l10n.statusUpToDate), findsOneWidget);
+      expect(find.text('Savings, Spare'), findsOneWidget);
+      expect(find.text(l10n.sharedKeyBody), findsNothing);
     });
 
     testWidgets('Back on the confirmation sends nothing and keeps it off', (
