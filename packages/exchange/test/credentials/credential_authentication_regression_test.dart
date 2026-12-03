@@ -1,5 +1,6 @@
 import 'package:exchange/setup.dart';
-import 'package:exchange/exchange.dart' show ExchangeCredentialReadFailure;
+import 'package:exchange/exchange.dart'
+    show ExchangeCredentialReadFailure, ExchangeNotAuthenticatedFailure;
 import 'package:exchange/testing.dart';
 
 import 'dart:convert';
@@ -62,12 +63,25 @@ void main() {
       ),
     );
   });
+  test('a deleted credential leaves exchange custody unverified', () async {
+    storage.entries['testnet'] = jsonEncode({
+      'key': 'synthetic-key',
+      'isActive': true,
+    });
+    expect(await repository.deleteApiKey(isTestnet: true), isA<Ok>());
+
+    expect(
+      await ExchangeCustodyOrders.open(storage).hasPendingOrders(),
+      isA<Err>().having(
+        (result) => result.failure,
+        'failure',
+        isA<ExchangeNotAuthenticatedFailure>(),
+      ),
+    );
+  });
+
   test('inactive stored credentials cannot clear custody', () async {
     final custody = ExchangeCustodyOrders.open(storage);
-    expect(
-      await custody.hasPendingOrders(),
-      isA<Ok>().having((result) => result.value, 'pending', isFalse),
-    );
     storage.entries['testnet'] = jsonEncode({
       'key': 'synthetic-key',
       'isActive': false,
