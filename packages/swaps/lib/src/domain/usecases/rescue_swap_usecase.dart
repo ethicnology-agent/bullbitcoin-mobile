@@ -25,11 +25,14 @@ class RescueSwapUsecase {
     required RestoredSwap restored,
     required String selectedWalletId,
   }) async {
-    final held = switch (await SwapViewFilter.open(_views)) {
-      Ok(value: final filter) => await filter.holds(selectedWalletId),
-      Err(:final failure) => Err<bool, SwapsFailure>(failure),
-    };
-    switch (held) {
+    final SwapViewFilter view;
+    switch (await SwapViewFilter.open(_views)) {
+      case Ok(:final value):
+        view = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    switch (await view.holds(selectedWalletId)) {
       case Ok(value: true):
         break;
       case Ok():
@@ -42,6 +45,7 @@ class RescueSwapUsecase {
     final rescued = await _resolver.rescue(
       restored,
       walletId: selectedWalletId,
+      holds: view.holds,
     );
     final Swap? swap;
     switch (rescued) {

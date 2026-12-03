@@ -69,8 +69,18 @@ abstract interface class SwapResolver {
   /// [walletId] on the swap's acting chain. A swap already stored here is
   /// left exactly as it is, whichever wallet view holds it, and returned for
   /// the watcher to re-evaluate. Null when the stored row cannot be read.
+  ///
+  /// [holds] authorizes every wallet the rescue names: the selected one and,
+  /// for a chain claim, the counterpart it picks, chosen only among wallets
+  /// [holds] accepts; none there refuses the rescue.
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
+    required WalletHolding holds,
   });
 }
+
+/// Whether the caller may use a wallet; an [Err] is a failure, never a no.
+typedef WalletHolding = Future<Result<bool, SwapsFailure>> Function(
+  String walletId,
+);

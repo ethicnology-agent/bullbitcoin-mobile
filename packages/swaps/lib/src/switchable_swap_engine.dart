@@ -242,7 +242,9 @@ class SwitchableSwapEngine
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
-  }) => _effect(() => _boltz.rescue(restored, walletId: walletId));
+    required WalletHolding holds,
+  }) =>
+      _effect(() => _boltz.rescue(restored, walletId: walletId, holds: holds));
 
   // BoltzSwaps
 

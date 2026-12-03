@@ -95,6 +95,9 @@ void main() {
   setUpAll(() {
     registerFallbackValue(_MockChainSwap() as Swap);
     registerFallbackValue(_restored('fallback'));
+    registerFallbackValue(
+      (String _) async => const Ok<bool, SwapsFailure>(true),
+    );
   });
 
   setUp(() {
@@ -348,8 +351,13 @@ void main() {
       final rescued = _MockChainSwap();
       when(() => rescued.id).thenReturn('r1');
       final restored = _restored('r1');
-      when(() => resolver.rescue(restored, walletId: 'w-liquid'))
-          .thenAnswer((_) async => Ok(rescued));
+      when(
+        () => resolver.rescue(
+          restored,
+          walletId: 'w-liquid',
+          holds: any(named: 'holds'),
+        ),
+      ).thenAnswer((_) async => Ok(rescued));
 
       final result = await RescueSwapUsecase(
         resolver,
@@ -365,8 +373,13 @@ void main() {
 
     test('a refused rescue drives nothing', () async {
       final restored = _restored('r1');
-      when(() => resolver.rescue(restored, walletId: 'w-btc'))
-          .thenAnswer((_) async => const Err(SwapsUnexpectedFailure('side')));
+      when(
+        () => resolver.rescue(
+          restored,
+          walletId: 'w-btc',
+          holds: any(named: 'holds'),
+        ),
+      ).thenAnswer((_) async => const Err(SwapsUnexpectedFailure('side')));
 
       final result = await RescueSwapUsecase(
         resolver,
@@ -389,7 +402,11 @@ void main() {
 
       expect(result, isA<Err>());
       verifyNever(
-        () => resolver.rescue(any(), walletId: any(named: 'walletId')),
+        () => resolver.rescue(
+          any(),
+          walletId: any(named: 'walletId'),
+          holds: any(named: 'holds'),
+        ),
       );
       verifyNever(() => watcher.reevaluate(any(), funds: any(named: 'funds')));
     });
@@ -403,7 +420,11 @@ void main() {
 
       expect((result as Err).failure, isA<SwapsStorageFailure>());
       verifyNever(
-        () => resolver.rescue(any(), walletId: any(named: 'walletId')),
+        () => resolver.rescue(
+          any(),
+          walletId: any(named: 'walletId'),
+          holds: any(named: 'holds'),
+        ),
       );
     });
   });

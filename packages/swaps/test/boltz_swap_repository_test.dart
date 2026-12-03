@@ -394,16 +394,22 @@ void main() {
     ];
 
     test('refuses a wallet on the other side of the swap', () async {
-      final result = await repo(wallets: wallets)
-          .rescue(claimToLiquid, walletId: 'w-btc');
+      final result = await repo(wallets: wallets).rescue(
+        claimToLiquid,
+        walletId: 'w-btc',
+        holds: (_) async => const Ok(true),
+      );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));
     });
 
     test('refuses a wallet it does not know', () async {
-      final result = await repo(wallets: wallets)
-          .rescue(claimToLiquid, walletId: 'w-gone');
+      final result = await repo(wallets: wallets).rescue(
+        claimToLiquid,
+        walletId: 'w-gone',
+        holds: (_) async => const Ok(true),
+      );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));

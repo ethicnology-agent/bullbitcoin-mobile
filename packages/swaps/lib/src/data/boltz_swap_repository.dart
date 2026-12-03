@@ -2055,7 +2055,8 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
-  }) => _guard(() => _rescue(restored, walletId: walletId));
+    required WalletHolding holds,
+  }) => _guard(() => _rescue(restored, walletId: walletId, holds: holds));
 
   @override
   Future<Result<(SwapLimits, SwapFees), SwapsFailure>> limitsAndFees(
@@ -3155,6 +3156,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
   Future<Swap?> _rescue(
     RestoredSwap restored, {
     required String walletId,
+    required WalletHolding holds,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
@@ -3164,9 +3166,18 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
       return kept.swap;
     }
+    // Both sides of the swap must be wallets the caller holds: a counterpart
+    // taken from another view would hide the rescued swap from its own view
+    // and point a refund at a wallet it cannot see.
+    Future<bool> held(String id) async => switch (await holds(id)) {
+      Ok(:final value) => value,
+      Err(:final failure) => throw failure,
+    };
     final wallets = await _wallets(environment: _environment);
     final selected = wallets.where((w) => w.id == walletId).firstOrNull;
-    if (selected == null || selected.isLiquid != restored.actsOnLiquid) {
+    if (selected == null ||
+        selected.isLiquid != restored.actsOnLiquid ||
+        !await held(selected.id)) {
       throw SwapsException(
         'rescue wallet is not on the '
         '${restored.actsOnLiquid ? 'Liquid' : 'Bitcoin'} side of this swap',
@@ -3176,9 +3187,16 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     final btcElectrumUrl = await _electrumUrl(isLiquid: false);
     final lbtcElectrumUrl = await _electrumUrl(isLiquid: true);
 
-    String? defaultIdForLiquid(bool wantLiquid) {
-      for (final w in wallets) {
-        if (w.isDefault && w.isLiquid == wantLiquid) return w.id;
+    /// The held wallet on [wantLiquid]'s chain, the default one first.
+    Future<String?> counterpart(bool wantLiquid) async {
+      final candidates = [
+        for (final w in wallets)
+          if (w.isLiquid == wantLiquid && w.isDefault) w,
+        for (final w in wallets)
+          if (w.isLiquid == wantLiquid && !w.isDefault) w,
+      ];
+      for (final w in candidates) {
+        if (await held(w.id)) return w.id;
       }
       return null;
     }
@@ -3199,9 +3217,9 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
         } else {
           receiveWalletId = walletId;
           sendWalletId =
-              defaultIdForLiquid(restored.fromAsset == 'L-BTC') ??
+              await counterpart(restored.fromAsset == 'L-BTC') ??
               (throw SwapsException(
-                'no default ${restored.fromAsset} wallet for the refund side',
+                'no ${restored.fromAsset} wallet for the refund side',
               ));
         }
     }

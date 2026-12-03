@@ -36,6 +36,8 @@ class _Watcher extends Mock implements SwapWatcher {}
 
 const _id = 'storedswap01';
 
+Future<Result<bool, SwapsFailure>> _holdsAll(String _) async => const Ok(true);
+
 RestoredSwap _restored() => RestoredSwap(
   environment: NetworkEnv.mainnet,
   id: _id,
@@ -184,7 +186,11 @@ void main() {
     expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
     final before = await rawRows();
 
-    final result = await repository.rescue(_restored(), walletId: 'open-btc');
+    final result = await repository.rescue(
+      _restored(),
+      walletId: 'open-btc',
+      holds: _holdsAll,
+    );
 
     expect(result, isA<Ok<Swap?, SwapsFailure>>());
     expect((result as Ok<Swap?, SwapsFailure>).value, isNull);
@@ -262,7 +268,11 @@ void main() {
       await rows.store(_chain(status: 'completed'));
       final before = await rawRows();
 
-      final result = await repository.rescue(_restored(), walletId: 'open-btc');
+      final result = await repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: _holdsAll,
+      );
 
       final swap = (result as Ok<Swap?, SwapsFailure>).value;
       expect(swap?.status, SwapStatus.completed);
@@ -288,7 +298,11 @@ void main() {
     final settled = _chain(status: 'completed', receiveTxid: 'claim');
     await rows.store(settled);
 
-    final result = await repository.rescue(_restored(), walletId: 'open-btc');
+    final result = await repository.rescue(
+      _restored(),
+      walletId: 'open-btc',
+      holds: _holdsAll,
+    );
 
     expect(
       (result as Ok<Swap?, SwapsFailure>).value?.status,
@@ -423,6 +437,7 @@ void main() {
       final swap = (await repository.rescue(
         failed,
         walletId: 'open-liquid',
+        holds: _holdsAll,
       ) as Ok<Swap?, SwapsFailure>).value;
       expect(await rawRows(), before);
       expect(swap?.nextAction, SwapAction.none);
@@ -440,4 +455,73 @@ void main() {
       expect(stored?.walletIds, {'hidden-liquid', 'hidden-btc'});
     },
   );
+
+  group('a claim picks its refund side only among held wallets', () {
+    setUp(() {
+      wallets = const [
+        SwapWalletInfo(
+          id: 'open-btc',
+          isLiquid: false,
+          isDefault: true,
+          fingerprint: 'f00dbabe',
+        ),
+        SwapWalletInfo(id: 'hidden-liquid', isLiquid: true, isDefault: true),
+        SwapWalletInfo(id: 'open-liquid', isLiquid: true, isDefault: false),
+      ];
+      final scanned = _NativeChainSwap();
+      when(() => scanned.id).thenReturn(_id);
+      when(() => scanned.scriptAddress).thenReturn('lq1lockup');
+      when(() => scanned.outAmount).thenReturn(BigInt.from(100000));
+      when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
+      when(scanned.toJson).thenAnswer((_) async => 'claim-blob');
+      when(
+        () => boltz.restoreChainSwaps(
+          swapMasterKey: any(named: 'swapMasterKey'),
+          btcElectrumUrl: any(named: 'btcElectrumUrl'),
+          lbtcElectrumUrl: any(named: 'lbtcElectrumUrl'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            native.RestoredChainSwaps(swaps: [scanned], skipped: const []),
+      );
+    });
+
+    Future<Result<bool, SwapsFailure>> view(String id) async =>
+        Ok(id.startsWith('open-'));
+
+    test('a hidden default wallet is never the refund side', () async {
+      final result = await repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: view,
+      );
+
+      expect(result, isA<Ok<Swap?, SwapsFailure>>());
+      final row = (await rows.fetch(LiquidNetwork.mainnet, _id))?.toEntity();
+      expect(row?.walletIds, {'open-liquid', 'open-btc'});
+    });
+
+    test('no held wallet on the refund side refuses the rescue', () async {
+      final result = await repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: (id) async => Ok(id == 'open-btc'),
+      );
+
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
+      expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
+      expect(keychain.values.keys.where((key) => key.contains(_id)), isEmpty);
+    });
+
+    test('a selected wallet the view does not hold is refused', () async {
+      final result = await repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: (id) async => Ok(id != 'open-btc'),
+      );
+
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
+      expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
+    });
+  });
 }
