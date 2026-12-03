@@ -1358,6 +1358,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String lbtcElectrumUrl,
     Future<bool> Function()? confirm,
     int? confirmedLockupSat,
+    Swap? repair,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
@@ -1368,6 +1369,10 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
         : null;
     final claimLockupSat =
         _expectedAmountOf(storedBlob) ??
+        repair?.expectedOnchainAmountSat ??
+        (repair != null && restored.claimsProviderLockup
+            ? await _boltz.storage.rescuedClaimAmount(network, restored.id)
+            : null) ??
         restored.expectedLockupSat(seenOnChainSat: confirmedLockupSat);
 
     final swapMasterKey = await _boltz.getSwapMasterKey(
@@ -1378,8 +1383,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     final id = restored.id;
     final isLiquid = _lnSwapIsLiquid(restored);
 
-    // The blob is written with the row, under the swap's lock, only when no
-    // row holds the id: a losing rescue never overwrites the winner's blob.
+    // Serialize before taking the swap lock or rechecking authorization.
     final Future<void> Function() storeBlob;
     final SwapModel model;
     switch (restored.kind) {
@@ -1591,6 +1595,27 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (model.network != network.persistenceCode) {
       throw SwapsException('Restored swap rebuilt on another network');
     }
+    if (repair != null) {
+      return _boltz.storage.mutate(network, id, () async {
+        final stored = (await _boltz.storage.fetch(network, id))?.toEntity();
+        if (stored == null ||
+            stored.type.name != model.type ||
+            stored.keyIndex != model.keyIndex ||
+            stored.keyIndex != repair.keyIndex ||
+            stored.walletIds.length != repair.walletIds.length ||
+            !stored.walletIds.containsAll(repair.walletIds)) {
+          throw const SwapsAuthorizationFailure();
+        }
+        if (stored.isLocallySettled(onChainRecoverable: true)) return stored;
+        final hasBlob = await _boltz.storage.hasRecoveryBlob(network, id);
+        if (confirm == null || !await confirm()) {
+          throw const SwapsAuthorizationFailure();
+        }
+        if (!hasBlob) await storeBlob();
+        await _pinRescuedClaimAmount(restored, stored, confirmedLockupSat);
+        return stored;
+      });
+    }
     final inserted = await insertRescued(
       model,
       network: network,
@@ -1620,6 +1645,8 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     Future<bool> Function()? confirm,
   }) => _boltz.storage.mutate(network, model.id, () async {
     if (await _boltz.storage.holdsAny({network}, model.id)) return false;
+    final hasBlob =
+        await _boltz.storage.storedSwapBlob(network, model.id) != null;
     // The session may have been locked or switched during the scan: write
     // nothing unless it still holds every wallet the rescue names. Everything
     // the writes need is prepared before this point, so no await on a native
@@ -1627,7 +1654,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (confirm != null && !await confirm()) {
       throw SwapsException('rescue no longer authorized');
     }
-    await storeBlob();
+    if (!hasBlob) await storeBlob();
     await _boltz.storage.store(model);
     return true;
   });
@@ -3483,59 +3510,66 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     throw const SwapsAuthorizationFailure();
   }
 
-  /// A swap already stored is left exactly as it is — row, wallets and blob —
-  /// whichever wallet view holds it, and even when the row can no longer be
-  /// read. A swap's identity is `(network, id)`: only the row of the restored
-  /// swap's own network counts, checked raw under that row's write lock, so
-  /// an unreadable row is never taken for an absent one and a same-id swap on
-  /// the other chain is neither returned nor in the way. The stored swap is
-  /// returned for the watcher to re-evaluate.
-  Future<({bool stored, Swap? swap})> _keepStored(
+  /// Keeps the stored row and wallets, and detects missing recovery data for
+  /// a still recoverable swap visible to the current session. The raw
+  /// `(network, id)` check under the write lock also guards unreadable rows.
+  Future<({bool stored, Swap? swap, bool needsBlob})> _keepStored(
     RestoredSwap restored, {
-    required RescueConfirmation confirm,
+    required Future<bool> Function(Set<String>) confirm,
     required int? confirmedLockupSat,
   }) {
     final network = _restoredNetwork(restored);
     return _boltz.storage.mutate(network, restored.id, () async {
       if (!await _boltz.storage.holdsAny({network}, restored.id)) {
-        return (stored: false, swap: null);
+        return (stored: false, swap: null, needsBlob: false);
       }
       final swap = (await _boltz.storage.fetch(
         network,
         restored.id,
       ))?.toEntity();
-      if (swap == null) return (stored: true, swap: null);
-      final amount = restored.expectedLockupSat(
-        seenOnChainSat: confirmedLockupSat,
-      );
-      if (restored.recoverable &&
-          amount != null &&
-          amount > 0 &&
-          !swap.isLocallySettled(onChainRecoverable: true)) {
-        final recorded = switch ((restored.kind, swap)) {
-          (RestoredSwapKind.lightningReceive, final LnReceiveSwap receive) =>
-            receive.expectedOnchainAmount ?? amount,
-          (RestoredSwapKind.crossChain, final ChainSwap chain) =>
-            chain.expectedOnchainAmount ?? amount,
-          _ => null,
-        };
-        if (recorded != null) {
-          switch (await confirm(swap.walletIds)) {
-            case Ok(value: true):
-              await _boltz.storage.rememberRescuedClaimAmount(
-                network,
-                restored.id,
-                recorded,
-              );
-            case Ok():
-              break;
-            case Err(:final failure):
-              throw failure;
-          }
+      if (swap == null ||
+          !restored.recoverable ||
+          swap.isLocallySettled(onChainRecoverable: true)) {
+        return (stored: true, swap: swap, needsBlob: false);
+      }
+      // Check the stored wallets before touching their recovery material.
+      if (await confirm(swap.walletIds)) {
+        if (!await _boltz.storage.hasRecoveryBlob(network, restored.id)) {
+          return (stored: true, swap: swap, needsBlob: true);
+        }
+        // The keychain read can outlive the session.
+        if (await confirm(swap.walletIds)) {
+          await _pinRescuedClaimAmount(restored, swap, confirmedLockupSat);
         }
       }
-      return (stored: true, swap: swap);
+      return (stored: true, swap: swap, needsBlob: false);
     });
+  }
+
+  Future<void> _pinRescuedClaimAmount(
+    RestoredSwap restored,
+    Swap swap,
+    int? confirmedLockupSat,
+  ) async {
+    final amount = restored.expectedLockupSat(
+      seenOnChainSat: confirmedLockupSat,
+    );
+    if (amount == null || amount <= 0) return;
+    final recorded = switch ((restored.kind, swap)) {
+      (RestoredSwapKind.lightningReceive, LnReceiveSwap()) ||
+      (
+        RestoredSwapKind.crossChain,
+        ChainSwap(),
+      ) => swap.expectedOnchainAmountSat ?? amount,
+      _ => null,
+    };
+    if (recorded != null) {
+      await _boltz.storage.rememberRescuedClaimAmount(
+        swap.network,
+        swap.id,
+        recorded,
+      );
+    }
   }
 
   /// The provider still finds funds locked for a swap whose terminal row
@@ -3586,14 +3620,38 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
     }
+    Future<bool> confirmed(Set<String> ids) async =>
+        switch (await confirm(ids)) {
+          Ok(:final value) => value,
+          Err(:final failure) => throw failure,
+        };
     final kept = await _keepStored(
       restored,
-      confirm: confirm,
+      confirm: confirmed,
       confirmedLockupSat: confirmedLockupSat,
     );
-    if (kept.stored) {
+    if (kept.stored && !kept.needsBlob) {
       swapsLog.fine('SWAPS: rescue of ${restored.id} kept the stored swap');
       return kept.swap;
+    }
+    final stored = kept.swap;
+    if (stored != null) {
+      await _ensureMasterKey();
+      return rescueSwap(
+        restored: restored,
+        sendWalletId: stored.walletId,
+        receiveWalletId: restored.kind == RestoredSwapKind.lightningReceive
+            ? stored.walletId
+            : switch (stored) {
+                ChainSwap(:final receiveWalletId) => receiveWalletId,
+                _ => null,
+              },
+        btcElectrumUrl: await _electrumUrl(isLiquid: false),
+        lbtcElectrumUrl: await _electrumUrl(isLiquid: true),
+        confirm: () => confirmed(stored.walletIds),
+        confirmedLockupSat: confirmedLockupSat,
+        repair: stored,
+      );
     }
     // Both sides of the swap must be wallets the caller holds: a counterpart
     // taken from another view would hide the rescued swap from its own view
@@ -3662,11 +3720,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       receiveWalletId: receiveWalletId,
       btcElectrumUrl: btcElectrumUrl,
       lbtcElectrumUrl: lbtcElectrumUrl,
-      confirm: () async =>
-          switch (await confirm({sendWalletId, ?receiveWalletId})) {
-            Ok(:final value) => value,
-            Err(:final failure) => throw failure,
-          },
+      confirm: () => confirmed({sendWalletId, ?receiveWalletId}),
       confirmedLockupSat: confirmedLockupSat,
     );
   }

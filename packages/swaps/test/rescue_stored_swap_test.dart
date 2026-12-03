@@ -88,6 +88,13 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(SwapType.liquidToBitcoin);
+    registerFallbackValue(
+      const ElectrumConnection(
+        url: 'tcp://127.0.0.1:1',
+        validateDomain: false,
+        timeout: 1,
+      ),
+    );
     registerFallbackValue(NetworkEnv.mainnet);
     registerFallbackValue(_NativeChainSwap());
     registerFallbackValue(_chain().toEntity());
@@ -257,6 +264,152 @@ void main() {
     },
   );
 
+  void stubRebuiltChainBlob(Future<String> Function() serialize) {
+    final scanned = _NativeChainSwap();
+    when(() => scanned.id).thenReturn(_id);
+    when(() => scanned.direction)
+        .thenReturn(native.ChainSwapDirection.lbtcToBtc);
+    when(() => scanned.scriptAddress).thenReturn('lq1lockup');
+    when(() => scanned.outAmount).thenReturn(BigInt.from(100000));
+    when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
+    when(scanned.toJson).thenAnswer((_) => serialize());
+    when(
+      () => boltz.restoreChainSwaps(
+        swapMasterKey: any(named: 'swapMasterKey'),
+        btcElectrumUrl: any(named: 'btcElectrumUrl'),
+        lbtcElectrumUrl: any(named: 'lbtcElectrumUrl'),
+      ),
+    ).thenAnswer(
+      (_) async =>
+          native.RestoredChainSwaps(swaps: [scanned], skipped: const []),
+    );
+  }
+
+  test(
+    'rescue restores a missing blob and the stored claim proceeds',
+    () async {
+      const network = LiquidNetwork.mainnet;
+      final row = (_chain(status: 'claimable') as ChainSwapModel).copyWith(
+        receiveAddress: 'bc1claim',
+        claimFees: 500,
+      );
+      await rows.store(row);
+      final before = await rawRows();
+      stubRebuiltChainBlob(() async => '{"keys":"rebuilt"}');
+      when(() => boltz.unsubscribeToSwaps(any())).thenAnswer((_) {});
+      when(
+        () => boltz.claimLbtcToBtcChainSwap(
+          swapId: _id,
+          claimBitcoinAddress: 'bc1claim',
+          absoluteFees: 500,
+          tryCooperate: true,
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async {
+        final blob = await storage.readClaimBlob(
+          network,
+          _id,
+          onLoad: (v) => v,
+        );
+        expect(jsonDecode(blob), {
+          'keys': 'rebuilt',
+          'expected_onchain_amount': 98000,
+        });
+        return 'signed-claim';
+      });
+      when(
+        () => boltz.broadcastChainSwapClaim(
+          swapId: _id,
+          signedTxHex: 'signed-claim',
+          broadcastViaBoltz: false,
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'claim-txid');
+
+      final result = await repository.rescue(
+        _restored(),
+        walletId: 'open-btc',
+        holds: _holdsAll,
+        confirm: (ids) async {
+          expect(ids, {'hidden-liquid', 'hidden-btc'});
+          return const Ok(true);
+        },
+        confirmedLockupSat: 98000,
+      );
+
+      expect(result, isA<Ok<Swap?, SwapsFailure>>());
+      expect(await rawRows(), before);
+      expect(await storage.storedSwapBlob(network, _id), isNotNull);
+      expect(
+        await repository.claim(
+          (result as Ok<Swap?, SwapsFailure>).value as ChainSwap,
+        ),
+        isA<Ok<String, SwapsFailure>>().having(
+          (ok) => ok.value,
+          'txid',
+          'claim-txid',
+        ),
+      );
+      expect(
+        (await rows.fetch(network, _id) as ChainSwapModel).receiveTxid,
+        'claim-txid',
+      );
+    },
+  );
+
+  test(
+    'a stored blob repair rechecks both wallets after serialization',
+    () async {
+      const network = LiquidNetwork.mainnet;
+      await rows.store(_chain(status: 'claimable'));
+      final before = await rawRows();
+      final views = FakeSwapsViewScope(
+        wallets: {'open-btc', 'hidden-liquid', 'hidden-btc'},
+      );
+      stubRebuiltChainBlob(() async {
+        views.wallets = {'open-btc', 'hidden-liquid'};
+        return '{"keys":"rebuilt"}';
+      });
+      final watcher = _Watcher();
+
+      final result = await RescueSwapUsecase(repository, watcher, views)
+          .execute(
+            restored: _restored(),
+            selectedWalletId: 'open-btc',
+            confirmedLockupSat: 98000,
+          );
+
+      expect((result as Err).failure, isA<SwapsAuthorizationFailure>());
+      expect(await rawRows(), before);
+      expect(await storage.storedSwapBlob(network, _id), isNull);
+      expect(await rows.rescuedClaimAmount(network, _id), isNull);
+      verifyZeroInteractions(watcher);
+    },
+  );
+
+  test('a stored rescue keeps the published recovery blob', () async {
+    const network = LiquidNetwork.mainnet;
+    const blob = '{"keys":"published"}';
+    await rows.store(_chain(status: 'claimable'));
+    keychain.values['swap_$_id'] = blob;
+
+    final result = await repository.rescue(
+      _restored(),
+      walletId: 'open-btc',
+      holds: _holdsAll,
+      confirm: _confirmAll,
+    );
+
+    expect(result, isA<Ok<Swap?, SwapsFailure>>());
+    expect(keychain.values['swap_$_id'], blob);
+    expect(await storage.storedSwapBlob(network, _id), isNull);
+    expect(
+      jsonDecode(await storage.readClaimBlob(network, _id, onLoad: (v) => v)),
+      {'keys': 'published', 'expected_onchain_amount': 100000},
+    );
+  });
+
   test('a view switch during the last stored-claim wallet check cannot pin an amount', () async {
     const network = LiquidNetwork.mainnet;
     const blob = '{"keys":"original"}';
@@ -367,6 +520,7 @@ void main() {
     () async {
       // Completed without a claim txid while the scan still finds the funds.
       await rows.store(_chain(status: 'completed'));
+      await storage.storeSwapBlob(LiquidNetwork.mainnet, _id, '{}');
       final before = await rawRows();
 
       final result = await repository.rescue(
@@ -527,6 +681,7 @@ void main() {
       // The app died after broadcasting the lockup, before recording it: the
       // row says failed with no lockup, the provider still finds the funds.
       await rows.store(_chain(status: 'failed', sendTxid: null));
+      await storage.storeSwapBlob(LiquidNetwork.mainnet, _id, '{}');
       final failed = RestoredSwap(
         environment: NetworkEnv.mainnet,
         id: _id,
@@ -794,6 +949,7 @@ void main() {
 
     test('fails the rescue so it can be retried', () async {
       await rows.store(_chain(status: 'failed', sendTxid: null));
+      await storage.storeSwapBlob(LiquidNetwork.mainnet, _id, '{}');
       final watcher = _Watcher();
       when(() => watcher.reevaluate(any(), funds: any(named: 'funds')))
           .thenAnswer((_) async => const Err(SwapsStorageFailure('disk full')));

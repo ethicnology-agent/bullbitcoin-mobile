@@ -553,10 +553,22 @@ class SwapStorage {
         data['expected_onchain_amount'] is int) {
       return blob;
     }
-    final amount = await _rows.rescuedClaimAmount(network, swapId);
+    final amount = await rescuedClaimAmount(network, swapId);
     if (amount == null) return blob;
     data['expected_onchain_amount'] = amount;
     return jsonEncode(data);
+  }
+
+  Future<int?> rescuedClaimAmount(Network network, String swapId) =>
+      _rows.rescuedClaimAmount(network, swapId);
+
+  /// Checks both the current key and any published key this row can adopt.
+  /// The caller holds the swap lock when deciding whether to restore a blob.
+  Future<bool> hasRecoveryBlob(Network network, String swapId) async {
+    if (await storedSwapBlob(network, swapId) != null) return true;
+    final owners = await _rows.fetchNetworkCodes(swapId);
+    return _mayAdoptPublishedBlob(network, owners) &&
+        await _readSecret('${_Keys.swap}$swapId') != null;
   }
 
   Future<String?> storedSwapBlob(Network network, String swapId) =>
