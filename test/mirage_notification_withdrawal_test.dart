@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bb_mobile/app.dart' show confirmStartupNotificationWithdrawal;
+import 'package:bb_mobile/session_transition.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:bb_mobile/init.dart' show watchMirageNotificationWithdrawal;
 import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,6 +111,81 @@ void main() {
         ),
         isFalse,
       );
+    },
+  );
+
+  testWidgets(
+    'startup waits for notification withdrawal and retries after cancellation fails',
+    (tester) async {
+      late SecretsInventory restarted;
+      late Result<bool, Failure> active;
+      await tester.runAsync(() async {
+        await makeSecondView();
+        expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
+        await fixture.inventory.lock();
+        restarted = switch (await SecretsInventory.open(
+          file: File('${directory.path}/test-secrets.sqlite'),
+          admission: fixture.admission,
+          authority: SessionAuthority(),
+        )) {
+          Ok(:final value) => value,
+          Err(:final failure) => fail('Inventory restart failed: $failure'),
+        };
+        addTearDown(restarted.close);
+        active = await restarted.viewScope.mirageActive();
+        expect(_boolean(active), isTrue);
+      });
+
+      final cancellation = Completer<Result<void, NotificationsFailure>>();
+      final retry = Completer<Result<void, NotificationsFailure>>();
+      var attempts = 0;
+      await tester.pumpWidget(
+        SessionTransition(
+          session: restarted.foregroundSession,
+          prepareInitialSession: () => confirmStartupNotificationWithdrawal(
+            mirageActive: () async => active,
+            withdrawAll: () {
+              attempts++;
+              return attempts <= 3 ? cancellation.future : retry.future;
+            },
+          ),
+          endSession: () async => fail('No previous session to retire'),
+          replace: (_) => fail('No session change'),
+          onUnlock: () {},
+          builder: (_) =>
+              const Text('Wallet session', textDirection: TextDirection.ltr),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Wallet session'), findsNothing);
+      expect(attempts, 1);
+      expect(notifications.visible, isNotEmpty);
+
+      cancellation.complete(const Err(NotificationsStoreUnavailableFailure()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(attempts, 3);
+      expect(find.text('Wallet session'), findsNothing);
+      expect(find.text('Oops! Something went wrong'), findsOneWidget);
+      expect(notifications.visible, isNotEmpty);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(attempts, 4);
+      expect(find.text('Wallet session'), findsNothing);
+      await tester.runAsync(() async {
+        retry.complete(await notifications.store.withdrawAll());
+      });
+      await tester.pumpAndSettle();
+      expect(attempts, 4);
+      expect(find.text('Wallet session'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await notifications.expectWithdrawn();
+        await notifications.store.close();
+      });
     },
   );
 

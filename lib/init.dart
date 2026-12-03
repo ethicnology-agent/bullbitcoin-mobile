@@ -403,6 +403,8 @@ class Bull {
         registerPaymentNotificationStore(locator);
       }
       if (locator.isRegistered<PaymentNotificationStore>()) {
+        // Keep withdrawing on policy changes after launch. The session UI
+        // independently awaits confirmation before its first render.
         final withdrawal = watchMirageNotificationWithdrawal(
           inventory.viewScope,
           locator<PaymentNotificationStore>().withdrawAll,
