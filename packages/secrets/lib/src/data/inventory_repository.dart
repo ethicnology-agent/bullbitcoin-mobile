@@ -287,8 +287,10 @@ final class InventoryRepository {
     return List.unmodifiable(fingerprints);
   }, orElse: FetchSecretFailure.new);
 
-  /// Seeds held by every locally signing wallet, in every view. With
-  /// [membershipsBesides], also every seed the `secret:` membership of a view
+  /// Seeds held by every locally signing wallet a view lists, in every view.
+  /// With [membershipsBesides], the deletion check, also every local row a
+  /// view no longer lists but whose store is still to be deleted, and every
+  /// seed the `secret:` membership of a view
   /// other than that one holds: a wallet or a view outside the current one
   /// still keeps its seed, while the current view's own membership is what
   /// its last wallet leaves behind, and the deletion asked from it is its own
@@ -299,15 +301,22 @@ final class InventoryRepository {
   }) => boundary(() async {
     final rows = await _database
         .customSelect(
-          "SELECT secret_fingerprint AS seed FROM wallets WHERE signer = 'local' "
+          "SELECT secret_fingerprint AS seed FROM wallets w WHERE signer = 'local' "
+          'AND (? IS NOT NULL OR EXISTS (SELECT 1 FROM wallet_members m '
+          'WHERE m.wallet_id = w.id)) '
           'UNION ALL '
           'SELECT substr(member, 8) AS seed FROM view_members '
           "WHERE member LIKE 'secret:%' AND ? IS NOT NULL AND view_id <> ?",
           variables: [
             Variable(membershipsBesides),
             Variable(membershipsBesides),
+            Variable(membershipsBesides),
           ],
-          readsFrom: {_database.wallets, _database.viewMembers},
+          readsFrom: {
+            _database.wallets,
+            _database.walletMembers,
+            _database.viewMembers,
+          },
         )
         .get();
     final fingerprints = <Fingerprint>{};
