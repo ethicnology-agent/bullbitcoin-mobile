@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart'
-    show PinCooldownFailure, PinRejectedFailure, SecretFailure;
+    show
+        BackupRequiredFailure,
+        PinCooldownFailure,
+        PinRejectedFailure,
+        SecretFailure;
 import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/src/data/inventory_store.dart';
 import 'package:secrets/storage.dart';
@@ -98,13 +102,47 @@ void main() {
     inventory = await open();
   }
 
-  test('a weak first PIN is refused and protects nothing', () async {
+  test('a weak first PIN is refused, protects nothing, charges nothing and '
+      'arms no cooldown', () async {
     expect(
       failureOf(await inventory.setCredential('123456')),
       isA<PinRejectedFailure>(),
     );
     expect(ok(await inventory.isProtected()), isFalse);
     expect(await fixture.credentialRows(), 0);
+    final status = ok(await inventory.accessStatus());
+    expect(status.failedAttempts, 0);
+    expect(status.remaining, Duration.zero);
+    expect(await fixture.lockedUntil(), isNull);
+  });
+
+  test('a missing backup is reported before a weak first PIN', () async {
+    await inventory.close();
+    final proofs = ViewProofs();
+    inventory = ok(
+      await SecretsInventory.open(
+        file: fixture.file,
+        admission: fixture.admission,
+        backupVerification: proofs,
+        authority: SessionAuthority(),
+      ),
+    );
+    await inventory.insertWalletInViewForTesting(
+      view: 'all',
+      wallet: viewWallet('hot', fingerprint: 'fedcba98', signer: 'local'),
+    );
+    proofs.missing.add('fedcba98');
+    expect(
+      failureOf(await inventory.setCredential('123456')),
+      isA<BackupRequiredFailure>(),
+    );
+    proofs.missing.clear();
+    expect(
+      failureOf(await inventory.setCredential('123456')),
+      isA<PinRejectedFailure>(),
+    );
+    expect(ok(await inventory.isProtected()), isFalse);
+    expect(ok(await inventory.accessStatus()).failedAttempts, 0);
   });
 
   test('a change to a weak PIN is charged once, derives three verifiers and '
