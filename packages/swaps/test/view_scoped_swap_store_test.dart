@@ -25,8 +25,8 @@ final class _Stored implements SwapStore, SwapCandidates {
   }
 
   @override
-  Stream<Swap> watch(String swapId) =>
-      updates.stream.where((swap) => swap.id == swapId);
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) =>
+      updates.stream.where((swap) => swap.id == swapId).map((swap) => Ok(swap));
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) async => Ok([
@@ -272,7 +272,7 @@ void main() {
     });
 
     test('a watch follows the visible swap only', () async {
-      final seen = <Swap>[];
+      final seen = <Result<Swap, SwapsFailure>>[];
       final errors = <Object>[];
       final subscription = store
           .watch('internal')
@@ -285,17 +285,20 @@ void main() {
       await pumpEventQueue();
 
       expect(errors, isEmpty);
-      expect(seen, [internal, internal]);
+      expect(
+        [for (final read in seen) (read as Ok).value],
+        [internal, internal],
+      );
     });
   });
 
   group('watch', () {
     test('forwards a visible swap and stays silent on a hidden one', () async {
       final seen = <String>[];
-      final subscription = store
-          .watch('internal')
-          .listen((s) => seen.add(s.id));
-      final hidden = store.watch('crossview').listen((s) => seen.add(s.id));
+      void add(Result<Swap, SwapsFailure> read) =>
+          seen.add((read as Ok<Swap, SwapsFailure>).value.id);
+      final subscription = store.watch('internal').listen(add);
+      final hidden = store.watch('crossview').listen(add);
       addTearDown(subscription.cancel);
       addTearDown(hidden.cancel);
 
@@ -307,18 +310,39 @@ void main() {
       expect(seen, ['internal']);
     });
 
-    test('an unreadable view ends in a failure', () async {
-      views.failure = const SwapsStorageFailure();
+    test(
+      'an unreadable view is a modeled failure, not a stream error',
+      () async {
+        views.failure = const SwapsStorageFailure();
+        final reads = <Result<Swap, SwapsFailure>>[];
+        final errors = <Object>[];
+        final subscription = store
+            .watch('internal')
+            .listen(reads.add, onError: errors.add);
+        addTearDown(subscription.cancel);
+
+        stored.updates.add(internal);
+        await pumpEventQueue();
+
+        expect(errors, isEmpty);
+        expect((reads.single as Err).failure, isA<SwapsStorageFailure>());
+      },
+    );
+
+    test('a visible ambiguity is a modeled failure as well', () async {
+      stored.swaps.add(_chain('internal', send: 'bitcoin', bitcoin: true));
+      final reads = <Result<Swap, SwapsFailure>>[];
       final errors = <Object>[];
       final subscription = store
           .watch('internal')
-          .listen((_) {}, onError: errors.add);
+          .listen(reads.add, onError: errors.add);
       addTearDown(subscription.cancel);
 
       stored.updates.add(internal);
       await pumpEventQueue();
 
-      expect(errors.single, isA<SwapsStorageFailure>());
+      expect(errors, isEmpty);
+      expect((reads.single as Err).failure, isA<SwapsStorageFailure>());
     });
   });
   group('restore', () {

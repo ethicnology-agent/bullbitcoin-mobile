@@ -87,17 +87,16 @@ final class ViewScopedSwapStore implements SwapStore {
       };
 
   @override
-  Stream<Swap> watch(String swapId) => _candidates
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) => _candidates
       .changes(swapId)
-      .asyncMap(
-        (_) async =>
-            switch (await _unique(await _candidates.candidatesById(swapId))) {
-              Ok(:final value) => value,
-              Err(:final failure) => throw failure,
-            },
-      )
-      .where((swap) => swap != null)
-      .cast<Swap>();
+      .asyncMap((_) async => _unique(await _candidates.candidatesById(swapId)))
+      .expand<Result<Swap, SwapsFailure>>(
+        (read) => switch (read) {
+          Ok(value: final swap?) => [Ok(swap)],
+          Ok() => const [],
+          Err(:final failure) => [Err(failure)],
+        },
+      );
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) async =>

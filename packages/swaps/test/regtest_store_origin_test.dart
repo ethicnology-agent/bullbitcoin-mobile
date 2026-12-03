@@ -62,7 +62,9 @@ void main() {
         BitcoinNetwork.regtest,
       );
       expect(
-        (await regtest.watch('public-id001').first).network,
+        ((await regtest.watch('public-id001').first) as Ok<Swap, SwapsFailure>)
+            .value
+            .network,
         BitcoinNetwork.regtest,
       );
       expect(
@@ -137,7 +139,13 @@ void main() {
     );
     await expectLater(
       store.watch('samechain001'),
-      emitsError(isA<Exception>()),
+      emits(
+        isA<Err<Swap, SwapsFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<SwapsStorageFailure>(),
+        ),
+      ),
     );
   });
 

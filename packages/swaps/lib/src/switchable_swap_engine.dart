@@ -130,7 +130,8 @@ class SwitchableSwapEngine
   Future<Result<Swap, SwapsFailure>> get(String swapId) => _store.get(swapId);
 
   @override
-  Stream<Swap> watch(String swapId) => _store.watch(swapId);
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) =>
+      _store.watch(swapId);
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) =>

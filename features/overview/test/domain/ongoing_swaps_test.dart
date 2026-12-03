@@ -27,7 +27,8 @@ final class _Stored implements SwapStore {
       throw UnimplementedError();
 
   @override
-  Stream<Swap> watch(String swapId) => throw UnimplementedError();
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) =>
+      throw UnimplementedError();
 }
 
 Swap _transfer(String id, {required String receive, required int day}) =>

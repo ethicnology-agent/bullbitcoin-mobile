@@ -8,7 +8,10 @@ import 'package:primitives/primitives.dart'
         LiquidNetwork,
         Network,
         NetworkEnv,
-        NetworkPersistenceCode;
+        NetworkPersistenceCode,
+        Err,
+        Ok,
+        Result;
 import 'package:swaps/src/util.dart' show SwapAmbiguousIdentityException;
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
@@ -126,7 +129,7 @@ void main() {
     );
     await storage.store(row(bitcoin));
 
-    final events = <Swap>[];
+    final events = <Result<Swap, SwapsFailure>>[];
     final errors = <Object>[];
     var done = false;
     final subscription = store
@@ -137,7 +140,10 @@ void main() {
     await pumpEventQueue();
     await pumpEventQueue();
     expect(
-      [for (final swap in events) swap.network],
+      [
+        for (final read in events)
+          (read as Ok<Swap, SwapsFailure>).value.network,
+      ],
       [bitcoin],
       reason: 'the unique row is emitted from its own chain',
     );
@@ -148,15 +154,15 @@ void main() {
     await pumpEventQueue();
     await pumpEventQueue();
 
-    expect(errors, [isA<SwapAmbiguousIdentityException>()]);
+    expect(errors, isEmpty, reason: 'the refusal is a modeled failure');
+    expect(events, hasLength(2), reason: 'no duplicate row is ever emitted');
+    expect((events.last as Err).failure, isA<SwapsStorageFailure>());
     expect(done, isTrue, reason: 'the watch stops instead of picking a chain');
-    expect(events, hasLength(1), reason: 'no duplicate row is ever emitted');
 
     // While the duplicate stays, further changes emit nothing at all.
     await storage.store(row(bitcoin, status: 'paid'));
     await pumpEventQueue();
     await pumpEventQueue();
-    expect(events, hasLength(1));
-    expect(errors, hasLength(1));
+    expect(events, hasLength(2));
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:primitives/primitives.dart';
 import 'package:swaps/src/data/models/swap_network.dart';
 import 'package:swaps/src/data/swap_storage.dart';
@@ -52,8 +54,16 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
   });
 
   @override
-  Stream<Swap> watch(String swapId) =>
-      _storage.watchAny(_networks, swapId).map((model) => model.toEntity());
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) => _storage
+      .watchAny(_networks, swapId)
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleData: (model, sink) => sink.add(Ok(model.toEntity())),
+          handleError: (error, stackTrace, sink) => error is Error
+              ? sink.addError(error, stackTrace)
+              : sink.add(Err(classifySwapsFailure(error))),
+        ),
+      );
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) =>
