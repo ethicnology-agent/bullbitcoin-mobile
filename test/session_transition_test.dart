@@ -60,7 +60,7 @@ void main() {
     await tester.pumpWidget(
       SessionTransition(
         session: session,
-        retire: () async {
+        endSession: () async {
           hooks.addAll(['silent', 'notifications', 'engines']);
           await done.future;
         },

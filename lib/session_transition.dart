@@ -8,7 +8,7 @@ import 'package:secrets/storage.dart' show ForegroundSession, SessionToken;
 /// while the old subtree is being disposed.
 final class SessionTransition extends StatefulWidget {
   final ForegroundSession session;
-  final Future<void> Function() retire;
+  final Future<void> Function() endSession;
   final void Function(bool locked) replace;
   final VoidCallback onUnlock;
   final WidgetBuilder builder;
@@ -16,7 +16,7 @@ final class SessionTransition extends StatefulWidget {
   const SessionTransition({
     super.key,
     required this.session,
-    required this.retire,
+    required this.endSession,
     required this.replace,
     required this.onUnlock,
     required this.builder,
@@ -53,7 +53,10 @@ final class _SessionTransitionState extends State<SessionTransition> {
 
   Future<void> _retire(Future<void>? pending) async {
     if (pending != null) await pending;
-    await Future.wait([WidgetsBinding.instance.endOfFrame, widget.retire()]);
+    await Future.wait([
+      WidgetsBinding.instance.endOfFrame,
+      widget.endSession(),
+    ]);
   }
 
   @override

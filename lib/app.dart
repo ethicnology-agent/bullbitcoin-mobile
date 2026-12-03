@@ -182,7 +182,7 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
   @override
   Widget build(BuildContext context) => SessionTransition(
     session: locator<SecretsInventory>().foregroundSession,
-    retire: _retireSession,
+    endSession: _retireSession,
     replace: _replaceSession,
     onUnlock: _resumeSession,
     builder: _buildSession,
