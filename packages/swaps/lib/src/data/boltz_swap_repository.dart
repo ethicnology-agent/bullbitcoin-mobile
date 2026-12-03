@@ -11,6 +11,7 @@ import 'package:swaps/src/domain/boltz_swaps.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
+import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:primitives/primitives.dart'
     show Err, Network, NetworkPersistenceCode, Ok, Result, NetworkEnv;
 import 'package:swaps/src/data/models/swap_model.dart';
@@ -633,17 +634,48 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     }
   }
 
-  Future<void> updatePaidSendSwap({
+  /// Called under the by-id write locks, using the same row as the mutation.
+  Future<Swap?> _lockupSwap(String swapId, SwapViewFilter? view) async {
+    _requireCurrentLockupView(view);
+    const unavailable = SwapsAuthorizationFailure();
+    final SwapModel? model;
+    try {
+      model = await _fetchModel(swapId);
+    } on SwapAmbiguousIdentityException {
+      if (view == null) rethrow;
+      throw unavailable;
+    }
+    final swap = model?.toEntity();
+    if (view == null) return swap;
+    if (swap == null) throw unavailable;
+    switch (await view.shows(swap)) {
+      case Ok(value: true):
+        _requireCurrentLockupView(view);
+        return swap;
+      case Ok():
+        throw unavailable;
+      case Err(:final failure):
+        throw failure;
+    }
+  }
+
+  void _requireCurrentLockupView(SwapViewFilter? view) {
+    if (view != null && !view.isCurrent) {
+      throw const SwapsStorageFailure('Wallet view changed');
+    }
+  }
+
+  Future<Swap> updatePaidSendSwap({
     required String swapId,
     required String txid,
     int? absoluteFees,
+    SwapViewFilter? view,
   }) => _mutate(swapId, () async {
-    final swapModel = await _fetchModel(swapId);
-    if (swapModel == null) {
+    final swap = await _lockupSwap(swapId, view);
+    if (swap == null) {
       throw "No swap model found";
     }
 
-    final swap = swapModel.toEntity();
     // check the status before updating it
     // it is possible that the stream updates the status before this method
     // we don't want a status ahead of paid to be updated back to paid
@@ -685,16 +717,18 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       _ => throw "Only lnSend or chain swaps can be marked as paid",
     };
 
+    _requireCurrentLockupView(view);
     await _boltz.storage.store(SwapModel.fromEntity(updatedSwap));
+    return updatedSwap;
   });
 
   Future<Swap> _recordPendingLockup({
     required String swapId,
     required String signedTx,
+    SwapViewFilter? view,
   }) => _mutate(swapId, () async {
-    final model = await _fetchModel(swapId);
-    if (model == null) throw SwapsException('swap $swapId not found');
-    final swap = model.toEntity();
+    final swap = await _lockupSwap(swapId, view);
+    if (swap == null) throw SwapsException('swap $swapId not found');
     final (lockup, pending) = switch (swap) {
       LnSendSwap(:final sendTxid, :final pendingLockupTx) ||
       ChainSwap(
@@ -731,26 +765,29 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       ),
       LnReceiveSwap() => swap,
     };
+    _requireCurrentLockupView(view);
     await _boltz.storage.store(SwapModel.fromEntity(updated));
     return updated;
   });
 
-  Future<void> _dropPendingLockup(String swapId) => _mutate(swapId, () async {
-    final model = await _fetchModel(swapId);
-    if (model == null) return;
-    final updated = switch (model.toEntity()) {
-      final LnSendSwap swap => swap.copyWith(
-        pendingLockupTx: null,
-        pendingLockupTxid: null,
-      ),
-      final ChainSwap swap => swap.copyWith(
-        pendingLockupTx: null,
-        pendingLockupTxid: null,
-      ),
-      final LnReceiveSwap swap => swap,
-    };
-    await _boltz.storage.store(SwapModel.fromEntity(updated));
-  });
+  Future<void> _dropPendingLockup(String swapId, {SwapViewFilter? view}) =>
+      _mutate(swapId, () async {
+        final swap = await _lockupSwap(swapId, view);
+        if (swap == null) return;
+        final updated = switch (swap) {
+          final LnSendSwap swap => swap.copyWith(
+            pendingLockupTx: null,
+            pendingLockupTxid: null,
+          ),
+          final ChainSwap swap => swap.copyWith(
+            pendingLockupTx: null,
+            pendingLockupTxid: null,
+          ),
+          final LnReceiveSwap swap => swap,
+        };
+        _requireCurrentLockupView(view);
+        await _boltz.storage.store(SwapModel.fromEntity(updated));
+      });
 
   /// Settles a lockup whose broadcast outcome is unknown, from the user's own
   /// servers: a known txid is recorded; otherwise the identical signed
@@ -2072,25 +2109,31 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
     required String swapId,
     required String signedTx,
-  }) => _guard(() => _recordPendingLockup(swapId: swapId, signedTx: signedTx));
+    SwapViewFilter? view,
+  }) => _guard(
+    () => _recordPendingLockup(swapId: swapId, signedTx: signedTx, view: view),
+  );
 
   @override
-  Future<Result<void, SwapsFailure>> dropPendingLockup(String swapId) =>
-      _guard(() => _dropPendingLockup(swapId));
+  Future<Result<void, SwapsFailure>> dropPendingLockup(
+    String swapId, {
+    SwapViewFilter? view,
+  }) => _guard(() => _dropPendingLockup(swapId, view: view));
 
   @override
   Future<Result<Swap, SwapsFailure>> recordLockup({
     required String swapId,
     required String txid,
     int? lockupFeeSat,
-  }) => _guard(() async {
-    await updatePaidSendSwap(
+    SwapViewFilter? view,
+  }) => _guard(
+    () => updatePaidSendSwap(
       swapId: swapId,
       txid: txid,
       absoluteFees: lockupFeeSat,
-    );
-    return getSwap(swapId: swapId);
-  });
+      view: view,
+    ),
+  );
 
   @override
   @internal

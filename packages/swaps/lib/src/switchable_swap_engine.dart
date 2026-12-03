@@ -14,6 +14,7 @@ import 'domain/swap_rescuer.dart';
 import 'domain/swap_resolver.dart';
 import 'domain/swap_candidates.dart';
 import 'domain/swap_store.dart';
+import 'domain/view_scoped_swap_store.dart';
 
 /// One network's engine: its store and its Boltz provider.
 typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
@@ -215,21 +216,30 @@ class SwitchableSwapEngine
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
     required String swapId,
     required String signedTx,
-  }) => _boltz.recordPendingLockup(swapId: swapId, signedTx: signedTx);
+    SwapViewFilter? view,
+  }) => _boltz.recordPendingLockup(
+    swapId: swapId,
+    signedTx: signedTx,
+    view: view,
+  );
 
   @override
-  Future<Result<void, SwapsFailure>> dropPendingLockup(String swapId) =>
-      _boltz.dropPendingLockup(swapId);
+  Future<Result<void, SwapsFailure>> dropPendingLockup(
+    String swapId, {
+    SwapViewFilter? view,
+  }) => _boltz.dropPendingLockup(swapId, view: view);
 
   @override
   Future<Result<Swap, SwapsFailure>> recordLockup({
     required String swapId,
     required String txid,
     int? lockupFeeSat,
+    SwapViewFilter? view,
   }) => _boltz.recordLockup(
     swapId: swapId,
     txid: txid,
     lockupFeeSat: lockupFeeSat,
+    view: view,
   );
 
   // BoltzSwaps

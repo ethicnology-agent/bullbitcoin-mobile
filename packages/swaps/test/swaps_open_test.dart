@@ -117,12 +117,76 @@ void main() {
     expect(() => rawRescue(swaps.resolver, restored), throwsNoSuchMethodError);
   });
 
-  test('the consumer resolver exposes only swap resolution', () async {
+  test('the consumer resolver exposes only lockup receipts', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());
     expect(swaps.resolver, isNot(isA<SwapStore>()));
     expect(swaps.resolver, isNot(isA<SwitchableSwapEngine>()));
     expect(() => rawUpdates(swaps.resolver), throwsNoSuchMethodError);
+    final dynamic resolver = swaps.resolver;
+    expect(() => resolver.resolve, throwsNoSuchMethodError);
+    expect(() => resolver.resolveScriptPath, throwsNoSuchMethodError);
+    expect(() => resolver.listen, throwsNoSuchMethodError);
+    expect(() => resolver.reconcile, throwsNoSuchMethodError);
+    expect(() => resolver.verifyCompletions, throwsNoSuchMethodError);
   });
+
+  for (final command in ['record', 'drop', 'record pending']) {
+    test(
+      'the consumer cannot $command lockup data for a hidden swap',
+      () async {
+        final views = FakeSwapsViewScope(id: 'decoy', wallets: {'liquid'});
+        final (:swaps, :database) = await open(views);
+        final rows = DriftSwapRowStore(database);
+        final stored = SwapModel.chain(
+          id: 'crossview012',
+          type: SwapType.liquidToBitcoin.name,
+          status: SwapStatus.pending.name,
+          network: LiquidNetwork.mainnet.persistenceCode,
+          keyIndex: 0,
+          creationTime: DateTime(2026, 12).millisecondsSinceEpoch,
+          sendWalletId: 'liquid',
+          receiveWalletId: 'hidden-bitcoin',
+          paymentAddress: 'lq1lockup',
+          paymentAmount: 100000,
+          pendingLockupTx: 'signed-pset',
+          pendingLockupTxid: 'pending-txid',
+        );
+        await rows.store(stored);
+        final row = database.managers.swaps.filter(
+          (fields) => fields.id(stored.id),
+        );
+        final before = await row.getSingle();
+
+        Future<Result<Object?, SwapsFailure>> run(String id) async {
+          return switch (command) {
+            'record' => await swaps.resolver.recordLockup(
+              swapId: id,
+              txid: 'tx',
+            ),
+            'drop' => (await swaps.resolver.dropPendingLockup(
+              id,
+            )).map((_) => null),
+            _ => await swaps.resolver.recordPendingLockup(
+              swapId: id,
+              signedTx: 'signed-pset',
+            ),
+          };
+        }
+
+        final hidden = await run(stored.id);
+        expect(hidden, isA<Err<Object?, SwapsFailure>>());
+        final unknown = await run('unknownswap1');
+        expect(unknown, isA<Err<Object?, SwapsFailure>>());
+        expect((hidden as Err).failure, same((unknown as Err).failure));
+        expect(await row.getSingle(), before);
+
+        views
+          ..id = 'owner'
+          ..wallets = {'liquid', 'hidden-bitcoin'};
+        expect(await run(stored.id), isA<Ok<Object?, SwapsFailure>>());
+      },
+    );
+  }
 
   test('the consumer Boltz handle exposes only Boltz operations', () async {
     final (:swaps, database: _) = await open(FakeSwapsViewScope());

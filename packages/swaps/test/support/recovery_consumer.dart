@@ -5,9 +5,10 @@ import 'package:swaps/swaps.dart';
 
 /// Even dynamic dispatch through the published resolver must have no
 /// unscoped recovery commands.
-Object? rawRestore(SwapResolver resolver) => (resolver as dynamic).restore();
+Object? rawRestore(SwapLockupRecorder resolver) =>
+    (resolver as dynamic).restore();
 
-Object? rawRescue(SwapResolver resolver, RestoredSwap restored) =>
+Object? rawRescue(SwapLockupRecorder resolver, RestoredSwap restored) =>
     (resolver as dynamic).rescue(
       restored,
       walletId: 'wallet',

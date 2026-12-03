@@ -110,7 +110,7 @@ final class Swaps
   /// stored swap, whichever view is open.
   final SwapStore store;
 
-  final SwapResolver resolver;
+  final SwapLockupRecorder resolver;
   final BoltzSwaps boltz;
   Future<void>? _closing;
 
@@ -124,7 +124,7 @@ final class Swaps
     this.watcher,
     this._views,
   ) : store = ViewScopedSwapStore(_engine, _engine, _views),
-      resolver = _SwapResolver(_engine),
+      resolver = _SwapResolver(_engine, _views),
       boltz = _BoltzSwaps(_engine);
 
   @override
@@ -430,69 +430,55 @@ final class Swaps
   }
 }
 
-/// Keeps the engine's unscoped storage and streams private to the swap owner.
-final class _SwapResolver implements SwapResolver {
-  final SwapResolver _delegate;
+/// Restricts foreground lockup receipts to the captured wallet view.
+final class _SwapResolver implements SwapLockupRecorder {
+  final SwitchableSwapEngine _delegate;
+  final SwapsViewScope _views;
 
-  const _SwapResolver(this._delegate);
+  const _SwapResolver(this._delegate, this._views);
 
-  @override
-  NetworkEnv get environment => _delegate.environment;
-
-  @override
-  bool get isTestnet => _delegate.isTestnet;
-
-  @override
-  void suspendEffects() => _delegate.suspendEffects();
-
-  @override
-  void resumeEffects() => _delegate.resumeEffects();
-
-  @override
-  Future<Result<Swap, SwapsFailure>> resolve(Swap swap) =>
-      _delegate.resolve(swap);
-
-  @override
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap) =>
-      _delegate.resolveScriptPath(swap);
-
-  @override
-  void listen(List<String> swapIds) => _delegate.listen(swapIds);
-
-  @override
-  Future<Result<void, SwapsFailure>> reconcile(List<String> swapIds) =>
-      _delegate.reconcile(swapIds);
-
-  @override
-  Future<Result<void, SwapsFailure>> verifyCompletions({
-    String? swapId,
-    Network? network,
-    RestoredSwap? funds,
-  }) => _delegate.verifyCompletions(
-    swapId: swapId,
-    network: network,
-    funds: funds,
-  );
+  Future<Result<T, SwapsFailure>> _inView<T>(
+    Future<Result<T, SwapsFailure>> Function(SwapViewFilter view) command,
+  ) async {
+    switch (await SwapViewFilter.open(_views)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: final view):
+        final result = await command(view);
+        return view.isCurrent
+            ? result
+            : const Err(SwapsStorageFailure('Wallet view changed'));
+    }
+  }
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
     required String swapId,
     required String signedTx,
-  }) => _delegate.recordPendingLockup(swapId: swapId, signedTx: signedTx);
+  }) => _inView(
+    (view) => _delegate.recordPendingLockup(
+      swapId: swapId,
+      signedTx: signedTx,
+      view: view,
+    ),
+  );
 
   @override
   Future<Result<void, SwapsFailure>> dropPendingLockup(String swapId) =>
-      _delegate.dropPendingLockup(swapId);
+      _inView((view) => _delegate.dropPendingLockup(swapId, view: view));
 
   @override
   Future<Result<Swap, SwapsFailure>> recordLockup({
     required String swapId,
     required String txid,
     int? lockupFeeSat,
-  }) => _delegate.recordLockup(
-    swapId: swapId,
-    txid: txid,
-    lockupFeeSat: lockupFeeSat,
+  }) => _inView(
+    (view) => _delegate.recordLockup(
+      swapId: swapId,
+      txid: txid,
+      lockupFeeSat: lockupFeeSat,
+      view: view,
+    ),
   );
 }
 

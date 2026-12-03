@@ -71,7 +71,7 @@ class SwapEngineSetup {
         locator.registerSingleton<SwapRouting>(engine);
         locator.registerSingleton<AutoSwapSettings>(engine);
         locator.registerSingleton<SwapStore>(engine.store);
-        locator.registerSingleton<SwapResolver>(engine.resolver);
+        locator.registerSingleton<SwapLockupRecorder>(engine.resolver);
         locator.registerSingleton<BoltzSwaps>(engine.boltz);
         locator.registerSingleton<SwapWatcher>(engine.watcher);
         _registerUsecases(locator);
@@ -163,15 +163,15 @@ class SwapEngineSetup {
     );
     locator.registerFactory<RecordSwapLockupUsecase>(
       () => RecordSwapLockupUsecase(
-        locator<SwapResolver>(),
+        locator<SwapLockupRecorder>(),
         locator<SwapWatcher>(),
       ),
     );
     locator.registerFactory<RecordPendingSwapLockupUsecase>(
-      () => RecordPendingSwapLockupUsecase(locator<SwapResolver>()),
+      () => RecordPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<DropPendingSwapLockupUsecase>(
-      () => DropPendingSwapLockupUsecase(locator<SwapResolver>()),
+      () => DropPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<SwapStartup>(
       () =>

@@ -5,7 +5,7 @@ import 'package:swaps/src/domain/entities/swap_failure.dart';
 
 /// Drives one provider's swaps to resolution. Every provider implements
 /// it; the [SwapWatcher] needs nothing else.
-abstract interface class SwapResolver {
+abstract interface class SwapResolver implements SwapLockupRecorder {
   NetworkEnv get environment;
   bool get isTestnet;
 
@@ -41,7 +41,10 @@ abstract interface class SwapResolver {
     Network? network,
     RestoredSwap? funds,
   });
+}
 
+/// Records the foreground sender's lockup for a swap in the open wallet view.
+abstract interface class SwapLockupRecorder {
   /// Stores our signed lockup before it is broadcast. Refuses a swap that
   /// already records a lockup or holds a different one being confirmed.
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({

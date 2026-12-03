@@ -11,7 +11,7 @@ import 'package:swaps/src/log.dart';
 /// [SwapWatcher] at once, so claim/refund driving does not wait for the next
 /// provider event or heartbeat.
 class RecordSwapLockupUsecase {
-  final SwapResolver _resolver;
+  final SwapLockupRecorder _resolver;
   final SwapWatcher _swapWatcher;
 
   const RecordSwapLockupUsecase(this._resolver, this._swapWatcher);
