@@ -3175,9 +3175,6 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     });
   }
 
-  /// Sets only the status of the row of [swap]'s `(network, id)`, under that
-  /// row's lock, and only while it still records the status [swap] was read
-  /// with.
   /// The provider still finds funds locked for a swap whose terminal row
   /// cannot account for them (e.g. the app died after broadcasting the
   /// lockup, before recording it): its status alone is reopened, under the
