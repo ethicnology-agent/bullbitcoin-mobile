@@ -128,15 +128,30 @@ final class Swaps
     required RestoredSwap restored,
     required String selectedWalletId,
   }) => RescueSwapUsecase(
-    _engine,
+    _engine.recovery,
     watcher,
     _views,
   ).execute(restored: restored, selectedWalletId: selectedWalletId);
 
   @override
   @useResult
-  Future<Result<List<RestorableSwap>, SwapsFailure>> restorableSwaps() =>
-      RestoreSwapsUsecase(_engine, store, _engine).execute();
+  Future<Result<List<RestorableSwap>, SwapsFailure>> restorableSwaps() async {
+    switch (await SwapViewFilter.open(_views)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: final view):
+        final restored = await RestoreSwapsUsecase(
+          _engine.recovery,
+          store,
+          _engine,
+        ).execute();
+        return switch (await _stillOpen(view)) {
+          Ok() => restored,
+          Err(:final failure) => Err(failure),
+        };
+    }
+  }
+
   BoltzSwaps get boltz => _engine;
 
   /// Checks ongoing dependencies of the supplied view across stored networks.

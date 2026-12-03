@@ -38,6 +38,10 @@ void main() {
           path,
     ];
     expect(reachable, contains('lib/src/swaps.dart'));
+    expect(
+      reachable,
+      isNot(contains('lib/src/data/boltz_swap_repository.dart')),
+    );
     expect(offending, isEmpty);
   });
 }

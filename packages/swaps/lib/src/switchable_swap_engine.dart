@@ -22,12 +22,7 @@ typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
 /// for the current network and can [replace] it, so a network or server
 /// switch reaches every holder without re-registering them.
 class SwitchableSwapEngine
-    implements
-        SwapStore,
-        SwapCandidates,
-        SwapResolver,
-        SwapRescuer,
-        BoltzSwaps {
+    implements SwapStore, SwapCandidates, SwapResolver, BoltzSwaps {
   SwapEngineParts _parts;
   final StreamController<Swap> _updates = StreamController<Swap>.broadcast();
   StreamSubscription<Swap>? _forwarding;
@@ -240,25 +235,6 @@ class SwitchableSwapEngine
     lockupFeeSat: lockupFeeSat,
   );
 
-  @override
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
-      _boltz.restore();
-
-  @override
-  Future<Result<Swap?, SwapsFailure>> rescue(
-    RestoredSwap restored, {
-    required String walletId,
-    required WalletHolding holds,
-    required RescueConfirmation confirm,
-  }) => _effect(
-    () => _boltz.rescue(
-      restored,
-      walletId: walletId,
-      holds: holds,
-      confirm: confirm,
-    ),
-  );
-
   // BoltzSwaps
 
   @override
@@ -359,4 +335,34 @@ class SwitchableSwapEngine
   @override
   Future<Result<void, SwapsFailure>> deleteMasterKey(SwapMasterKeyInfo key) =>
       _boltz.deleteMasterKey(key);
+}
+
+/// Recovery is supplied only to the package's view-scoped commands.
+extension SwitchableSwapRecovery on SwitchableSwapEngine {
+  SwapRescuer get recovery => _EngineSwapRecovery(this);
+}
+
+final class _EngineSwapRecovery implements SwapRescuer {
+  final SwitchableSwapEngine _engine;
+
+  const _EngineSwapRecovery(this._engine);
+
+  @override
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
+      _engine._boltz.restore();
+
+  @override
+  Future<Result<Swap?, SwapsFailure>> rescue(
+    RestoredSwap restored, {
+    required String walletId,
+    required WalletHolding holds,
+    required RescueConfirmation confirm,
+  }) => _engine._effect(
+    () => _engine._boltz.rescue(
+      restored,
+      walletId: walletId,
+      holds: holds,
+      confirm: confirm,
+    ),
+  );
 }

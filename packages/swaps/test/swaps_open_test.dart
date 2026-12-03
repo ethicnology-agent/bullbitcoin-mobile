@@ -12,10 +12,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swaps/setup.dart' show SwapsView, SwapsViewScope;
 import 'package:swaps/src/data/auto_swap_settings_repository_impl.dart'
     show freshInstallAutoSwap;
-import 'package:swaps/src/domain/swap_rescuer.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/testing.dart';
 import 'package:sync/sync.dart';
+
+import 'support/recovery_consumer.dart';
 
 class _Preferences extends Mock implements settings.Preferences {}
 
@@ -93,6 +94,26 @@ void main() {
     addTearDown(swaps.close);
     return (swaps: swaps, database: database);
   }
+
+  test('the consumer resolver cannot dispatch raw recovery', () async {
+    final (:swaps, database: _) = await open(FakeSwapsViewScope());
+    final (restore, rescue) = recoveryCommands(swaps);
+    expect(restore, same(swaps));
+    expect(rescue, same(swaps));
+    final restored = RestoredSwap(
+      environment: NetworkEnv.mainnet,
+      id: 'hiddenswap01',
+      kind: RestoredSwapKind.crossChain,
+      status: SwapStatus.refundable,
+      recoverable: true,
+      amountSat: 100000,
+      createdAt: DateTime(2026, 12),
+      fromAsset: 'L-BTC',
+      toAsset: 'BTC',
+    );
+    expect(() => rawRestore(swaps.resolver), throwsNoSuchMethodError);
+    expect(() => rawRescue(swaps.resolver, restored), throwsNoSuchMethodError);
+  });
 
   test('open owns one engine and the historical autoswap rows', () async {
     final (:swaps, :database) = await open(FakeSwapsViewScope());
@@ -234,10 +255,8 @@ void main() {
 
     // The engine's own read of the wallets would throw: an already stored
     // swap returns before any wallet, key or provider is touched.
-    // Engine-level: the public API exposes only the view-scoped command.
-    final engine = swaps.resolver as SwapRescuer;
-    final rescued = await engine.rescue(
-      RestoredSwap(
+    final rescued = await swaps.rescueSwap(
+      restored: RestoredSwap(
         environment: NetworkEnv.mainnet,
         id: 'hiddenswap01',
         kind: RestoredSwapKind.crossChain,
@@ -248,12 +267,10 @@ void main() {
         fromAsset: 'L-BTC',
         toAsset: 'BTC',
       ),
-      walletId: 'liquid',
-      holds: (_) async => const Ok(true),
-      confirm: (_) async => const Ok(true),
+      selectedWalletId: 'liquid',
     );
 
-    expect(rescued, isA<Ok<Swap?, SwapsFailure>>());
+    expect(rescued, isA<Ok<void, SwapsFailure>>());
     expect(
       (await rows.fetch(LiquidNetwork.mainnet, 'hiddenswap01'))?.toJson(),
       stored.toJson(),

@@ -57,7 +57,11 @@ class RescueSwapUsecase {
     }
     _swapWatcher.ensureRunning();
     if (swap == null) return const Ok(null);
-    return _swapWatcher.reevaluate(swap, funds: restored);
+    return switch (await view.shows(swap)) {
+      Ok(value: true) => _swapWatcher.reevaluate(swap, funds: restored),
+      Ok() => const Ok(null),
+      Err(:final failure) => Err(failure),
+    };
   }
 
   /// Asked right before the rescue writes: the view captured at the start is
