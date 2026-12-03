@@ -19,6 +19,7 @@ import 'package:backup_metadata/src/presentation/backup_metadata_restore_cubit.d
 import 'package:backup_metadata/src/presentation/backup_metadata_settings_cubit.dart';
 import 'package:backup_metadata/src/ui/backup_metadata_flow.dart';
 import 'package:backup_metadata/src/ui/backup_metadata_format.dart';
+import 'package:backup_metadata/src/ui/widgets/backup_metadata_widgets.dart';
 import 'package:backup_storage/backup_storage.dart';
 import 'package:bull_ui/bull_ui.dart';
 import 'package:bull_ui/testing.dart';
@@ -57,7 +58,7 @@ final class _Repository implements BackupMetadataRepository {
   BackupActionReason? actionReason;
   List<DiscoveredBackup> found = const [];
 
-  final group = BackupGroup(
+  BackupGroup group = BackupGroup(
     id: 'g',
     displayName: 'Savings',
     network: BitcoinNetwork.regtest,
@@ -87,7 +88,7 @@ final class _Repository implements BackupMetadataRepository {
           included: included.contains(g.id),
           excluded: included.contains(g.id) && g == group ? excluded : 0,
           pendingChanges: included.contains(g.id) && (pending || g.ambiguous),
-          lastDurableBackup: included.contains(g.id)
+          lastDurableBackup: included.contains(g.id) && !g.excluded
               ? DateTime.utc(2026, 11, 1)
               : null,
           failure: !included.contains(g.id)
@@ -331,6 +332,7 @@ BackupGroup _group(
   String name, {
   bool watchOnly = false,
   bool ambiguous = false,
+  bool excluded = false,
   bool verified = true,
 }) => BackupGroup(
   id: id,
@@ -342,6 +344,7 @@ BackupGroup _group(
   seedBackupVerified: verified,
   secretReference: watchOnly ? null : 'secret$id',
   ambiguous: ambiguous,
+  excluded: excluded,
 );
 
 void main() {
@@ -545,6 +548,43 @@ void main() {
       await accessible(tester);
       await tapText(tester, l10n.done);
       expect(find.text(l10n.statusUpToDate), findsOneWidget);
+    });
+
+    testWidgets('first backup completes when a selected group is skipped', (
+      tester,
+    ) async {
+      repository.others.add(_group('s', 'Spare', excluded: true));
+      await pump(tester);
+      await createToConfirm(tester);
+      await tapText(tester, l10n.turnOn);
+
+      expect(repository.included, {'g', 's'});
+      expect(find.text(l10n.successTitle), findsOneWidget);
+      expect(find.text(l10n.retry), findsNothing);
+      await tapText(tester, l10n.done);
+      expect(find.text(l10n.statusUpToDate), findsOneWidget);
+      expect(find.text('Savings, Spare'), findsOneWidget);
+      expect(find.text(l10n.sharedKeyBody), findsNothing);
+    });
+
+    testWidgets('first backup completes with no verified copy', (tester) async {
+      repository.group = _group('g', 'Savings', excluded: true);
+      await pump(tester);
+      await createToConfirm(tester);
+      await tapText(tester, l10n.turnOn);
+
+      expect(repository.included, {'g'});
+      expect(repository.calls, contains('run'));
+      expect(find.text(l10n.successTitle), findsOneWidget);
+      expect(
+        tester.widget<BackupOutcome>(find.byType(BackupOutcome)).text,
+        isNull,
+      );
+      expect(find.text(l10n.retry), findsNothing);
+
+      await tapText(tester, l10n.done);
+      expect(find.text(l10n.factLastVerified), findsOneWidget);
+      expect(find.text(l10n.factNone), findsOneWidget);
     });
 
     testWidgets('Back on the confirmation sends nothing and keeps it off', (
