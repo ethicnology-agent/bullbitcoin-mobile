@@ -355,6 +355,7 @@ void main() {
     test('drives the rescued swap and reports success', () async {
       final rescued = _MockChainSwap();
       when(() => rescued.id).thenReturn('r1');
+      when(() => rescued.walletIds).thenReturn({'w-liquid', 'w-btc'});
       final restored = _restored('r1');
       when(
         () => resolver.rescue(
@@ -368,7 +369,7 @@ void main() {
       final result = await RescueSwapUsecase(
         resolver,
         watcher,
-        FakeSwapsViewScope(),
+        FakeSwapsViewScope(wallets: {'w-liquid', 'w-btc'}),
       ).execute(restored: restored, selectedWalletId: 'w-liquid');
 
       expect(result, isA<Ok<void, SwapsFailure>>());
