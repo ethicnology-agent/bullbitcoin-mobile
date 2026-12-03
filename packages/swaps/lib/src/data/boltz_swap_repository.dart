@@ -15,6 +15,7 @@ import 'package:swaps/src/domain/view_scoped_swap_store.dart';
 import 'package:swaps/src/domain/swaps_view_scope.dart';
 import 'package:primitives/primitives.dart'
     show Err, Network, NetworkPersistenceCode, Ok, Result, NetworkEnv;
+import 'package:swaps/src/data/models/swap_master_key_model.dart';
 import 'package:swaps/src/data/models/swap_model.dart';
 import 'package:swaps/src/data/models/swap_network.dart';
 import 'package:swaps/src/domain/entities/derived_swap_master_key.dart';
@@ -1219,16 +1220,17 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
   /// them into local storage is handled separately.
   Future<List<RestoredSwap>> restoreSwaps({
     required NetworkEnv environment,
-    SwapMasterKeyModel? authorizedKey,
-    SwapViewFilter? view,
   }) async {
     if (environment != _environment) {
       throw SwapsException('Restore network does not match its engine');
     }
-    final swapMasterKey =
-        authorizedKey ??
-        await _boltz.getSwapMasterKey(environment: environment);
-    _requireCurrentView(view);
+    final key = await _boltz.getSwapMasterKey(environment: environment);
+    return _restoreWithKey(key);
+  }
+
+  Future<List<RestoredSwap>> _restoreWithKey(
+    SwapMasterKeyModel swapMasterKey,
+  ) async {
     swapsLog.fine(
       'SWAP_RESTORE: master key ${swapMasterKey.fingerprint} '
       '(${swapMasterKey.network})',
@@ -3355,11 +3357,8 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
       if (key == null) throw const SwapsAuthorizationFailure();
       // Pass the exact authorized key, even if another operation rebinds
       // the engine's default key while this restore is in flight.
-      return restoreSwaps(
-        environment: _environment,
-        authorizedKey: key,
-        view: view,
-      );
+      _requireCurrentView(view);
+      return _restoreWithKey(key);
     }
     throw const SwapsAuthorizationFailure();
   }
