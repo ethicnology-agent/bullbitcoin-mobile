@@ -43,31 +43,42 @@ class UpdateSpBackendConfigUsecase {
     int? fetchConcurrencyFactor,
     int? matchConcurrencyFactor,
     int? minScanAmountSat,
-  }) => _guard.exclusive(() async {
-    final previous = await _instances.execute();
-    return switch (previous) {
-      Err(:final failure) => Err(failure),
-      Ok(value: SpInstanceAbsent() || SpInstanceHidden()) => const Err(
-        SilentNotSetUp(),
-      ),
-      Ok(value: SpInstanceOwned(:final config)) => _update(
-        previous: config,
-        network: network,
-        next: SpBackendConfig.parse(
-          network: network,
-          blindbitUrl: blindbitUrl ?? config.blindbitUrl,
-          electrumUrl: electrumUrl ?? config.electrumUrl,
-          fetchConcurrencyFactor:
-              fetchConcurrencyFactor ?? config.fetchConcurrencyFactor,
-          matchConcurrencyFactor:
-              matchConcurrencyFactor ?? config.matchConcurrencyFactor,
-          minScanAmountSat: minScanAmountSat ?? config.minScanAmountSat,
+  }) {
+    // The view that asked, captured before waiting for the guard and checked
+    // again before the teardown: a view change refuses with nothing touched.
+    final generation = _configs.setUpGeneration;
+    bool stale() => _configs.setUpGeneration != generation;
+    return _guard.exclusive(() async {
+      if (stale()) {
+        return const Err(SilentUnexpected('SP backend update failed'));
+      }
+      final previous = await _instances.execute();
+      return switch (previous) {
+        Err(:final failure) => Err(failure),
+        Ok(value: SpInstanceAbsent() || SpInstanceHidden()) => const Err(
+          SilentNotSetUp(),
         ),
-      ),
-    };
-  });
+        Ok(value: SpInstanceOwned(:final config)) => _update(
+          stale: stale,
+          previous: config,
+          network: network,
+          next: SpBackendConfig.parse(
+            network: network,
+            blindbitUrl: blindbitUrl ?? config.blindbitUrl,
+            electrumUrl: electrumUrl ?? config.electrumUrl,
+            fetchConcurrencyFactor:
+                fetchConcurrencyFactor ?? config.fetchConcurrencyFactor,
+            matchConcurrencyFactor:
+                matchConcurrencyFactor ?? config.matchConcurrencyFactor,
+            minScanAmountSat: minScanAmountSat ?? config.minScanAmountSat,
+          ),
+        ),
+      };
+    });
+  }
 
   Future<Result<bool, SilentFailure>> _update({
+    required bool Function() stale,
     required SpBackendConfig previous,
     required BitcoinNetwork network,
     required Result<SpBackendConfig, SilentFailure> next,
@@ -117,6 +128,9 @@ class UpdateSpBackendConfigUsecase {
             break;
         }
         if (_isScanning.execute()) return const Err(SilentScanBusy());
+        if (stale()) {
+          return const Err(SilentUnexpected('SP backend update failed'));
+        }
         _account.beginTeardown();
         try {
           if (await _account.dispose() case Err(:final failure)) {

@@ -80,6 +80,11 @@ class RevokeSpWalletUsecase {
       case Ok(value: SpInstanceHidden()):
         return const Ok(null);
     }
+    // Resolving the instance awaited: the view must still be the one that
+    // asked before anything is torn down.
+    if (_configRepository.setUpGeneration != generation) {
+      return const Err(SilentUnexpected('SP revoke failed'));
+    }
     _repository.beginTeardown();
     try {
       final revoked = await _revokeOnDisk();

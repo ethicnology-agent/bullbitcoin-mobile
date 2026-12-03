@@ -57,6 +57,7 @@ void main() {
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
     stubStoredFromFetch(configRepository);
+    when(() => configRepository.setUpGeneration).thenReturn(0);
     ensureSpSessionUsecase = _MockEnsureSpSessionUsecase();
     usecase = RecreateSpWalletUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),

@@ -511,17 +511,22 @@ void main() {
       expect(configRepo.owner, testSpOwner);
     });
 
-    test('a view change during setup leaves the route cache closed', () async {
-      when(() => secretUsecase.execute(any())).thenAnswer((_) async {
-        configRepo.invalidateSetUpNow();
-        return Ok(await spSecret());
-      });
+    test(
+      'a view change during setup refuses it and keeps the cache closed',
+      () async {
+        when(() => secretUsecase.execute(any())).thenAnswer((_) async {
+          configRepo.invalidateSetUpNow();
+          return Ok(await spSecret());
+        });
 
-      final result = await run();
+        final result = await run();
 
-      expect(result, isA<Ok<void, SilentFailure>>());
-      expect(configRepo.isSetUpNow, isFalse);
-    });
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(configRepo.owner, isNull);
+        expect(configRepo.isSetUpNow, isFalse);
+      },
+    );
 
     test('a stale sentinel without a readable owner is not cleared', () async {
       accountRepo

@@ -57,24 +57,35 @@ class CreateSpWalletUsecase {
     required String electrumUrl,
     required bool scanFromNow,
     ({Fingerprint parent, bool Function() current})? recovery,
-  }) => _guard.exclusive(
-    () => _create(
-      network: network,
-      blindbitUrl: blindbitUrl,
-      electrumUrl: electrumUrl,
-      scanFromNow: scanFromNow,
-      recovery: recovery,
-    ),
-  );
+  }) {
+    // The view that asked, captured before waiting for the guard.
+    final generation = _configRepository.setUpGeneration;
+    return _guard.exclusive(
+      () => _create(
+        generation: generation,
+        network: network,
+        blindbitUrl: blindbitUrl,
+        electrumUrl: electrumUrl,
+        scanFromNow: scanFromNow,
+        recovery: recovery,
+      ),
+    );
+  }
 
   Future<Result<void, SilentFailure>> _create({
+    required int generation,
     required BitcoinNetwork network,
     required String blindbitUrl,
     required String electrumUrl,
     required bool scanFromNow,
     required ({Fingerprint parent, bool Function() current})? recovery,
   }) async {
-    final generation = _configRepository.setUpGeneration;
+    // Checked before every step that writes: a view change at any await in
+    // between refuses the setup with nothing touched.
+    bool stale() =>
+        _configRepository.setUpGeneration != generation ||
+        (recovery != null && !recovery.current());
+    if (stale()) return _createFailure();
     // Outer boundary: any Exception from the settings/secret/sentinel/save reads
     // becomes an Err so execute() is total.
     try {
@@ -196,6 +207,7 @@ class CreateSpWalletUsecase {
         // Clearing stale state deletes files: only an instance this view owns
         // may be cleared, never residue without a readable owner.
         if (stored is! SpInstanceOwned) return _createFailure();
+        if (stale()) return _createFailure();
         if (await _files.deleteAccountDir() case Err(:final failure)) {
           return Err(
             SilentSetupCleanupFailed(
@@ -228,9 +240,7 @@ class CreateSpWalletUsecase {
       // Persist the backend config BEFORE the FFI create so a successful create
       // always implies a matching saved config (the FFI create path writes no
       // reloadable config file). Mirrors recreate.
-      if (recovery != null && !recovery.current()) {
-        return const Err(SilentUnexpected('Silent recovery scope unavailable'));
-      }
+      if (stale()) return _createFailure();
       if (await _configRepository.saveOwned(config, owner) case Err(
         :final failure,
       )) {
