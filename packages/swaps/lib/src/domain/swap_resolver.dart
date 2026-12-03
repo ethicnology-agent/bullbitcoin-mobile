@@ -20,7 +20,7 @@ abstract interface class SwapResolver implements SwapLockupRecorder {
   /// Settles a lockup whose broadcast is being confirmed, then performs
   /// [Swap.nextAction]: claim, refund or the cooperative signature. Returns
   /// the swap as stored afterwards.
-  Future<Result<Swap, SwapsFailure>> resolve(Swap swap);
+  Future<Result<Swap, SwapsFailure>> resolve(Swap swap, {SwapViewFilter? view});
 
   /// [resolve] on the script path only, without the provider: the way out
   /// when the provider is unreachable or will not cooperate.

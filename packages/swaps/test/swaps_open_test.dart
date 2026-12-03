@@ -38,6 +38,16 @@ class _Chain extends Mock implements WalletConnectionPort {}
 
 class _Fees extends Mock implements Fees {}
 
+final class _KnownLockupConnection implements WalletConnectionPort {
+  @override
+  Future<Result<T, SyncFailure>> run<T>({
+    required Network network,
+    required Future<Result<T, SyncFailure>> Function(WalletConnection)
+    operation,
+    required bool Function(SyncFailure) mayRetry,
+  }) async => Ok(true as T);
+}
+
 /// Once armed, switches to view 'b' right after handing out the view open
 /// at the start of the next operation.
 final class _SwitchingScope implements SwapsViewScope {
@@ -67,6 +77,7 @@ void main() {
   Future<({Swaps swaps, BoltzSwapsDatabase database})> open(
     SwapsViewScope views, {
     List<SwapWalletInfo>? wallets,
+    WalletConnectionPort? connections,
     Future<void> Function(SwapStorage)? seedStorage,
   }) async {
     SharedPreferences.setMockInitialValues({});
@@ -100,7 +111,7 @@ void main() {
       preferences: prefs,
       secrets: secrets,
       electrum: _Electrum(),
-      connections: _Chain(),
+      connections: connections ?? _Chain(),
       fees: _Fees(),
       wallets: (_) async =>
           wallets ?? (throw StateError('open must not read wallets')),
@@ -242,6 +253,51 @@ void main() {
 
       views.wallets = {'liquid', 'hidden-bitcoin'};
       expect(await swaps.retry.execute(swap: request(stored.id)), isA<Ok>());
+    },
+  );
+
+  test(
+    'foreground refresh settles pending lockups only for visible swaps',
+    () async {
+      final (:swaps, :database) = await open(
+        FakeSwapsViewScope(wallets: {'bitcoin', 'liquid'}),
+        connections: _KnownLockupConnection(),
+      );
+      final rows = DriftSwapRowStore(database);
+      final visible = SwapModel.chain(
+        id: 'visiblefund1',
+        type: SwapType.bitcoinToLiquid.name,
+        status: SwapStatus.pending.name,
+        network: BitcoinNetwork.mainnet.persistenceCode,
+        keyIndex: 0,
+        creationTime: 0,
+        sendWalletId: 'bitcoin',
+        receiveWalletId: 'liquid',
+        paymentAddress: 'btc-lockup',
+        paymentAmount: 100000,
+        pendingLockupTx: 'signed-psbt',
+        pendingLockupTxid: 'known-txid',
+      ) as ChainSwapModel;
+      final hidden = visible.copyWith(
+        id: 'hiddenfund12',
+        receiveWalletId: 'hidden-liquid',
+      );
+      await rows.store(visible);
+      await rows.store(hidden);
+
+      await swaps.refresh.execute();
+
+      expect(
+        (await rows.fetch(
+          BitcoinNetwork.mainnet,
+          visible.id,
+        ))?.toEntity().sendTxId,
+        'known-txid',
+      );
+      expect(
+        (await rows.fetch(BitcoinNetwork.mainnet, hidden.id))?.toJson(),
+        hidden.toJson(),
+      );
     },
   );
 

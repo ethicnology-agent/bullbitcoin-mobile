@@ -181,12 +181,13 @@ class SwapWatcher {
     await _runSweep();
   }
 
-  /// Runs the script-path retry for each visible swap, retaining the
-  /// installation-wide heartbeat for provider reconciliation.
+  /// Clears backoff and drives the stored state of each visible swap.
+  /// Provider reconciliation continues in the installation-wide heartbeat.
   Future<void> refreshVisible(List<Swap> swaps, SwapViewFilter view) async {
     for (final swap in swaps) {
       if (!view.isCurrent) return;
-      await retry(swap, view: view);
+      _clearRetries(swap.id);
+      await processSwap(swap, view: view);
     }
   }
 
@@ -289,7 +290,7 @@ class SwapWatcher {
   /// Hands [swap] to its provider's resolver. Safe to call repeatedly:
   /// resolution is idempotent on recorded txids, concurrent calls for the
   /// same swap coalesce, and failures back off exponentially.
-  Future<void> processSwap(Swap swap) async {
+  Future<void> processSwap(Swap swap, {SwapViewFilter? view}) async {
     if (_stopped || _draining || _suspended || !_shouldAttempt(swap.id)) return;
     final resolver = _resolvers[swap.provider];
     if (resolver == null) return;
@@ -297,7 +298,7 @@ class SwapWatcher {
       swapsLog.fine('SWAPS: ${swap.id} action already in flight — coalesced');
       return;
     }
-    final action = _resolve(swap, resolver.resolve);
+    final action = _resolve(swap, (swap) => resolver.resolve(swap, view: view));
     _inFlight[swap.id] = action;
     try {
       await action;

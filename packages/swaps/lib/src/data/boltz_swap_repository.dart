@@ -1958,11 +1958,17 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
 
   @override
   Future<Result<Swap, SwapsFailure>> resolve(
-    Swap swap,
-  ) => _guardResult(() async {
+    Swap swap, {
+    SwapViewFilter? view,
+  }) => _guardResult(() async {
     _requireEffectAdmission();
-    var current = await getSwap(swapId: swap.id);
-    current = await resolvePendingLockup(current);
+    final stored = view == null
+        ? await getSwap(swapId: swap.id)
+        : await _authorizedSwap(swap.id, view);
+    if (stored == null || (view != null && stored.network != swap.network)) {
+      return const Err(SwapsAuthorizationFailure());
+    }
+    var current = await resolvePendingLockup(stored);
     current = await reconcileLockupTxid(current);
     final Result<Object?, SwapsFailure>? action = switch (current.nextAction) {
       SwapAction.claim => await _orTimeoutRefund(current, () => claim(current)),
