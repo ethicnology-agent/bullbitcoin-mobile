@@ -25,8 +25,8 @@ void main() {
       loc.pinCodeTooShortError,
     );
     expect(
-      const AccessPinLimitFailure().toTranslated(context),
-      loc.pinCodeLimitError,
+      const AccessPinRejectedFailure().toTranslated(context),
+      loc.pinCodeRejectedError,
     );
     expect(
       const AccessPinCooldownFailure(42).toTranslated(context),

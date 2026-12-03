@@ -66,8 +66,8 @@ final class AccessPinCooldownFailure extends AccessFailure {
   const AccessPinCooldownFailure(this.seconds);
 }
 
-/// The new PIN must be one already in use: the installation holds as many
-/// PINs as it can. The PIN in force was kept.
-final class AccessPinLimitFailure extends AccessFailure {
-  const AccessPinLimitFailure();
+/// The new PIN cannot be set, for a reason never told. The PIN in force was
+/// kept.
+final class AccessPinRejectedFailure extends AccessFailure {
+  const AccessPinRejectedFailure();
 }

@@ -26,6 +26,17 @@ void main() {
     );
   });
 
+  test('a weak new PIN is refused without saying why', () async {
+    final fixture = await InventoryFixture.open(pin: '582039');
+    addTearDown(fixture.close);
+    expect(await fixture.inventory.unlock('582039'), isA<Ok>());
+    final access = AccessInventory(fixture.inventory);
+    expect(
+      failureOf(await access.setCredential('123456')),
+      isA<AccessPinRejectedFailure>(),
+    );
+  });
+
   test('a PIN proposed during a cooldown reports the wait', () async {
     final fixture = await InventoryFixture.open(pin: '582039');
     addTearDown(fixture.close);

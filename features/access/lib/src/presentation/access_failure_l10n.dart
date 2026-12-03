@@ -14,7 +14,7 @@ extension AccessFailureL10n on AccessFailure {
     AccessPinSaveFailure() => context.loc.pinCodeSaveError,
     AccessPinNotSetFailure() => context.loc.pinCodeNotSetError,
     AccessPinTooShortFailure() => context.loc.pinCodeTooShortError,
-    AccessPinLimitFailure() => context.loc.pinCodeLimitError,
+    AccessPinRejectedFailure() => context.loc.pinCodeRejectedError,
     AccessPinCooldownFailure(:final seconds) => context.loc.appUnlockTryAgainIn(
       seconds,
     ),

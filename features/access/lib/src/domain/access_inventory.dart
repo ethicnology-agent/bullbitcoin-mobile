@@ -49,7 +49,7 @@ final class AccessInventory {
       missing.length,
     ),
     PinTooShortFailure() => const AccessPinTooShortFailure(),
-    PinRejectedFailure() => const AccessPinLimitFailure(),
+    PinRejectedFailure() => const AccessPinRejectedFailure(),
     // The PIN screens stop at PinLength.maximum; a longer PIN is a caller bug.
     PinTooLongFailure() => const AccessPinSaveFailure(),
     PinCooldownFailure(:final remaining) => AccessPinCooldownFailure(

@@ -158,8 +158,8 @@
   "@pinCodeRemovalExplanation": {
     "description": "Shown on the Security PIN screen in place of a remove option, on every installation"
   },
-  "pinCodeLimitError": "Choose a PIN you already use for another view.",
-  "@pinCodeLimitError": {
-    "description": "Error shown when a new PIN cannot be added and one already in use must be chosen"
+  "pinCodeRejectedError": "This PIN can't be set.",
+  "@pinCodeRejectedError": {
+    "description": "Error shown when a new PIN is refused; never says why, so it reveals nothing about other PINs"
   }
 }
