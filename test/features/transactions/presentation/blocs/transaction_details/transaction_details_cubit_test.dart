@@ -181,7 +181,7 @@ void main() {
     broadcastOriginalTransactionUsecase: broadcastOriginalTransaction,
     retryPayjoinProposalUsecase: retryPayjoinProposal,
     getPayjoinReceiveMinimumUsecase: getPayjoinReceiveMinimum,
-    retrySwap: retrySwap.call,
+    retryTransactionSwapUsecase: RetryTransactionSwapUsecase(retrySwap.call),
   );
 
   setUpAll(() {
