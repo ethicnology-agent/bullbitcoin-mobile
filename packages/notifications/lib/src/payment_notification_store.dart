@@ -56,9 +56,13 @@ final class PaymentNotificationStore {
   /// store or facade instance failed it.
   static final Set<String> _owed = {};
 
+  /// A withdrawal owed while the outbox location itself was unreadable:
+  /// owed by every outbox of this isolate.
+  static bool _owedEverywhere = false;
+
   /// Whether a withdrawal of the outbox in [documents] is still owed.
   static bool withdrawalOwed(String documents) =>
-      _owed.contains(_outboxPath(documents));
+      _owedEverywhere || _owed.contains(_outboxPath(documents));
 
   static String _outboxPath(String documents) =>
       p.join(documents, paymentNotificationOutboxFilename);
@@ -66,36 +70,69 @@ final class PaymentNotificationStore {
   /// The hook to call once a lock, a Mirage activation or a view switch is
   /// visible to the policy: see [NotificationsFacade.withdrawAll].
   ///
-  /// The notifications already on screen or scheduled are removed first,
-  /// through the platform alone, even when the store cannot be opened. The
-  /// store part (pending aggregates, and the section that orders it with
-  /// every show) is then owed until it succeeds: a failure is reported, and
-  /// the next opening of this outbox in this isolate withdraws first.
-  Future<Result<void, NotificationsFailure>> withdrawAll() async {
+  /// 1. Removes what is on screen or scheduled through the platform alone,
+  ///    before anything that can fail.
+  /// 2. Enters the outbox's exclusive section, waiting up to [wait] for a
+  ///    worker that holds it: a show that worker already authorized ends
+  ///    first, and the withdrawal inside the section removes it again.
+  ///    While it waits, it removes what is on screen every [retry].
+  /// 3. Returns Ok only once the section withdrawal succeeded. Otherwise the
+  ///    failure is reported and the store part stays owed in this isolate:
+  ///    the next opening of this outbox withdraws before any other use.
+  Future<Result<void, NotificationsFailure>> withdrawAll({
+    Duration wait = NotificationsFacade.withdrawalWait,
+    Duration retry = const Duration(milliseconds: 250),
+  }) async {
+    final platform = await _cancelOnPlatform();
     final String path;
     try {
       path = _outboxPath(await _documents());
     } on Exception {
+      _owedEverywhere = true;
+      log.warning('Notification withdrawal still owed category=location');
       return const Err(NotificationsStoreUnavailableFailure());
     }
     _owed.add(path);
-    NotificationsFailure? platform;
-    try {
-      final cancelled = await (await _gateway()).cancelAll();
-      if (cancelled case Err(:final failure)) platform = failure;
-    } on Exception {
-      platform = const NotificationsGatewayFailure();
+    final deadline = DateTime.now().add(wait);
+    while (true) {
+      try {
+        final facade = await open();
+        // Opening already withdraws an owed outbox; otherwise withdraw now.
+        if (_owed.contains(path) || _owedEverywhere) {
+          if (await facade.withdrawAll(wait: retry) is Ok) _settled(path);
+        }
+        if (!_owed.contains(path) && !_owedEverywhere) {
+          return platform == null ? const Ok(null) : Err(platform);
+        }
+      } on Exception {
+        // The store cannot be opened yet: a worker may hold it.
+      }
+      if (DateTime.now().isAfter(deadline)) {
+        log.warning('Notification withdrawal still owed category=storage');
+        return const Err(NotificationsStoreUnavailableFailure());
+      }
+      // A worker may finish a show it authorized before the transition.
+      await _cancelOnPlatform();
+      await Future<void>.delayed(retry);
     }
-    final Result<void, NotificationsFailure> stored;
+  }
+
+  static void _settled(String path) {
+    _owed.remove(path);
+    _owedEverywhere = false;
+  }
+
+  /// Every notification of the app, removed through the platform alone.
+  /// Never throws: a failure is returned.
+  Future<NotificationsFailure?> _cancelOnPlatform() async {
     try {
-      stored = await (await open()).withdrawAll();
+      return switch (await (await _gateway()).cancelAll()) {
+        Ok() => null,
+        Err(:final failure) => failure,
+      };
     } on Exception {
-      log.warning('Notification withdrawal still owed category=storage');
-      return const Err(NotificationsStoreUnavailableFailure());
+      return const NotificationsGatewayFailure();
     }
-    if (stored is Ok) _owed.remove(path);
-    if (stored case Err(:final failure)) return Err(failure);
-    return platform == null ? const Ok(null) : Err(platform);
   }
 
   Future<NotificationsFacade> open() async {
@@ -129,9 +166,14 @@ final class PaymentNotificationStore {
     );
     // A withdrawal owed by an earlier failure is done before any other use.
     final path = _outboxPath(documents);
-    if (_owed.contains(path)) {
-      if (await facade.withdrawAll() is Ok) {
-        _owed.remove(path);
+    if (_owed.contains(path) || _owedEverywhere) {
+      // A short wait: opening never stalls on a worker; the facade keeps the
+      // debt and withdraws first in its next section otherwise.
+      final withdrawn = await facade.withdrawAll(
+        wait: const Duration(milliseconds: 250),
+      );
+      if (withdrawn is Ok) {
+        _settled(path);
       } else {
         log.warning('Notification withdrawal still owed category=storage');
       }

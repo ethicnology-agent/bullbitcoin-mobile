@@ -47,43 +47,124 @@ void main() {
     await store.close();
   }
 
-  test('a cold withdrawal that cannot open the store still clears the '
-      'screen and stays owed until the next opening', () async {
-    await pending();
-    final platform = _Platform();
+  /// A worker in another isolate: enters the outbox's section, shows a
+  /// notification it authorized after [showAfter], and leaves after [leaveAfter].
+  Future<({Future<void> entered, Future<void> shown, Future<void> left})>
+  worker(
+    _Platform platform, {
+    required int showAfter,
+    required int leaveAfter,
+  }) async {
     final messages = ReceivePort();
     addTearDown(messages.close);
-    final events = StreamIterator(messages);
-    await Isolate.spawn(_holdSection, (path, messages.sendPort, 600));
-    expect(await events.moveNext(), isTrue);
+    final entered = Completer<void>(),
+        shown = Completer<void>(),
+        left = Completer<void>();
+    messages.listen((message) {
+      switch (message) {
+        case 'entered':
+          entered.complete();
+        // The OS shows what the worker authorized before the transition.
+        case 'shown':
+          platform.visible.add(99);
+          shown.complete();
+        case 'left' || 'failed':
+          left.complete();
+      }
+    });
+    await Isolate.spawn(_worker, (
+      path,
+      messages.sendPort,
+      showAfter,
+      leaveAfter,
+    ));
+    return (entered: entered.future, shown: shown.future, left: left.future);
+  }
 
-    // The foreground store is still closed: this withdrawal opens it while a
-    // worker holds the store.
-    final cold = PaymentNotificationStore(
-      () async => directory.path,
+  test('an unreadable outbox location still clears the screen', () async {
+    final platform = _Platform()..visible.add(7);
+    final store = PaymentNotificationStore(
+      () async => throw const FileSystemException('documents unavailable'),
       () async => platform,
       FakeNotificationPolicy(),
     );
-    addTearDown(cold.close);
-    final withdrawn = await cold.withdrawAll();
 
-    expect(withdrawn, isA<Err>());
-    expect(platform.cancelledAll, 1, reason: 'the screen is cleared anyway');
+    expect(await store.withdrawAll(), isA<Err>());
+    expect(platform.visible, isEmpty);
     expect(PaymentNotificationStore.withdrawalOwed(directory.path), isTrue);
-    expect(await events.moveNext(), isTrue, reason: 'the worker left');
 
-    // Another store instance, opened later, withdraws first: the aggregate
-    // authorized before the transition never shows.
+    // The next opening of the outbox withdraws first and settles the debt.
+    await pending();
     final later = PaymentNotificationStore(
       () async => directory.path,
       () async => platform,
       FakeNotificationPolicy(),
     );
     addTearDown(later.close);
-    final facade = await later.open();
+    expect(await (await later.open()).deliverPending(), isA<Ok>());
+    expect(platform.shown, 0);
     expect(PaymentNotificationStore.withdrawalOwed(directory.path), isFalse);
-    expect(platform.cancelledAll, 2);
-    expect(await facade.deliverPending(), isA<Ok>());
+  });
+
+  test('a show a worker finishes after the first cancel is removed before '
+      'the withdrawal reports success', () async {
+    await pending();
+    final platform = _Platform();
+    final held = await worker(platform, showAfter: 150, leaveAfter: 300);
+    await held.entered;
+    // The foreground store is still closed: a cold start while the worker
+    // holds the outbox.
+    final cold = PaymentNotificationStore(
+      () async => directory.path,
+      () async => platform,
+      FakeNotificationPolicy(),
+    );
+    addTearDown(cold.close);
+
+    final withdrawn = await cold.withdrawAll(
+      retry: const Duration(milliseconds: 50),
+    );
+
+    await held.left;
+    expect(withdrawn, isA<Ok>());
+    expect(platform.visible, isEmpty);
+    expect(PaymentNotificationStore.withdrawalOwed(directory.path), isFalse);
+    expect(await (await cold.open()).deliverPending(), isA<Ok>());
+    expect(platform.shown, 0);
+  });
+
+  test('a worker holding past the bound: the screen is kept clear, the '
+      'failure is reported and the next opening withdraws', () async {
+    await pending();
+    final platform = _Platform();
+    final held = await worker(platform, showAfter: 200, leaveAfter: 900);
+    await held.entered;
+    final cold = PaymentNotificationStore(
+      () async => directory.path,
+      () async => platform,
+      FakeNotificationPolicy(),
+    );
+    addTearDown(cold.close);
+
+    final withdrawn = await cold.withdrawAll(
+      wait: const Duration(milliseconds: 400),
+      retry: const Duration(milliseconds: 50),
+    );
+
+    expect(withdrawn, isA<Err>());
+    await held.shown;
+    expect(platform.visible, isEmpty, reason: 'cancelled while waiting');
+    expect(PaymentNotificationStore.withdrawalOwed(directory.path), isTrue);
+    await held.left;
+
+    final later = PaymentNotificationStore(
+      () async => directory.path,
+      () async => platform,
+      FakeNotificationPolicy(),
+    );
+    addTearDown(later.close);
+    expect(await (await later.open()).deliverPending(), isA<Ok>());
+    expect(PaymentNotificationStore.withdrawalOwed(directory.path), isFalse);
     expect(platform.shown, 0);
   });
 
@@ -104,27 +185,33 @@ void main() {
   });
 }
 
-/// A background worker holding the outbox's exclusive section.
-Future<void> _holdSection((String, SendPort, int) args) async {
-  final (path, port, milliseconds) = args;
+/// A background worker holding the outbox's exclusive section while it shows
+/// what it authorized.
+Future<void> _worker((String, SendPort, int, int) args) async {
+  final (path, port, showAfter, leaveAfter) = args;
   final store = (openExistingNotificationStore(
     path,
   ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
   final held = await store.exclusive(() async {
     port.send('entered');
-    await Future<void>.delayed(Duration(milliseconds: milliseconds));
+    await Future<void>.delayed(Duration(milliseconds: showAfter));
+    port.send('shown');
+    await Future<void>.delayed(Duration(milliseconds: leaveAfter - showAfter));
   });
   port.send(held is Ok ? 'left' : 'failed');
   await store.close();
 }
 
+/// The OS state: what is on screen.
 final class _Platform implements LocalNotificationPort {
+  final visible = <int>{};
   int cancelledAll = 0;
   int shown = 0;
 
   @override
   Future<Result<void, NotificationsFailure>> cancelAll() async {
     cancelledAll++;
+    visible.clear();
     return const Ok(null);
   }
 
@@ -138,6 +225,7 @@ final class _Platform implements LocalNotificationPort {
     required int platformId,
   }) async {
     shown++;
+    visible.add(platformId);
     return const Ok(null);
   }
 
