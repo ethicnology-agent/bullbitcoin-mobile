@@ -339,9 +339,16 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
       _validateRows(desired);
       _db.execute('COMMIT');
       admitted = false;
-      return await _replay(
+      final replayed = await _replay(
         desired.where((r) => _owner(r) == account.canonical).toList(),
       );
+      // Asked again once scheduled: a transition that landed meanwhile, even
+      // after a withdrawal gave up waiting for this section, cancels it.
+      if (permit != null && !await permit(account.parent)) {
+        final cancelled = await _cancelAccountAlarms(account);
+        if (cancelled is Err) return cancelled;
+      }
+      return replayed;
     } on Exception catch (_) {
       return const Err(ArkFeatureStorageFailure());
     } finally {
@@ -633,11 +640,14 @@ final class SqliteArkReminderRepository implements ArkReminderRepository {
       if (filter == null) return await _replay(desired);
       final split = await _splitByPermission(desired, filter);
       final replayed = await _replay(split.permitted);
+      // Asked again once scheduled: an owner that stopped permitting
+      // meanwhile gets its alarm cancelled too.
+      final again = await _splitByPermission(split.permitted, filter);
       // An alarm already programmed for a view that no longer permits it must
       // not fire: cancel it. The ledger row stays, so the foreground can
       // schedule it again once the view permits it.
       ArkFailure? cancelFailed;
-      for (final row in split.refused) {
+      for (final row in [...split.refused, ...again.refused]) {
         final cancelled = await _apply(row['platform_id'] as int, null);
         if (cancelled case Err(:final failure)) cancelFailed ??= failure;
       }

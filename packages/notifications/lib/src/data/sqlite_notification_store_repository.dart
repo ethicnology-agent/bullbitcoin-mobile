@@ -326,8 +326,21 @@ final class SqliteNotificationStoreRepository
   }) async {
     // Reentrant: the section's own writes run as savepoints inside it.
     if (_inSection) return Ok(await body());
-    return _inTurn(() async {
-      if (!await _begin(wait)) {
+    // One deadline for the queue of this isolate and for other isolates.
+    final deadline = DateTime.now().add(wait);
+    try {
+      return await _exclusiveTurn(body, deadline);
+    } on _Refused catch (refused) {
+      return Err(refused.failure);
+    }
+  }
+
+  Future<Result<T, NotificationsFailure>> _exclusiveTurn<T>(
+    Future<T> Function() body,
+    DateTime deadline,
+  ) {
+    return _inTurn(deadline: deadline, () async {
+      if (!await _begin(deadline.difference(DateTime.now()))) {
         return const Err(NotificationsStorageFailure());
       }
       try {
@@ -347,16 +360,37 @@ final class SqliteNotificationStoreRepository
   bool get _inSection => Zone.current[_section] == true;
 
   /// Runs [body] after every earlier turn of this isolate on this store file.
-  Future<R> _inTurn<R>(Future<R> Function() body) async {
+  /// With a [deadline], gives up waiting then (a storage failure, as for
+  /// another isolate's section); later turns still wait for the earlier one.
+  Future<R> _inTurn<R>(Future<R> Function() body, {DateTime? deadline}) async {
     final previous = _queues[_file];
     final turn = Completer<void>();
     _queues[_file] = turn.future;
-    try {
-      if (previous != null) await previous;
-      return await body();
-    } finally {
+    void release() {
       turn.complete();
       if (identical(_queues[_file], turn.future)) _queues.remove(_file);
+    }
+
+    if (previous != null) {
+      final remaining = deadline?.difference(DateTime.now());
+      final entered = remaining == null
+          ? await previous.then((_) => true)
+          : await previous
+                .then((_) => true)
+                .timeout(
+                  remaining.isNegative ? Duration.zero : remaining,
+                  onTimeout: () => false,
+                );
+      if (!entered) {
+        // Keep the order: whoever queued after this turn waits for previous.
+        unawaited(previous.whenComplete(release));
+        throw const _Refused(NotificationsStorageFailure());
+      }
+    }
+    try {
+      return await body();
+    } finally {
+      release();
     }
   }
 
@@ -371,7 +405,7 @@ final class SqliteNotificationStoreRepository
   /// yields to the event loop: SQLite's own busy handler is not relied on,
   /// and would block this isolate.
   Future<bool> _begin([Duration wait = busyWait]) async {
-    final deadline = DateTime.now().add(wait);
+    final deadline = DateTime.now().add(wait.isNegative ? Duration.zero : wait);
     while (true) {
       try {
         _database.execute('BEGIN IMMEDIATE');

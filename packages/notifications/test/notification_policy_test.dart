@@ -177,14 +177,16 @@ void main() {
       expect(await delivering, isA<Ok>());
       expect(await withdrawal, isA<Ok>());
 
-      expect(ordered.events, ['show', 'cancelAll']);
+      // The show reads the policy again and removes itself; the withdrawal
+      // then removes everything.
+      expect(ordered.events, ['show', 'cancel', 'cancelAll']);
       // Nothing authorized before the withdrawal is displayed after it.
       expect(
         await observe(alice, ['b']),
         BackgroundObservation.recordedSilently,
       );
       expect(await facade.deliverPending(), isA<Ok>());
-      expect(ordered.events, ['show', 'cancelAll']);
+      expect(ordered.events, ['show', 'cancel', 'cancelAll']);
     });
 
     test('a decision taken while a withdrawal is queued reads the new '

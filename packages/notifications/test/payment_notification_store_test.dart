@@ -6,6 +6,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/notifications.dart';
 import 'package:notifications/payment_store.dart';
+import 'package:notifications/setup.dart';
 import 'package:notifications/testing.dart';
 import 'package:primitives/primitives.dart';
 
@@ -168,6 +169,90 @@ void main() {
     expect(platform.shown, 0);
   });
 
+  test('a worker showing after the withdrawal gave up removes its own late '
+      'show', () async {
+    await pending();
+    final platform = _Platform();
+    final lock = File('${directory.path}/locked');
+    final messages = ReceivePort();
+    addTearDown(messages.close);
+    final showing = Completer<void>(), done = Completer<void>();
+    messages.listen((message) {
+      switch (message) {
+        case 'showing':
+          showing.complete();
+        case ('shown', final int id):
+          platform.visible.add(id);
+        case ('cancel', final int id):
+          platform.visible.remove(id);
+        case 'done':
+          done.complete();
+      }
+    });
+    await Isolate.spawn(_deliveringWorker, (
+      path,
+      messages.sendPort,
+      lock.path,
+      directory.path,
+    ));
+    await showing.future;
+    // The transition lands while the worker is inside its show.
+    lock.createSync();
+    final cold = PaymentNotificationStore(
+      () async => directory.path,
+      () async => platform,
+      FakeNotificationPolicy(),
+    );
+    addTearDown(cold.close);
+
+    final withdrawn = await cold.withdrawAll(
+      wait: const Duration(milliseconds: 200),
+      retry: const Duration(milliseconds: 50),
+    );
+    expect(withdrawn, isA<Err>(), reason: 'the worker outlasted the bound');
+
+    // No store is opened again: the worker alone settles its late show.
+    await done.future;
+    expect(platform.visible, isEmpty);
+  });
+
+  test('a withdrawal behind an in-flight show of this isolate is bounded and '
+      'the late show is removed', () async {
+    await pending();
+    final platform = _Platform()..hold = Completer<void>();
+    final policy = FakeNotificationPolicy();
+    final outbox = (openForegroundNotificationStore(
+      path,
+    ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
+    addTearDown(outbox.close);
+    final delivering = NotificationsFacade(
+      gateway: platform,
+      outbox: outbox,
+      policy: policy,
+    ).deliverPending();
+    await platform.showing.future;
+    policy.decide = (_) => const Ok(false);
+    final store = PaymentNotificationStore(
+      () async => directory.path,
+      () async => platform,
+      policy,
+    );
+    addTearDown(store.close);
+
+    final clock = Stopwatch()..start();
+    final withdrawn = await store.withdrawAll(
+      wait: const Duration(milliseconds: 300),
+      retry: const Duration(milliseconds: 50),
+    );
+    expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+    expect(withdrawn, isA<Err>());
+    expect(platform.cancelledAll, greaterThan(1), reason: 'kept cancelling');
+
+    platform.hold?.complete();
+    expect(await delivering, isA<Ok>());
+    expect(platform.visible, isEmpty);
+  });
+
   test('a withdrawal that succeeds owes nothing', () async {
     await pending();
     final platform = _Platform();
@@ -202,11 +287,84 @@ Future<void> _worker((String, SendPort, int, int) args) async {
   await store.close();
 }
 
+/// A background worker delivering the pending aggregate: its show is slow,
+/// and its policy reads the lock file, as the real policy reads durable state.
+Future<void> _deliveringWorker((String, SendPort, String, String) args) async {
+  final (path, port, lockPath, logs) = args;
+  log = Logger.replace(directory: Directory(logs));
+  final store = (openExistingNotificationStore(
+    path,
+  ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
+  final facade = NotificationsFacade(
+    gateway: _RemoteGateway(port),
+    outbox: store,
+    policy: _FilePolicy(File(lockPath)),
+  );
+  await facade.deliverPending();
+  await store.close();
+  port.send('done');
+}
+
+final class _FilePolicy implements NotificationPolicyPort {
+  final File lock;
+  _FilePolicy(this.lock);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> mayNotify(
+    NotificationOwner owner,
+  ) async => Ok(!lock.existsSync());
+}
+
+/// The OS seen from the worker: every effect is reported to the test.
+final class _RemoteGateway implements LocalNotificationPort {
+  final SendPort port;
+  _RemoteGateway(this.port);
+
+  @override
+  Future<Result<void, NotificationsFailure>> show(
+    LocalNotification notification, {
+    required int platformId,
+  }) async {
+    port.send('showing');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    port.send(('shown', platformId));
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    port.send(('cancel', platformId));
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<void, NotificationsFailure>> initialize() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> isEnabled() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> requestPermission() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<void, NotificationsFailure>> openSystemSettings() async =>
+      const Ok(null);
+}
+
 /// The OS state: what is on screen.
 final class _Platform implements LocalNotificationPort {
   final visible = <int>{};
   int cancelledAll = 0;
   int shown = 0;
+  final showing = Completer<void>();
+  Completer<void>? hold;
 
   @override
   Future<Result<void, NotificationsFailure>> cancelAll() async {
@@ -216,14 +374,18 @@ final class _Platform implements LocalNotificationPort {
   }
 
   @override
-  Future<Result<void, NotificationsFailure>> cancel(int platformId) async =>
-      const Ok(null);
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    visible.remove(platformId);
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, NotificationsFailure>> show(
     LocalNotification notification, {
     required int platformId,
   }) async {
+    if (!showing.isCompleted) showing.complete();
+    await hold?.future;
     shown++;
     visible.add(platformId);
     return const Ok(null);

@@ -107,10 +107,15 @@ final class NotificationsFacade {
   /// shown within the store's exclusive section, so that no withdrawal runs
   /// in between, in any isolate. Ok(false) when refused, an unreadable policy
   /// included; Err when the section or [show] failed.
+  ///
+  /// The policy is read again once shown: a transition that landed while
+  /// showing, even after a withdrawal gave up waiting for this section, gets
+  /// what was just shown removed through [remove].
   Future<Result<bool, NotificationsFailure>> surface(
     NotificationOwner owner,
-    Future<Result<void, NotificationsFailure>> Function() show,
-  ) async {
+    Future<Result<void, NotificationsFailure>> Function() show, {
+    required Future<Result<void, NotificationsFailure>> Function() remove,
+  }) async {
     final surfaced = await _outbox.exclusive(() async {
       if (await _settleOwed() case Err(:final failure)) {
         return Err<bool, NotificationsFailure>(failure);
@@ -118,7 +123,18 @@ final class NotificationsFacade {
       if (!await _permits(owner)) {
         return const Ok<bool, NotificationsFailure>(false);
       }
-      return (await show()).map((_) => true);
+      final shown = await show();
+      if (shown case Err(:final failure)) {
+        return Err<bool, NotificationsFailure>(failure);
+      }
+      if (!await _permits(owner)) {
+        final removed = await remove();
+        if (removed case Err(:final failure)) {
+          return Err<bool, NotificationsFailure>(failure);
+        }
+        return const Ok<bool, NotificationsFailure>(false);
+      }
+      return const Ok<bool, NotificationsFailure>(true);
     });
     return switch (surfaced) {
       Err(:final failure) => Err(failure),
@@ -205,6 +221,20 @@ final class NotificationsFacade {
                 return Err<bool, NotificationsFailure>(failure);
               }
               return Err<bool, NotificationsFailure>(failure);
+            }
+            // Read again once shown: a transition that landed meanwhile,
+            // even after a withdrawal gave up waiting for this section,
+            // removes what was just shown. This worker owns its late shows.
+            if (owner == null || !await _permits(owner)) {
+              final removed = await _gateway.cancel(claim.platformId);
+              if (removed case Err(failure: final cancelFailure)) {
+                final settled = await _outbox.settle(claim);
+                if (settled case Err(:final failure)) {
+                  return Err<bool, NotificationsFailure>(failure);
+                }
+                return Err<bool, NotificationsFailure>(cancelFailure);
+              }
+              withheld++;
             }
           } else {
             withheld++;

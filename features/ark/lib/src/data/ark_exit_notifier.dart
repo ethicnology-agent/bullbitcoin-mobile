@@ -212,6 +212,7 @@ final class ArkExitNotifier implements ArkExitObserverPort {
           at: DateTime.now().subtract(const Duration(seconds: 1)),
           cancelExisting: false,
         ),
+        remove: () => _notifications.cancelScheduled(platformId),
       );
       final settled = switch (result) {
         Ok() || Err(failure: NotificationsPermissionDeniedFailure()) => true,
