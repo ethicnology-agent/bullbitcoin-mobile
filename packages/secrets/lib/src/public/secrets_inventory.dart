@@ -552,8 +552,9 @@ final class SecretsInventory implements WalletInventory {
     Fingerprint seed,
   ) => _wallets.recoveryWalletIdsForSeed(seed);
 
-  /// Reads all wallet networks attributed to a seed for physical deletion.
-  /// An empty set means there is no wallet network evidence for this seed.
+  /// Reads the seed's current and historical local wallet networks for physical
+  /// deletion. An empty set means no network is recorded or the history is
+  /// incomplete, so callers must check every backend.
   @useResult
   Future<Result<Set<NetworkEnv>, SecretFailure>> recoveryNetworksForSeed(
     Fingerprint seed,

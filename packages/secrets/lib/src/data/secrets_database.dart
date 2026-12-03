@@ -103,6 +103,10 @@ class WalletMembers extends Table {
   Set<Column> get primaryKey => {viewId, walletId};
 }
 
+/// An installation-wide receipt stored in [SeedCustodyNetworks] under the
+/// empty fingerprint, which no seed can have.
+const seedCustodyHistoryReceipt = 'complete-v1';
+
 /// Network evidence from deleted local wallets, retained until their seed
 /// is physically deleted.
 class SeedCustodyNetworks extends Table {

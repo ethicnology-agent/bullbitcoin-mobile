@@ -418,6 +418,99 @@ void main() {
     expect(await pending(), isEmpty);
   });
 
+  InstallationCustodyDependencies exchangeDependencies(
+    Future<Result<bool, Failure>> Function(Set<NetworkEnv>) exchange,
+  ) => InstallationCustodyDependencies(
+    walletsForSeed: inventory.recoveryWalletIdsForSeed,
+    networksForSeed: inventory.recoveryNetworksForSeed,
+    silent: (_) async => CustodyHold.none,
+    swaps: (_) async => CustodyHold.none,
+    payjoin: (_) async => const Ok(false),
+    arkFunding: () => null,
+    arkRemainsUnprovisioned: () async => true,
+    exchange: exchange,
+  );
+
+  test(
+    'partial legacy attribution keeps the seed when mainnet history is unknown',
+    () async {
+      // Only the testnet wallet survived the old deletion. This inventory
+      // predates the receipt proving that custody networks were tracked.
+      await fixture.sqlWhileOpen(inventory, [
+        "DELETE FROM seed_custody_networks WHERE fingerprint = ''",
+      ]);
+      final checks = <Set<NetworkEnv>>[];
+      final custody = exchangeDependencies((networks) async {
+        checks.add(networks);
+        return networks.isEmpty || networks.contains(NetworkEnv.mainnet)
+            ? const Err(_Kept())
+            : const Ok(false);
+      });
+      final legacyReferences = SeedReferences.forInventory(
+        inventory,
+        admission: admission,
+        backupVerification: proofs,
+        nativeStores: stores,
+        dependencies: custody,
+      );
+      ok(
+        await inventory.removeWallet(
+          mine.id,
+          session: present(inventory.foregroundSession.capture()),
+        ),
+      );
+
+      ok(await legacyReferences.completeDeletions(secrets));
+
+      expect(await stored(), isTrue);
+      expect(stores.released, [mine.id]);
+      expect(await pending(), [
+        (kind: seedDeletion, identity: seed.hex, network: ''),
+      ]);
+      expect(checks.last, isEmpty, reason: 'the seed must check both backends');
+    },
+  );
+
+  test(
+    'unions current and deleted wallet networks until the seed is deleted',
+    () async {
+      final mainnet = viewWallet(
+        'mainnet',
+        signer: 'local',
+        fingerprint: seed.hex,
+        network: BitcoinNetwork.mainnet.persistenceCode,
+      );
+      final session = present(inventory.foregroundSession.capture());
+      ok(await inventory.registerWallet(mainnet, session: session));
+      ok(await inventory.removeWallet(mainnet.id, session: session));
+      ok(await references.completeDeletions(secrets));
+
+      expect(await fixture.walletRowIds(), [mine.id]);
+      expect(ok(await inventory.recoveryNetworksForSeed(seed)), {
+        NetworkEnv.mainnet,
+        NetworkEnv.testnet,
+      });
+
+      ok(await inventory.removeWallet(mine.id, session: session));
+      ok(await references.completeDeletions(secrets));
+      expect(await fixture.walletRowIds(), isEmpty);
+      expect(await stored(), isFalse);
+      expect(ok(await inventory.recoveryNetworksForSeed(seed)), isEmpty);
+    },
+  );
+
+  test('a custody network read error yields an unknown hold', () async {
+    final custody = exchangeDependencies((_) async {
+      fail('exchange must not clear a failed network read');
+    });
+    await fixture.sqlWhileOpen(inventory, [
+      'ALTER TABLE seed_custody_networks RENAME TO custody_networks_away',
+    ]);
+
+    expect(await inventory.recoveryNetworksForSeed(seed), isA<Err>());
+    expect(await custody.seed(seed), CustodyHold.unknown);
+  });
+
   test('a seed with recorded BIP85 children is held like one with a '
       'membership', () async {
     await fixture.sqlWhileOpen(inventory, [

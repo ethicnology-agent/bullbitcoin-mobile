@@ -454,10 +454,19 @@ final class InventoryRepository {
     final result = await boundary(
       () => _database
           .customSelect(
-            'SELECT network FROM seed_custody_networks WHERE fingerprint = ? '
-            'UNION SELECT network FROM wallets '
-            "WHERE secret_fingerprint = ? AND signer = 'local'",
-            variables: [Variable(seed.hex), Variable(seed.hex)],
+            '''
+            SELECT network, 0 AS receipt
+            FROM seed_custody_networks WHERE fingerprint = ?
+            UNION SELECT network, 0 FROM wallets
+            WHERE secret_fingerprint = ? AND signer = 'local'
+            UNION SELECT NULL, 1 FROM seed_custody_networks
+            WHERE fingerprint = '' AND network = ?
+            ''',
+            variables: [
+              Variable(seed.hex),
+              Variable(seed.hex),
+              const Variable(seedCustodyHistoryReceipt),
+            ],
             readsFrom: {_database.seedCustodyNetworks, _database.wallets},
           )
           .get(),
@@ -465,14 +474,22 @@ final class InventoryRepository {
     );
     return result.fold((rows) {
       final networks = <NetworkEnv>{};
+      var complete = false;
       for (final row in rows) {
-        final network = tryNetworkFromPersistenceCode(
-          row.read<String>('network'),
-        );
+        if (row.read<int>('receipt') == 1) {
+          complete = true;
+          continue;
+        }
+        final code = row.data['network'];
+        final network = code is String
+            ? tryNetworkFromPersistenceCode(code)
+            : null;
         if (network == null) return const Err(UnreadableWalletFailure());
         networks.add(network.env);
       }
-      return Ok(networks);
+      // Surviving rows alone cannot exclude networks of wallets removed
+      // before tracking began. An empty scope tells Exchange to check both.
+      return Ok(complete ? networks : const {});
     }, Err.new);
   }
 

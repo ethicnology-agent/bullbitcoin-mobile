@@ -437,6 +437,16 @@ final class _PreparedInventory implements PreparedOwner {
         final importReceipt = source == null
             ? _freshWithAccess
             : _importedWithAccess;
+        if (source == null) {
+          await _database
+              .into(_database.seedCustodyNetworks)
+              .insert(
+                SeedCustodyNetworksCompanion.insert(
+                  fingerprint: '',
+                  network: seedCustodyHistoryReceipt,
+                ),
+              );
+        }
         await _database
             .into(_database.accessState)
             .insert(
