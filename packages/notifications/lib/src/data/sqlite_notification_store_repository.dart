@@ -136,7 +136,8 @@ final class SqliteNotificationStoreRepository
         title TEXT NOT NULL,
         body TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        state TEXT NOT NULL CHECK (state IN ('pending', 'delivering')),
+        state TEXT NOT NULL
+          CHECK (state IN ('pending', 'delivering', 'cancel_owed')),
         claim_token TEXT,
         claimed_until INTEGER
       )''');
@@ -299,9 +300,44 @@ final class SqliteNotificationStoreRepository
   @override
   Future<Result<int, NotificationsFailure>> discardPending() async =>
       _transaction(() {
-        _database.execute('DELETE FROM outbox');
+        _database.execute("DELETE FROM outbox WHERE state <> 'cancel_owed'");
         return _database.updatedRows;
       });
+
+  @override
+  Future<Result<void, NotificationsFailure>> markCancelOwed(
+    ClaimedNotification claim,
+  ) => _byClaim('''UPDATE outbox SET state = 'cancel_owed', claim_token = NULL,
+       claimed_until = NULL WHERE event_id = ? AND claim_token = ?''', claim);
+
+  @override
+  Future<Result<List<({String eventId, int platformId})>, NotificationsFailure>>
+  owedCancels() async => _transaction(
+    () => [
+      for (final row in _database.select(
+        "SELECT event_id, platform_id FROM outbox WHERE state = 'cancel_owed' "
+        'ORDER BY created_at, event_id',
+      ))
+        (
+          eventId: row['event_id'] as String,
+          platformId: row['platform_id'] as int,
+        ),
+    ],
+  );
+
+  @override
+  Future<Result<void, NotificationsFailure>> clearCancelOwed([
+    String? eventId,
+  ]) async => _transaction(() {
+    if (eventId == null) {
+      _database.execute("DELETE FROM outbox WHERE state = 'cancel_owed'");
+    } else {
+      _database.execute(
+        "DELETE FROM outbox WHERE state = 'cancel_owed' AND event_id = ?",
+        [eventId],
+      );
+    }
+  });
 
   /// A claim taken over after its lease expired no longer matches its token.
   Future<Result<void, NotificationsFailure>> _byClaim(

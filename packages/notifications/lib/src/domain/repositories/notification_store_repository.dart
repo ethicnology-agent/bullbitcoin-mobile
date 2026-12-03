@@ -85,6 +85,23 @@ abstract interface class NotificationStoreRepository {
     Duration wait,
   });
 
+  /// Keeps a claimed aggregate whose show must still be removed from the
+  /// platform: it is never shown again, only cancelled.
+  @useResult
+  Future<Result<void, NotificationsFailure>> markCancelOwed(
+    ClaimedNotification claim,
+  );
+
+  /// The shows still to be removed from the platform.
+  @useResult
+  Future<Result<List<({String eventId, int platformId})>, NotificationsFailure>>
+  owedCancels();
+
+  /// Forgets an owed removal once done: [eventId]'s, or every one after the
+  /// platform removed everything.
+  @useResult
+  Future<Result<void, NotificationsFailure>> clearCancelOwed([String? eventId]);
+
   /// Deletes every aggregate, pending or being delivered, so none surfaces
   /// later. Their events stay observed. Returns how many were deleted.
   @useResult

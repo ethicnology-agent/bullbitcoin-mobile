@@ -274,6 +274,54 @@ void main() {
       expect(facade.withdrawalOwed, isFalse);
     });
 
+    test('a late show whose removal fails stays owed and is removed by the '
+        'next delivery', () async {
+      expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
+      final platform = _FlakyCancelPlatform()..failCancels = 1;
+      facade = NotificationsFacade(
+        gateway: platform,
+        outbox: outbox,
+        policy: policy,
+      );
+      var answers = 0;
+      // Allowed when decided, refused once shown: a transition landed.
+      policy.decide = (_) => Ok(answers++ == 0);
+
+      expect(await facade.deliverPending(), isA<Err>());
+      expect(platform.visible, hasLength(1), reason: 'the removal failed');
+      final db = sqlite3.open('${directory.path}/notifications.sqlite');
+      addTearDown(db.close);
+      expect(db.select('SELECT state FROM outbox').map((row) => row['state']), [
+        'cancel_owed',
+      ], reason: 'kept with its pending row, never shown again');
+
+      // The same facade, no store reopened: the next delivery removes it.
+      expect(await facade.deliverPending(), isA<Ok>());
+      expect(platform.visible, isEmpty);
+      expect(platform.shows, 1);
+      expect(db.select('SELECT 1 FROM outbox'), isEmpty);
+    });
+
+    test('a withdrawal settles an owed removal', () async {
+      expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
+      final platform = _FlakyCancelPlatform()..failCancels = 1;
+      facade = NotificationsFacade(
+        gateway: platform,
+        outbox: outbox,
+        policy: policy,
+      );
+      var answers = 0;
+      policy.decide = (_) => Ok(answers++ == 0);
+      expect(await facade.deliverPending(), isA<Err>());
+
+      expect(await facade.withdrawAll(), isA<Ok>());
+
+      expect(platform.visible, isEmpty);
+      final db = sqlite3.open('${directory.path}/notifications.sqlite');
+      addTearDown(db.close);
+      expect(db.select('SELECT 1 FROM outbox'), isEmpty);
+    });
+
     test('an aggregate whose owner is unreadable is never shown', () async {
       expect(await observe(alice, ['a']), BackgroundObservation.enqueued);
       sqlite3.open('${directory.path}/notifications.sqlite')
@@ -369,6 +417,55 @@ final class _OrderedGateway implements LocalNotificationPort {
   @override
   Future<Result<void, NotificationsFailure>> cancelAll() async {
     events.add('cancelAll');
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> initialize() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> isEnabled() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> requestPermission() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<void, NotificationsFailure>> openSystemSettings() async =>
+      const Ok(null);
+}
+
+/// The OS, whose first [failCancels] removals fail.
+final class _FlakyCancelPlatform implements LocalNotificationPort {
+  final visible = <int>{};
+  int failCancels = 0;
+  int shows = 0;
+
+  @override
+  Future<Result<void, NotificationsFailure>> show(
+    LocalNotification notification, {
+    required int platformId,
+  }) async {
+    shows++;
+    visible.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    if (failCancels > 0) {
+      failCancels--;
+      return const Err(NotificationsGatewayFailure());
+    }
+    visible.remove(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    visible.clear();
     return const Ok(null);
   }
 

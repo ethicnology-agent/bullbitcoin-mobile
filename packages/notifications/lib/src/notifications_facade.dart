@@ -98,6 +98,9 @@ final class NotificationsFacade {
     if (discarded case Err(:final failure)) return Err(failure);
     final cancelled = await _gateway.cancelAll();
     if (cancelled case Err(:final failure)) return Err(failure);
+    // Everything is off the platform: no removal is owed any more.
+    final cleared = await _outbox.clearCancelOwed();
+    if (cleared case Err(:final failure)) return Err(failure);
     _withdrawalOwed = false;
     log.fine('Notifications withdrawn');
     return const Ok(null);
@@ -190,6 +193,9 @@ final class NotificationsFacade {
         if (await _settleOwed() case Err(:final failure)) {
           return Err<bool, NotificationsFailure>(failure);
         }
+        if (await _retryOwedCancels() case Err(:final failure)) {
+          return Err<bool, NotificationsFailure>(failure);
+        }
         final ClaimedNotification claim;
         switch (await _outbox.claimNext()) {
           case Err(:final failure):
@@ -228,8 +234,10 @@ final class NotificationsFacade {
             if (owner == null || !await _permits(owner)) {
               final removed = await _gateway.cancel(claim.platformId);
               if (removed case Err(failure: final cancelFailure)) {
-                final settled = await _outbox.settle(claim);
-                if (settled case Err(:final failure)) {
+                // Kept, never shown again: the next delivery or withdrawal
+                // retries the removal.
+                final owed = await _outbox.markCancelOwed(claim);
+                if (owed case Err(:final failure)) {
                   return Err<bool, NotificationsFailure>(failure);
                 }
                 return Err<bool, NotificationsFailure>(cancelFailure);
@@ -264,6 +272,24 @@ final class NotificationsFacade {
               : const Ok(null);
       }
     }
+  }
+
+  /// Within the section: removes the shows whose removal failed before.
+  Future<Result<void, NotificationsFailure>> _retryOwedCancels() async {
+    final List<({String eventId, int platformId})> owed;
+    switch (await _outbox.owedCancels()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        owed = value;
+    }
+    for (final (:eventId, :platformId) in owed) {
+      final removed = await _gateway.cancel(platformId);
+      if (removed case Err(:final failure)) return Err(failure);
+      final cleared = await _outbox.clearCancelOwed(eventId);
+      if (cleared case Err(:final failure)) return Err(failure);
+    }
+    return const Ok(null);
   }
 
   /// Only an explicit yes lets [owner] surface; an unreadable policy refuses.
