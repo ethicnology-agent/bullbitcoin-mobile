@@ -618,6 +618,11 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
     Future<bool> Function() stillAdmitted,
   ) async {
     bool admitted = false;
+    // Set once the seal is durable, and once signed bytes exist: any failure
+    // in between, wherever it surfaces (the admission's own close included),
+    // undoes the seal so the reserved coins never stay stuck in 'signing'.
+    ArkFundingBinding? sealed;
+    var signatureProduced = false;
     try {
       final entry = _sync(await _authority.readBoardReview(operationId));
       final review = _Review(entry, account);
@@ -670,34 +675,23 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
               admittedRevision: revision,
             ),
           );
+          sealed = entry.binding;
         }),
       );
       // The normal source lease is actually CLOSED before the first signer.
-      final String signed;
-      try {
-        _unexpired(review);
-        // The seed is read under the session in use: a lock or a view switch
-        // right after the seal refuses it here, before any signature.
-        final secret = _secret(
-          await _secrets.fetch(entry.binding.sourceParent),
-        );
-        _require(secret.info.isMnemonic);
-        signed = _secret(
-          await secret.sign.psbt(
-            entry.binding.unsignedPsbt,
-            network: BitcoinNetwork.regtest,
-            scriptType: metadata.scriptType,
-          ),
-        );
-      } on Exception {
-        // No signature exists: undo the seal so the reserved coins never stay
-        // stuck in 'signing'. If the undo fails, the outcome stays uncertain.
-        final released = await _authority.releaseUnsignedBoardSeal(
-          expected: entry.binding,
-        );
-        if (released is Ok) admitted = false;
-        rethrow;
-      }
+      _unexpired(review);
+      // The seed is read under the session in use: a lock or a view switch
+      // right after the seal refuses it here, before any signature.
+      final secret = _secret(await _secrets.fetch(entry.binding.sourceParent));
+      _require(secret.info.isMnemonic);
+      final signed = _secret(
+        await secret.sign.psbt(
+          entry.binding.unsignedPsbt,
+          network: BitcoinNetwork.regtest,
+          scriptType: metadata.scriptType,
+        ),
+      );
+      signatureProduced = true;
       _sync(await _authority.recordSigned(operationId, signed));
       _sync(
         await _authority.advanceBoardDelivery(
@@ -739,6 +733,15 @@ final class WalletArkBoardFunding implements ArkTransferBoardFundingPort {
       return Ok(_packageOperation(_ark(await _client.read(account)), review));
     } catch (error) {
       if (error is Error) rethrow;
+      final binding = sealed;
+      if (binding != null && !signatureProduced) {
+        // No signature exists: undo the seal. If the undo fails, the outcome
+        // stays uncertain.
+        final released = await _authority.releaseUnsignedBoardSeal(
+          expected: binding,
+        );
+        if (released is Ok) admitted = false;
+      }
       log.warning(
         'Ark board confirm stopped: ${_failure(error).runtimeType} '
         'signed=$admitted',
