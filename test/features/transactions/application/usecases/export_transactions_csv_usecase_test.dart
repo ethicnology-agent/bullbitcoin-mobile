@@ -53,6 +53,14 @@ Set<String?> _named(Transaction tx) => {
   tx.payjoin?.walletId,
 }..remove(null);
 
+/// [tx] as the history of [walletId] shows it: a broadcast leg belongs to
+/// its own wallet only, so another wallet of the swap sees the swap alone.
+Transaction _asSeenBy(Transaction tx, String? walletId) {
+  final leg = tx.walletTransaction;
+  if (leg == null || leg.walletId == walletId) return tx;
+  return Transaction(swap: tx.swap, orderSwap: tx.orderSwap);
+}
+
 WalletTransaction _walletTx({
   String walletId = 'w1',
   required String txId,
@@ -162,7 +170,7 @@ void main() {
             TransactionHistory(
               transactions: [
                 for (final tx in txs)
-                  if (_named(tx).contains(walletId)) tx,
+                  if (_named(tx).contains(walletId)) _asSeenBy(tx, walletId),
               ],
               exchangeOrders: const ExchangeOrdersMerged(),
             ),
@@ -575,6 +583,29 @@ void main() {
     final row = lines[1].split(',');
     expect(row, contains('chain_send_only'));
     expect(row[8], 'bitcoin'); // network = send network (the kept leg)
+  });
+
+  test('a chain swap between two held wallets keeps its unbroadcast side '
+      'out of the file', () async {
+    final swap = _chainSwap(sendTxid: 'chain_send_only', receiveTxid: null);
+    stub([
+      Transaction(
+        swap: swap,
+        walletTransaction: _walletTx(
+          txId: 'chain_send_only',
+          amountSat: 100000,
+          direction: WalletTransactionDirection.outgoing,
+          confirmationTime: DateTime.utc(2026, 3, 3, 10),
+        ),
+      ),
+    ]);
+
+    final csv = await inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+
+    final lines = (csv as Ok<String, TransactionFailure>).value.trim().split(
+      '\n',
+    );
+    expect(lines.length, 2, reason: 'one row for the one broadcast leg');
   });
 
   test('expired swaps are excluded from the export', () async {

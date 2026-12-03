@@ -48,16 +48,16 @@ class ExportTransactionsCsvUsecase {
       case Err(:final failure):
         return Err(failure);
     }
-    // A swap between two held wallets is read through both; keep it once.
-    final transactions = <Transaction>{};
+    final read = <Transaction>{};
     for (final walletId in walletIds) {
       switch (await _getTransactionsUsecase.execute(walletId: walletId)) {
         case Ok(:final value):
-          transactions.addAll(value.transactions);
+          read.addAll(value.transactions);
         case Err(:final failure):
           return Err(failure);
       }
     }
+    final transactions = _withoutSwapOnlyDuplicates(read);
 
     // Preserve the input's UTC-ness when rounding up to the next day:
     // building a plain (local) DateTime from a UTC end's wall-clock fields
@@ -127,6 +127,27 @@ class ExportTransactionsCsvUsecase {
       );
       return Err(TransactionExportFailure('format failed: ${e.runtimeType}'));
     }
+  }
+
+  /// A swap between two held wallets is read through both. The wallet whose
+  /// leg is not broadcast yet sees it as a swap-only row; once a broadcast
+  /// leg of the same swap is present, that row would be a duplicate. Two
+  /// broadcast legs stay two rows.
+  List<Transaction> _withoutSwapOnlyDuplicates(Set<Transaction> read) {
+    String? swapKey(Transaction tx) => switch (tx) {
+      Transaction(swap: final swap?) => 'swap:${swap.id}',
+      Transaction(orderSwap: final record?) => 'order:${record.localId}',
+      _ => null,
+    };
+    final broadcast = {
+      for (final tx in read)
+        if (tx.walletTransaction != null) ?swapKey(tx),
+    };
+    return [
+      for (final tx in read)
+        if (tx.walletTransaction != null || !broadcast.contains(swapKey(tx)))
+          tx,
+    ];
   }
 
   /// Every wallet a row describes: a row leaves the device only when the
