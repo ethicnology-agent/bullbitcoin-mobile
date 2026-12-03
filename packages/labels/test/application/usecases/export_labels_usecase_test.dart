@@ -2,6 +2,7 @@ import 'package:primitives/primitives.dart';
 import 'package:labels/src/domain/labels_converter_port.dart';
 import 'package:labels/src/domain/labels_converter_port_registry.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
+import 'package:labels/src/domain/labels_view_scope.dart';
 import 'package:labels/src/domain/usecases/export_labels_usecase.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
@@ -15,13 +16,34 @@ class _MockRepository extends Mock implements LabelsRepositoryPort {}
 
 class _MockWalletFreeze extends Mock implements WalletFreezePort {}
 
+/// A view holding [held]; any other wallet is absent. [broken] fails the read.
+final class _FakeViewScope implements LabelsViewScope {
+  final Set<String>? held;
+  final bool broken;
+  final asked = <String>[];
+
+  _FakeViewScope({this.held, this.broken = false});
+
+  @override
+  Future<Result<bool, LabelFailure>> holdsWallet(String walletId) async {
+    asked.add(walletId);
+    if (broken) return const Err(LabelUnexpectedFailure());
+    return Ok(held?.contains(walletId) ?? true);
+  }
+}
+
 class _StubConverter implements LabelsConverterPort {
+  List<({String walletId, String txId, int vout})>? exportedFrozen;
+
   @override
   FormattedLabels convertTo({
     required format,
     required labels,
     frozen = const [],
-  }) => FormattedLabelsBIP329(jsonl: '{"type":"tx"}');
+  }) {
+    exportedFrozen = frozen;
+    return FormattedLabelsBIP329(jsonl: '{"type":"tx"}');
+  }
 
   @override
   convertFrom(FormattedLabels labels) => throw UnimplementedError();
@@ -33,18 +55,23 @@ class _StubConverter implements LabelsConverterPort {
 void main() {
   late _MockRepository repository;
   late _MockWalletFreeze walletFreeze;
+  late _StubConverter converter;
   late ExportLabelsUsecase usecase;
+
+  ExportLabelsUsecase inView(_FakeViewScope view) => ExportLabelsUsecase(
+    labelRepository: repository,
+    converterRegistry: LabelsConverterPortRegistry({
+      LabelFormat.bip329: converter,
+    }),
+    walletFreeze: walletFreeze,
+    view: view,
+  );
 
   setUp(() {
     repository = _MockRepository();
     walletFreeze = _MockWalletFreeze();
-    usecase = ExportLabelsUsecase(
-      labelRepository: repository,
-      converterRegistry: LabelsConverterPortRegistry({
-        LabelFormat.bip329: _StubConverter(),
-      }),
-      walletFreeze: walletFreeze,
-    );
+    converter = _StubConverter();
+    usecase = inView(_FakeViewScope());
     when(() => walletFreeze.getAllFrozen()).thenAnswer((_) async => []);
   });
 
@@ -101,5 +128,47 @@ void main() {
     final result = await usecase.call(LabelFormat.bip329);
 
     expect(result, isA<Err<String, LabelFailure>>());
+  });
+
+  group('freezes in a view', () {
+    const visible = (walletId: 'visible', txId: 'aa', vout: 0);
+    const alsoVisible = (walletId: 'visible', txId: 'bb', vout: 1);
+    const hidden = (walletId: 'hidden', txId: 'cc', vout: 2);
+
+    setUp(() {
+      givenLabels([]);
+      when(() => walletFreeze.getAllFrozen())
+          .thenAnswer((_) async => [visible, hidden, alsoVisible]);
+    });
+
+    test('exports only the freezes of wallets the view holds', () async {
+      final view = _FakeViewScope(held: {'visible'});
+
+      final result = await inView(view).call(LabelFormat.bip329);
+
+      expect(result, isA<Ok<String, LabelFailure>>());
+      expect(converter.exportedFrozen, [visible, alsoVisible]);
+      expect(view.asked, ['visible', 'hidden'], reason: 'one read per wallet');
+    });
+
+    test('a view holding every wallet exports every freeze', () async {
+      final result = await inView(_FakeViewScope()).call(LabelFormat.bip329);
+
+      expect(result, isA<Ok<String, LabelFailure>>());
+      expect(converter.exportedFrozen, [visible, hidden, alsoVisible]);
+    });
+
+    test('an unreadable view fails the export instead of dropping '
+        'freezes', () async {
+      final result = await inView(_FakeViewScope(broken: true))
+          .call(LabelFormat.bip329);
+
+      expect(result, isA<Err<String, LabelFailure>>());
+      expect(
+        (result as Err<String, LabelFailure>).failure,
+        isA<LabelsExportFailure>(),
+      );
+      expect(converter.exportedFrozen, isNull);
+    });
   });
 }

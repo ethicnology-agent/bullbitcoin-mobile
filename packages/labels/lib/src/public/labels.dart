@@ -9,6 +9,7 @@ import '../data/labels_store.dart';
 import '../data/frozen_utxos_freeze_store.dart';
 import '../data/label_backup_repository.dart';
 import '../data/reserved_address_port_impl.dart';
+import '../data/whole_installation_labels_view_scope.dart';
 import '../domain/label_backup_scope.dart';
 import '../domain/label_view.dart';
 import '../domain/wallet_freeze_port.dart';
@@ -176,6 +177,7 @@ class Labels {
           LabelFormat.bip329: converter,
         }),
         walletFreeze: freezes,
+        view: const WholeInstallationLabelsViewScope(),
       ),
       importLabels: ImportLabelsUsecase(
         labelRepository: repository,

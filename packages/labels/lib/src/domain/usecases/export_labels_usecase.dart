@@ -4,6 +4,7 @@ import 'package:labels/src/domain/label_failure.dart';
 import 'package:labels/src/domain/label_format.dart';
 import 'package:labels/src/domain/labels_converter_port_registry.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
+import 'package:labels/src/domain/labels_view_scope.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
@@ -12,11 +13,13 @@ class ExportLabelsUsecase {
   final LabelsRepositoryPort _labelRepository;
   final LabelsConverterPortRegistry _converterRegistry;
   final WalletFreezePort _walletFreeze;
+  final LabelsViewScope _view;
 
   ExportLabelsUsecase({
     required this._labelRepository,
     required this._converterRegistry,
     required this._walletFreeze,
+    required this._view,
   });
 
   /// The serialized labels, ready to write to a file.
@@ -34,7 +37,21 @@ class ExportLabelsUsecase {
             // Freeze state is projected onto BIP329 `spendable` at the boundary —
             // it is not stored as a label. The global frozen set is
             // wallet-attributed via the origin each row carries.
-            final frozen = await _walletFreeze.getAllFrozen();
+            final frozen = <({String walletId, String txId, int vout})>[];
+            final held = <String, bool>{};
+            for (final freeze in await _walletFreeze.getAllFrozen()) {
+              var holds = held[freeze.walletId];
+              if (holds == null) {
+                switch (await _view.holdsWallet(freeze.walletId)) {
+                  case Ok(:final value):
+                    holds = held[freeze.walletId] = value;
+                  case Err():
+                    // An unreadable view is a visible failure, never a smaller file.
+                    return const Err(LabelsExportFailure());
+                }
+              }
+              if (holds) frozen.add(freeze);
+            }
             final converter = _converterRegistry.getConverter(format);
             return Ok(
               _getExportString(
