@@ -11,7 +11,7 @@ void main() {
   late AttemptUnlockWithPinCodeUsecase usecase;
 
   setUp(() async {
-    fixture = await InventoryFixture.open(pin: '123456');
+    fixture = await InventoryFixture.open(pin: '582039');
     usecase = AttemptUnlockWithPinCodeUsecase(
       inventory: AccessInventory(fixture.inventory),
     );
@@ -24,7 +24,7 @@ void main() {
       final wrong = (await usecase.execute('0000') as Ok).value;
       expect(wrong.success, isFalse);
       expect(wrong.failedAttempts, 1);
-      final correct = (await usecase.execute('123456') as Ok).value;
+      final correct = (await usecase.execute('582039') as Ok).value;
       expect(correct.success, isTrue);
       expect(correct.failedAttempts, 1, reason: 'an unlock forgives nothing');
       expect(await fixture.inventory.listWallets(), isA<Ok>());
@@ -35,7 +35,7 @@ void main() {
     for (var attempt = 0; attempt < 4; attempt++) {
       expect(await usecase.execute('0000'), isA<Ok>());
     }
-    final result = (await usecase.execute('123456') as Ok).value;
+    final result = (await usecase.execute('582039') as Ok).value;
     expect(result.success, isFalse);
     expect(result.failedAttempts, 4);
     expect(result.timeout, greaterThan(0));

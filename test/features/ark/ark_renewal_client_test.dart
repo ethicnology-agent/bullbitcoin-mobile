@@ -102,7 +102,7 @@ void main() {
       );
 
   test('a view protected by a PIN is admitted for refresh', () async {
-    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect(await fixture.inventory.lock(), isTrue);
     final subject = admission();
 

@@ -52,7 +52,7 @@ void main() {
     fixture = await ViewFixture.create();
     clock = _BootClock();
     inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.lock();
   });
 
@@ -131,12 +131,12 @@ void main() {
   });
 
   test('a proposal sees the decayed count', () async {
-    ok(await inventory.unlock('123456'));
+    ok(await inventory.unlock('582039'));
     await miss(4);
     expect(await failures(), 4);
     clock.advance(const Duration(hours: 3));
     // One failure left and no cooldown: a proposal is admitted and spends one.
-    ok(await inventory.setCredential('654321'));
+    ok(await inventory.setCredential('371958'));
     expect(await failures(), 2);
   });
 

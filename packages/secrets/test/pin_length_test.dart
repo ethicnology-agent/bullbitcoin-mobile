@@ -54,28 +54,28 @@ void main() {
   });
 
   test('six to eight digits are accepted', () async {
-    ok(await inventory.setCredential('123456'));
-    ok(await inventory.setCredential('12345678'));
+    ok(await inventory.setCredential('582039'));
+    ok(await inventory.setCredential('58203917'));
     await inventory.lock();
-    expect(ok(await inventory.unlock('12345678')).accepted, isTrue);
+    expect(ok(await inventory.unlock('58203917')).accepted, isTrue);
   });
 
   test(
     'a change to a shorter PIN is refused and the PIN in force stays',
     () async {
-      ok(await inventory.setCredential('123456'));
+      ok(await inventory.setCredential('582039'));
       expect(
         failureOf(await inventory.setCredential('1234')),
         isA<PinTooShortFailure>(),
       );
       await inventory.lock();
       expect(ok(await inventory.unlock('1234')).accepted, isFalse);
-      expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+      expect(ok(await inventory.unlock('582039')).accepted, isTrue);
     },
   );
 
   test('a PIN set before the rule keeps opening the inventory', () async {
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.close();
     // The verifier of a four-digit PIN, as an earlier release stored it.
     final opened = await InventoryStore.open(

@@ -82,7 +82,7 @@ void _suite() {
       refusal(
         await administration().create(
           name: 'Work',
-          protection: const ViewProtection.pin('222222'),
+          protection: const ViewProtection.pin('630859'),
         ),
       ),
       isA<FirstPinRequiredFailure>(),
@@ -91,7 +91,7 @@ void _suite() {
   });
 
   group('with a PIN', () {
-    setUp(() async => ok(await inventory.setCredential('123456')));
+    setUp(() async => ok(await inventory.setCredential('582039')));
 
     test('a new view takes the PIN in use and turns Mirage on', () async {
       expect(await fixture.mirageActive(), isFalse);
@@ -105,7 +105,7 @@ void _suite() {
       expect(await fixture.credentialRows(), 1);
       expect(await fixture.mirageActive(), isTrue);
       expect(await failedAttempts(), 0, reason: 'nothing was proposed');
-      expect(await unlock('123456'), ['All', 'Work']);
+      expect(await unlock('582039'), ['All', 'Work']);
     });
 
     test('a PIN of its own is charged, opens only its view, and turns '
@@ -113,15 +113,15 @@ void _suite() {
       final work = ok(
         await administration().create(
           name: 'Work',
-          protection: const ViewProtection.pin('222222'),
+          protection: const ViewProtection.pin('630859'),
         ),
       );
       expect(work.isProtected, isTrue);
       expect(await failedAttempts(), 1);
       expect(await fixture.credentialRows(), 2);
       expect(await fixture.mirageActive(), isTrue);
-      expect(await unlock('222222'), ['Work']);
-      expect(await unlock('123456'), ['All']);
+      expect(await unlock('630859'), ['Work']);
+      expect(await unlock('582039'), ['All']);
     });
 
     test('a view PIN whose write fails leaves no verifier behind', () async {
@@ -134,7 +134,7 @@ void _suite() {
       expect(
         await administration().create(
           name: 'Work',
-          protection: const ViewProtection.pin('222222'),
+          protection: const ViewProtection.pin('630859'),
         ),
         isA<Err>(),
       );
@@ -149,12 +149,12 @@ void _suite() {
       ok(
         await administration().create(
           name: 'Work',
-          protection: const ViewProtection.pin('123456'),
+          protection: const ViewProtection.pin('582039'),
         ),
       );
       expect(await fixture.credentialRows(), 1);
       expect(await failedAttempts(), 1);
-      expect(await unlock('123456'), ['All', 'Work']);
+      expect(await unlock('582039'), ['All', 'Work']);
     });
 
     test('a short PIN is refused and writes nothing', () async {
@@ -183,7 +183,7 @@ void _suite() {
         refusal(
           await administration().create(
             name: 'Work',
-            protection: const ViewProtection.pin('222222'),
+            protection: const ViewProtection.pin('630859'),
           ),
         ),
         isA<PinCooldownFailure>(),
@@ -206,7 +206,7 @@ void _suite() {
         refusal(
           await administration().create(
             name: 'Work',
-            protection: const ViewProtection.pin('222222'),
+            protection: const ViewProtection.pin('630859'),
           ),
         ),
         isA<PinCooldownFailure>(),

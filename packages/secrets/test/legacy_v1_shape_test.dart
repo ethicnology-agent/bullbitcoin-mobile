@@ -28,7 +28,7 @@ void main() {
   test('a v1 file without the column opens, keeps its PIN, counter and '
       'receipt, and adapts once', () async {
     var inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     expect(ok(await inventory.authenticate('0000')).views, isNull);
     expect(ok(await inventory.authenticate('0000')).views, isNull);
     await inventory.close();
@@ -40,7 +40,7 @@ void main() {
     final refused = ok(await inventory.authenticate('0000'));
     expect(refused.views, isNull);
     expect(refused.attempt.failedAttempts, 3);
-    final accepted = ok(await inventory.authenticate('123456'));
+    final accepted = ok(await inventory.authenticate('582039'));
     expect(accepted.views, isNotNull);
     await inventory.close();
 
@@ -164,13 +164,13 @@ void main() {
   test('a v1 file without mirage_active adapts once, off, and keeps its '
       'PIN', () async {
     final inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.close();
     await fixture.sql(['ALTER TABLE access_state DROP COLUMN mirage_active']);
     expect(await mirageActive(), isNull);
 
     final reopened = await open();
-    expect(ok(await reopened.unlock('123456')).accepted, isTrue);
+    expect(ok(await reopened.unlock('582039')).accepted, isTrue);
     await reopened.close();
     expect(await mirageActive(), 0);
   });
@@ -178,7 +178,7 @@ void main() {
   test('a v1 file whose views hold two protections adapts as Mirage, '
       'once', () async {
     final inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.close();
     await fixture.sql([
       "INSERT INTO views (id, name, background_enabled, credential_id) "
@@ -216,7 +216,7 @@ void main() {
   test('a v1 file without decay_boot_ms keeps its counter and gains the '
       'column from the foreground only', () async {
     final inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     ok(await inventory.authenticate('000000'));
     await inventory.close();
     await fixture.sql(['ALTER TABLE access_state DROP COLUMN decay_boot_ms']);
@@ -241,7 +241,7 @@ void main() {
   test('a v1 file without the earned-wait columns gains them from the '
       'foreground only', () async {
     final inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.close();
     await fixture.sql([
       'ALTER TABLE access_state DROP COLUMN cooldown_ms',
@@ -253,7 +253,7 @@ void main() {
     );
     expect((refused as Err).failure, isA<DatabaseNotReady>());
     final reopened = await open();
-    expect(ok(await reopened.unlock('123456')).accepted, isTrue);
+    expect(ok(await reopened.unlock('582039')).accepted, isTrue);
     await reopened.close();
     final background = await BackgroundWalletDescriptors.open(
       file: fixture.file,
@@ -267,7 +267,7 @@ void main() {
   test('a v1 file without the boot identifiers gains them from the '
       'foreground only', () async {
     final inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.close();
     await fixture.sql([
       'ALTER TABLE access_state DROP COLUMN decay_boot_id',
@@ -279,7 +279,7 @@ void main() {
     );
     expect((refused as Err).failure, isA<DatabaseNotReady>());
     final reopened = await open();
-    expect(ok(await reopened.unlock('123456')).accepted, isTrue);
+    expect(ok(await reopened.unlock('582039')).accepted, isTrue);
     await reopened.close();
     final background = await BackgroundWalletDescriptors.open(
       file: fixture.file,

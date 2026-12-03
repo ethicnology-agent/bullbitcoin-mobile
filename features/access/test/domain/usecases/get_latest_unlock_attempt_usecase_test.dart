@@ -8,7 +8,7 @@ import '../../support/inventory_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('reads the persisted attempt count and deadline', () async {
-    final fixture = await InventoryFixture.open(pin: '123456');
+    final fixture = await InventoryFixture.open(pin: '582039');
     addTearDown(fixture.close);
     for (var index = 0; index < 4; index++) {
       expect(await fixture.inventory.unlock('0000'), isA<Ok>());

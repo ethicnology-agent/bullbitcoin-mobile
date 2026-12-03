@@ -49,15 +49,15 @@ void main() {
   test('a first PIN whose write fails leaves no verifier behind', () async {
     await failCredentialWrites();
     final derived = AccessVerifier.derived = [];
-    expect(await inventory.setCredential('123456'), isA<Err>());
+    expect(await inventory.setCredential('582039'), isA<Err>());
     expectAllZeroed(derived);
   });
 
   test('a proposal whose write fails leaves no verifier behind', () async {
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await failCredentialWrites();
     final derived = AccessVerifier.derived = [];
-    expect(await inventory.setCredential('654321'), isA<Err>());
+    expect(await inventory.setCredential('371958'), isA<Err>());
     expectAllZeroed(derived);
   });
 }

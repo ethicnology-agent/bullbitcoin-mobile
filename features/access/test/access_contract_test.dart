@@ -91,12 +91,12 @@ void main() {
   test('PIN status is read from the inventory', () async {
     const access = Access();
     expect((await access.checkPinCodeExists() as Ok).value, isFalse);
-    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect((await access.checkPinCodeExists() as Ok).value, isTrue);
   });
 
   test('lock revokes admission before returning its future', () async {
-    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
 
     final locking = const Access().lock();
 
@@ -107,7 +107,7 @@ void main() {
   test(
     'a committed PIN change does not emit after the session locks',
     () async {
-      expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+      expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
       final committed = Completer<void>();
       final release = Completer<void>();
       final save = _DelayedPinSave();
@@ -131,8 +131,8 @@ void main() {
       );
       bloc.add(
         const PinCodeSettingPinCodeConfirmed(
-          pin: '654321',
-          confirmation: '654321',
+          pin: '371958',
+          confirmation: '371958',
         ),
       );
       await committed.future.timeout(const Duration(seconds: 5));
@@ -229,7 +229,7 @@ void main() {
   testWidgets('a configured PIN requires validation before a grant', (
     tester,
   ) async {
-    const pin = '123456';
+    const pin = '582039';
     await tester.runAsync(() async {
       expect(await fixture.inventory.setCredential(pin), isA<Ok>());
       await fixture.inventory.lock();
@@ -269,8 +269,9 @@ void main() {
 
   testWidgets('a PIN of the maximum length unlocks through the unlock '
       'screen', (tester) async {
-    final pin = [for (var i = 0; i < PinLength.maximum; i++) '${(i + 1) % 10}']
-        .join();
+    final pin = [
+      for (var i = 0; i < PinLength.maximum; i++) '${(i * 3 + 5) % 10}',
+    ].join();
     await tester.runAsync(() async {
       expect(await fixture.inventory.setCredential(pin), isA<Ok>());
       await fixture.inventory.lock();
@@ -326,7 +327,7 @@ void main() {
   for (final scenario in ['wrong', 'cooldown', 'correct']) {
     testWidgets('gate preserves $scenario authorization', (tester) async {
       await tester.runAsync(() async {
-        expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+        expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
         await fixture.inventory.lock();
         if (scenario == 'cooldown') {
           for (var index = 0; index < 4; index++) {
@@ -343,7 +344,7 @@ void main() {
         tester,
         () => bloc.state.status == AppUnlockStatus.inProgress,
       );
-      bloc.add(AppUnlockSubmitted(scenario == 'wrong' ? '0000' : '123456'));
+      bloc.add(AppUnlockSubmitted(scenario == 'wrong' ? '0000' : '582039'));
       await tester.pump();
       if (scenario == 'correct') {
         await waitFor(tester, () => grants.isNotEmpty);

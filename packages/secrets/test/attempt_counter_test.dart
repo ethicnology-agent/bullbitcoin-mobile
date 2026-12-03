@@ -20,7 +20,7 @@ void main() {
         authority: SessionAuthority(),
       ),
     );
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.lock();
   });
 
@@ -31,7 +31,7 @@ void main() {
 
   test('three misses, an unlock and a miss leave four failures and a '
       'minute to wait, with one credential', () async {
-    final sequence = await missesUnlockMiss(inventory, pin: '123456');
+    final sequence = await missesUnlockMiss(inventory, pin: '582039');
     expect(sequence, expectedSequence);
   });
 }

@@ -27,16 +27,16 @@ void main() {
   });
 
   test('a PIN proposed during a cooldown reports the wait', () async {
-    final fixture = await InventoryFixture.open(pin: '123456');
+    final fixture = await InventoryFixture.open(pin: '582039');
     addTearDown(fixture.close);
-    expect(await fixture.inventory.unlock('123456'), isA<Ok>());
+    expect(await fixture.inventory.unlock('582039'), isA<Ok>());
     // Wrong entries inside the open session still count.
     for (var i = 0; i < 4; i++) {
       expect(await fixture.inventory.authenticate('000000'), isA<Ok>());
     }
     final access = AccessInventory(fixture.inventory);
     expect(
-      failureOf(await access.setCredential('654321')),
+      failureOf(await access.setCredential('371958')),
       isA<AccessPinCooldownFailure>().having(
         (f) => f.seconds,
         'seconds',

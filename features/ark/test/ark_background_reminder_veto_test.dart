@@ -165,7 +165,7 @@ void main() {
     gateway.actions.clear();
 
     // The PIN is set; background access stays authorized.
-    expect(await inventory.setCredential('123456'), isA<Ok>());
+    expect(await inventory.setCredential('582039'), isA<Ok>());
     expect(await inventory.lock(), isTrue);
     expect(await access.mayNotify(parent), isFalse);
 

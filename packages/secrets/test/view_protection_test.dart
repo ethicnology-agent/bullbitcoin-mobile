@@ -54,14 +54,14 @@ void _suite() {
 
   group('the first PIN', () {
     test('protects every view at once', () async {
-      ok(await inventory.setCredential('123456'));
+      ok(await inventory.setCredential('582039'));
       expect(
         present(inventory.openedViews).views.every((v) => v.isProtected),
         isTrue,
       );
       await inventory.lock();
       expect(ok(await inventory.authenticate('000000')).views, isNull);
-      final opened = ok(await inventory.authenticate('123456'));
+      final opened = ok(await inventory.authenticate('582039'));
       expect(names(present(opened.views)), ['All', 'Bravo', 'Charlie']);
       expect(await fixture.credentialRows(), 1);
     });
@@ -76,7 +76,7 @@ void _suite() {
       expect(ok(await inventory.unbackedSecrets()).map((f) => f.hex), [
         'fedcba98',
       ]);
-      final refused = await inventory.setCredential('123456');
+      final refused = await inventory.setCredential('582039');
       expect(
         (refused as Err<void, Failure>).failure,
         isA<BackupRequiredFailure>(),
@@ -93,7 +93,7 @@ void _suite() {
         "CREATE TRIGGER keep_c BEFORE UPDATE ON views WHEN old.id = 'c' "
             'BEGIN SELECT RAISE(IGNORE); END',
       ]);
-      final refused = await inventory.setCredential('123456');
+      final refused = await inventory.setCredential('582039');
       expect(
         (refused as Err<void, Failure>).failure,
         isA<StoreSecretFailure>(),
@@ -105,9 +105,9 @@ void _suite() {
 
     test('over two views or more starts Mirage, which stays on', () async {
       expect(await fixture.mirageActive(), isFalse);
-      ok(await inventory.setCredential('123456'));
+      ok(await inventory.setCredential('582039'));
       expect(await fixture.mirageActive(), isTrue);
-      ok(await inventory.setCredential('654321'));
+      ok(await inventory.setCredential('371958'));
       expect(await fixture.mirageActive(), isTrue);
     });
   });
@@ -116,12 +116,12 @@ void _suite() {
     // All and Bravo share one PIN; Charlie has another, which a session
     // opened by the first never sees.
     setUp(() async {
-      await fixture.protect('all', '111111', credential: 'x');
-      await fixture.protect('b', '111111', credential: 'x');
-      await fixture.protect('c', '222222', credential: 'y');
+      await fixture.protect('all', '417263', credential: 'x');
+      await fixture.protect('b', '417263', credential: 'x');
+      await fixture.protect('c', '630859', credential: 'y');
       await inventory.close();
       inventory = await open();
-      final opened = ok(await inventory.authenticate('111111'));
+      final opened = ok(await inventory.authenticate('417263'));
       expect(names(present(opened.views)), ['All', 'Bravo']);
     });
 
@@ -137,9 +137,9 @@ void _suite() {
 
     test('spends one attempt whether or not it matches', () async {
       expect(await failedAttempts(), 0);
-      ok(await inventory.setCredential('333333'));
+      ok(await inventory.setCredential('794126'));
       expect(await failedAttempts(), 1);
-      ok(await inventory.setCredential('222222'));
+      ok(await inventory.setCredential('630859'));
       expect(await failedAttempts(), 2);
     });
 
@@ -151,7 +151,7 @@ void _suite() {
         'UPDATE access_state SET failed_attempts = 4, '
             'locked_until = $later, cooldown_ms = NULL WHERE singleton = 1',
       ]);
-      final refused = await inventory.setCredential('333333');
+      final refused = await inventory.setCredential('794126');
       expect(
         (refused as Err<void, Failure>).failure,
         isA<PinCooldownFailure>().having(
@@ -165,48 +165,48 @@ void _suite() {
         'UPDATE access_state SET failed_attempts = 0, locked_until = NULL, '
             'cooldown_ms = 0, cooldown_boot_ms = NULL WHERE singleton = 1',
       ]);
-      expect(await unlock('333333'), isEmpty);
-      expect(await unlock('111111'), ['All', 'Bravo']);
+      expect(await unlock('794126'), isEmpty);
+      expect(await unlock('417263'), ['All', 'Bravo']);
     });
 
     test('joins a credential with the same PIN, keeps one row and opens '
         'nothing more until an unlock', () async {
-      ok(await inventory.setCredential('222222'));
+      ok(await inventory.setCredential('630859'));
       expect(await fixture.credentialRows(), 1);
       expect(names(present(inventory.openedViews)), ['All', 'Bravo']);
-      expect(await unlock('111111'), isEmpty);
-      expect(await unlock('222222'), ['All', 'Bravo', 'Charlie']);
+      expect(await unlock('417263'), isEmpty);
+      expect(await unlock('630859'), ['All', 'Bravo', 'Charlie']);
     });
 
     test('a later change moves only the views this session opened', () async {
-      ok(await inventory.setCredential('222222'));
-      ok(await inventory.setCredential('444444'));
+      ok(await inventory.setCredential('630859'));
+      ok(await inventory.setCredential('258417'));
       expect(await fixture.credentialRows(), 2);
-      expect(await unlock('222222'), ['Charlie']);
-      expect(await unlock('444444'), ['All', 'Bravo']);
+      expect(await unlock('630859'), ['Charlie']);
+      expect(await unlock('258417'), ['All', 'Bravo']);
     });
 
     test('a new PIN moves the opened views that share it, never another '
         "credential's", () async {
-      ok(await inventory.setCredential('555555'));
-      expect(await unlock('555555'), ['All', 'Bravo']);
-      expect(await unlock('222222'), ['Charlie']);
+      ok(await inventory.setCredential('906341'));
+      expect(await unlock('906341'), ['All', 'Bravo']);
+      expect(await unlock('630859'), ['Charlie']);
       expect(await fixture.credentialRows(), 2, reason: 'x was retired');
     });
   });
 
   test('once Mirage is on a PIN can still be changed', () async {
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     expect(await fixture.mirageActive(), isTrue);
-    ok(await inventory.setCredential('654321'));
+    ok(await inventory.setCredential('371958'));
     await inventory.lock();
-    expect(ok(await inventory.authenticate('654321')).views, isNotNull);
+    expect(ok(await inventory.authenticate('371958')).views, isNotNull);
   });
 
   test(
     'a cooldown is reported before a missing backup, as for a new view',
     () async {
-      await fixture.protect('b', '111111');
+      await fixture.protect('b', '417263');
       await inventory.insertWalletInViewForTesting(
         view: 'all',
         wallet: viewWallet('hot', fingerprint: 'fedcba98', signer: 'local'),
@@ -220,7 +220,7 @@ void _suite() {
             'locked_until = $later, cooldown_ms = NULL WHERE singleton = 1',
       ]);
       authority.grant('all');
-      final refused = await inventory.setCredential('333333');
+      final refused = await inventory.setCredential('794126');
       expect(
         (refused as Err<void, Failure>).failure,
         isA<PinCooldownFailure>(),
@@ -230,16 +230,16 @@ void _suite() {
 
   test('three misses, an unlock and a miss look the same with two '
       'credentials as with one', () async {
-    await fixture.protect('all', '123456', credential: 'x');
-    await fixture.protect('b', '123456', credential: 'x');
-    await fixture.protect('c', '222222', credential: 'y');
+    await fixture.protect('all', '582039', credential: 'x');
+    await fixture.protect('b', '582039', credential: 'x');
+    await fixture.protect('c', '630859', credential: 'y');
     await inventory.close();
     inventory = await open();
     await inventory.lock();
-    expect(await missesUnlockMiss(inventory, pin: '123456'), expectedSequence);
+    expect(await missesUnlockMiss(inventory, pin: '582039'), expectedSequence);
     await inventory.lock();
     expect(
-      ok(await inventory.authenticate('222222')).attempt.failedAttempts,
+      ok(await inventory.authenticate('630859')).attempt.failedAttempts,
       4,
       reason: 'every credential matching resets nothing either',
     );
@@ -247,15 +247,15 @@ void _suite() {
 
   group('the work of a guess does not tell how many PINs exist', () {
     Future<void> layout(int credentials) async {
-      await fixture.protect('all', '111111', credential: 'x');
+      await fixture.protect('all', '417263', credential: 'x');
       await fixture.protect(
         'b',
-        credentials >= 2 ? '222222' : '111111',
+        credentials >= 2 ? '630859' : '417263',
         credential: credentials >= 2 ? 'y' : 'x',
       );
       await fixture.protect(
         'c',
-        credentials >= 3 ? '333333' : '111111',
+        credentials >= 3 ? '794126' : '417263',
         credential: credentials >= 3 ? 'z' : 'x',
       );
       await inventory.close();
@@ -281,27 +281,27 @@ void _suite() {
         );
         expect(
           await derivations(
-            () async => ok(await inventory.authenticate('111111')),
+            () async => ok(await inventory.authenticate('417263')),
           ),
           3,
         );
         authority.grant('all');
         expect(
           await derivations(
-            () async => ok(await inventory.setCredential('444444')),
+            () async => ok(await inventory.setCredential('258417')),
           ),
           3,
         );
         await inventory.lock();
-        expect(ok(await inventory.authenticate('444444')).views, isNotNull);
+        expect(ok(await inventory.authenticate('258417')).views, isNotNull);
       });
     }
 
     test('at three PINs a new view needs a PIN already in use', () async {
       await layout(3);
-      ok(await inventory.authenticate('111111'));
+      ok(await inventory.authenticate('417263'));
       final refused = await present(inventory.openedViews).administration
-          .create(name: 'Work', protection: const ViewProtection.pin('444444'));
+          .create(name: 'Work', protection: const ViewProtection.pin('258417'));
       expect((refused as Err).failure, isA<PinLimitFailure>());
       expect(await fixture.credentialRows(), 3);
       expect(
@@ -316,7 +316,7 @@ void _suite() {
       ok(
         await present(inventory.openedViews).administration.create(
           name: 'Work',
-          protection: const ViewProtection.pin('333333'),
+          protection: const ViewProtection.pin('794126'),
         ),
       );
       expect(await fixture.credentialRows(), 3);

@@ -176,7 +176,7 @@ void main() {
   }
 
   Future<void> mountAccess(Secrets secrets) async {
-    expect(await inventoryFixture.inventory.setCredential('123456'), isA<Ok>());
+    expect(await inventoryFixture.inventory.setCredential('582039'), isA<Ok>());
     final services = GetIt.asNewInstance()..registerSingleton(secrets);
     addTearDown(services.reset);
     AccessFeature.mount(
@@ -200,7 +200,7 @@ void main() {
   }
 
   Future<void> authorize(WidgetTester tester) async {
-    for (final digit in [1, 2, 3, 4, 5, 6]) {
+    for (final digit in [5, 8, 2, 0, 3, 9]) {
       tester.widget<BullPinPad>(find.byType(BullPinPad)).onDigit(digit);
       await tester.pump();
     }

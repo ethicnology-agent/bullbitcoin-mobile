@@ -71,14 +71,14 @@ void _suite() {
 
   group('with two credentials', () {
     setUp(() async {
-      await protect('b', '111111');
-      await protect('c', '222222');
+      await protect('b', '417263');
+      await protect('c', '630859');
       await inventory.lock();
     });
 
     test('a PIN opens its own views and the views without a PIN, never '
         'another credential\'s', () async {
-      final views = await authenticate('111111');
+      final views = await authenticate('417263');
       expect(views.views.map((v) => v.name), ['All', 'Bravo']);
       expect(views.views.every((v) => v.name != 'Charlie'), isTrue);
       expect(
@@ -88,7 +88,7 @@ void _suite() {
     });
 
     test('an id this session did not open is not a right to it', () async {
-      final views = await authenticate('111111');
+      final views = await authenticate('417263');
       for (final id in [const ViewId('c'), const ViewId('unknown')]) {
         final result = await views.activate(id);
         expect(
@@ -114,12 +114,12 @@ void _suite() {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
       expect(await failedAttempts(), 2);
-      await authenticate('111111');
+      await authenticate('417263');
       expect(await failedAttempts(), 2);
     });
 
     test('activating another view revokes the first one\'s session', () async {
-      final views = await authenticate('111111');
+      final views = await authenticate('417263');
       final first = present(authority.current);
       ok(await views.activate(const ViewId('b')));
       expect(authority.isCurrent(first), isFalse);
@@ -128,11 +128,11 @@ void _suite() {
 
     test('views opened before a lock cannot be used after the next '
         'unlock', () async {
-      final stale = await authenticate('111111');
+      final stale = await authenticate('417263');
       await inventory.lock();
       expect(await stale.activate(const ViewId('b')), isA<Err>());
       expect(stale.views, isEmpty);
-      await authenticate('111111');
+      await authenticate('417263');
       final result = await stale.activate(const ViewId('b'));
       expect(
         (result as Err).failure,
@@ -145,10 +145,10 @@ void _suite() {
         'of the protected views, and spends one', () async {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
-      final views = await authenticate('111111');
+      final views = await authenticate('417263');
       ok(await views.activate(const ViewId('all')));
       expect(await failedAttempts(), 2);
-      ok(await inventory.setCredential('333333'));
+      ok(await inventory.setCredential('794126'));
       expect(await failedAttempts(), 3);
     });
   });

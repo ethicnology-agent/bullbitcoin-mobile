@@ -77,7 +77,7 @@ void main() {
       await fixture.inventory.setBackgroundEnabled(backgroundAccess),
       isA<Ok>(),
     );
-    expect(await fixture.inventory.setCredential('123456'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect(await fixture.inventory.lock(), isTrue);
     background = switch (await BackgroundWalletDescriptors.open(
       file: File('${directory.path}/test-secrets.sqlite'),

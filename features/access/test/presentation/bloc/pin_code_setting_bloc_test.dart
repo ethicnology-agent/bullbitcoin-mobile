@@ -51,8 +51,8 @@ void main() {
       );
       bloc.add(
         const PinCodeSettingPinCodeConfirmed(
-          pin: '654321',
-          confirmation: '654321',
+          pin: '371958',
+          confirmation: '371958',
         ),
       );
       await untilCalled(() => save.execute(any()));

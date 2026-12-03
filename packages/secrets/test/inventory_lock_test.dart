@@ -135,7 +135,7 @@ void main() {
         onTimeout: () => const Err(UseSecretFailure('resume did not settle')),
       );
       expect(
-        await inventory.unlock('123456'),
+        await inventory.unlock('582039'),
         isA<Err<AccessAttempt, SecretFailure>>(),
       );
       release.complete();

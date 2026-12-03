@@ -67,7 +67,7 @@ void main() {
     fixture = await ViewFixture.create();
     clock = _BootClock();
     inventory = await open();
-    ok(await inventory.setCredential('123456'));
+    ok(await inventory.setCredential('582039'));
     await inventory.lock();
   });
 
@@ -104,13 +104,13 @@ void main() {
     expect(after.remaining, Duration.zero);
     expect(after.lockedUntil, isNull);
     expect(after.failedAttempts, 5, reason: 'no new failure');
-    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+    expect(ok(await inventory.unlock('582039')).accepted, isTrue);
   });
 
   test('an unlock after the wait leaves none on relaunch', () async {
     await miss(4);
     clock.advance(const Duration(seconds: 61));
-    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+    expect(ok(await inventory.unlock('582039')).accepted, isTrue);
     await relaunch();
     expect((await status()).remaining, Duration.zero);
   });
@@ -127,7 +127,7 @@ void main() {
     clock.advance(const Duration(seconds: 20));
     await relaunch();
     expect((await status()).remaining, const Duration(seconds: 100));
-    expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+    expect(ok(await inventory.unlock('582039')).accepted, isFalse);
   });
 
   group('forgetting a failure during a wait', () {
@@ -150,7 +150,7 @@ void main() {
       expect(live.failedAttempts, 3);
       expect(live.remaining, const Duration(seconds: 50));
       expect(live.lockedUntil, isNotNull);
-      expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+      expect(ok(await inventory.unlock('582039')).accepted, isFalse);
     });
 
     test('never shortens it after a relaunch either', () async {
@@ -210,7 +210,7 @@ void main() {
     final shown = await status();
     expect(shown.failedAttempts, 2);
     expect(shown.remaining, const Duration(minutes: 1));
-    expect(ok(await inventory.unlock('123456')).accepted, isFalse);
+    expect(ok(await inventory.unlock('582039')).accepted, isFalse);
     expect((await status()).remaining, const Duration(minutes: 1));
   });
 
@@ -241,7 +241,7 @@ void main() {
         ..reading = const Duration(seconds: 5);
       await relaunch();
       expect((await status()).remaining, Duration.zero);
-      expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+      expect(ok(await inventory.unlock('582039')).accepted, isTrue);
     });
   });
 
@@ -266,7 +266,7 @@ void main() {
     clock.reading = null;
     await miss(4);
     clock.advance(const Duration(seconds: 61));
-    expect(ok(await inventory.unlock('123456')).accepted, isTrue);
+    expect(ok(await inventory.unlock('582039')).accepted, isTrue);
     await relaunch();
     expect((await status()).remaining, Duration.zero);
   });
