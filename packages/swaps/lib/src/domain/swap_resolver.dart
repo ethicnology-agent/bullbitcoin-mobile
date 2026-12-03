@@ -72,13 +72,22 @@ abstract interface class SwapResolver {
   ///
   /// [holds] authorizes every wallet the rescue names: the selected one and,
   /// for a chain claim, the counterpart it picks, chosen only among wallets
-  /// [holds] accepts; none there refuses the rescue.
+  /// [holds] accepts; none there refuses the rescue. [confirm] is asked again,
+  /// under the swap's lock right before anything is written, whether those
+  /// wallets are still held in the same session; any change refuses it.
   Future<Result<Swap?, SwapsFailure>> rescue(
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
+    required RescueConfirmation confirm,
   });
 }
+
+/// Whether the session that started a rescue is still open and holds every
+/// wallet in the set; an [Err] is a failure, never a no.
+typedef RescueConfirmation = Future<Result<bool, SwapsFailure>> Function(
+  Set<String> walletIds,
+);
 
 /// Whether the caller may use a wallet; an [Err] is a failure, never a no.
 typedef WalletHolding = Future<Result<bool, SwapsFailure>> Function(

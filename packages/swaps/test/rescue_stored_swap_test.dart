@@ -38,6 +38,9 @@ const _id = 'storedswap01';
 
 Future<Result<bool, SwapsFailure>> _holdsAll(String _) async => const Ok(true);
 
+Future<Result<bool, SwapsFailure>> _confirmAll(Set<String> _) async =>
+    const Ok(true);
+
 RestoredSwap _restored() => RestoredSwap(
   environment: NetworkEnv.mainnet,
   id: _id,
@@ -190,6 +193,7 @@ void main() {
       _restored(),
       walletId: 'open-btc',
       holds: _holdsAll,
+      confirm: _confirmAll,
     );
 
     expect(result, isA<Ok<Swap?, SwapsFailure>>());
@@ -274,6 +278,7 @@ void main() {
         _restored(),
         walletId: 'open-btc',
         holds: _holdsAll,
+        confirm: _confirmAll,
       );
 
       final swap = (result as Ok<Swap?, SwapsFailure>).value;
@@ -304,6 +309,7 @@ void main() {
       _restored(),
       walletId: 'open-btc',
       holds: _holdsAll,
+      confirm: _confirmAll,
     );
 
     expect(
@@ -442,6 +448,7 @@ void main() {
         failed,
         walletId: 'open-liquid',
         holds: _holdsAll,
+        confirm: _confirmAll,
       ) as Ok<Swap?, SwapsFailure>).value;
       expect(await rawRows(), before);
       expect(swap?.nextAction, SwapAction.none);
@@ -500,6 +507,7 @@ void main() {
         _restored(),
         walletId: 'open-btc',
         holds: view,
+        confirm: _confirmAll,
       );
 
       expect(result, isA<Ok<Swap?, SwapsFailure>>());
@@ -512,6 +520,7 @@ void main() {
         _restored(),
         walletId: 'open-btc',
         holds: (id) async => Ok(id == 'open-btc'),
+        confirm: _confirmAll,
       );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());
@@ -524,6 +533,7 @@ void main() {
         _restored(),
         walletId: 'open-btc',
         holds: (id) async => Ok(id != 'open-btc'),
+        confirm: _confirmAll,
       );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());
@@ -575,6 +585,7 @@ void main() {
       bitcoinSide,
       walletId: 'open-btc',
       holds: _holdsAll,
+      confirm: _confirmAll,
     );
 
     expect(result, isA<Ok<Swap?, SwapsFailure>>());
@@ -585,5 +596,57 @@ void main() {
       keychain.values.entries.where((e) => e.key.contains(_id)).single.value,
       'bitcoin-keys',
     );
+  });
+
+  group('a session change during the scan writes nothing', () {
+    late FakeSwapsViewScope views;
+    late void Function() change;
+    late _Watcher watcher;
+
+    setUp(() {
+      views = FakeSwapsViewScope(id: 'a');
+      watcher = _Watcher();
+      final scanned = _NativeChainSwap();
+      when(() => scanned.id).thenReturn(_id);
+      when(() => scanned.direction)
+          .thenReturn(native.ChainSwapDirection.lbtcToBtc);
+      when(() => scanned.scriptAddress).thenReturn('lq1lockup');
+      when(() => scanned.outAmount).thenReturn(BigInt.from(100000));
+      when(() => scanned.refundIndex).thenReturn(BigInt.from(4));
+      when(scanned.toJson).thenAnswer((_) async => 'claim-blob');
+      when(
+        () => boltz.restoreChainSwaps(
+          swapMasterKey: any(named: 'swapMasterKey'),
+          btcElectrumUrl: any(named: 'btcElectrumUrl'),
+          lbtcElectrumUrl: any(named: 'lbtcElectrumUrl'),
+        ),
+      ).thenAnswer((_) async {
+        change();
+        return native.RestoredChainSwaps(swaps: [scanned], skipped: const []);
+      });
+    });
+
+    Future<void> expectNothingWritten() async {
+      final result = await RescueSwapUsecase(
+        repository,
+        watcher,
+        views,
+      ).execute(restored: _restored(), selectedWalletId: 'open-btc');
+
+      expect(result, isA<Err<void, SwapsFailure>>());
+      expect(await rows.fetch(LiquidNetwork.mainnet, _id), isNull);
+      expect(keychain.values.keys.where((key) => key.contains(_id)), isEmpty);
+      verifyNever(() => watcher.reevaluate(any(), funds: any(named: 'funds')));
+    }
+
+    test('a view switch', () async {
+      change = () => views.id = 'b';
+      await expectNothingWritten();
+    });
+
+    test('a wallet the rescue names leaving the view', () async {
+      change = () => views.wallets = {'open-btc'};
+      await expectNothingWritten();
+    });
   });
 }

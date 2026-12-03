@@ -398,6 +398,7 @@ void main() {
         claimToLiquid,
         walletId: 'w-btc',
         holds: (_) async => const Ok(true),
+        confirm: (_) async => const Ok(true),
       );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());
@@ -409,6 +410,7 @@ void main() {
         claimToLiquid,
         walletId: 'w-gone',
         holds: (_) async => const Ok(true),
+        confirm: (_) async => const Ok(true),
       );
 
       expect(result, isA<Err<Swap?, SwapsFailure>>());

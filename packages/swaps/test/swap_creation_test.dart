@@ -98,6 +98,9 @@ void main() {
     registerFallbackValue(
       (String _) async => const Ok<bool, SwapsFailure>(true),
     );
+    registerFallbackValue(
+      (Set<String> _) async => const Ok<bool, SwapsFailure>(true),
+    );
   });
 
   setUp(() {
@@ -356,6 +359,7 @@ void main() {
           restored,
           walletId: 'w-liquid',
           holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
         ),
       ).thenAnswer((_) async => Ok(rescued));
 
@@ -378,6 +382,7 @@ void main() {
           restored,
           walletId: 'w-btc',
           holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
         ),
       ).thenAnswer((_) async => const Err(SwapsUnexpectedFailure('side')));
 
@@ -406,6 +411,7 @@ void main() {
           any(),
           walletId: any(named: 'walletId'),
           holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
         ),
       );
       verifyNever(() => watcher.reevaluate(any(), funds: any(named: 'funds')));
@@ -424,6 +430,7 @@ void main() {
           any(),
           walletId: any(named: 'walletId'),
           holds: any(named: 'holds'),
+          confirm: any(named: 'confirm'),
         ),
       );
     });

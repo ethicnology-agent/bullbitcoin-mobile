@@ -46,6 +46,7 @@ class RescueSwapUsecase {
       restored,
       walletId: selectedWalletId,
       holds: view.holds,
+      confirm: (walletIds) => _confirm(view, walletIds),
     );
     final Swap? swap;
     switch (rescued) {
@@ -57,5 +58,32 @@ class RescueSwapUsecase {
     _swapWatcher.ensureRunning();
     if (swap != null) await _swapWatcher.reevaluate(swap, funds: restored);
     return const Ok(null);
+  }
+
+  /// Asked right before the rescue writes: the view captured at the start is
+  /// still the open one and, read afresh, holds every wallet in [walletIds].
+  Future<Result<bool, SwapsFailure>> _confirm(
+    SwapViewFilter captured,
+    Set<String> walletIds,
+  ) async {
+    final SwapViewFilter now;
+    switch (await SwapViewFilter.open(_views)) {
+      case Ok(:final value):
+        now = value;
+      case Err(:final failure):
+        return Err(failure);
+    }
+    if (now.viewId != captured.viewId) return const Ok(false);
+    for (final walletId in walletIds) {
+      switch (await now.holds(walletId)) {
+        case Ok(value: true):
+          continue;
+        case Ok():
+          return const Ok(false);
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+    return const Ok(true);
   }
 }

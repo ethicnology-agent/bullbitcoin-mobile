@@ -245,6 +245,7 @@ void main() {
       ),
       walletId: 'liquid',
       holds: (_) async => const Ok(true),
+      confirm: (_) async => const Ok(true),
     );
 
     expect(rescued, isA<Ok<Swap?, SwapsFailure>>());

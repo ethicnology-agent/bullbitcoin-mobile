@@ -243,8 +243,15 @@ class SwitchableSwapEngine
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
-  }) =>
-      _effect(() => _boltz.rescue(restored, walletId: walletId, holds: holds));
+    required RescueConfirmation confirm,
+  }) => _effect(
+    () => _boltz.rescue(
+      restored,
+      walletId: walletId,
+      holds: holds,
+      confirm: confirm,
+    ),
+  );
 
   // BoltzSwaps
 

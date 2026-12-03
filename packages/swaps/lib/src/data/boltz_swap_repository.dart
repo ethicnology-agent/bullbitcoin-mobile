@@ -1281,6 +1281,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     String? receiveWalletId,
     required String btcElectrumUrl,
     required String lbtcElectrumUrl,
+    Future<bool> Function()? confirm,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
@@ -1491,6 +1492,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       model,
       network: network,
       storeBlob: storeBlob,
+      confirm: confirm,
     );
     subscribeToSwaps([id]);
     await reconcileSwaps([id]);
@@ -1511,8 +1513,14 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     SwapModel model, {
     required Network network,
     required Future<void> Function() storeBlob,
+    Future<bool> Function()? confirm,
   }) => _boltz.storage.mutate(network, model.id, () async {
     if (await _boltz.storage.holdsAny({network}, model.id)) return false;
+    // The session may have been locked or switched during the scan: write
+    // nothing unless it still holds every wallet the rescue names.
+    if (confirm != null && !await confirm()) {
+      throw SwapsException('rescue no longer authorized');
+    }
     await storeBlob();
     await _boltz.storage.store(model);
     return true;
@@ -2062,7 +2070,10 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
-  }) => _guard(() => _rescue(restored, walletId: walletId, holds: holds));
+    required RescueConfirmation confirm,
+  }) => _guard(
+    () => _rescue(restored, walletId: walletId, holds: holds, confirm: confirm),
+  );
 
   @override
   Future<Result<(SwapLimits, SwapFees), SwapsFailure>> limitsAndFees(
@@ -3163,6 +3174,7 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
     RestoredSwap restored, {
     required String walletId,
     required WalletHolding holds,
+    required RescueConfirmation confirm,
   }) async {
     if (restored.environment != _environment) {
       throw SwapsException('Restored swap belongs to another network');
@@ -3239,6 +3251,11 @@ class BoltzSwapRepository implements SwapResolver, BoltzSwaps {
       receiveWalletId: receiveWalletId,
       btcElectrumUrl: btcElectrumUrl,
       lbtcElectrumUrl: lbtcElectrumUrl,
+      confirm: () async =>
+          switch (await confirm({sendWalletId, ?receiveWalletId})) {
+            Ok(:final value) => value,
+            Err(:final failure) => throw failure,
+          },
     );
   }
 
