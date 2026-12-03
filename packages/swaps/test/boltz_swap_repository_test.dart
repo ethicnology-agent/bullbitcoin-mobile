@@ -997,6 +997,57 @@ void main() {
       },
     );
 
+    test('refunds into a stored wallet hidden from the active view', () async {
+      const recoveryAddress = 'lq1hidden-wallet-refund';
+      when(() => storage.fetchUnique(any(), any()))
+          .thenAnswer((_) async => chainModel(refundAddress: null));
+      when(
+        () => boltz.refundLbtcToBtcChainSwap(
+          swapId: any(named: 'swapId'),
+          refundLiquidAddress: recoveryAddress,
+          absoluteFees: any(named: 'absoluteFees'),
+          tryCooperate: false,
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'signed-hex');
+      when(
+        () => boltz.broadcastChainSwapRefund(
+          swapId: any(named: 'swapId'),
+          signedTxHex: 'signed-hex',
+          broadcastViaBoltz: any(named: 'broadcastViaBoltz'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'refund-txid');
+
+      final repository = repo(
+        newAddressFor: (id) async => id == 'decoy-liquid'
+            ? const Ok('lq1decoy-address')
+            : const Err(SwapsUnexpectedFailure('wallet is hidden')),
+        recoveryAddressFor: (id) async => id == 'w-liquid'
+            ? const Ok(recoveryAddress)
+            : const Err(SwapsUnexpectedFailure('wallet not found')),
+      );
+
+      final result = await repository.refund(
+        chainSwap(refundAddress: null),
+        scriptPathOnly: true,
+      );
+
+      expect(
+        result,
+        isA<Ok<String, SwapsFailure>>().having(
+          (result) => result.value,
+          'txid',
+          'refund-txid',
+        ),
+      );
+      expect(
+        stores.whereType<ChainSwapModel>().map((swap) => swap.refundAddress),
+        contains(recoveryAddress),
+      );
+    });
+
     test('broadcasts and settles with fee floored and capped', () async {
       when(
         () => boltz.refundLbtcToBtcChainSwap(
