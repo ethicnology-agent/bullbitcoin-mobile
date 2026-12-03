@@ -1,5 +1,6 @@
 import 'package:preferences/preferences.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/create_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,7 @@ void main() {
             getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
             repository: account,
           ),
+          guard: SpSessionGuard(),
         );
 
         final result = await usecase.execute(

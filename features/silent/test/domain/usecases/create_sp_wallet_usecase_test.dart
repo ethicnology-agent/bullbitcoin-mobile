@@ -5,6 +5,7 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/create_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,7 @@ void main() {
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: accountRepo,
     ),
+    guard: SpSessionGuard(),
   );
 
   Future<Result<void, SilentFailure>> run({bool scanFromNow = false}) =>
@@ -455,6 +457,7 @@ void main() {
             getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
             repository: accountRepo,
           ),
+          guard: SpSessionGuard(),
         );
 
         final result = await run();

@@ -1,4 +1,3 @@
-import '../sp_session_guard.dart';
 import '../sp_config.dart';
 
 import 'package:preferences/preferences.dart';
@@ -9,6 +8,7 @@ import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
@@ -23,6 +23,10 @@ import 'package:secrets/secrets.dart' show Secret;
 /// There is one instance per installation. A view that does not hold its owner
 /// seed sees no instance, and its setup is refused with the generic create
 /// failure: the instance on disk is never replaced or cleaned up from there.
+///
+/// Runs under [SpSessionGuard], like every other account mutation, so two
+/// setups never both see "absent" and a failed one's rollback never removes
+/// the config of another.
 class CreateSpWalletUsecase {
   final GetSpSecretUsecase _getSpSecretUsecase;
   final Preferences _settingsRepository;
@@ -31,7 +35,6 @@ class CreateSpWalletUsecase {
   final SpBackendConfigRepository _configRepository;
   final ResolveSpInstanceUsecase _instances;
   final ScanSpWalletUsecase _scanSpWalletUsecase;
-
   final SpSessionGuard _guard;
 
   CreateSpWalletUsecase({

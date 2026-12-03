@@ -339,6 +339,7 @@ void main() {
           getSpFeatureGateUsecase: gate,
           repository: account,
         ),
+        guard: SpSessionGuard(),
       );
       final result = await create.execute(
         network: BitcoinNetwork.mainnet,
