@@ -17,6 +17,7 @@ import 'package:transactions/src/domain/usecases/get_wallet_transaction_usecase.
 import 'package:transactions/src/domain/usecases/watch_wallet_transaction_by_tx_id_usecase.dart';
 import 'package:labels/labels.dart';
 import 'package:transactions/src/data/csv_transaction_export_formatter.dart';
+import 'package:transactions/src/data/whole_installation_transactions_view_scope.dart';
 import 'package:transactions/src/domain/transaction_export_formatter.dart';
 import 'package:transactions/src/domain/usecases/save_transactions_csv_usecase.dart';
 import 'package:transactions/src/domain/usecases/export_transactions_csv_usecase.dart';
@@ -178,6 +179,7 @@ class TransactionsLocator {
       () => ExportTransactionsCsvUsecase(
         getTransactionsUsecase: locator<GetTransactionsUsecase>(),
         formatter: locator<TransactionExportFormatter>(),
+        view: const WholeInstallationTransactionsViewScope(),
       ),
     );
 

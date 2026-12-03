@@ -21,6 +21,7 @@ export 'src/domain/repositories/wallet_transaction_repository.dart';
 export 'src/domain/transaction_failure.dart';
 export 'src/domain/transaction_settlement.dart';
 export 'src/domain/transaction_label_policy.dart';
+export 'src/domain/transactions_view_scope.dart';
 export 'src/domain/payjoin_receiver_outcome.dart';
 export 'src/domain/usecases/broadcast_original_transaction_usecase.dart';
 export 'src/domain/usecases/delete_transaction_note_usecase.dart';

@@ -3,6 +3,7 @@ import 'package:transactions/src/domain/transaction_export_formatter.dart';
 import 'package:transactions/src/domain/entities/transaction.dart';
 import 'package:primitives/primitives.dart';
 import 'package:transactions/src/domain/transaction_failure.dart';
+import 'package:transactions/src/domain/transactions_view_scope.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:meta/meta.dart';
 import 'package:transactions/src/domain/usecases/get_transactions_usecase.dart';
@@ -11,10 +12,12 @@ import 'package:transactions/src/domain/usecases/get_transactions_usecase.dart';
 class ExportTransactionsCsvUsecase {
   final GetTransactionsUsecase _getTransactionsUsecase;
   final TransactionExportFormatter _formatter;
+  final TransactionsViewScope _view;
 
   ExportTransactionsCsvUsecase({
     required this._getTransactionsUsecase,
     required this._formatter,
+    required this._view,
   });
 
   @useResult
@@ -57,7 +60,29 @@ class ExportTransactionsCsvUsecase {
       return true;
     }).toList();
 
-    final rows = filtered.toList()..sort(_byTimestamp);
+    final rows = <Transaction>[];
+    final held = <String, bool>{};
+    for (final tx in filtered) {
+      var visible = true;
+      for (final walletId in _walletsOf(tx)) {
+        var holds = held[walletId];
+        if (holds == null) {
+          switch (await _view.holdsWallet(walletId)) {
+            case Ok(:final value):
+              holds = held[walletId] = value;
+            case Err(:final failure):
+              // An unreadable view is a visible failure, never a smaller file.
+              return Err(failure);
+          }
+        }
+        if (!holds) {
+          visible = false;
+          break;
+        }
+      }
+      if (visible) rows.add(tx);
+    }
+    rows.sort(_byTimestamp);
 
     if (rows.isEmpty) {
       return const Err(TransactionExportEmptyFailure());
@@ -74,6 +99,25 @@ class ExportTransactionsCsvUsecase {
       return Err(TransactionExportFailure('format failed: ${e.runtimeType}'));
     }
   }
+
+  /// Every wallet a row describes: a row leaves the device only when the
+  /// active view holds all of them. An absent optional side (an external
+  /// receive address) names no wallet.
+  Set<String> _walletsOf(Transaction tx) => {
+    ?tx.walletTransaction?.walletId,
+    ...switch (tx.swap) {
+      LnReceiveSwap(:final receiveWalletId) => [receiveWalletId],
+      LnSendSwap(:final sendWalletId) => [sendWalletId],
+      ChainSwap(:final sendWalletId, :final receiveWalletId) => [
+        sendWalletId,
+        ?receiveWalletId,
+      ],
+      null => const <String>[],
+    },
+    ?tx.orderSwap?.sourceWalletId,
+    ?tx.orderSwap?.destinationWalletId,
+    ?tx.payjoin?.walletId,
+  };
 
   int _byTimestamp(Transaction a, Transaction b) {
     final at = a.timestamp;

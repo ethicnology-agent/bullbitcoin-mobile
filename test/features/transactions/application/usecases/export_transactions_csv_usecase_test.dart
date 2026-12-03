@@ -8,7 +8,22 @@ import 'package:bull_payjoin/bull_payjoin.dart';
 class _MockGetTransactionsUsecase extends Mock
     implements GetTransactionsUsecase {}
 
+/// A view holding [held] (every wallet when null); [broken] fails the read.
+final class _FakeViewScope implements TransactionsViewScope {
+  final Set<String>? held;
+  final bool broken;
+
+  _FakeViewScope({this.held, this.broken = false});
+
+  @override
+  Future<Result<bool, TransactionFailure>> holdsWallet(String walletId) async {
+    if (broken) return const Err(TransactionUnexpectedFailure());
+    return Ok(held?.contains(walletId) ?? true);
+  }
+}
+
 WalletTransaction _walletTx({
+  String walletId = 'w1',
   required String txId,
   required int amountSat,
   Network network = BitcoinNetwork.mainnet,
@@ -17,7 +32,7 @@ WalletTransaction _walletTx({
   DateTime? confirmationTime,
 }) {
   return WalletTransaction(
-    walletId: 'w1',
+    walletId: walletId,
     network: network,
     direction: direction,
     status: WalletTransactionStatus.confirmed,
@@ -94,12 +109,16 @@ void main() {
   late _MockGetTransactionsUsecase getTransactions;
   late ExportTransactionsCsvUsecase usecase;
 
+  ExportTransactionsCsvUsecase inView(_FakeViewScope view) =>
+      ExportTransactionsCsvUsecase(
+        getTransactionsUsecase: getTransactions,
+        formatter: CsvTransactionExportFormatter(),
+        view: view,
+      );
+
   setUp(() {
     getTransactions = _MockGetTransactionsUsecase();
-    usecase = ExportTransactionsCsvUsecase(
-      getTransactionsUsecase: getTransactions,
-      formatter: CsvTransactionExportFormatter(),
-    );
+    usecase = inView(_FakeViewScope());
   });
 
   void stub(List<Transaction> txs) {
@@ -585,5 +604,91 @@ void main() {
     expect(row[1], 'payjoin_receive');
     expect(row[2], 'incoming');
     expect(row[8], 'bitcoin');
+  });
+
+  group('in a view', () {
+    final at = DateTime.utc(2026, 1, 15, 10, 30);
+
+    test('exports only transactions of wallets the view holds', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+        Transaction(
+          walletTransaction: _walletTx(
+            walletId: 'hidden',
+            txId: 'other',
+            amountSat: 2000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      final csv = (result as Ok<String, TransactionFailure>).value;
+      expect(csv, contains('held'));
+      expect(csv, isNot(contains('other')));
+    });
+
+    test('a chain swap leaves only when the view holds both sides', () async {
+      stub([
+        Transaction(
+          swap: _chainSwap(sendTxid: 'send', receiveTxid: 'recv'),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      switch (result) {
+        case Ok():
+          fail('the receive side belongs to a wallet outside the view');
+        case Err(:final failure):
+          expect(failure, isA<TransactionExportEmptyFailure>());
+      }
+    });
+
+    test('nothing held reads as an empty history', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            walletId: 'hidden',
+            txId: 'other',
+            amountSat: 2000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {})).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportEmptyFailure>(),
+      );
+    });
+
+    test('an unreadable view fails instead of exporting less', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(broken: true)).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionUnexpectedFailure>(),
+      );
+    });
   });
 }
