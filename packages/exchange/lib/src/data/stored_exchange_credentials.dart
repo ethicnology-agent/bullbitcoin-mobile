@@ -44,8 +44,14 @@ class StoredExchangeCredentials implements ExchangeCredentials {
     return result;
   }
 
+  /// A stored but inactive credential cannot prove its orders settled.
+  Future<Result<String?, ExchangeFailure>> readCustodyApiKey({
+    required bool isTestnet,
+  }) => _readActiveApiKey(isTestnet: isTestnet, requireActiveRecord: true);
+
   Future<Result<String?, ExchangeFailure>> _readActiveApiKey({
     required bool isTestnet,
+    bool requireActiveRecord = false,
   }) async {
     final String? stored;
     try {
@@ -53,13 +59,17 @@ class StoredExchangeCredentials implements ExchangeCredentials {
     } on Exception {
       return const Err(ExchangeCredentialReadFailure());
     }
-    if (stored == null || stored.isEmpty) return const Ok(null);
+    if (stored == null || (stored.isEmpty && !requireActiveRecord)) {
+      return const Ok(null);
+    }
     try {
       // Authentication deliberately ignores account metadata and timestamps.
       return switch (jsonDecode(stored)) {
         {'key': final String key, 'isActive': final bool active}
             when ExchangeApiKey.isValidKey(key) =>
-          Ok(active ? key : null),
+          active || !requireActiveRecord
+              ? Ok(active ? key : null)
+              : const Err(ExchangeCredentialReadFailure()),
         _ => const Err(ExchangeApiKeyInvalidFailure()),
       };
     } on FormatException {

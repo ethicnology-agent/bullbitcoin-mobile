@@ -1,4 +1,5 @@
 import 'package:exchange/setup.dart';
+import 'package:exchange/exchange.dart' show ExchangeCredentialReadFailure;
 import 'package:exchange/testing.dart';
 
 import 'dart:convert';
@@ -58,6 +59,25 @@ void main() {
         message: any(named: 'message'),
         error: any(named: 'error'),
         trace: any(named: 'trace'),
+      ),
+    );
+  });
+  test('inactive stored credentials cannot clear custody', () async {
+    final custody = ExchangeCustodyOrders.open(storage);
+    expect(
+      await custody.hasPendingOrders(),
+      isA<Ok>().having((result) => result.value, 'pending', isFalse),
+    );
+    storage.entries['testnet'] = jsonEncode({
+      'key': 'synthetic-key',
+      'isActive': false,
+    });
+    expect(
+      await custody.hasPendingOrders(),
+      isA<Err>().having(
+        (result) => result.failure,
+        'failure',
+        isA<ExchangeCredentialReadFailure>(),
       ),
     );
   });

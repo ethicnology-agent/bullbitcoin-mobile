@@ -8,7 +8,8 @@ import 'package:electrum/electrum.dart';
 import 'package:electrum/setup.dart';
 import 'package:bull_exchange/setup.dart';
 import 'package:exchange/exchange.dart' show Exchange;
-import 'package:exchange/setup.dart' show ExchangeCredentialStorage;
+import 'package:exchange/setup.dart'
+    show ExchangeCredentialStorage, ExchangeCustodyOrders;
 import 'package:preferences/preferences.dart' as settings;
 import 'package:settings/setup.dart';
 import 'package:primitives/primitives.dart';
@@ -27,6 +28,9 @@ class CoreLocator {
         fineCallback: log.fine,
         warningCallback: log.warning,
       ),
+    );
+    locator.registerLazySingleton(
+      () => ExchangeCustodyOrders.open(locator<ExchangeCredentialStorage>()),
     );
     locator.registerLazySingleton<Exchange>(
       () => BullExchangeServices.open(

@@ -152,6 +152,52 @@ void main() {
     expect(http.requestedPages, isEmpty);
   });
 
+  test(
+    'pending orders on another environment keep custody until settled',
+    () async {
+      final signedOut = PendingOrders(
+        readSession: () async => Ok((
+          endpoint: endpoint,
+          environment: ExchangeEnvironment.testnet,
+          epoch: 0,
+          apiKey: null,
+        )),
+        openClient: (_, _) =>
+            throw StateError('Unexpected signed-out transport'),
+      );
+      final pending = _Pages([
+        _page([_order('pending', 'In progress')]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(pending)]),
+        isA<Ok<bool, ExchangeFailure>>().having(
+          (result) => result.value,
+          'custody',
+          isTrue,
+        ),
+      );
+      final settled = _Pages([
+        _page([_order('pending', 'Completed')]),
+        _page([]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(settled)]),
+        isA<Ok<bool, ExchangeFailure>>().having(
+          (result) => result.value,
+          'custody',
+          isFalse,
+        ),
+      );
+      final unreadable = _Pages([
+        _page([_order('unknown', 'Unknown')]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(unreadable)]),
+        isA<Err>(),
+      );
+    },
+  );
+
   test('consumer fake does not need a transport or credentials', () async {
     final exchange = exchangeForTesting(
       hasPendingOrders: () async => const Ok(true),

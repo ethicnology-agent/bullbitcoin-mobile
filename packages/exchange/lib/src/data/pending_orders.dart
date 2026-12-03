@@ -26,13 +26,17 @@ final class PendingOrders {
 
   const PendingOrders({required this._readSession, required this._openClient});
 
-  Future<Result<bool, ExchangeFailure>> hasPendingOrders() async {
+  Future<Result<bool, ExchangeFailure>> hasPendingOrders({
+    bool absentCredentialIsClear = false,
+  }) async {
     final initial = await _readSession();
     if (initial case Err(:final failure)) return Err(failure);
     final session = (initial as Ok<InventorySession, ExchangeFailure>).value;
     final key = session.apiKey;
     if (key == null || key.isEmpty) {
-      return const Err(ExchangeNotAuthenticatedFailure());
+      return absentCredentialIsClear
+          ? const Ok(false)
+          : const Err(ExchangeNotAuthenticatedFailure());
     }
 
     Future<Result<String?, BbxFailure>> readMatchingKey() async =>
@@ -95,4 +99,19 @@ final class PendingOrders {
       client.dispose();
     }
   }
+}
+
+/// Reads the installation's order inventories independently of UI access.
+/// No locally stored credential leaves nothing to query for that environment.
+Future<Result<bool, ExchangeFailure>> hasPendingCustodyOrders(
+  Iterable<PendingOrders> inventories,
+) async {
+  for (final inventory in inventories) {
+    final result = await inventory.hasPendingOrders(
+      absentCredentialIsClear: true,
+    );
+    if (result case Ok(value: false)) continue;
+    return result;
+  }
+  return const Ok(false);
 }

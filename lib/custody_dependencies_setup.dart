@@ -1,6 +1,7 @@
 import 'package:bull_ark/ark_wallet_setup.dart';
 import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:get_it/get_it.dart';
+import 'package:exchange/setup.dart' show ExchangeCustodyOrders;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/custody.dart';
 import 'package:secrets/storage.dart';
@@ -27,7 +28,7 @@ final class AppCustodyDependencies implements CustodyDependencies {
     final wallets = await _services<SecretsInventory>()
         .recoveryWalletIdsForSeed(seed);
     return switch (wallets) {
-      Ok(:final value) when value.isEmpty => CustodyHold.none,
+      Ok(:final value) when value.isEmpty => _exchangeOrders(),
       Ok(:final value) => _wallets(value),
       Err() => CustodyHold.unknown,
     };
@@ -54,6 +55,23 @@ final class AppCustodyDependencies implements CustodyDependencies {
       case PayjoinWalletHold.none:
         break;
     }
+    final ark = await _arkFunding(walletIds);
+    return ark == CustodyHold.none ? _exchangeOrders() : ark;
+  }
+
+  Future<CustodyHold> _exchangeOrders() async {
+    if (!_services.isRegistered<ExchangeCustodyOrders>()) {
+      return CustodyHold.unknown;
+    }
+    return switch (await _services<ExchangeCustodyOrders>()
+        .hasPendingOrders()) {
+      Ok(value: true) => CustodyHold.held,
+      Ok(value: false) => CustodyHold.none,
+      Err() => CustodyHold.unknown,
+    };
+  }
+
+  Future<CustodyHold> _arkFunding(Set<String> walletIds) async {
     if (!_services.isRegistered<SqliteArkFundingReservations>()) {
       return await _services<ArkInstallationState>().remainsUnprovisioned()
           ? CustodyHold.none
