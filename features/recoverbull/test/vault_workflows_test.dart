@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';

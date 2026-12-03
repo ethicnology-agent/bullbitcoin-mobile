@@ -69,6 +69,7 @@ import 'package:bull_ark/bull_ark.dart' show ArkFacade, ArkAccountId;
 import 'package:bull_quick_actions/bull_quick_actions.dart';
 import 'package:bull_quick_actions/setup.dart';
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_ui/bull_ui.dart'
     show BullTopBar, bullUiLocalizationsDelegate;
 import 'package:bull_ui/testing.dart';

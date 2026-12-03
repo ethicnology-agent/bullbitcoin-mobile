@@ -1,6 +1,6 @@
 # RecoverBull
 
-RecoverBull owns encrypted-backup workflows, provider access, local certification and advisory attempt monitoring. Secrets alone seals, inspects and imports wallet material. The feature never receives a mnemonic and never uses secure storage directly. Consumers import `bull_recoverbull.dart`; owner adapters implement its wallet, environment, permission and per-flow route ports.
+RecoverBull owns encrypted-backup workflows, provider access, local certification and advisory attempt monitoring. Secrets alone seals, inspects and imports wallet material. The feature never receives a mnemonic and never uses secure storage directly. Consumers import `bull_recoverbull.dart`; owner adapters implement its environment, permission and per-flow route ports, and the wallet port and view scope published by `setup.dart`.
 
 The foreground composition mounts `RecoverBullFeature`, installs its route/localizations and displays its alert overlay below app unlock. It invokes `facade.checkAtColdStart()` once per fresh process. Resume does not check. There is no background entry point, scheduler or notification integration, and there will not be one: a background task cannot run Tor (iOS gives about 20 s, less than a Tor bootstrap), so monitoring stays in the foreground. Backup verification also reconciles the status returned by the counted fetch. Explicit service diagnostics use a separate owned route without polling attempt telemetry.
 

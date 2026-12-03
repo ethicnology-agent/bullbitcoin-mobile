@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/data/database/recoverbull_database.dart';
 import 'package:bull_recoverbull/src/data/database/recoverbull_storage.dart';
 import 'package:bull_recoverbull/src/data/database/recoverbull_wallet_backups.dart'

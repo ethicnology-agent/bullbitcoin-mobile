@@ -1,4 +1,5 @@
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/usecases/create_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/start_vault_flow_usecase.dart';
