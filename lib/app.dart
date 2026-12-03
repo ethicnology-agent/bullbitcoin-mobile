@@ -57,7 +57,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:novlang/novlang.dart';
-import 'package:primitives/primitives.dart' show NetworkEnv;
+import 'package:primitives/primitives.dart' show Failure, NetworkEnv, Result;
 import 'package:onboarding/onboarding.dart';
 import 'package:onboarding/setup.dart';
 
@@ -69,6 +69,36 @@ void resumePayjoinsOnAppResume(
   if (state == AppLifecycleState.resumed) {
     startup.resumePayjoins();
   }
+}
+
+@visibleForTesting
+Future<void> retireSessionHooks({
+  required Future<void> Function() stopEngines,
+  required Future<Result<void, Failure>> Function() closeSilent,
+  required Future<Result<void, Failure>> Function()? withdrawNotifications,
+}) async {
+  await Future.wait([
+    Future<void>.sync(stopEngines),
+    _confirmRetirement(closeSilent, 'Silent session cleanup failed'),
+    if (withdrawNotifications != null)
+      _confirmRetirement(
+        withdrawNotifications,
+        'Session notification withdrawal failed',
+      ),
+  ]);
+}
+
+Future<void> _confirmRetirement(
+  Future<Result<void, Failure>> Function() operation,
+  String failureMessage,
+) async {
+  if (await operation() is Ok) return;
+  for (final delay in [250, 500]) {
+    await Future<void>.delayed(Duration(milliseconds: delay));
+    if (await operation() is Ok) return;
+  }
+  log.warning(failureMessage);
+  throw StateError(failureMessage);
 }
 
 class BullBitcoinWalletApp extends StatefulWidget {
@@ -117,21 +147,13 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
     if (locator.isRegistered<ArkForegroundHost>()) {
       locator<ArkForegroundHost>().invalidate();
     }
-    await Future.wait([
-      startup.waitForSessionEngines(),
-      () async {
-        final result = await locator<SilentFeature>().closeForViewChange();
-        if (result case Err()) log.warning('Silent session cleanup failed');
-      }(),
-      if (locator.isRegistered<PaymentNotificationStore>())
-        () async {
-          final result = await locator<PaymentNotificationStore>()
-              .withdrawAll();
-          if (result case Err()) {
-            log.warning('Session notification withdrawal failed');
-          }
-        }(),
-    ]);
+    await retireSessionHooks(
+      stopEngines: startup.waitForSessionEngines,
+      closeSilent: locator<SilentFeature>().closeForViewChange,
+      withdrawNotifications: locator.isRegistered<PaymentNotificationStore>()
+          ? locator<PaymentNotificationStore>().withdrawAll
+          : null,
+    );
   }
 
   void _resumeSession() {

@@ -1,19 +1,37 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bb_mobile/app.dart' show retireSessionHooks;
 import 'package:bb_mobile/session_transition.dart';
+import 'package:notifications/notifications.dart'
+    show NotificationsStoreUnavailableFailure;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/storage.dart';
 import 'package:secrets/testing.dart';
+import 'package:silent/silent.dart' show SilentSessionBusy;
 
 import 'support/inventory_fixture.dart';
 
+Future<InventoryFixture> _openInventory(WidgetTester tester) async {
+  late InventoryFixture fixture;
+  await tester.runAsync(() async {
+    FakeSecureStoragePlatform().install();
+    final directory = await Directory.systemTemp.createTemp(
+      'session-transition-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    fixture = await InventoryFixture.open(directory);
+    addTearDown(fixture.close);
+  });
+  return fixture;
+}
+
 void main() {
   testWidgets('switch retires the detail before showing the new home; lock '
-      'runs the same hooks', (tester) async {
+      'retires the replacement', (tester) async {
     late InventoryFixture fixture;
     late ViewSummary second;
     await tester.runAsync(() async {
@@ -36,7 +54,7 @@ void main() {
     final session = inventory.foregroundSession;
     final old = session.capture();
     if (old == null) fail('fixture did not open');
-    final hooks = <String>[];
+    var retirements = 0;
     var done = Completer<void>();
     var disposed = false;
 
@@ -61,7 +79,7 @@ void main() {
       SessionTransition(
         session: session,
         endSession: () async {
-          hooks.addAll(['silent', 'notifications', 'engines']);
+          retirements++;
           await done.future;
         },
         replace: (locked) {
@@ -88,7 +106,7 @@ void main() {
     expect(disposed, isTrue);
     expect(find.text('First view transaction'), findsNothing);
     expect(find.text('Home ${second.id.value}'), findsNothing);
-    expect(hooks, ['silent', 'notifications', 'engines']);
+    expect(retirements, 1);
 
     done.complete();
     await tester.pumpAndSettle();
@@ -100,20 +118,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Home ${second.id.value}'), findsNothing);
     expect(find.text('Unlock'), findsNothing);
-    expect(hooks, [
-      'silent',
-      'notifications',
-      'engines',
-      'silent',
-      'notifications',
-      'engines',
-    ]);
+    expect(retirements, 2);
     done.complete();
     await tester.pumpAndSettle();
     expect(find.text('Unlock'), findsOneWidget);
     expect(router.canPop(), isFalse);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+  for (final failingHook in ['notifications', 'silent']) {
+    testWidgets(
+      'session waits for the production hooks when $failingHook fails',
+      (tester) async {
+        final fixture = await _openInventory(tester);
+        var engines = Completer<void>();
+        final silent = Completer<Result<void, Failure>>();
+        final notifications = Completer<Result<void, Failure>>();
+        final hooks = <String>[];
+        var replaced = false;
+        var recover = false;
+        await tester.pumpWidget(
+          SessionTransition(
+            session: fixture.inventory.foregroundSession,
+            endSession: () => retireSessionHooks(
+              stopEngines: () {
+                hooks.add('engines');
+                return engines.future;
+              },
+              closeSilent: () {
+                hooks.add('silent');
+                return recover ? Future.value(const Ok(null)) : silent.future;
+              },
+              withdrawNotifications: () {
+                hooks.add('notifications');
+                return recover
+                    ? Future.value(const Ok(null))
+                    : notifications.future;
+              },
+            ),
+            replace: (_) => replaced = true,
+            onUnlock: () {},
+            builder: (_) => Text(
+              replaced ? 'Replacement' : 'Previous wallet',
+              textDirection: TextDirection.ltr,
+            ),
+          ),
+        );
+        await tester.runAsync(() => fixture.inventory.lock());
+        await tester.pumpAndSettle();
+        expect(hooks, unorderedEquals(['engines', 'silent', 'notifications']));
+        expect(find.text('Previous wallet'), findsNothing);
+        silent.complete(
+          failingHook == 'silent'
+              ? const Err(SilentSessionBusy())
+              : const Ok(null),
+        );
+        await tester.pump();
+        expect(replaced, isFalse);
+        notifications.complete(
+          failingHook == 'notifications'
+              ? const Err(NotificationsStoreUnavailableFailure())
+              : const Ok(null),
+        );
+        await tester.pump();
+        expect(replaced, isFalse);
+        engines.complete();
+        await tester.pump();
+        expect(replaced, isFalse);
+        await tester.pump(const Duration(milliseconds: 249));
+        expect(hooks.where((hook) => hook == failingHook), hasLength(1));
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(hooks.where((hook) => hook == failingHook), hasLength(2));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(hooks.where((hook) => hook == failingHook), hasLength(3));
+        expect(find.text('Oops! Something went wrong'), findsOneWidget);
+        expect(find.text('Replacement'), findsNothing);
+        recover = true;
+        engines = Completer<void>();
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Replacement'), findsNothing);
+        engines.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Replacement'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('failed retirement offers retry without restoring the old view', (
+    tester,
+  ) async {
+    final fixture = await _openInventory(tester);
+    final session = fixture.inventory.foregroundSession;
+    var attempts = 0;
+    var replaced = false;
+    final retry = Completer<void>();
+    await tester.pumpWidget(
+      SessionTransition(
+        session: session,
+        endSession: () {
+          if (attempts++ == 0) throw StateError('private failure details');
+          return retry.future;
+        },
+        replace: (_) => replaced = true,
+        onUnlock: () {},
+        builder: (_) => Text(
+          replaced ? 'Replacement' : 'Previous wallet',
+          textDirection: TextDirection.ltr,
+        ),
+      ),
+    );
+
+    await tester.runAsync(() => fixture.inventory.lock());
+    await tester.pumpAndSettle();
+    expect(find.text('Previous wallet'), findsNothing);
+    expect(find.text('Replacement'), findsNothing);
+    expect(find.textContaining('private failure details'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('Replacement'), findsNothing);
+    retry.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Replacement'), findsOneWidget);
   });
 }
 
