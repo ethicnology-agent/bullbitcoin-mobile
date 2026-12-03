@@ -16,13 +16,25 @@ class _MockRepository extends Mock implements LabelsRepositoryPort {}
 
 class _MockWalletFreeze extends Mock implements WalletFreezePort {}
 
-/// A view holding [held]; any other wallet is absent. [broken] fails the read.
-final class _FakeViewScope implements LabelsViewScope {
+/// A view holding [held] (every wallet when null); [broken] fails the read.
+/// [switchView] moves the session to another view.
+final class _FakeViewScope implements LabelsViewScope, LabelsView {
   final Set<String>? held;
   final bool broken;
+  final bool unreadable;
   final asked = <String>[];
+  var _current = true;
 
-  _FakeViewScope({this.held, this.broken = false});
+  _FakeViewScope({this.held, this.broken = false, this.unreadable = false});
+
+  void switchView() => _current = false;
+
+  @override
+  Future<Result<LabelsView, LabelFailure>> current() async =>
+      unreadable ? const Err(LabelUnexpectedFailure()) : Ok(this);
+
+  @override
+  bool get isCurrent => _current;
 
   @override
   Future<Result<bool, LabelFailure>> holdsWallet(String walletId) async {
@@ -64,7 +76,7 @@ void main() {
       LabelFormat.bip329: converter,
     }),
     walletFreeze: walletFreeze,
-    view: view,
+    views: view,
   );
 
   setUp(() {
@@ -169,6 +181,47 @@ void main() {
         isA<LabelsExportFailure>(),
       );
       expect(converter.exportedFrozen, isNull);
+    });
+  });
+
+  group('a view switch during the export', () {
+    test('refuses an export without frozen coins', () async {
+      final view = _FakeViewScope();
+      when(() => repository.withAll<Result<String, LabelFailure>>(any()))
+          .thenAnswer((_) async {
+            view.switchView();
+            return const Ok(Ok(''));
+          });
+
+      final result = await inView(view).call(LabelFormat.bip329);
+
+      expect(
+        (result as Err<String, LabelFailure>).failure,
+        isA<LabelsExportFailure>(),
+      );
+    });
+
+    test('refuses freezes authorized in the previous view', () async {
+      final view = _FakeViewScope();
+      givenLabels([]);
+      when(() => walletFreeze.getAllFrozen()).thenAnswer((_) async {
+        view.switchView();
+        return [(walletId: 'w', txId: 'aa', vout: 0)];
+      });
+
+      final result = await inView(view).call(LabelFormat.bip329);
+
+      expect(result, isA<Err<String, LabelFailure>>());
+    });
+
+    test('no open view refuses before reading labels', () async {
+      final result = await inView(_FakeViewScope(unreadable: true))
+          .call(LabelFormat.bip329);
+
+      expect(result, isA<Err<String, LabelFailure>>());
+      verifyNever(
+        () => repository.withAll<Result<String, LabelFailure>>(any()),
+      );
     });
   });
 }

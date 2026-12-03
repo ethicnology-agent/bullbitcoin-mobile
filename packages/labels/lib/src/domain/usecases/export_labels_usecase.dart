@@ -13,13 +13,13 @@ class ExportLabelsUsecase {
   final LabelsRepositoryPort _labelRepository;
   final LabelsConverterPortRegistry _converterRegistry;
   final WalletFreezePort _walletFreeze;
-  final LabelsViewScope _view;
+  final LabelsViewScope _views;
 
   ExportLabelsUsecase({
     required this._labelRepository,
     required this._converterRegistry,
     required this._walletFreeze,
-    required this._view,
+    required this._views,
   });
 
   /// The serialized labels, ready to write to a file.
@@ -28,6 +28,15 @@ class ExportLabelsUsecase {
   /// longer catches on its behalf.
   @useResult
   Future<Result<String, LabelFailure>> call(LabelFormat format) async {
+    // One view captured before anything is read: a lock or a view switch
+    // before the file is delivered refuses the export.
+    final LabelsView view;
+    switch (await _views.current()) {
+      case Ok(:final value):
+        view = value;
+      case Err():
+        return const Err(LabelsExportFailure());
+    }
     // One captured view for the whole export: a lock or view switch while
     // the freezes are read refuses the export rather than returning the
     // labels of a view that is no longer in use.
@@ -42,7 +51,7 @@ class ExportLabelsUsecase {
             for (final freeze in await _walletFreeze.getAllFrozen()) {
               var holds = held[freeze.walletId];
               if (holds == null) {
-                switch (await _view.holdsWallet(freeze.walletId)) {
+                switch (await view.holdsWallet(freeze.walletId)) {
                   case Ok(:final value):
                     holds = held[freeze.walletId] = value;
                   case Err():
@@ -69,6 +78,7 @@ class ExportLabelsUsecase {
             return const Err(LabelsExportFailure());
           }
         });
+    if (!view.isCurrent) return const Err(LabelsExportFailure());
     return switch (exported) {
       Ok(:final value) => value,
       Err(failure: LabelUnexpectedFailure()) => const Err(
