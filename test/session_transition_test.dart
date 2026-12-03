@@ -3,8 +3,9 @@ import 'dart:io';
 
 import 'package:bb_mobile/app.dart' show retireSessionHooks;
 import 'package:bb_mobile/session_transition.dart';
+import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:notifications/notifications.dart'
-    show NotificationsStoreUnavailableFailure;
+    show NotificationsStoreUnavailableFailure, WalletNotificationOwner;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import 'package:secrets/testing.dart';
 import 'package:silent/silent.dart' show SilentSessionBusy;
 
 import 'support/inventory_fixture.dart';
+import 'support/notification_withdrawal_fixture.dart';
 
 Future<InventoryFixture> _openInventory(WidgetTester tester) async {
   late InventoryFixture fixture;
@@ -30,10 +32,11 @@ Future<InventoryFixture> _openInventory(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('switch retires the detail before showing the new home; lock '
-      'retires the replacement', (tester) async {
+  testWidgets('switch withdraws notifications and retires the detail '
+      'before the new home; lock retires the replacement', (tester) async {
     late InventoryFixture fixture;
     late ViewSummary second;
+    late NotificationWithdrawalFixture notifications;
     await tester.runAsync(() async {
       FakeSecureStoragePlatform().install();
       final directory = await Directory.systemTemp.createTemp(
@@ -42,6 +45,13 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       fixture = await InventoryFixture.open(directory);
       addTearDown(fixture.close);
+      const walletId = 'wpkh([01234567/84h/1h/0h])';
+      await fixture.addPublicWallet(id: walletId, network: 'bitcoinTestnet');
+      notifications = await NotificationWithdrawalFixture.open(
+        directory.path,
+        viewNotificationPolicy(fixture.inventory.viewScope),
+        WalletNotificationOwner(walletId),
+      );
       final opened = fixture.inventory.openedViews;
       final token = fixture.inventory.foregroundSession.capture();
       if (opened == null || token == null) fail('fixture did not open');
@@ -80,10 +90,18 @@ void main() {
         session: session,
         endSession: () async {
           retirements++;
-          await done.future;
+          await retireSessionHooks(
+            stopEngines: () async {},
+            closeSilent: () async => const Ok(null),
+            withdrawNotifications: () async {
+              await done.future;
+              return notifications.store.withdrawAll();
+            },
+          );
         },
         replace: (locked) {
           expect(disposed, isTrue);
+          expect(notifications.visible, isEmpty);
           router.dispose();
           router = makeRouter(locked: locked);
         },
@@ -107,11 +125,13 @@ void main() {
     expect(find.text('First view transaction'), findsNothing);
     expect(find.text('Home ${second.id.value}'), findsNothing);
     expect(retirements, 1);
+    expect(notifications.visible, isNotEmpty);
 
     done.complete();
     await tester.pumpAndSettle();
     expect(find.text('Home ${second.id.value}'), findsOneWidget);
     expect(router.canPop(), isFalse);
+    await tester.runAsync(notifications.expectWithdrawn);
 
     done = Completer<void>();
     await tester.runAsync(() => inventory.lock());
@@ -125,6 +145,7 @@ void main() {
     expect(router.canPop(), isFalse);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(notifications.store.close);
   });
   for (final failingHook in ['notifications', 'silent']) {
     testWidgets(

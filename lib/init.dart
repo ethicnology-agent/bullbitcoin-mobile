@@ -88,6 +88,12 @@ List<LegacyImportParticipant> unifiedNetworkStorageParticipants({
   recoverBull.participant,
 ];
 
+@visibleForTesting
+StreamSubscription<void> watchMirageNotificationWithdrawal(
+  ActiveViewScope scope,
+  Future<void> Function() withdrawAll,
+) => scope.mirageActivationChanges.listen((_) => unawaited(withdrawAll()));
+
 class Bull {
   static Future<Result<void, Failure>> init({
     Future<void> Function(LegacyImportFailure)? retryStorage,
@@ -397,11 +403,10 @@ class Bull {
         registerPaymentNotificationStore(locator);
       }
       if (locator.isRegistered<PaymentNotificationStore>()) {
-        final withdrawal = inventory.viewScope.mirageActivationChanges.listen((
-          _,
-        ) {
-          unawaited(locator<PaymentNotificationStore>().withdrawAll());
-        });
+        final withdrawal = watchMirageNotificationWithdrawal(
+          inventory.viewScope,
+          locator<PaymentNotificationStore>().withdrawAll,
+        );
         locator.registerSingleton<StreamSubscription<void>>(
           withdrawal,
           dispose: (subscription) => subscription.cancel(),

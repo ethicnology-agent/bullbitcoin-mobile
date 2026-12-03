@@ -947,6 +947,13 @@ final class SecretsInventory implements WalletInventory {
     );
   }
 
+  /// Simulates a missing policy row and invalidates its active Drift reads.
+  @visibleForTesting
+  Future<void> removeAccessStateForTesting() async {
+    final database = _store.database;
+    await database.delete(database.accessState).go();
+  }
+
   /// Test seam: registers [wallet] the way an import that read its seed's
   /// words in this session does, so a test needs no real mnemonic for a seed
   /// it only names. A reference that names no seed is still refused.
