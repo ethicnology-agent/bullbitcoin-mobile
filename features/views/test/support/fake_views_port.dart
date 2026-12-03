@@ -27,9 +27,12 @@ final class FakeViewsPort implements ViewsPort {
   /// What [unbacked] answers, before it keeps only the asked seeds.
   List<Fingerprint> unbackedSeeds = const [];
 
-  /// Seeds that views this session did not open also hold. The port never
-  /// lets them change a visible outcome.
-  Set<Fingerprint> hiddenHolders = const {};
+  /// The seeds each opened view holds, when a test models memberships.
+  Map<ViewId, Set<Fingerprint>> viewSeeds = const {};
+
+  /// The seeds views this session did not open hold. By contract they never
+  /// change a visible outcome, so this fake reads them nowhere.
+  Set<Fingerprint> hiddenSeeds = const {};
 
   /// While set, [wallets] waits for it before answering.
   Completer<void>? holdWallets;
@@ -173,6 +176,10 @@ final class FakeViewsPort implements ViewsPort {
         for (final view in views)
           if (view.id != id) view,
       ];
+      viewSeeds = {
+        for (final MapEntry(:key, :value) in viewSeeds.entries)
+          if (key != id) key: value,
+      };
     }
     return result;
   }
