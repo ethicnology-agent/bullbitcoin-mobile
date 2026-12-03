@@ -16,7 +16,7 @@ final class SessionTransition extends StatefulWidget {
   final void Function(bool locked) replace;
   final VoidCallback onUnlock;
   final WidgetBuilder builder;
-  final Locale? locale;
+  final Future<Locale?> Function()? readLocale;
 
   const SessionTransition({
     super.key,
@@ -26,7 +26,7 @@ final class SessionTransition extends StatefulWidget {
     required this.replace,
     required this.onUnlock,
     required this.builder,
-    this.locale,
+    this.readLocale,
   });
 
   @override
@@ -37,6 +37,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
   late SessionToken? _current;
   late final StreamSubscription<SessionToken?> _subscription;
   Future<int?>? _retirement;
+  Future<Locale?>? _failureLocale;
   var _sessionRevision = 0;
   var _initialSessionPrepared = false;
   var _replaceAfterRetirement = false;
@@ -65,6 +66,7 @@ final class _SessionTransitionState extends State<SessionTransition> {
 
   void _startRetirement() {
     setState(() {
+      _failureLocale = null;
       _retirement = Future<int?>.microtask(_retire);
     });
   }
@@ -101,13 +103,24 @@ final class _SessionTransitionState extends State<SessionTransition> {
         }
         final revision = snapshot.data;
         if (revision == null) {
-          return SessionRetirementErrorScreen(
-            locale: widget.locale,
-            onRetry: snapshot.error is SessionEngineRestartRequired
-                ? null
-                : () {
-                    if (identical(_retirement, retirement)) _startRetirement();
-                  },
+          final locale = _failureLocale ??= widget.readLocale?.call();
+          return FutureBuilder<Locale?>(
+            future: locale,
+            builder: (context, localeSnapshot) {
+              if (localeSnapshot.connectionState == ConnectionState.waiting) {
+                return const SizedBox.shrink();
+              }
+              return SessionRetirementErrorScreen(
+                locale: localeSnapshot.data,
+                onRetry: snapshot.error is SessionEngineRestartRequired
+                    ? null
+                    : () {
+                        if (identical(_retirement, retirement)) {
+                          _startRetirement();
+                        }
+                      },
+              );
+            },
           );
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {

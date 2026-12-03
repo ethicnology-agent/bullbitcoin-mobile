@@ -218,147 +218,151 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
   }
 
   @override
-  Widget build(BuildContext context) => locator<Settings>().provide(
-    child: Builder(
-      builder: (context) => SessionTransition(
-        locale: Settings.languageOf(context)?.locale,
-        session: locator<SecretsInventory>().foregroundSession,
-        prepareInitialSession: locator.isRegistered<PaymentNotificationStore>()
-            ? () => locator<PaymentNotificationStore>().withdrawAtStartup(
-                mirageActive:
-                    locator<SecretsInventory>().viewScope.mirageActive,
-              )
-            : null,
-        endSession: _retireSession,
-        replace: _replaceSession,
-        onUnlock: _resumeSession,
-        builder: _buildSession,
-      ),
+  Widget build(BuildContext context) => SessionTransition(
+    session: locator<SecretsInventory>().foregroundSession,
+    readLocale: () async => (await locator<Preferences>().readLanguage()).fold(
+      (language) => language?.locale,
+      (_) => null,
     ),
+    prepareInitialSession: locator.isRegistered<PaymentNotificationStore>()
+        ? () => locator<PaymentNotificationStore>().withdrawAtStartup(
+            mirageActive: locator<SecretsInventory>().viewScope.mirageActive,
+          )
+        : null,
+    endSession: _retireSession,
+    replace: _replaceSession,
+    onUnlock: _resumeSession,
+    builder: _buildSession,
   );
 
   Widget _buildSession(BuildContext context) {
     Device.init(context);
 
-    final app = _withColdStartup(
-      ExchangeSessionScope(
-        exchange: () => locator<Exchange>(),
-        preferences: () => locator<Preferences>(),
-        child: MultiBlocListener(
-          listeners: [
-            Settings.failureListener(
-              resolveOverlay: () =>
-                  AppRouter.rootNavigatorKey.currentState?.overlay,
-            ),
-            Settings.onEnvironmentChanged(
-              onChanged: (context) async {
-                // Ark pages must not act for the previous network's wallet.
-                if (locator.isRegistered<ArkForegroundHost>()) {
-                  locator<ArkForegroundHost>().invalidate();
+    final app = locator<Settings>().provide(
+      child: _withColdStartup(
+        ExchangeSessionScope(
+          exchange: () => locator<Exchange>(),
+          preferences: () => locator<Preferences>(),
+          child: MultiBlocListener(
+            listeners: [
+              Settings.failureListener(
+                resolveOverlay: () =>
+                    AppRouter.rootNavigatorKey.currentState?.overlay,
+              ),
+              Settings.onEnvironmentChanged(
+                onChanged: (context) async {
+                  // Ark pages must not act for the previous network's wallet.
+                  if (locator.isRegistered<ArkForegroundHost>()) {
+                    locator<ArkForegroundHost>().invalidate();
+                  }
+                  await refreshMountedWallets();
+                  final _ = await locator<Exchange>().resolveAccess();
+                },
+              ),
+            ],
+            child: Settings.appearance(
+              builder: (context, data) {
+                final (language, themeMode, isSuperuser) = data;
+                final novlangPolicy = resolveNovlangPolicy(
+                  defaultTargetPlatform,
+                  isSuperuser,
+                );
+                final systemBrightness = MediaQuery.platformBrightnessOf(
+                  context,
+                );
+                final effectiveThemeMode = themeMode ?? AppThemeMode.system;
+
+                late final AppThemeType appThemeType;
+                switch (effectiveThemeMode) {
+                  case AppThemeMode.light:
+                    appThemeType = AppThemeType.light;
+                  case AppThemeMode.dark:
+                    appThemeType = AppThemeType.dark;
+                  case AppThemeMode.system:
+                    appThemeType = systemBrightness == .dark
+                        ? AppThemeType.dark
+                        : AppThemeType.light;
                 }
-                await refreshMountedWallets();
-                final _ = await locator<Exchange>().resolveAccess();
-              },
-            ),
-          ],
-          child: Settings.appearance(
-            builder: (context, data) {
-              final (language, themeMode, isSuperuser) = data;
-              final novlangPolicy = resolveNovlangPolicy(
-                defaultTargetPlatform,
-                isSuperuser,
-              );
-              final systemBrightness = MediaQuery.platformBrightnessOf(context);
-              final effectiveThemeMode = themeMode ?? AppThemeMode.system;
 
-              late final AppThemeType appThemeType;
-              switch (effectiveThemeMode) {
-                case AppThemeMode.light:
-                  appThemeType = AppThemeType.light;
-                case AppThemeMode.dark:
-                  appThemeType = AppThemeType.dark;
-                case AppThemeMode.system:
-                  appThemeType = systemBrightness == .dark
-                      ? AppThemeType.dark
-                      : AppThemeType.light;
-              }
-
-              return AppliedNetworkBuilder(
-                selected: Settings.networkOf(context),
-                builder: (context, appliedNetwork) => MultiRepositoryProvider(
-                  providers: [
-                    RepositoryProvider<MempoolLinks>.value(
-                      value: locator<Mempool>().links,
-                    ),
-                    RepositoryProvider<Consolidation>(
-                      create: (_) => Consolidation.open(locator<Spend>()),
-                    ),
-                  ],
-                  child: MaterialApp.router(
-                    title: 'BullBitcoin Wallet',
-                    debugShowCheckedModeBanner:
-                        kDebugMode &&
-                        appliedNetwork != NetworkEnv.testnet &&
-                        appliedNetwork != NetworkEnv.regtest,
-                    routerConfig: AppRouter.router,
-                    theme: AppTheme.themeData(appThemeType),
-                    locale: language?.locale,
-                    localizationsDelegates: [
-                      StartupLocalizations.delegate,
-                      SendLocalizations.delegate,
-                      CoinsLocalizations.delegate,
-                      NovlangReceiveLocalizationsDelegate(novlangPolicy),
-                      AddressViewLocalizations.delegate,
-                      NovlangLabelEditorLocalizationsDelegate(novlangPolicy),
-                      NovlangAnnouncementsLocalizationsDelegate(novlangPolicy),
-                      NovlangBitcoinPriceLocalizationsDelegate(novlangPolicy),
-                      NovlangSettingsLocalizationsDelegate(novlangPolicy),
-                      NovlangSwapLocalizationsDelegate(novlangPolicy),
-                      NovlangExchangeLocalizationsDelegate(novlangPolicy),
-                      NovlangOnboardingLocalizationsDelegate(novlangPolicy),
-                      ...novlangLocalizationsDelegates(novlangPolicy),
-                      LogsLocalizations.delegate,
-                      NetworkLocalizations.delegate,
-                      BtcMapFeature.localizationsDelegate,
-                      BackupsFeature.localizationsDelegate,
-                      NovlangQuickActionsLocalizationsDelegate(
-                        novlangPolicy,
-                        const QuickActionsFallbackDelegate(),
+                return AppliedNetworkBuilder(
+                  selected: Settings.networkOf(context),
+                  builder: (context, appliedNetwork) => MultiRepositoryProvider(
+                    providers: [
+                      RepositoryProvider<MempoolLinks>.value(
+                        value: locator<Mempool>().links,
                       ),
-                      Bip85Localizations.delegate,
-                      NovlangAllSeedViewLocalizationsDelegate(novlangPolicy),
-                      bullUiLocalizationsDelegate,
-                      backupMetadataLocalizationsDelegate,
-                      ...RecoverBullFeature.localizationsDelegates,
+                      RepositoryProvider<Consolidation>(
+                        create: (_) => Consolidation.open(locator<Spend>()),
+                      ),
                     ],
-                    supportedLocales: AppLocalizations.supportedLocales,
-                    builder: (context, child) {
-                      if (child == null) return const SizedBox.shrink();
-                      // keyboard_actions still uses SDK Material widgets;
-                      // the official bridge supports this transition.
-                      final app = AccessPrivacyVeil(
-                        // ignore: deprecated_member_use
-                        child: MaterialUiCompatibilityBridge(
-                          child: Settings.amountScope(
-                            navigatorKey: AppRouter.rootNavigatorKey,
-                            child: BullSupportScope(
-                              onContactSupport: Support.contactSupport,
-                              child: _gateStartup(context, child),
+                    child: MaterialApp.router(
+                      title: 'BullBitcoin Wallet',
+                      debugShowCheckedModeBanner:
+                          kDebugMode &&
+                          appliedNetwork != NetworkEnv.testnet &&
+                          appliedNetwork != NetworkEnv.regtest,
+                      routerConfig: AppRouter.router,
+                      theme: AppTheme.themeData(appThemeType),
+                      locale: language?.locale,
+                      localizationsDelegates: [
+                        StartupLocalizations.delegate,
+                        SendLocalizations.delegate,
+                        CoinsLocalizations.delegate,
+                        NovlangReceiveLocalizationsDelegate(novlangPolicy),
+                        AddressViewLocalizations.delegate,
+                        NovlangLabelEditorLocalizationsDelegate(novlangPolicy),
+                        NovlangAnnouncementsLocalizationsDelegate(
+                          novlangPolicy,
+                        ),
+                        NovlangBitcoinPriceLocalizationsDelegate(novlangPolicy),
+                        NovlangSettingsLocalizationsDelegate(novlangPolicy),
+                        NovlangSwapLocalizationsDelegate(novlangPolicy),
+                        NovlangExchangeLocalizationsDelegate(novlangPolicy),
+                        NovlangOnboardingLocalizationsDelegate(novlangPolicy),
+                        ...novlangLocalizationsDelegates(novlangPolicy),
+                        LogsLocalizations.delegate,
+                        NetworkLocalizations.delegate,
+                        BtcMapFeature.localizationsDelegate,
+                        BackupsFeature.localizationsDelegate,
+                        NovlangQuickActionsLocalizationsDelegate(
+                          novlangPolicy,
+                          const QuickActionsFallbackDelegate(),
+                        ),
+                        Bip85Localizations.delegate,
+                        NovlangAllSeedViewLocalizationsDelegate(novlangPolicy),
+                        bullUiLocalizationsDelegate,
+                        backupMetadataLocalizationsDelegate,
+                        ...RecoverBullFeature.localizationsDelegates,
+                      ],
+                      supportedLocales: AppLocalizations.supportedLocales,
+                      builder: (context, child) {
+                        if (child == null) return const SizedBox.shrink();
+                        // keyboard_actions still uses SDK Material widgets;
+                        // the official bridge supports this transition.
+                        final app = AccessPrivacyVeil(
+                          // ignore: deprecated_member_use
+                          child: MaterialUiCompatibilityBridge(
+                            child: Settings.amountScope(
+                              navigatorKey: AppRouter.rootNavigatorKey,
+                              child: BullSupportScope(
+                                onContactSupport: Support.contactSupport,
+                                child: _gateStartup(context, child),
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                      return networkBanner(
-                        context: context,
-                        network: appliedNetwork,
-                        beta: appFlavor == 'beta',
-                        child: app,
-                      );
-                    },
+                        );
+                        return networkBanner(
+                          context: context,
+                          network: appliedNetwork,
+                          beta: appFlavor == 'beta',
+                          child: app,
+                        );
+                      },
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

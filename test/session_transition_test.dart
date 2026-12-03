@@ -266,7 +266,7 @@ void main() {
       var replacements = 0;
       await tester.pumpWidget(
         SessionTransition(
-          locale: const Locale('fr'),
+          readLocale: () async => const Locale('fr'),
           session: fixture.inventory.foregroundSession,
           endSession: () {
             startup.onLockChanged(true);
