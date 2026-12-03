@@ -22,12 +22,14 @@ abstract final class SpBackendConfigMapper {
     return (
       config: toEntity(model),
       owner: owner == null ? null : Fingerprint(owner),
+      revoked: model.revoked,
     );
   }
 
   static SpBackendConfigModel toModel(
     SpBackendConfig config, {
     Fingerprint? owner,
+    bool revoked = false,
   }) => SpBackendConfigModel(
     network: config.network,
     blindbitUrl: config.blindbitUrl,
@@ -36,5 +38,6 @@ abstract final class SpBackendConfigMapper {
     matchConcurrencyFactor: config.matchConcurrencyFactor,
     minScanAmountSat: config.minScanAmountSat,
     ownerFingerprint: owner?.hex,
+    revoked: revoked,
   );
 }

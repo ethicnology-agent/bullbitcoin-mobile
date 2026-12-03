@@ -62,7 +62,8 @@ class EnsureSpSessionUsecase {
     switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
-      case Ok(value: final SpInstanceOwned owned):
+      // A revoked instance is never reopened, whatever is left on disk.
+      case Ok(value: final SpInstanceOwned owned) when !owned.revoked:
         instance = owned;
       case Ok():
         return const Ok(null);

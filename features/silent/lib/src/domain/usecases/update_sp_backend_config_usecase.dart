@@ -58,6 +58,9 @@ class UpdateSpBackendConfigUsecase {
         Ok(value: SpInstanceAbsent() || SpInstanceHidden()) => const Err(
           SilentNotSetUp(),
         ),
+        Ok(value: SpInstanceOwned(revoked: true)) => const Err(
+          SilentNotSetUp(),
+        ),
         Ok(value: SpInstanceOwned(:final config, :final owner)) => _update(
           owner: owner,
           stale: stale,

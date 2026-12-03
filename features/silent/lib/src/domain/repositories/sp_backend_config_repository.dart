@@ -4,8 +4,13 @@ import 'package:silent/src/domain/silent_failure.dart';
 import 'package:meta/meta.dart';
 
 /// The stored configuration with the seed that owns the instance. [owner] is
-/// null for an instance created before owners were recorded.
-typedef SpStoredBackend = ({SpBackendConfig config, Fingerprint? owner});
+/// null for an instance created before owners were recorded; [revoked] marks
+/// an instance whose revoke has started and must never be reopened.
+typedef SpStoredBackend = ({
+  SpBackendConfig config,
+  Fingerprint? owner,
+  bool revoked,
+});
 
 /// Persists the [SpBackendConfig] so the live session can be reconstructed via
 /// `createFromSecret` on every load, instead of relying on `SpAccount.load`
@@ -54,6 +59,11 @@ abstract interface class SpBackendConfigRepository {
     Fingerprint owner, {
     required Future<bool> Function() stillProvable,
   });
+
+  /// Mark the stored instance revoked, keeping its config and owner, before
+  /// any of its files is touched. `Ok(false)` when nothing is stored.
+  @useResult
+  Future<Result<bool, SilentFailure>> markRevoked();
 
   /// Read the stored config and its owner, with the same outcomes as [fetch].
   @useResult

@@ -165,20 +165,28 @@ class SpAccountFilesDatasource {
     return [for (final (_, dir) in found) dir];
   }
 
+  /// The seed recorded in [backup], or null when it has no record.
+  Future<String?> _ownerOf(Directory backup) async {
+    final record = File('${backup.path}/${SpStorageNames.ownerFile}');
+    return await record.exists() ? record.readAsString() : null;
+  }
+
+  /// Backups recorded for [owner], newest first. Backups of another seed or
+  /// without a record are never part of it.
+  Future<List<Directory>> _backupsOf(String owner) async => [
+    for (final backup in await findOrphanBackups())
+      if (await _ownerOf(backup) == owner) backup,
+  ];
+
   /// Self-heal a recreate that died between the backup and the create: with no
-  /// account dir but a backup on disk, move the newest one back into place and
-  /// delete the rest. Returns whether one was adopted. Throws, touching
-  /// nothing, when the newest backup is not recorded for [owner].
+  /// account dir, move the newest backup recorded for [owner] back into place
+  /// and delete that owner's older ones. Returns whether one was adopted.
+  /// Backups of another seed or without a record are left untouched.
   Future<bool> adoptNewestBackup({required String owner}) async {
     final accountDir = await _accountDir();
     if (await accountDir.exists()) return false;
-    final backups = await findOrphanBackups();
+    final backups = await _backupsOf(owner);
     if (backups.isEmpty) return false;
-    final record = File('${backups.first.path}/${SpStorageNames.ownerFile}');
-    final recorded = await record.exists() ? await record.readAsString() : null;
-    if (recorded != owner) {
-      throw const FileSystemException('SP backup belongs to another seed');
-    }
     await backups.first.rename(accountDir.path);
     _recreateBackupDir = null;
     for (final stale in backups.skip(1)) {
@@ -187,12 +195,16 @@ class SpAccountFilesDatasource {
     return true;
   }
 
-  Future<bool> hasBackups() async => (await findOrphanBackups()).isNotEmpty;
+  /// Whether a backup recorded for [owner] is on disk, or any backup at all
+  /// when [owner] is null.
+  Future<bool> hasBackups({String? owner}) async =>
+      (owner == null ? await findOrphanBackups() : await _backupsOf(owner))
+          .isNotEmpty;
 
-  /// Delete every leftover backup dir.
-  Future<void> deleteOrphanBackups() async {
+  /// Delete every backup recorded for [owner]; any other stays.
+  Future<void> deleteOrphanBackups({required String owner}) async {
     _recreateBackupDir = null;
-    for (final backup in await findOrphanBackups()) {
+    for (final backup in await _backupsOf(owner)) {
       await backup.delete(recursive: true);
     }
   }

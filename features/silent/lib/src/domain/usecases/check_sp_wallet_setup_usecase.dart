@@ -39,7 +39,7 @@ class CheckSpWalletSetupUsecase {
     switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
-      case Ok(value: SpInstanceOwned()):
+      case Ok(value: SpInstanceOwned(revoked: false)):
         break;
       case Ok():
         return const Ok(false);

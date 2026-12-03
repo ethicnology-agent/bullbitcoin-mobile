@@ -126,7 +126,11 @@ void main() {
         isA<Ok<void, SilentFailure>>(),
       );
 
-      expect(await stored(repo), (config: config(), owner: owner));
+      expect(await stored(repo), (
+        config: config(),
+        owner: owner,
+        revoked: false,
+      ));
     });
 
     test('a record written before owners reads with no owner', () async {
@@ -135,7 +139,11 @@ void main() {
       await repo.save(config());
 
       expect(storage.entries['sp_backend_config'], isNot(contains('owner')));
-      expect(await stored(repo), (config: config(), owner: null));
+      expect(await stored(repo), (
+        config: config(),
+        owner: null,
+        revoked: false,
+      ));
     });
 
     test('save keeps the stored owner', () async {
@@ -149,7 +157,11 @@ void main() {
 
       expect(await repo.save(changed), isA<Ok<void, SilentFailure>>());
 
-      expect(await stored(repo), (config: changed, owner: owner));
+      expect(await stored(repo), (
+        config: changed,
+        owner: owner,
+        revoked: false,
+      ));
     });
 
     test('claim records an owner only while there is none', () async {
@@ -165,7 +177,11 @@ void main() {
         isFalse,
       );
 
-      expect(await stored(repo), (config: config(), owner: owner));
+      expect(await stored(repo), (
+        config: config(),
+        owner: owner,
+        revoked: false,
+      ));
     });
 
     test('claim writes nothing once the owner is no longer provable', () async {
@@ -175,8 +191,35 @@ void main() {
       final claimed = await repo.claim(owner, stillProvable: () async => false);
 
       expect((claimed as Ok).value, isFalse);
-      expect(await stored(repo), (config: config(), owner: null));
+      expect(await stored(repo), (
+        config: config(),
+        owner: null,
+        revoked: false,
+      ));
     });
+
+    test(
+      'a revoke mark persists until a new owner replaces the record',
+      () async {
+        final repo = build(FakeSecureStoragePlatform());
+        await repo.saveOwned(config(), owner);
+
+        expect((await repo.markRevoked() as Ok).value, isTrue);
+        expect(await stored(repo), (
+          config: config(),
+          owner: owner,
+          revoked: true,
+        ));
+        await repo.save(config());
+        expect((await stored(repo))?.revoked, isTrue, reason: 'save keeps it');
+        await repo.saveOwned(config(), other);
+        expect(await stored(repo), (
+          config: config(),
+          owner: other,
+          revoked: false,
+        ));
+      },
+    );
 
     test('claim never brings back a deleted record', () async {
       final repo = build(FakeSecureStoragePlatform());

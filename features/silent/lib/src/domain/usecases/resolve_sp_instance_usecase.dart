@@ -44,13 +44,17 @@ class ResolveSpInstanceUsecase {
     switch (await _configs.fetchStored()) {
       case Ok(value: null):
         return const Ok(SpInstanceAbsent());
-      case Ok(value: (:final config, owner: final Fingerprint owner)):
+      case Ok(
+        value: (:final config, owner: final Fingerprint owner, :final revoked),
+      ):
         return switch (await _view.holdsSeed(owner)) {
-          Ok(value: true) => Ok(SpInstanceOwned(config: config, owner: owner)),
+          Ok(value: true) => Ok(
+            SpInstanceOwned(config: config, owner: owner, revoked: revoked),
+          ),
           Ok() => const Ok(SpInstanceHidden()),
           Err() => _failed,
         };
-      case Ok(value: (:final config, owner: null)):
+      case Ok(value: (:final config, owner: null, revoked: _)):
         if (!adopt) return const Ok(SpInstanceHidden());
         return _adopt(config.network);
       case Err(failure: SilentConfigInvalid()):

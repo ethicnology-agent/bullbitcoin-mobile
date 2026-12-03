@@ -19,6 +19,8 @@ class MockSpBackendConfigRepository extends Mock
 // account dir, and a sentinel put back when the delete only half succeeded.
 // Each individual file operation is covered by SpAccountFilesRepository's test.
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   late MockSpAccountRepository accountRepo;
   late MockSpBackendConfigRepository configRepo;
   late RevokeSpWalletUsecase usecase;
@@ -38,15 +40,17 @@ void main() {
         skipIfPresent: any(named: 'skipIfPresent'),
       ),
     ).thenAnswer((_) async => const Ok(null));
-    when(() => accountRepo.deleteOrphanBackups())
+    when(() => accountRepo.deleteOrphanBackups(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(null));
     when(() => accountRepo.deleteAccountDir())
         .thenAnswer((_) async => const Ok(null));
     when(() => configRepo.setIsSetUpNow(isSetUp: false)).thenReturn(null);
     when(() => configRepo.delete()).thenAnswer((_) async => const Ok(null));
+    when(configRepo.markRevoked).thenAnswer((_) async => const Ok(true));
     when(() => configRepo.setUpGeneration).thenReturn(0);
     when(configRepo.fetchStored).thenAnswer(
-      (_) async => Ok((config: spBackendConfig(), owner: testSpOwner)),
+      (_) async =>
+          Ok((config: spBackendConfig(), owner: testSpOwner, revoked: false)),
     );
     usecase = RevokeSpWalletUsecase(
       repository: accountRepo,
@@ -74,7 +78,7 @@ void main() {
       await usecase.execute();
 
       verifyInOrder([
-        () => accountRepo.deleteOrphanBackups(),
+        () => accountRepo.deleteOrphanBackups(owner: any(named: 'owner')),
         () => accountRepo.deleteAccountDir(),
       ]);
     });

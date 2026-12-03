@@ -51,22 +51,25 @@ abstract interface class SpAccountFilesPort {
   /// taken by [backupAccountDir] is still on disk, move the newest one back
   /// into place and drop the rest. Returns whether one was adopted.
   ///
-  /// Only a backup recorded for [owner] is ever adopted: one recorded for
-  /// another seed, or without a recorded owner, is an `Err` and every backup
-  /// stays where it is.
+  /// Only backups recorded for [owner] are adopted or dropped: one recorded for
+  /// another seed, or without a recorded owner, always stays where it is.
   @useResult
   Future<Result<bool, SilentFailure>> adoptNewestBackup({
     required Fingerprint owner,
   });
 
-  /// True when at least one backup taken by [backupAccountDir] is on disk.
+  /// True when a backup recorded for [owner] is on disk, or any backup at all
+  /// when [owner] is null.
   @useResult
-  Future<Result<bool, SilentFailure>> hasBackups();
+  Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner});
 
-  /// Delete every leftover backup dir. Called on revoke so a wallet the user
+  /// Delete every backup recorded for [owner]; backups of another seed or
+  /// without a record are never deleted. Called on revoke so a wallet the user
   /// destroyed leaves no copy behind.
   @useResult
-  Future<Result<void, SilentFailure>> deleteOrphanBackups();
+  Future<Result<void, SilentFailure>> deleteOrphanBackups({
+    required Fingerprint owner,
+  });
 
   /// True when a `.revoked` sentinel sits in the account dir (a prior revoke
   /// deleted or tried to delete the wallet). Callers treat this as not set up.

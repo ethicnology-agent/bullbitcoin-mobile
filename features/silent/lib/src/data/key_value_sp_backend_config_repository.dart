@@ -45,7 +45,11 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
       _serialized(() async {
         switch (await fetchStored()) {
           case Ok(:final value):
-            return _write(config, owner: value?.owner);
+            return _write(
+              config,
+              owner: value?.owner,
+              revoked: value?.revoked ?? false,
+            );
           case Err(failure: SilentConfigInvalid()):
             return _write(config);
           case Err(:final failure):
@@ -65,7 +69,7 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
     required Future<bool> Function() stillProvable,
   }) => _serialized(() async {
     switch (await fetchStored()) {
-      case Ok(value: (:final config, owner: null)):
+      case Ok(value: (:final config, owner: null, revoked: false)):
         if (!await stillProvable()) return const Ok(false);
         return switch (await _write(config, owner: owner)) {
           Ok() => const Ok(true),
@@ -73,6 +77,21 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
         };
       case Ok():
       case Err(failure: SilentConfigInvalid()):
+        return const Ok(false);
+      case Err(:final failure):
+        return Err(failure);
+    }
+  });
+
+  @override
+  Future<Result<bool, SilentFailure>> markRevoked() => _serialized(() async {
+    switch (await fetchStored()) {
+      case Ok(value: (:final config, :final owner, revoked: _)):
+        return switch (await _write(config, owner: owner, revoked: true)) {
+          Ok() => const Ok(true),
+          Err(:final failure) => Err(failure),
+        };
+      case Ok():
         return const Ok(false);
       case Err(:final failure):
         return Err(failure);
@@ -88,11 +107,16 @@ class KeyValueSpBackendConfigRepository implements SpBackendConfigRepository {
   Future<Result<void, SilentFailure>> _write(
     SpBackendConfig config, {
     Fingerprint? owner,
+    bool revoked = false,
   }) async {
     try {
       final result = await _storage.writeBackend(
         jsonEncode(
-          SpBackendConfigMapper.toModel(config, owner: owner).toJson(),
+          SpBackendConfigMapper.toModel(
+            config,
+            owner: owner,
+            revoked: revoked,
+          ).toJson(),
         ),
       );
       if (result case Err(:final failure)) {

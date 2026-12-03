@@ -75,7 +75,7 @@ class RecreateSpWalletUsecase {
         switch (await _instances.execute()) {
           case Err(:final failure):
             return Err(failure);
-          case Ok(value: SpInstanceHidden()):
+          case Ok(value: SpInstanceHidden() || SpInstanceOwned(revoked: true)):
             return const Err(SilentUnexpected('SP wallet recreate failed'));
           case Ok(:final value):
             previous = value;

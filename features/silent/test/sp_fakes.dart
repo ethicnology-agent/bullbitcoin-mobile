@@ -262,18 +262,24 @@ class FakeSpAccountRepository
   /// Whether a recreate backup sits next to the account dir.
   bool hasBackupDirs = false;
 
+  /// The seed those backups are recorded for; null when unrecorded.
+  Fingerprint? backupOwner;
+
   @override
-  Future<Result<bool, SilentFailure>> hasBackups() async => Ok(hasBackupDirs);
+  Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner}) async =>
+      Ok(hasBackupDirs && (owner == null || owner == backupOwner));
 
   bool backupDeleteShouldFail = false;
 
   @override
-  Future<Result<void, SilentFailure>> deleteOrphanBackups() async {
+  Future<Result<void, SilentFailure>> deleteOrphanBackups({
+    required Fingerprint owner,
+  }) async {
     orphanBackupDeletes++;
     if (backupDeleteShouldFail) {
       return const Err(SilentUnexpected('backup delete failed on disk'));
     }
-    hasBackupDirs = false;
+    if (owner == backupOwner) hasBackupDirs = false;
     return const Ok(null);
   }
 
@@ -489,6 +495,17 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   /// The seed the stored instance belongs to; null for a legacy record.
   Fingerprint? owner;
 
+  /// Whether a revoke has marked the stored instance.
+  bool revoked = false;
+
+  @override
+  Future<Result<bool, SilentFailure>> markRevoked() async {
+    if (readShouldFail) return const Err(SilentUnexpected('mark failed'));
+    if (_config == null) return const Ok(false);
+    revoked = true;
+    return const Ok(true);
+  }
+
   /// Model a corrupt stored config: callers fold this to "not configured".
   bool failFetch = false;
 
@@ -520,6 +537,7 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
     }
     _config = config;
     this.owner = owner;
+    revoked = false;
     return const Ok(null);
   }
 
@@ -553,7 +571,9 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
       return const Err(SilentConfigInvalid('corrupt stored config'));
     }
     final config = _config;
-    return Ok(config == null ? null : (config: config, owner: owner));
+    return Ok(
+      config == null ? null : (config: config, owner: owner, revoked: revoked),
+    );
   }
 
   @override
@@ -561,6 +581,7 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
     deleteCount++;
     _config = null;
     owner = null;
+    revoked = false;
     return const Ok(null);
   }
 }
@@ -710,7 +731,9 @@ void stubStoredFromFetch(SpBackendConfigRepository mock) {
   when(mock.fetchStored).thenAnswer(
     (_) async => switch (await mock.fetch()) {
       Ok(:final value) => Ok(
-        value == null ? null : (config: value, owner: testSpOwner),
+        value == null
+            ? null
+            : (config: value, owner: testSpOwner, revoked: false),
       ),
       Err(:final failure) => Err(failure),
     },

@@ -65,6 +65,7 @@ void main() {
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
     stubStoredFromFetch(configRepository);
+    when(configRepository.markRevoked).thenAnswer((_) async => const Ok(true));
     when(() => configRepository.setUpGeneration).thenReturn(0);
     getSpSecretUsecase = MockGetSpSecretUsecase();
     // One guard, as the locator registers it: it is what keeps a recreate and
@@ -113,7 +114,7 @@ void main() {
         skipIfPresent: any(named: 'skipIfPresent'),
       ),
     ).thenAnswer((_) async => const Ok(null));
-    when(() => repository.deleteOrphanBackups())
+    when(() => repository.deleteOrphanBackups(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(null));
     when(() => repository.deleteAccountDir())
         .thenAnswer((_) async => const Ok(null));

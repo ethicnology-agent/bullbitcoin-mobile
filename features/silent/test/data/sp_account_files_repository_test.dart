@@ -226,18 +226,29 @@ void main() {
   });
 
   group('deleteOrphanBackups', () {
-    test('sweeps every leftover backup so no wallet copy stays', () async {
+    test('sweeps every backup of the revoked owner so no copy stays', () async {
       final first = backupDirOf(1)..createSync();
-      File('${first.path}/account.sqlite').writeAsStringSync('one');
+      File('${first.path}/.owner').writeAsStringSync(_owner.hex);
       final second = backupDirOf(2)..createSync();
-      File('${second.path}/account.sqlite').writeAsStringSync('two');
+      File('${second.path}/.owner').writeAsStringSync(_owner.hex);
 
       expect(
-        await makeRepo().deleteOrphanBackups(),
+        await makeRepo().deleteOrphanBackups(owner: _owner),
         isA<Ok<void, SilentFailure>>(),
       );
       expect(first.existsSync(), isFalse);
       expect(second.existsSync(), isFalse);
+    });
+
+    test('keeps backups of another seed or without a recorded owner', () async {
+      final theirs = backupDirOf(1)..createSync();
+      File('${theirs.path}/.owner').writeAsStringSync(_other.hex);
+      final unknown = backupDirOf(2)..createSync();
+
+      await makeRepo().deleteOrphanBackups(owner: _owner);
+
+      expect(theirs.existsSync(), isTrue);
+      expect(unknown.existsSync(), isTrue);
     });
   });
 
@@ -245,6 +256,7 @@ void main() {
     test('restores the newest backup and drops the older ones', () async {
       final older = backupDirOf(1)..createSync();
       File('${older.path}/account.sqlite').writeAsStringSync('older');
+      File('${older.path}/.owner').writeAsStringSync(_owner.hex);
       final newest = backupDirOf(2)..createSync();
       File('${newest.path}/account.sqlite').writeAsStringSync('newest');
       File('${newest.path}/.owner').writeAsStringSync(_owner.hex);
@@ -284,7 +296,7 @@ void main() {
       expect(accountDirOf().existsSync(), isFalse);
     });
 
-    test('never reopens a backup recorded for another seed', () async {
+    test('never reopens or drops a backup recorded for another seed', () async {
       final older = backupDirOf(1)..createSync();
       final newest = backupDirOf(2)..createSync();
       File('${newest.path}/account.sqlite').writeAsStringSync('theirs');
@@ -292,10 +304,29 @@ void main() {
 
       final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
 
-      expect(adopted, isA<Err<bool, SilentFailure>>());
+      expect((adopted as Ok<bool, SilentFailure>).value, isFalse);
       expect(accountDirOf().existsSync(), isFalse);
       expect(older.existsSync(), isTrue);
       expect(newest.existsSync(), isTrue);
+    });
+
+    test('adopts its own backup and keeps every other one', () async {
+      final mine = backupDirOf(1)..createSync();
+      File('${mine.path}/account.sqlite').writeAsStringSync('mine');
+      File('${mine.path}/.owner').writeAsStringSync(_owner.hex);
+      final theirs = backupDirOf(2)..createSync();
+      File('${theirs.path}/.owner').writeAsStringSync(_other.hex);
+      final unknown = backupDirOf(3)..createSync();
+
+      final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
+
+      expect((adopted as Ok<bool, SilentFailure>).value, isTrue);
+      expect(
+        File('${accountDirOf().path}/account.sqlite').readAsStringSync(),
+        'mine',
+      );
+      expect(theirs.existsSync(), isTrue);
+      expect(unknown.existsSync(), isTrue);
     });
 
     test('never reopens a backup without a recorded owner', () async {
@@ -303,7 +334,7 @@ void main() {
 
       final adopted = await makeRepo().adoptNewestBackup(owner: _owner);
 
-      expect(adopted, isA<Err<bool, SilentFailure>>());
+      expect((adopted as Ok<bool, SilentFailure>).value, isFalse);
       expect(backup.existsSync(), isTrue);
       expect(accountDirOf().existsSync(), isFalse);
     });

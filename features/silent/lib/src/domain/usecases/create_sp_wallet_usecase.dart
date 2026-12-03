@@ -164,7 +164,10 @@ class CreateSpWalletUsecase {
       // new account would open them with this view's seed and a later revoke
       // would erase them. Leave them alone and refuse.
       if (stored is SpInstanceAbsent) {
-        for (final present in [_files.accountDirExists, _files.hasBackups]) {
+        for (final present in [
+          _files.accountDirExists,
+          () => _files.hasBackups(),
+        ]) {
           switch (await present()) {
             case Err(:final failure):
               return Err(failure);
@@ -205,15 +208,27 @@ class CreateSpWalletUsecase {
       if (await _checkActive(network) case final Err<void, SilentFailure> err) {
         return err;
       }
-      if (hasSentinel) {
+      // An interrupted revoke left its marker in the directory or its durable
+      // mark on the record. Setup completes it before anything new is written.
+      final revokedResidue =
+          hasSentinel || (stored is SpInstanceOwned && stored.revoked);
+      if (revokedResidue) {
         // Clearing stale state deletes files: only an instance this view owns
         // may be cleared, never residue without a readable owner.
         if (stored is! SpInstanceOwned) return _createFailure();
         if (stale()) return _createFailure();
+        final previous = stored.owner;
+        // The durable proof first: while the previous owner's record exists it
+        // says revoked, so a crash below never lets that account reopen.
+        if (await _configRepository.markRevoked() case Err(:final failure)) {
+          return Err(failure);
+        }
         // The new account may belong to another seed than the revoked one, so
-        // the revoke is completed first, backups included (this view owns
-        // the previous owner): no backup of it may outlive the new owner.
-        if (await _files.deleteOrphanBackups() case Err(:final failure)) {
+        // the revoke is completed first, the previous owner's backups included
+        // (this view owns it); backups of any other seed stay.
+        if (await _files.deleteOrphanBackups(owner: previous) case Err(
+          :final failure,
+        )) {
           return Err(
             SilentSetupCleanupFailed(
               'Failed to clear stale SP backups: ${failure.logMessage}',
@@ -229,7 +244,7 @@ class CreateSpWalletUsecase {
         }
         // Refuse rather than hand the instance to a new owner while any
         // backup of the previous one remains.
-        switch (await _files.hasBackups()) {
+        switch (await _files.hasBackups(owner: previous)) {
           case Ok(value: false):
             break;
           case Ok():

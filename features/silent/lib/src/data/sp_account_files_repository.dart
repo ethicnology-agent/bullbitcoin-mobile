@@ -67,12 +67,16 @@ class SpAccountFilesRepository implements SpAccountFilesPort {
       _guard(() => _files.adoptNewestBackup(owner: owner.hex), 'backup adopt');
 
   @override
-  Future<Result<bool, SilentFailure>> hasBackups() =>
-      _guard(_files.hasBackups, 'backup check');
+  Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner}) =>
+      _guard(() => _files.hasBackups(owner: owner?.hex), 'backup check');
 
   @override
-  Future<Result<void, SilentFailure>> deleteOrphanBackups() =>
-      _guard(_files.deleteOrphanBackups, 'orphan backup delete');
+  Future<Result<void, SilentFailure>> deleteOrphanBackups({
+    required Fingerprint owner,
+  }) => _guard(
+    () => _files.deleteOrphanBackups(owner: owner.hex),
+    'orphan backup delete',
+  );
 
   @override
   Future<Result<bool, SilentFailure>> hasRevokedSentinel() =>
