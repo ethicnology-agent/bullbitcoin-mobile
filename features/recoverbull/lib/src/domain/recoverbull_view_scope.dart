@@ -4,22 +4,54 @@ import 'package:primitives/primitives.dart';
 import 'entities/backup_monitoring.dart';
 import 'recoverbull_failure.dart';
 
-/// What the active view holds, as far as backups need it.
+/// The wallet view open in the foreground session, as backups need it.
+abstract interface class RecoverBullViewScope {
+  /// The view open now, captured for one operation. Fails when no view is
+  /// open or the session cannot be read.
+  @useResult
+  Future<Result<RecoverBullView, RecoverBullFailure>> current();
+
+  /// Fires on every lock and view switch, so a published projection is
+  /// recomputed for the view now open.
+  Stream<void> get changes;
+}
+
+/// One open view, valid until the session is locked or switched.
 ///
 /// `Ok(false)` hides the subject as if it did not exist; an unreadable view is
 /// an `Err` and becomes a visible generic failure, never an empty answer.
-abstract interface class RecoverBullViewScope {
-  /// Whether the active view holds the seed [fingerprint].
+abstract interface class RecoverBullView {
+  /// Whether this view is still the one open. A lock or a switch makes it
+  /// false for good; work started under it then stops before any write.
+  bool get isCurrent;
+
+  /// Whether this view holds the seed [fingerprint].
   @useResult
   Future<Result<bool, RecoverBullFailure>> holdsSeed(Fingerprint fingerprint);
 
-  /// Whether every backup of the installation belongs to the active view, so a
+  /// Whether every backup of the installation belongs to this view, so a
   /// backup whose seed cannot be established before it is shown (a Google
   /// Drive listing, a vault only discovered on Drive) may be shown or deleted.
   ///
   /// When false, callers present the refusal as an ordinary unavailable state.
   @useResult
   Future<Result<bool, RecoverBullFailure>> holdsWholeInstallation();
+}
+
+/// One-shot questions answered by the view open at the time of the call.
+extension CurrentView on RecoverBullViewScope {
+  Future<Result<bool, RecoverBullFailure>> holdsSeed(
+    Fingerprint fingerprint,
+  ) async => switch (await current()) {
+    Ok(:final value) => await value.holdsSeed(fingerprint),
+    Err(:final failure) => Err(failure),
+  };
+
+  Future<Result<bool, RecoverBullFailure>> holdsWholeInstallation() async =>
+      switch (await current()) {
+        Ok(:final value) => await value.holdsWholeInstallation(),
+        Err(:final failure) => Err(failure),
+      };
 }
 
 extension UnattributedBackups on RecoverBullViewScope {
@@ -37,21 +69,30 @@ extension UnattributedBackups on RecoverBullViewScope {
 }
 
 extension VisibleMonitoring on RecoverBullViewScope {
-  /// The coverage and alerts of the vaults whose seeds this view holds; a
-  /// vault naming no seed shows only when the view holds every backup.
+  /// The coverage and alerts of the vaults whose seeds the open view holds; a
+  /// vault naming no seed shows only when the view holds every backup. One
+  /// view answers the whole projection.
   Future<Result<BackupMonitoring, RecoverBullFailure>> visibleMonitoring(
     AttributedBackupMonitoring reading,
   ) async {
-    switch (await holdsWholeInstallation()) {
+    final RecoverBullView view;
+    switch (await current()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        view = value;
+    }
+    switch (await view.holdsWholeInstallation()) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: true):
+        if (!view.isCurrent) return const Err(VaultContextChangedFailure());
         return Ok(reading.wholeInstallation);
       case Ok(value: false):
     }
     final held = <Fingerprint>{};
     for (final owner in reading.owners) {
-      switch (await holdsSeed(owner)) {
+      switch (await view.holdsSeed(owner)) {
         case Err(:final failure):
           return Err(failure);
         case Ok(value: true):
@@ -59,6 +100,9 @@ extension VisibleMonitoring on RecoverBullViewScope {
         case Ok(value: false):
       }
     }
+    // Answers given by a view closed meanwhile are never published; the
+    // switch itself triggers a new projection.
+    if (!view.isCurrent) return const Err(VaultContextChangedFailure());
     return Ok(reading.heldBy(held));
   }
 }

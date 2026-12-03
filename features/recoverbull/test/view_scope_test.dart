@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bull_recoverbull/src/domain/entities/backup_monitoring.dart';
 import 'package:bull_recoverbull/src/domain/entities/backup_status.dart';
 import 'package:bull_recoverbull/src/domain/entities/drive_file_metadata.dart';
@@ -172,6 +174,84 @@ void main() {
     });
   });
 
+  group('a view switch during a restore', () {
+    test('after the import creates no wallet and reports nothing', () async {
+      final view = _View.of({_visible});
+      final wallets = _Wallets(_visible);
+
+      final result =
+          await RestoreVaultUsecase(
+            _Vaults(
+              restores: _visible,
+              onRestore: () => view.switchTo(_View.of({_hidden})),
+            ),
+            wallets,
+            view,
+          ).execute(
+            vault: vault,
+            key: key,
+            network: _network,
+            cancelled: () => false,
+          );
+
+      expect(_failure(result), isA<VaultContextChangedFailure>());
+      expect(wallets.restored, 0);
+    });
+
+    test('during wallet creation is not published and a retry writes '
+        'nothing', () async {
+      final view = _View.of({_visible});
+      final wallets = _Wallets(
+        _visible,
+        onRestore: () => view.switchTo(_View.of({_visible})),
+      );
+      final restore = RestoreVaultUsecase(
+        _Vaults(restores: _visible),
+        wallets,
+        view,
+      );
+
+      final result = await restore.execute(
+        vault: vault,
+        key: key,
+        network: _network,
+        cancelled: () => false,
+      );
+
+      final pending =
+          (result as Ok<VaultRecovery, RecoverBullFailure>).value
+              as VaultRecoveryNeedsWallets;
+      expect(pending.failure, isA<VaultContextChangedFailure>());
+      final retried = await restore.retryWallets(pending);
+      expect(retried, isA<VaultRecoveryNeedsWallets>());
+      expect(wallets.restored, 1, reason: 'only the first, pre-switch write');
+    });
+
+    test('a retry in the same view creates the wallets', () async {
+      var fail = true;
+      final wallets = _FlakyWallets(() => fail);
+      final restore = RestoreVaultUsecase(
+        _Vaults(restores: _visible),
+        wallets,
+        _View.of({_visible}),
+      );
+      final first = (await restore.execute(
+        vault: vault,
+        key: key,
+        network: _network,
+        cancelled: () => false,
+      ) as Ok<VaultRecovery, RecoverBullFailure>).value;
+      expect(first, isA<VaultRecoveryNeedsWallets>());
+
+      fail = false;
+      final retried = await restore.retryWallets(
+        first as VaultRecoveryNeedsWallets,
+      );
+
+      expect(retried, isA<VaultRecovered>());
+    });
+  });
+
   group('Google Drive in a view that does not hold every backup', () {
     test('listing is an ordinary unavailable state that never reaches '
         'Drive', () async {
@@ -291,6 +371,57 @@ void main() {
       expect(shown, isA<Err<BackupMonitoring, RecoverBullFailure>>());
     });
 
+    test('an unreadable seed answer publishes a failure rather than '
+        'hiding the seed', () async {
+      final monitoring = _Monitoring(_reading());
+      final view = _View.seedsUnreadable();
+
+      final shown = await WatchBackupMonitoringUsecase(
+        monitoring,
+        view,
+      ).execute().first;
+      final dismissed = await AcknowledgeBackupAlertsUsecase(
+        monitoring,
+        view,
+      ).execute(const [BackupAlert(1, BackupAlertKind.lockout)]);
+
+      expect(
+        (shown as Err<BackupMonitoring, RecoverBullFailure>).failure,
+        isA<VaultStorageFailure>(),
+      );
+      expect(dismissed, isA<Err<void, RecoverBullFailure>>());
+      expect(monitoring.acknowledged, isEmpty);
+    });
+
+    test('a view switch without any journal change re-projects the '
+        'alerts', () async {
+      final view = _View.of({_visible});
+      final shown = <List<int>>[];
+      final subscription =
+          WatchBackupMonitoringUsecase(
+            _Monitoring(_reading()),
+            view,
+          ).execute().listen(
+            (result) => shown.add([
+              for (final alert
+                  in (result as Ok<BackupMonitoring, RecoverBullFailure>)
+                      .value
+                      .alerts)
+                alert.acknowledgement,
+            ]),
+          );
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      expect(shown, [
+        [1],
+      ]);
+
+      view.switchTo(_View.of({_hidden}));
+      await pumpEventQueue();
+
+      expect(shown.last, [2]);
+    });
+
     test('dismissing never acknowledges an alert the view does not '
         'show', () async {
       final monitoring = _Monitoring(_reading());
@@ -336,18 +467,47 @@ RecoverBullFailure _failure<T>(Result<T, RecoverBullFailure> result) =>
       Err(:final failure) => failure,
     };
 
-final class _View implements RecoverBullViewScope {
+/// A session showing this view until [switchTo] opens another one.
+final class _View implements RecoverBullViewScope, RecoverBullView {
   final Set<Fingerprint>? _held;
   final bool _broken;
+  final bool _seedsBroken;
+  final _switches = StreamController<void>.broadcast();
+  _View? _next;
 
-  _View.of(Set<Fingerprint> held) : _held = held, _broken = false;
-  _View.whole() : _held = null, _broken = false;
-  _View.broken() : _held = const {}, _broken = true;
+  _View.of(Set<Fingerprint> held)
+    : _held = held,
+      _broken = false,
+      _seedsBroken = false;
+  _View.whole() : _held = null, _broken = false, _seedsBroken = false;
+  _View.broken() : _held = const {}, _broken = true, _seedsBroken = true;
+
+  /// Knows it does not hold every backup, but cannot read which seeds it
+  /// holds.
+  _View.seedsUnreadable()
+    : _held = const {},
+      _broken = false,
+      _seedsBroken = true;
+
+  void switchTo(_View next) {
+    _next = next;
+    _switches.add(null);
+  }
+
+  @override
+  Future<Result<RecoverBullView, RecoverBullFailure>> current() async =>
+      Ok(_next ?? this);
+
+  @override
+  Stream<void> get changes => _switches.stream;
+
+  @override
+  bool get isCurrent => _next == null;
 
   @override
   Future<Result<bool, RecoverBullFailure>> holdsSeed(
     Fingerprint fingerprint,
-  ) async => _broken
+  ) async => _seedsBroken
       ? const Err(VaultStorageFailure())
       : Ok(_held?.contains(fingerprint) ?? true);
 
@@ -358,7 +518,9 @@ final class _View implements RecoverBullViewScope {
 
 final class _Wallets implements RecoverBullWalletPort {
   final Fingerprint _default;
-  _Wallets(this._default);
+  final void Function()? onRestore;
+  var restored = 0;
+  _Wallets(this._default, {this.onRestore});
 
   @override
   Future<Result<VaultContext?, RecoverBullFailure>> currentDefault() async =>
@@ -367,15 +529,20 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
-  ) async => Ok(requested);
+  ) async {
+    restored++;
+    onRestore?.call();
+    return Ok(requested);
+  }
 }
 
 final class _Vaults extends Fake implements VaultRepository {
   final Fingerprint? restores;
+  final void Function()? onRestore;
   final created = <Fingerprint>[];
   var inspected = 0;
 
-  _Vaults({this.restores});
+  _Vaults({this.restores, this.onRestore});
 
   @override
   Future<Result<VaultBackup, RecoverBullFailure>> create(
@@ -401,10 +568,12 @@ final class _Vaults extends Fake implements VaultRepository {
     VaultKey key, {
     String passphrase = '',
     bool allowUnverified = false,
-  }) async => switch (restores) {
-    final fingerprint? => Ok(fingerprint),
-    null => const Err(VaultInvalidFailure()),
-  };
+  }) async {
+    final fingerprint = restores;
+    if (fingerprint == null) return const Err(VaultInvalidFailure());
+    onRestore?.call();
+    return Ok(fingerprint);
+  }
 }
 
 final class _Metadata extends Fake implements BackupMetadataRepository {
@@ -423,11 +592,19 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
   final AttributedBackupMonitoring _current;
   final acknowledged = <int>[];
 
+  /// Publishes one reading, then no journal change ever happens.
+  final _journal =
+      StreamController<
+        Result<AttributedBackupMonitoring, RecoverBullFailure>
+      >();
+
   _Monitoring(this._current);
 
   @override
-  Stream<Result<AttributedBackupMonitoring, RecoverBullFailure>>
-  watchStatus() => Stream.value(Ok(_current));
+  Stream<Result<AttributedBackupMonitoring, RecoverBullFailure>> watchStatus() {
+    _journal.add(Ok(_current));
+    return _journal.stream;
+  }
 
   @override
   Future<Result<AttributedBackupMonitoring, RecoverBullFailure>>
@@ -490,3 +667,18 @@ final class _Drive extends Fake implements GoogleDriveRepository {
 }
 
 final class _Files extends Fake implements FileSystem {}
+
+/// Fails to create wallets while [failing] says so.
+final class _FlakyWallets implements RecoverBullWalletPort {
+  final bool Function() failing;
+  _FlakyWallets(this.failing);
+
+  @override
+  Future<Result<VaultContext?, RecoverBullFailure>> currentDefault() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
+    VaultContext requested,
+  ) async => failing() ? const Err(VaultStorageFailure()) : Ok(requested);
+}
