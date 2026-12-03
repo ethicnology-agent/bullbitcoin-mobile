@@ -665,13 +665,23 @@ class FakeSpAutoScanRepository implements SpAutoScanRepository {
 
 class FakeSpFeatureGateUsecase implements GetSpFeatureGateUsecase {
   bool allowed;
+
+  @override
+  int viewGeneration = 0;
+
+  /// Runs inside the gate read, to change the view while a command waits.
+  void Function()? onCheck;
+
   FakeSpFeatureGateUsecase({this.allowed = true});
   @override
   Future<bool> execute({
     BitcoinNetwork? network,
     SpBackendConfig? config,
     bool allowUnconfigured = false,
-  }) async => allowed;
+  }) async {
+    onCheck?.call();
+    return allowed;
+  }
 
   @override
   Future<Result<bool, SilentFailure>> check({
@@ -684,6 +694,7 @@ class FakeSpFeatureGateUsecase implements GetSpFeatureGateUsecase {
 /// Answers [SpBackendConfigRepository.fetchStored] from the mocked `fetch()`,
 /// with every stored config owned by [testSpOwner].
 void stubStoredFromFetch(SpBackendConfigRepository mock) {
+  when(() => mock.setUpGeneration).thenReturn(0);
   when(mock.fetchStored).thenAnswer(
     (_) async => switch (await mock.fetch()) {
       Ok(:final value) => Ok(

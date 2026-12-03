@@ -31,6 +31,10 @@ class ResolveSpInstanceUsecase {
     SilentUnexpected('SP instance ownership read failed'),
   );
 
+  /// The current view generation: a mutation captures it when called and
+  /// refuses if it changed before it writes.
+  int get viewGeneration => _configs.setUpGeneration;
+
   @useResult
   Future<Result<SpInstance, SilentFailure>> execute() => _resolve(adopt: true);
 

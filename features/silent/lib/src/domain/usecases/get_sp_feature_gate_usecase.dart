@@ -17,6 +17,10 @@ class GetSpFeatureGateUsecase {
     required this._instances,
   });
 
+  /// The current view generation, for a command that must act only for the
+  /// view that issued it.
+  int get viewGeneration => _instances.viewGeneration;
+
   Future<bool> execute({
     BitcoinNetwork? network,
     SpBackendConfig? config,

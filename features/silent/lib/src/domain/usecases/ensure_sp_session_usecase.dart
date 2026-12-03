@@ -39,6 +39,10 @@ class EnsureSpSessionUsecase {
 
   Future<Result<SilentWallet?, SilentFailure>>? _inFlight;
 
+  static const _viewChanged = Err<SilentWallet?, SilentFailure>(
+    SilentUnexpected('SP view changed while opening'),
+  );
+
   /// `Ok(null)` when the wallet is not set up (revoked, no config, or a
   /// teardown is running); `Err` when a read or the establishment failed.
   ///
@@ -48,6 +52,9 @@ class EnsureSpSessionUsecase {
   Future<Result<SilentWallet?, SilentFailure>> execute({
     bool allowDuringTeardown = false,
   }) async {
+    // The view that asked: the recovery below moves and deletes backups, so
+    // it runs only while this view is still the active one.
+    final generation = _instances.viewGeneration;
     if (!await _getSpFeatureGateUsecase.execute(allowUnconfigured: true)) {
       return const Err(SilentUnsupportedNetwork());
     }
@@ -85,6 +92,7 @@ class EnsureSpSessionUsecase {
     // config after waiting. Another caller's admitted context is not ours.
     final pending = _inFlight ??=
         _establish(
+          generation: generation,
           instance: instance,
           allowDuringTeardown: allowDuringTeardown,
         ).whenComplete(() {
@@ -155,6 +163,7 @@ class EnsureSpSessionUsecase {
   }
 
   Future<Result<SilentWallet?, SilentFailure>> _establish({
+    required int generation,
     required SpInstanceOwned instance,
     required bool allowDuringTeardown,
   }) async {
@@ -165,6 +174,7 @@ class EnsureSpSessionUsecase {
     // A recreate that crashed between the backup and the create left no account
     // dir and a backup beside it; put it back before anything reads the dir, so
     // the wallet is recovered instead of re-created empty.
+    if (_instances.viewGeneration != generation) return _viewChanged;
     if (await _files.adoptNewestBackup() case Err(:final failure)) {
       return Err(failure);
     }
@@ -204,6 +214,7 @@ class EnsureSpSessionUsecase {
     if (!allowDuringTeardown && _repository.teardownInProgress) {
       return const Ok(null);
     }
+    if (_instances.viewGeneration != generation) return _viewChanged;
     final created = await _repository.createFromSecret(
       network: config.network,
       secret: secret,
