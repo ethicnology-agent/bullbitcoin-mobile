@@ -142,12 +142,18 @@ void main() {
     expect(await failedAttempts(), 4);
   });
 
-  test('a weak PIN already stored still unlocks and is still joined', () async {
+  test('a weak PIN already stored still unlocks, but proposing it again is '
+      'refused like any weak PIN', () async {
     ok(await inventory.setCredential('582039'));
     await storeVerifierOf('111111');
     expect(ok(await inventory.unlock('111111')).accepted, isTrue);
     final before = await failedAttempts();
-    ok(await inventory.setCredential('111111'));
+    late Result<void, Failure> refused;
+    final cost = await derivations(
+      () async => refused = await inventory.setCredential('111111'),
+    );
+    expect(failureOf(refused), isA<PinRejectedFailure>());
+    expect(cost, 3);
     expect(await failedAttempts(), before + 1);
     expect(await fixture.credentialRows(), 1);
     await inventory.lock();
@@ -197,6 +203,62 @@ void main() {
       expect((fullCharge, fullCost), (weakCharge, weakCost));
       expect((weakCharge, weakCost), (1, 3));
       expect(await fixture.credentialRows(), 3);
+    });
+
+    /// Gives Bravo a weak PIN of its own, as an earlier release could store.
+    Future<void> weakBravo() async {
+      await inventory.close();
+      await fixture.protect('b', '111111', credential: 'w');
+      await fixture.sql(["DELETE FROM credentials WHERE id = 'y'"]);
+      inventory = await open();
+      await inventory.lock();
+    }
+
+    Future<List<String>> unlockNames(String pin) async {
+      await inventory.lock();
+      final views = ok(await inventory.authenticate(pin)).views;
+      return views == null ? const [] : [for (final v in views.views) v.name];
+    }
+
+    test('a weak PIN another view stores is refused, never joined, and '
+        'moves no view', () async {
+      await weakBravo();
+      ok(await inventory.authenticate('582039'));
+      final before = await failedAttempts();
+      late Result<void, Failure> refused;
+      final cost = await derivations(
+        () async => refused = await inventory.setCredential('111111'),
+      );
+      expect(failureOf(refused), isA<PinRejectedFailure>());
+      expect(cost, 3);
+      expect(await failedAttempts(), before + 1);
+      expect(await fixture.credentialRows(), 3);
+      expect(await unlockNames('582039'), ['All']);
+      expect(await unlockNames('111111'), ['Bravo']);
+
+      await unlockNames('582039');
+      final (failure, charge, viewCost) = await propose('111111');
+      expect(failure, isA<PinRejectedFailure>());
+      expect((charge, viewCost), (1, 3));
+      expect(
+        present(inventory.openedViews).views.map((v) => v.name),
+        isNot(contains('Work')),
+      );
+      expect(await unlockNames('111111'), ['Bravo']);
+    });
+
+    test('a view opened with a stored weak PIN still gives a new view its '
+        'PIN without a proposal', () async {
+      await weakBravo();
+      ok(await inventory.authenticate('111111'));
+      final before = await failedAttempts();
+      final work = ok(
+        await present(inventory.openedViews).administration
+            .create(name: 'Work'),
+      );
+      expect(work.isProtected, isTrue);
+      expect(await failedAttempts(), before);
+      expect(await unlockNames('111111'), ['Bravo', 'Work']);
     });
 
     test('a weak PIN is refused for a new view below the limit', () async {

@@ -316,14 +316,17 @@ final class AccessRepository {
   /// PINs is never a cheaper way to guess one than unlocking, and its duration
   /// does not tell how many PINs exist.
   ///
-  /// A proposal that matches an existing credential joins it instead of
-  /// writing a second row with the same PIN, even a weak one stored before
-  /// [PinStrength] judged new PINs. Otherwise it gets a new row, the verifier
-  /// derived in a slot an unlock would spend on a placeholder. A weak PIN, or
-  /// one with no slot left at [maxCredentials] rows, is refused with
-  /// [PinRejectedFailure] only here, after the charge and the derivations, so
-  /// the two refusals cannot be told apart. Either way it opens nothing: the
-  /// views of a matched credential open only at the next unlock with that PIN.
+  /// A weak PIN ([PinStrength]) is always refused with [PinRejectedFailure],
+  /// even when it matches a stored credential, so a weak PIN stored by an
+  /// earlier release is never confirmed by a successful join. Otherwise a
+  /// proposal that matches an existing credential joins it instead of writing
+  /// a second row with the same PIN, and any other gets a new row, the
+  /// verifier derived in a slot an unlock would spend on a placeholder; with
+  /// no slot left at [maxCredentials] rows it is refused with the same
+  /// [PinRejectedFailure]. Both refusals come only here, after the charge and
+  /// the derivations, so they cannot be told apart. Either way it opens
+  /// nothing: the views of a matched credential open only at the next unlock
+  /// with that PIN.
   ///
   /// [releasing] names the credentials the proposal leaves without a view.
   /// At the limit, a new PIN rewrites the first of them in place, with the
@@ -342,14 +345,15 @@ final class AccessRepository {
     // every other one is zeroed here.
     Uint8List? handedOver;
     try {
+      // Refused like the limit, never earlier, and even when it matches a
+      // stored credential: joining one would confirm that PIN exists.
+      if (PinStrength.isWeak(pin)) {
+        return const ProposalRefused(PinRejectedFailure());
+      }
       for (final (index, row) in rows.indexed) {
         if (AccessVerifier.equals(derived.outputs[index], row.verifier)) {
           return ProposalAdmitted._(matched: row.id);
         }
-      }
-      // A new verifier only: refused like the limit, never earlier.
-      if (PinStrength.isWeak(pin)) {
-        return const ProposalRefused(PinRejectedFailure());
       }
       // A slot an unlock spends on a placeholder: a new row.
       if (derived.placeholders.isNotEmpty) {

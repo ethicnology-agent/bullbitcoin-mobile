@@ -1,6 +1,7 @@
-/// Whether a PIN is too easy to guess to be set or changed. Only a new PIN is
-/// judged: a PIN already stored keeps unlocking and keeps being joinable,
-/// whatever it is.
+/// Whether a PIN is too easy to guess to be set or changed. Only a proposed
+/// PIN is judged, and a weak one is refused even when it matches a stored
+/// credential: a PIN already stored keeps unlocking whatever it is, and a new
+/// view can still inherit it without a proposal.
 abstract final class PinStrength {
   /// Whether [pin] repeats one digit, runs through consecutive digits up or
   /// down without wrapping (`123456`, `987654`), or is a common password.
