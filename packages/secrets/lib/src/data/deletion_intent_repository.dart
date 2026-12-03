@@ -28,8 +28,9 @@ final class DeletionIntentRepository {
           .isNotEmpty;
 
   /// Whether any view holds the seed's membership or lists a locally signing
-  /// wallet of it. A row no view lists any more waits for its own deletion
-  /// and holds nothing.
+  /// wallet of it, or any BIP85 child of it is recorded: children are
+  /// re-derived from their parent, so its words stay. A row no view lists
+  /// any more waits for its own deletion and holds nothing.
   Future<bool> seedHeld(String fingerprint) async =>
       (await _database
               .customSelect(
@@ -38,15 +39,19 @@ final class DeletionIntentRepository {
                 "SELECT 1 FROM wallets w WHERE w.signer = 'local' "
                 'AND w.secret_fingerprint = ? AND EXISTS ('
                 'SELECT 1 FROM wallet_members m WHERE m.wallet_id = w.id) '
+                'UNION ALL '
+                'SELECT 1 FROM derivations WHERE parent_fingerprint = ? '
                 'LIMIT 1',
                 variables: [
                   Variable('secret:$fingerprint'),
+                  Variable(fingerprint),
                   Variable(fingerprint),
                 ],
                 readsFrom: {
                   _database.viewMembers,
                   _database.wallets,
                   _database.walletMembers,
+                  _database.derivations,
                 },
               )
               .get())

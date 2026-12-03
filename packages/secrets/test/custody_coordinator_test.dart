@@ -355,4 +355,23 @@ void main() {
     expect(await stored(), isFalse, reason: 'the seed goes in the same pass');
     expect(await pending(), isEmpty);
   });
+
+  test('a seed with recorded BIP85 children is held like one with a '
+      'membership', () async {
+    await fixture.sqlWhileOpen(inventory, [
+      'INSERT INTO derivations (parent_fingerprint, path, application, '
+          "status, alias) VALUES ('${seed.hex}', '128169h/39h/0h/12h/0h', "
+          "'bip39', 'active', NULL)",
+    ]);
+    ok(await inventory.removeWallet(mine.id));
+    ok(await inventory.releaseSeed(seed));
+    ok(await references.completeDeletions(secrets));
+    expect(stores.released, [mine.id]);
+    expect(
+      await stored(),
+      isTrue,
+      reason: 'its children are re-derived from it',
+    );
+    expect(await pending(), isEmpty);
+  });
 }
