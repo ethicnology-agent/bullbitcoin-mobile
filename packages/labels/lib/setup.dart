@@ -5,6 +5,7 @@ import 'package:labels/labels.dart';
 import 'package:labels/src/public/labels.dart' show LabelsSetup;
 import 'package:labels/src/data/payjoin_labels_adapter.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart' show CustodyLock;
 import 'package:sync/sync.dart';
 
 export 'src/data/session_label_views.dart' show SessionLabelViews;
@@ -29,12 +30,14 @@ void setupLabels(
   services.registerSingleton<FreezeStorePort>(labels.freezes);
   services.registerSingleton<ReservedAddressPort>(labels.reservedAddresses);
   services.registerLazySingleton<PayjoinLabelsPort>(
-    () => AppPayjoinLabelsAdapter((walletId, label) async {
-      final destinations = await systemLabelDestinations?.call(walletId);
-      if (destinations case Ok(:final value)) {
-        if (await labels.storeSystemLabel(label, value) case Ok()) return;
-      }
-      throw const FormatException('System label storage unavailable');
-    }),
+    () => AppPayjoinLabelsAdapter(
+      (walletId, label) => CustodyLock.run(() async {
+        final destinations = await systemLabelDestinations?.call(walletId);
+        if (destinations case Ok(:final value)) {
+          if (await labels.storeSystemLabel(label, value) case Ok()) return;
+        }
+        throw const FormatException('System label storage unavailable');
+      }),
+    ),
   );
 }

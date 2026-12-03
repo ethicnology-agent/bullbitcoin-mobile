@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bull_payjoin/bull_payjoin.dart' show PayjoinLabelsPort;
 import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
@@ -15,6 +17,7 @@ import 'package:labels/src/domain/wallet_freeze_port.dart';
 import 'package:labels/testing.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart';
+import 'package:secrets/custody.dart' show CustodyLock;
 
 import 'support/labels_test_database.dart';
 
@@ -89,6 +92,43 @@ void main() {
       expect(await fetched(reference: _tx), isEmpty);
     },
   );
+
+  test('a system write waits for a concurrent ownership change', () async {
+    final services = GetIt.asNewInstance();
+    addTearDown(services.reset);
+    var destination = 'a';
+    var read = false;
+    setupLabels(
+      services,
+      labels,
+      systemLabelDestinations: (_) async {
+        read = true;
+        return Ok([destination]);
+      },
+    );
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final change = CustodyLock.run(() async {
+      entered.complete();
+      await release.future;
+      destination = 'b';
+    });
+    await entered.future;
+    final writing = services<PayjoinLabelsPort>().labelTransaction(
+      walletId: _wallet,
+      transactionId: _tx,
+    );
+    try {
+      await Future<void>.delayed(Duration.zero);
+      expect(read, isFalse);
+    } finally {
+      release.complete();
+      await change;
+      await writing;
+    }
+    expect(await rowsOf('a'), isEmpty);
+    expect(await rowsOf('b'), isNotEmpty);
+  });
 
   group('every operation reads and writes only the view in use', () {
     test('fetch, lookup and suggestions show only the view labels', () async {
