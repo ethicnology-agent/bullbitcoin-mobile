@@ -199,13 +199,13 @@ void main() {
     expect(configs.revoked, isFalse);
   });
 
-  test('an ownerless leftover inside A\'s revoke is A\'s residue', () async {
+  test('an unrecorded backup survives completion of A\'s revoke', () async {
     account.backupOwner = null;
 
     final result = await run();
 
     expect(result, isA<Ok<void, SilentFailure>>());
-    expect(account.hasBackupDirs, isFalse);
+    expect(account.hasBackupDirs, isTrue);
     expect(configs.owner, seedB);
   });
 }

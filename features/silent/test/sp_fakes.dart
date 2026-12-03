@@ -267,10 +267,7 @@ class FakeSpAccountRepository
 
   @override
   Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner}) async =>
-      Ok(
-        hasBackupDirs &&
-            (owner == null || backupOwner == null || owner == backupOwner),
-      );
+      Ok(hasBackupDirs && (owner == null || owner == backupOwner));
 
   bool backupDeleteShouldFail = false;
 
@@ -282,7 +279,7 @@ class FakeSpAccountRepository
     if (backupDeleteShouldFail) {
       return const Err(SilentUnexpected('backup delete failed on disk'));
     }
-    if (backupOwner == null || owner == backupOwner) hasBackupDirs = false;
+    if (owner == backupOwner) hasBackupDirs = false;
     return const Ok(null);
   }
 

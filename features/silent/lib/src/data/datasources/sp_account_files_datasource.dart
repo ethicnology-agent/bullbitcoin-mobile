@@ -201,16 +201,6 @@ class SpAccountFilesDatasource {
     return true;
   }
 
-  /// Backups a revoke of [owner] may remove: those recorded for it, and those
-  /// without a record, which inside a known revoke are its residue. Backups
-  /// recorded for another seed are never part of it.
-  Future<List<Directory>> _revokeResidueOf(String owner) async => [
-    for (final backup in await findOrphanBackups())
-      if (await _ownerOf(backup) case final recorded
-          when recorded == null || recorded == owner)
-        backup,
-  ];
-
   /// Backups whose delete was interrupted, with the owner from their name.
   Future<List<(String, Directory)>> _tombstones() async {
     final root = Directory(await dataDir());
@@ -233,18 +223,18 @@ class SpAccountFilesDatasource {
       return (await findOrphanBackups()).isNotEmpty ||
           (await _tombstones()).isNotEmpty;
     }
-    return (await _revokeResidueOf(owner)).isNotEmpty ||
+    return (await _backupsOf(owner)).isNotEmpty ||
         (await _tombstones()).any((t) => t.$1 == owner);
   }
 
   /// Delete the backups a revoke of [owner] may remove, finishing any of its
   /// interrupted deletes. Each is first renamed to a tombstone naming [owner],
-  /// so a delete cut short still says whose files remain. Backups of another
-  /// seed stay.
+  /// so a delete cut short still says whose files remain. Backups without a
+  /// matching owner record stay.
   Future<void> deleteOrphanBackups({required String owner}) async {
     _recreateBackupDir = null;
     final root = await dataDir();
-    for (final backup in await _revokeResidueOf(owner)) {
+    for (final backup in await _backupsOf(owner)) {
       final tombstone = Directory(
         '$root/${SpStorageNames.accountName}$_tombstoneSuffix$owner-'
         '${DateTime.now().microsecondsSinceEpoch}',

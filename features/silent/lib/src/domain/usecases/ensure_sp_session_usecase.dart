@@ -176,10 +176,12 @@ class EnsureSpSessionUsecase {
     // dir and a backup beside it; put it back before anything reads the dir, so
     // the wallet is recovered instead of re-created empty.
     if (_instances.viewGeneration != generation) return _viewChanged;
-    if (await _files.adoptNewestBackup(owner: instance.owner) case Err(
-      :final failure,
-    )) {
-      return Err(failure);
+    final bool adopted;
+    switch (await _files.adoptNewestBackup(owner: instance.owner)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        adopted = value;
     }
     // A `.revoked` sentinel means a prior revoke deleted (or tried to) this
     // wallet; never reload it.
@@ -190,6 +192,26 @@ class EnsureSpSessionUsecase {
         return const Ok(null);
       case Ok():
         break;
+    }
+
+    if (!adopted) {
+      switch (await _files.accountDirExists()) {
+        case Err(:final failure):
+          return Err(failure);
+        case Ok(value: true):
+          break;
+        case Ok(value: false):
+          // Backups and tombstones may still hold data. Without an account
+          // directory or a recoverable backup, opening could create it empty.
+          switch (await _files.hasBackups()) {
+            case Err(:final failure):
+              return Err(failure);
+            case Ok(value: true):
+              return const Err(SilentUnexpected('SP backup recovery failed'));
+            case Ok(value: false):
+              break;
+          }
+      }
     }
 
     final Secret secret;

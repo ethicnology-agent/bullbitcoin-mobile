@@ -5,8 +5,12 @@ import 'package:silent/src/data/datasources/sp_account_files_datasource.dart';
 import 'package:silent/src/data/sp_account_files_repository.dart';
 import 'package:silent/src/data/sp_storage_names.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/usecases/ensure_sp_session_usecase.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../sp_fakes.dart';
 
 // Filesystem-level tests for the on-disk account lifecycle. Each method here is
 // a single file operation; the order a revoke or a recreate runs them in is the
@@ -240,15 +244,21 @@ void main() {
       expect(second.existsSync(), isFalse);
     });
 
-    test('keeps backups of another seed, removes unrecorded residue', () async {
+    test('keeps backups of another seed and unrecorded backups', () async {
       final theirs = backupDirOf(1)..createSync();
       File('${theirs.path}/.owner').writeAsStringSync(_other.hex);
       final unknown = backupDirOf(2)..createSync();
+      final data = File('${unknown.path}/account.sqlite')
+        ..writeAsStringSync('legacy data');
+      final repo = makeRepo();
 
-      await makeRepo().deleteOrphanBackups(owner: _owner);
+      expect(await repo.deleteOrphanBackups(owner: _owner), isA<Ok>());
 
       expect(theirs.existsSync(), isTrue);
-      expect(unknown.existsSync(), isFalse);
+      expect(unknown.existsSync(), isTrue);
+      expect(data.readAsStringSync(), 'legacy data');
+      expect((await repo.hasBackups(owner: _owner) as Ok).value, isFalse);
+      expect((await repo.hasBackups() as Ok).value, isTrue);
     });
 
     test('a delete killed after the owner record went still names its owner', () async {
@@ -289,6 +299,42 @@ void main() {
       expect((await repo.hasBackups() as Ok).value, isFalse);
     });
   });
+
+  for (final residue in ['sp.backup-1', 'sp.deleting-${testSpOwner.hex}-1']) {
+    test('opening with only $residue on disk refuses to create', () async {
+      final backup = Directory('${tempDir.path}/$residue')..createSync();
+      final data = File('${backup.path}/account.sqlite')
+        ..writeAsStringSync('existing data');
+      final configs = FakeSpBackendConfigRepository();
+      expect(
+        await configs.saveOwned(spBackendConfig(), testSpOwner),
+        isA<Ok>(),
+      );
+      final account = FakeSpAccountRepository(hasSessionValue: false);
+      addTearDown(account.disposeStreams);
+      final secrets = MockGetSpSecretUsecase();
+      final secret = await spSecret();
+      when(() => secrets.execute(BitcoinNetwork.regtest))
+          .thenAnswer((_) async => Ok(secret));
+      final usecase = EnsureSpSessionUsecase(
+        getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+        repository: account,
+        files: makeRepo(),
+        instances: resolveSpInstances(configs),
+        getSpSecretUsecase: secrets,
+      );
+
+      final result = await usecase.execute();
+
+      expect(
+        result,
+        isA<Err>().having((r) => r.failure, 'failure', isA<SilentUnexpected>()),
+      );
+      expect(account.createCount, 0);
+      expect(accountDirOf().existsSync(), isFalse);
+      expect(data.readAsStringSync(), 'existing data');
+    });
+  }
 
   group('adoptNewestBackup', () {
     test('restores the newest backup and drops the older ones', () async {

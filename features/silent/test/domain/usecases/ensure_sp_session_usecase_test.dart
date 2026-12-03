@@ -47,6 +47,7 @@ void main() {
         .thenAnswer((_) async => const Ok(false));
     when(() => repository.hasRevokedSentinel())
         .thenAnswer((_) async => const Ok(false));
+    when(repository.accountDirExists).thenAnswer((_) async => const Ok(true));
     when(() => repository.dispose()).thenAnswer((_) async => const Ok(null));
     when(() => repository.network())
         .thenReturn(const Ok(BitcoinNetwork.mainnet));
