@@ -60,7 +60,7 @@ final class SessionEngines {
   /// The engines have been started by the first launch: later locks stop them.
   void markStarted() {
     for (final slot in _slots) {
-      if (!slot.failed) slot.running = true;
+      if (slot.stopFailure == null) slot.running = true;
     }
   }
 
@@ -90,8 +90,14 @@ final class SessionEngines {
     _unlocks.add(null);
   }
 
+  /// Waits for every stop and reports an unconfirmed stop on every call.
   Future<void> waitForStops() async {
     await Future.wait([for (final slot in _slots) ?slot.stopping]);
+    for (final slot in _slots) {
+      if (slot.stopFailure case (:final error, :final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
   }
 
   Future<void> close() {
@@ -103,17 +109,21 @@ final class SessionEngines {
   Future<void> _stop(_Slot slot) async {
     try {
       await slot.engine.suspend();
-    } catch (_) {
-      slot.failed = true;
-    } finally {
-      slot.stopping = null;
+    } catch (error, stackTrace) {
+      // Observe the failure even if no retirement barrier is waiting yet.
+      slot.stopFailure = (error: error, stackTrace: stackTrace);
     }
   }
 
   Future<void> _resume(_Slot slot, int token) async {
     final stopping = slot.stopping;
     if (stopping != null) await stopping;
-    if (token != _token || _locked || slot.failed || !slot.needsResume) return;
+    if (token != _token ||
+        _locked ||
+        slot.stopFailure != null ||
+        !slot.needsResume) {
+      return;
+    }
     slot.needsResume = false;
     slot.running = true;
     slot.engine.resume();
@@ -125,7 +135,7 @@ final class _Slot {
   Future<void>? stopping;
   var running = false;
   var needsResume = false;
-  var failed = false;
+  ({Object error, StackTrace stackTrace})? stopFailure;
 
   _Slot(this.engine);
 }
