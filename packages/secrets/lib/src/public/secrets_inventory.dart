@@ -557,21 +557,7 @@ final class SecretsInventory implements WalletInventory {
   @useResult
   Future<Result<Set<NetworkEnv>, SecretFailure>> recoveryNetworksForSeed(
     Fingerprint seed,
-  ) async {
-    final result = await boundary(
-      () => DeletionIntentRepository(_store.database).seedNetworks(seed.hex),
-      orElse: FetchSecretFailure.new,
-    );
-    return result.fold((codes) {
-      final networks = <NetworkEnv>{};
-      for (final code in codes) {
-        final network = tryNetworkFromPersistenceCode(code);
-        if (network == null) return const Err(UnreadableWalletFailure());
-        networks.add(network.env);
-      }
-      return Ok(networks);
-    }, Err.new);
-  }
+  ) => _wallets.recoveryNetworksForSeed(seed);
 
   /// The destination views for a system write about a stored wallet.
   Future<Result<List<String>, SecretFailure>> systemLabelDestinations(

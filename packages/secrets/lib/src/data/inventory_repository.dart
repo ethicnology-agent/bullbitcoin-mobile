@@ -448,6 +448,34 @@ final class InventoryRepository {
     return {for (final row in rows) row.id};
   }, orElse: FetchSecretFailure.new);
 
+  Future<Result<Set<NetworkEnv>, SecretFailure>> recoveryNetworksForSeed(
+    Fingerprint seed,
+  ) async {
+    final result = await boundary(
+      () => _database
+          .customSelect(
+            'SELECT network FROM seed_custody_networks WHERE fingerprint = ? '
+            'UNION SELECT network FROM wallets '
+            "WHERE secret_fingerprint = ? AND signer = 'local'",
+            variables: [Variable(seed.hex), Variable(seed.hex)],
+            readsFrom: {_database.seedCustodyNetworks, _database.wallets},
+          )
+          .get(),
+      orElse: FetchSecretFailure.new,
+    );
+    return result.fold((rows) {
+      final networks = <NetworkEnv>{};
+      for (final row in rows) {
+        final network = tryNetworkFromPersistenceCode(
+          row.read<String>('network'),
+        );
+        if (network == null) return const Err(UnreadableWalletFailure());
+        networks.add(network.env);
+      }
+      return Ok(networks);
+    }, Err.new);
+  }
+
   Future<Result<List<String>, SecretFailure>> walletHolderIds(String id) =>
       boundary(() async {
         final rows = await (_database.select(

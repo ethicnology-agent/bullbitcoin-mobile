@@ -137,20 +137,6 @@ final class DeletionIntentRepository {
     },
   );
 
-  Future<List<String>> seedNetworks(String fingerprint) async => [
-    for (final row
-        in await _database
-            .customSelect(
-              'SELECT network FROM seed_custody_networks WHERE fingerprint = ? '
-              'UNION SELECT network FROM wallets '
-              "WHERE secret_fingerprint = ? AND signer = 'local'",
-              variables: [Variable(fingerprint), Variable(fingerprint)],
-              readsFrom: {_database.seedCustodyNetworks, _database.wallets},
-            )
-            .get())
-      row.read<String>('network'),
-  ];
-
   Future<void> finishSeed(PendingDeletion intent) =>
       _database.transaction(() async {
         await (_database.delete(
