@@ -100,6 +100,22 @@ class DriftSwapRowStore implements SwapRowStore {
   }
 
   @override
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks) async {
+    final codes = {for (final network in networks) _code(network)};
+    final query = _db.selectOnly(_db.swaps)
+      ..addColumns([_db.swaps.network, _db.swaps.id])
+      ..where(_db.swaps.network.isIn(codes));
+    return {
+      for (final row in await query.get())
+        if ((row.read(_db.swaps.network), row.read(_db.swaps.id)) case (
+          final String network,
+          final String id,
+        ))
+          (network, id),
+    };
+  }
+
+  @override
   Future<void> trash(Network network, String swapId) async {
     await _db.managers.swaps
         .filter((f) => f.network(_code(network)) & f.id(swapId))

@@ -111,6 +111,10 @@ class SwapStoreImpl implements SwapStore, SwapCandidates {
       });
 
   @override
+  Future<Result<Set<(String, String)>, SwapsFailure>> storedIdentities() =>
+      _read(() => _storage.fetchIdentities(_networks));
+
+  @override
   Stream<void> changes(String swapId) => _storage.changesAny(_networks, swapId);
 
   bool _involves(Swap swap, String? walletId) =>

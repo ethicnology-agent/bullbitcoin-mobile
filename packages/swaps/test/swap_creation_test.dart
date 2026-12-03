@@ -1,4 +1,5 @@
 import 'package:swaps/swaps.dart';
+import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/util.dart';
 import 'package:swaps/testing.dart';
 import 'package:mocktail/mocktail.dart';
@@ -18,6 +19,8 @@ class _MockLnSendSwap extends Mock implements LnSendSwap {}
 class _MockLnReceiveSwap extends Mock implements LnReceiveSwap {}
 
 class _MockSwapWatcher extends Mock implements SwapWatcher {}
+
+class _MockSwapCandidates extends Mock implements SwapCandidates {}
 
 BoltzApiException _status(String status) => BoltzApiException(
   kind: 'HTTPStatusNotSuccess',
@@ -305,11 +308,15 @@ void main() {
         () => resolver.restore(),
       ).thenAnswer((_) async => Ok([_restored('missing'), _restored('stuck')]));
       when(() => store.all()).thenAnswer((_) async => Ok([stuck]));
+      final stored = _MockSwapCandidates();
+      when(stored.storedIdentities).thenAnswer(
+        (_) async => Ok({(LiquidNetwork.mainnet.persistenceCode, 'stuck')}),
+      );
 
       final result = await RestoreSwapsUsecase(
         resolver,
         store,
-        store,
+        stored,
       ).execute();
 
       final restorable =
@@ -326,7 +333,7 @@ void main() {
       final result = await RestoreSwapsUsecase(
         resolver,
         store,
-        store,
+        _MockSwapCandidates(),
       ).execute();
 
       expect((result as Err).failure, isA<SwapsBoltzUnavailableFailure>());

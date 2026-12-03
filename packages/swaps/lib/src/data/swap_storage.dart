@@ -61,6 +61,10 @@ abstract class SwapRowStore {
   });
 
   Future<void> trash(Network network, String swapId);
+
+  /// The raw `(network persistence code, id)` of every row on [networks],
+  /// including rows that no longer map to a model.
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks);
 }
 
 /// Owns swap persistence, using the closed keychain capability for secrets.
@@ -290,6 +294,9 @@ class SwapStorage {
     required Set<Network> networks,
     required String txId,
   }) => _rows.fetchByTxId(networks: networks, txId: txId);
+
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks) =>
+      _rows.fetchIdentities(networks);
 
   Future<void> trash(Network network, String swapId) =>
       _rows.trash(network, swapId);

@@ -57,6 +57,16 @@ final class _Stored implements SwapStore, SwapCandidates {
       if (swap.sendTxId == txId) swap,
   ]);
 
+  /// Rows that exist but no longer map to a swap.
+  final Set<(String, String)> unreadable = {};
+
+  @override
+  Future<Result<Set<(String, String)>, SwapsFailure>>
+  storedIdentities() async => Ok({
+    for (final swap in swaps) (swap.network.persistenceCode, swap.id),
+    ...unreadable,
+  });
+
   @override
   Stream<void> changes(String swapId) =>
       updates.stream.where((swap) => swap.id == swapId).map((_) {});
@@ -65,6 +75,7 @@ final class _Stored implements SwapStore, SwapCandidates {
 class _Resolver extends Mock implements SwapResolver {}
 
 RestoredSwap _restored(String id) => RestoredSwap(
+  environment: NetworkEnv.mainnet,
   id: id,
   kind: RestoredSwapKind.crossChain,
   status: SwapStatus.refundable,
@@ -309,20 +320,65 @@ void main() {
       expect(errors.single, isA<SwapsStorageFailure>());
     });
   });
-  test('restore omits a swap stored for a hidden view', () async {
-    final resolver = _Resolver();
-    when(resolver.restore).thenAnswer(
-      (_) async => Ok([
-        _restored('internal'),
-        _restored('crossview'),
-        _restored('neverstored'),
-      ]),
-    );
+  group('restore', () {
+    late _Resolver resolver;
 
-    final result = await RestoreSwapsUsecase(resolver, store, stored).execute();
+    setUp(() {
+      resolver = _Resolver();
+      when(resolver.restore).thenAnswer(
+        (_) async => Ok([
+          _restored('internal'),
+          _restored('crossview'),
+          _restored('neverstored'),
+          _restored('unreadable'),
+          _restored('btconly'),
+        ]),
+      );
+    });
 
-    final restorable = (result as Ok<List<RestorableSwap>, SwapsFailure>).value;
-    expect(restorable.map((r) => r.swap.id), ['internal', 'neverstored']);
-    expect(restorable.map((r) => r.existsLocally), [true, false]);
+    Future<List<RestorableSwap>> restorable() async =>
+        (await RestoreSwapsUsecase(resolver, store, stored).execute()
+                as Ok<List<RestorableSwap>, SwapsFailure>)
+            .value;
+
+    test('omits a swap stored for a hidden view or unreadable', () async {
+      stored.unreadable.add((
+        LiquidNetwork.mainnet.persistenceCode,
+        'unreadable',
+      ));
+
+      final result = await restorable();
+
+      expect(result.map((r) => r.swap.id), [
+        'internal',
+        'neverstored',
+        'btconly',
+      ]);
+      expect(result.map((r) => r.existsLocally), [true, false, false]);
+    });
+
+    test('matches the stored row by network as well as id', () async {
+      // A visible Bitcoin swap shares its id with the restored Liquid one,
+      // whose own row is hidden.
+      stored.swaps.addAll([
+        _chain('btconly', send: 'bitcoin', bitcoin: true),
+        _chain('internal', send: 'hidden-btc', bitcoin: true),
+      ]);
+      stored.swaps.removeWhere(
+        (swap) => swap.id == 'internal' && swap.network is LiquidNetwork,
+      );
+      stored.swaps.add(_chain('internal', send: 'hidden', receive: 'hidden'));
+
+      final result = await restorable();
+
+      // 'btconly' has no Liquid row: offered as not stored here. The Liquid
+      // 'internal' row is hidden: omitted despite the visible Bitcoin twin.
+      expect(result.map((r) => r.swap.id), [
+        'neverstored',
+        'unreadable',
+        'btconly',
+      ]);
+      expect(result.every((r) => !r.existsLocally), isTrue);
+    });
   });
 }

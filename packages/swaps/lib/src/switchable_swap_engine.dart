@@ -160,6 +160,10 @@ class SwitchableSwapEngine
       _candidates.candidatesByTxId(txId);
 
   @override
+  Future<Result<Set<(String, String)>, SwapsFailure>> storedIdentities() =>
+      _candidates.storedIdentities();
+
+  @override
   Stream<void> changes(String swapId) => _candidates.changes(swapId);
 
   // SwapResolver

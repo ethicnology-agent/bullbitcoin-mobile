@@ -52,6 +52,14 @@ final class _ListedCandidates implements SwapCandidates {
   );
 
   @override
+  Future<Result<Set<(String, String)>, SwapsFailure>>
+  storedIdentities() async => (await _stored.all()).map(
+    (swaps) => {
+      for (final swap in swaps) (swap.network.persistenceCode, swap.id),
+    },
+  );
+
+  @override
   Stream<void> changes(String swapId) => _stored.watch(swapId).map((_) {});
 }
 

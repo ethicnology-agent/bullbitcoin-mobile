@@ -2,6 +2,7 @@ import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
+import 'package:swaps/src/domain/swap_candidates.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
 import 'package:swaps/src/domain/swap_store.dart';
 import 'package:swaps/src/log.dart';
@@ -9,15 +10,18 @@ import 'package:swaps/src/log.dart';
 /// The swaps the provider can restore from our rescue key, each marked
 /// against what is stored here.
 ///
-/// [_store] is the view-scoped read and [_stored] every stored swap. A swap
-/// stored for a view that is not open is omitted: listing it would show its
-/// id, amount and date, and offering its rescue would touch another view's
-/// swap. A fresh installation would list it as restorable; that residual
-/// difference is documented in the package README.
+/// A swap's identity is `(network, id)`. [_store] is the view-scoped read and
+/// [_stored] lists every stored row, readable or not. A restored swap is
+/// listed as stored here only when the open view sees the row of that exact
+/// identity; a swap whose row exists but is hidden from the view, or cannot
+/// be read, is omitted: listing it would show its id, amount and date, and
+/// offering its rescue would touch a row the view does not own. A fresh
+/// installation would list it as restorable; that residual difference is
+/// documented in the package README.
 class RestoreSwapsUsecase {
   final SwapResolver _resolver;
   final SwapStore _store;
-  final SwapStore _stored;
+  final SwapCandidates _stored;
 
   const RestoreSwapsUsecase(this._resolver, this._store, this._stored);
 
@@ -29,34 +33,45 @@ class RestoreSwapsUsecase {
       case Err(:final failure):
         return Err(failure);
     }
-    final Map<String, Swap> localSwaps;
+    final Map<(String, String), Swap> visible;
     switch (await _store.all()) {
       case Ok(:final value):
-        localSwaps = {for (final swap in value) swap.id: swap};
+        visible = {
+          for (final swap in value)
+            (swap.network.persistenceCode, swap.id): swap,
+        };
       case Err(:final failure):
         return Err(failure);
     }
-    final Set<String> storedIds;
-    switch (await _stored.all()) {
+    final Set<(String, String)> stored;
+    switch (await _stored.storedIdentities()) {
       case Ok(:final value):
-        storedIds = {for (final swap in value) swap.id};
+        stored = value;
       case Err(:final failure):
         return Err(failure);
     }
-    final result = [
-      for (final swap in restored)
-        if (localSwaps.containsKey(swap.id) || !storedIds.contains(swap.id))
-          RestorableSwap(
-            swap: swap,
-            existsLocally: localSwaps.containsKey(swap.id),
-            locallyUnresolved: switch (localSwaps[swap.id]) {
-              null => false,
-              final stored => !stored.isLocallySettled(
-                onChainRecoverable: swap.recoverable,
-              ),
-            },
-          ),
-    ];
+    final result = <RestorableSwap>[];
+    for (final swap in restored) {
+      final network = swap.storedNetwork?.persistenceCode;
+      // Without a known network, any stored row with the id may be it.
+      final holders = network == null
+          ? {
+              for (final identity in stored)
+                if (identity.$2 == swap.id) identity,
+            }
+          : {if (stored.contains((network, swap.id))) (network, swap.id)};
+      final local = holders.length == 1 ? visible[holders.single] : null;
+      if (holders.isNotEmpty && local == null) continue;
+      result.add(
+        RestorableSwap(
+          swap: swap,
+          existsLocally: local != null,
+          locallyUnresolved:
+              local != null &&
+              !local.isLocallySettled(onChainRecoverable: swap.recoverable),
+        ),
+      );
+    }
     for (final r in result) {
       swapsLog.fine(
         'SWAPS: restore ${r.swap.id} ${r.swap.kind.name} '
