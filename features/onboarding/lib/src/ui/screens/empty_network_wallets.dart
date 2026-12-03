@@ -13,6 +13,7 @@ class EmptyNetworkWallets extends StatelessWidget {
   final Stream<bool> refreshing;
   final bool initiallyRefreshing;
   final VoidCallback onMainnet;
+  final bool redirectMainnet;
   final VoidCallback onImport;
   final VoidCallback onRecoverEncryptedVault;
   final VoidCallback onReady;
@@ -23,6 +24,7 @@ class EmptyNetworkWallets extends StatelessWidget {
     required this.refreshing,
     required this.initiallyRefreshing,
     required this.onMainnet,
+    this.redirectMainnet = true,
     required this.onImport,
     required this.onRecoverEncryptedVault,
     required this.onReady,
@@ -35,7 +37,7 @@ class EmptyNetworkWallets extends StatelessWidget {
       ..load(),
     child: BlocConsumer<NetworkWalletSetupCubit, NetworkWalletSetupState>(
       listener: (context, state) {
-        if (state.options?.network == NetworkEnv.mainnet) {
+        if (redirectMainnet && state.options?.network == NetworkEnv.mainnet) {
           onMainnet();
         } else if (state.completed) {
           onReady();
@@ -43,9 +45,8 @@ class EmptyNetworkWallets extends StatelessWidget {
       },
       builder: (context, state) {
         final options = state.options;
-        // Mainnet retains its existing onboarding destination without
-        // exposing the developer-only setup choices during the lookup.
-        if (options?.network == NetworkEnv.mainnet ||
+        final isMainnet = options?.network == NetworkEnv.mainnet;
+        if ((isMainnet && redirectMainnet) ||
             (options == null && state.failure == null)) {
           return const SizedBox.shrink();
         }
@@ -113,7 +114,11 @@ class EmptyNetworkWallets extends StatelessWidget {
                 const Gap(BullSpacing.sm),
                 BullButton.primary(
                   label: context.loc.onboardingCreateWalletButtonLabel,
-                  onPressed: (state.working) ? null : () => cubit.create(),
+                  onPressed: state.working
+                      ? null
+                      : isMainnet
+                      ? onMainnet
+                      : () => cubit.create(),
                 ),
               ],
               if (state.failure case final failure?) ...[

@@ -340,21 +340,22 @@ class _EmptyNetworkHomeState extends State<_EmptyNetworkHome> {
 
   @override
   Widget build(BuildContext context) {
+    final views = widget.views;
+    final canSwitch = views?.canSwitch ?? false;
     final empty = OnboardingFeature.emptyNetworkWallets(
       provisioning: widget.provisioning,
       refreshing: _refreshing,
       initiallyRefreshing: locator<OverviewHomeController>().value.isRefreshing,
-      onMainnet: () {
-        if (widget.views?.canSwitch == true) return;
-        OnboardingNavigation.go(GoRouter.of(context));
-      },
+      redirectMainnet: !canSwitch,
+      onMainnet: canSwitch
+          ? () => OnboardingNavigation.open(context)
+          : () => OnboardingNavigation.go(GoRouter.of(context)),
       onImport: () => OnboardingNavigation.openPhysicalRecovery(context),
       onRecoverEncryptedVault: () =>
           RecoverBullFeature.open(context, RecoverBullFlow.recoverVault),
       onReady: () => locator<OverviewHomeController>().refreshVisible(),
     );
-    final views = widget.views;
-    if (views == null || !views.canSwitch) return empty;
+    if (views == null || !canSwitch) return empty;
     return Column(
       children: [
         Padding(

@@ -19,6 +19,9 @@ abstract final class OnboardingNavigation {
   static void go(GoRouter router) =>
       router.goNamed(OnboardingRoute.onboarding.name);
 
+  static Future<void> open(BuildContext context) =>
+      context.pushNamed<void>(OnboardingRoute.onboarding.name);
+
   static Future<void> openPhysicalRecovery(BuildContext context) =>
       context.pushNamed<void>(OnboardingRoute.recoverFromPhysical.name);
 }
