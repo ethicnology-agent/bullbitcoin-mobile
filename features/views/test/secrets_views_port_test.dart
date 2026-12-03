@@ -156,4 +156,25 @@ void main() {
       true,
     ]);
   });
+
+  test('a write is recorded under the view it started in, even after a '
+      'switch, and a failed one is not', () {
+    ViewSummary stale(String id) => ViewSummary(
+      id: ViewId(id),
+      name: id,
+      isProtected: true,
+      backgroundEnabled: true,
+    );
+    final writes = BackgroundWrites()
+      ..record(startedIn: const ViewId('a'), succeeded: true, enabled: false)
+      ..onSessionChange(locked: false)
+      ..record(startedIn: const ViewId('b'), succeeded: false, enabled: false)
+      ..record(startedIn: null, succeeded: true, enabled: false);
+    expect(
+      writes
+          .apply([stale('a'), stale('b')])
+          .map((view) => view.backgroundEnabled),
+      [false, true],
+    );
+  });
 }

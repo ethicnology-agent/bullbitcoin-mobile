@@ -133,11 +133,15 @@ final class SecretsViewsPort implements ViewsPort {
 
   @override
   Future<Result<void, ViewsFailure>> setBackground(bool enabled) async {
+    // The write applies to the view in use when the command starts; record
+    // it there even if another view is in use by the time it answers.
     final id = _inventory.activeView;
     final result = _map(await _inventory.setBackgroundEnabled(enabled));
-    if (result is Ok && id != null && _inventory.activeView == id) {
-      _background.remember(id, enabled: enabled);
-    }
+    _background.record(
+      startedIn: id,
+      succeeded: result is Ok,
+      enabled: enabled,
+    );
     return _published(result);
   }
 
@@ -228,6 +232,16 @@ final class BackgroundWrites {
   final _written = <ViewId, bool>{};
 
   void remember(ViewId id, {required bool enabled}) => _written[id] = enabled;
+
+  /// Records a write under the view in use when it started, [startedIn],
+  /// whichever view is in use when it answers.
+  void record({
+    required ViewId? startedIn,
+    required bool succeeded,
+    required bool enabled,
+  }) {
+    if (succeeded && startedIn != null) remember(startedIn, enabled: enabled);
+  }
 
   void onSessionChange({required bool locked}) {
     if (locked) _written.clear();
