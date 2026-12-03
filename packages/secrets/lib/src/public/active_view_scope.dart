@@ -15,8 +15,18 @@ final class ActiveViewScope {
     final sessions = _inventory._authority.changes.listen(
       (_) => events.addSync(null),
     );
+    final activation = mirageActivationChanges.listen((_) => events.add(null));
+    events.onCancel = () async {
+      await sessions.cancel();
+      await activation.cancel();
+    };
+  });
+
+  /// Emits at policy activation, on startup with Mirage active, and when
+  /// the notification policy cannot be read.
+  Stream<void> get mirageActivationChanges => Stream.multi((events) {
     final access = _inventory._store.database;
-    final activation = access
+    final changes = access
         .select(access.accessState)
         .watchSingle()
         .map((state) => state.mirageActive)
@@ -24,15 +34,9 @@ final class ActiveViewScope {
         .where((active) => active)
         .listen(
           (_) => events.add(null),
-          onError: (Object _, StackTrace _) {
-            // Unreadable notification policy also warrants withdrawal.
-            events.add(null);
-          },
+          onError: (Object _, StackTrace _) => events.add(null),
         );
-    events.onCancel = () async {
-      await sessions.cancel();
-      await activation.cancel();
-    };
+    events.onCancel = changes.cancel;
   });
 
   Future<Result<bool, SecretFailure>> mirageActive() =>

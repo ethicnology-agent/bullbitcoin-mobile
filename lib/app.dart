@@ -1,5 +1,9 @@
-import 'package:access/access.dart'
-    show Access, AccessPrivacyVeil, AppUnlockRouteData;
+import 'package:bb_mobile/session_transition.dart';
+import 'package:notifications/payment_store.dart' show PaymentNotificationStore;
+import 'package:secrets/storage.dart' show SecretsInventory;
+import 'package:silent/setup.dart' show SilentFeature;
+
+import 'package:access/access.dart' show Access, AccessPrivacyVeil;
 import 'package:send/setup.dart' show SendLocalizations;
 import 'package:coins/setup.dart' show CoinsLocalizations;
 import 'package:send/send.dart' show Consolidation;
@@ -52,7 +56,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart' show GoRouter;
 import 'package:novlang/novlang.dart';
 import 'package:primitives/primitives.dart' show NetworkEnv;
 import 'package:onboarding/onboarding.dart';
@@ -68,18 +71,6 @@ void resumePayjoinsOnAppResume(
   }
 }
 
-@visibleForTesting
-AppUnlockRouteData returnAfterWalletUnlock(
-  GoRouter router,
-  Uri destination,
-  ForegroundWalletStartup startup,
-) => AppUnlockRouteData(
-  onSuccess: () {
-    startup.confirmUnlock();
-    router.go(destination.toString());
-  },
-);
-
 class BullBitcoinWalletApp extends StatefulWidget {
   const BullBitcoinWalletApp({super.key});
 
@@ -90,15 +81,12 @@ class BullBitcoinWalletApp extends StatefulWidget {
 class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
   late final AppLifecycleListener _listener;
   late final tor.TorLifecycleController _torLifecycleController;
-  StreamSubscription<bool>? _lockSubscription;
   var _locked = false;
+  var _hasReplacedSession = false;
 
   @override
   void initState() {
     super.initState();
-    if (locator.isRegistered<Access>()) {
-      _lockSubscription = locator<Access>().locked.listen(_onLockChanged);
-    }
 
     _torLifecycleController = locator<tor.TorLifecycleController>()..start();
     // Initialize the AppLifecycleListener class and pass callbacks
@@ -114,7 +102,6 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
     // Do not forget to dispose the listener
     _listener.dispose();
     Statistics.instance.setForeground(false);
-    unawaited(_lockSubscription?.cancel());
     if (locator.isRegistered<PayjoinLifecycle>()) {
       unawaited(locator<PayjoinLifecycle>().dispose());
     }
@@ -123,26 +110,42 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
     super.dispose();
   }
 
-  /// On lock the unlock screen replaces the current page; the PIN brings the
-  /// user back to the location they left. Engines that sign or reveal are
-  /// suspended on lock and resumed once on unlock (D93).
-  void _onLockChanged(bool locked) {
-    _locked = locked;
-    if (locator.isRegistered<ForegroundWalletStartup>()) {
-      locator<ForegroundWalletStartup>().onLockChanged(locked);
+  Future<void> _retireSession() async {
+    _locked = true;
+    AppRouter.backupReturn.clear();
+    final startup = locator<ForegroundWalletStartup>()..onLockChanged(true);
+    if (locator.isRegistered<ArkForegroundHost>()) {
+      locator<ArkForegroundHost>().invalidate();
     }
-    if (!locked) return;
-    final router = AppRouter.router;
-    final here = router.routerDelegate.currentConfiguration.uri;
-    if (here.path == AppUnlockRouteData.path) return;
-    final unlock = locator.isRegistered<ForegroundWalletStartup>()
-        ? returnAfterWalletUnlock(
-            router,
-            here,
-            locator<ForegroundWalletStartup>(),
-          )
-        : AppUnlockRouteData(onSuccess: () => router.go(here.toString()));
-    unlock.go(router);
+    await Future.wait([
+      startup.waitForSessionEngines(),
+      () async {
+        final result = await locator<SilentFeature>().closeForViewChange();
+        if (result case Err()) log.warning('Silent session cleanup failed');
+      }(),
+      if (locator.isRegistered<PaymentNotificationStore>())
+        () async {
+          final result = await locator<PaymentNotificationStore>()
+              .withdrawAll();
+          if (result case Err()) {
+            log.warning('Session notification withdrawal failed');
+          }
+        }(),
+    ]);
+  }
+
+  void _resumeSession() {
+    _locked = false;
+    locator<ForegroundWalletStartup>().onLockChanged(false);
+  }
+
+  void _replaceSession(bool locked) {
+    AppRouter.replaceSession(locked: locked);
+    _hasReplacedSession = true;
+    if (!locked) {
+      _resumeSession();
+      locator<ForegroundWalletStartup>().confirmUnlock();
+    }
   }
 
   // Overview schedules its own resume sync through its lifecycle listener.
@@ -177,16 +180,20 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SessionTransition(
+    session: locator<SecretsInventory>().foregroundSession,
+    retire: _retireSession,
+    replace: _replaceSession,
+    onUnlock: _resumeSession,
+    builder: _buildSession,
+  );
+
+  Widget _buildSession(BuildContext context) {
     Device.init(context);
 
     final app = locator<Settings>().provide(
-      child: locator<StartupFeature>().scope(
-        onWalletsReady: (context) async {
-          await refreshMountedWallets();
-          final _ = await locator<Exchange>().resolveAccess();
-        },
-        child: ExchangeSessionScope(
+      child: _withColdStartup(
+        ExchangeSessionScope(
           exchange: () => locator<Exchange>(),
           preferences: () => locator<Preferences>(),
           child: MultiBlocListener(
@@ -292,23 +299,7 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
                               navigatorKey: AppRouter.rootNavigatorKey,
                               child: BullSupportScope(
                                 onContactSupport: Support.contactSupport,
-                                child: locator<StartupFeature>().gate(
-                                  logs: () => locator<LogsFacade>(),
-                                  splash: locator<OnboardingFeature>()
-                                      .buildLoadingSplash(context),
-                                  openOnboarding: () =>
-                                      OnboardingNavigation.go(AppRouter.router),
-                                  onUnlocked: () =>
-                                      AppLocator.startWalletsAfterUnlock(
-                                        locator,
-                                      ),
-                                  app: locator<RecoverBullFeature>().withAlerts(
-                                    child,
-                                    onOpen: () => AppRouter.router.pushNamed(
-                                      'recoverbullFlows',
-                                    ),
-                                  ),
-                                ),
+                                child: _gateStartup(context, child),
                               ),
                             ),
                           ),
@@ -330,5 +321,31 @@ class _BullBitcoinWalletAppState extends State<BullBitcoinWalletApp> {
       ),
     );
     return locator<BitcoinPriceFeature>().providePrices(child: app);
+  }
+
+  Widget _withColdStartup(Widget session) {
+    if (_hasReplacedSession) return session;
+    return locator<StartupFeature>().scope(
+      onWalletsReady: (context) async {
+        await refreshMountedWallets();
+        final _ = await locator<Exchange>().resolveAccess();
+      },
+      child: session,
+    );
+  }
+
+  Widget _gateStartup(BuildContext context, Widget child) {
+    final app = locator<RecoverBullFeature>().withAlerts(
+      child,
+      onOpen: () => AppRouter.router.pushNamed('recoverbullFlows'),
+    );
+    if (_hasReplacedSession) return app;
+    return locator<StartupFeature>().gate(
+      logs: () => locator<LogsFacade>(),
+      splash: locator<OnboardingFeature>().buildLoadingSplash(context),
+      openOnboarding: () => OnboardingNavigation.go(AppRouter.router),
+      onUnlocked: () => AppLocator.startWalletsAfterUnlock(locator),
+      app: app,
+    );
   }
 }

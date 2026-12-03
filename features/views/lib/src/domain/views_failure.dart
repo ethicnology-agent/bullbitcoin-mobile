@@ -49,9 +49,10 @@ final class ViewsBackupRequiredFailure extends ViewsFailure {
       super('backup required');
 }
 
-/// The operation is not wired to the inventory yet. Nothing was written.
-final class ViewsUnsupportedFailure extends ViewsFailure {
-  const ViewsUnsupportedFailure() : super('unsupported');
+/// The view being deleted still needs a tested backup.
+final class ViewsDeleteBackupRequiredFailure extends ViewsFailure {
+  const ViewsDeleteBackupRequiredFailure()
+    : super('view deletion backup required');
 }
 
 /// Anything else, a storage fault included. The user sees a generic

@@ -20,8 +20,7 @@ typedef DeletionFixture =
     Function({required bool hiddenHolder});
 
 /// The deletion contract every [ViewsPort] honours: what the user sees never
-/// depends on a view the session did not open. [SecretsViewsPort] joins this
-/// suite once secrets defers physical deletion (slice 2).
+/// depends on a view the session did not open.
 void deletionContract(String name, DeletionFixture build) {
   group('$name deletion', () {
     for (final hiddenHolder in [false, true]) {

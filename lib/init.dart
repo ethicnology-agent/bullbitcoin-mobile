@@ -396,7 +396,9 @@ class Bull {
         registerPaymentNotificationStore(locator);
       }
       if (locator.isRegistered<PaymentNotificationStore>()) {
-        final withdrawal = inventory.viewScope.changes.listen((_) {
+        final withdrawal = inventory.viewScope.mirageActivationChanges.listen((
+          _,
+        ) {
           unawaited(locator<PaymentNotificationStore>().withdrawAll());
         });
         locator.registerSingleton<StreamSubscription<void>>(

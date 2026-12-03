@@ -88,5 +88,5 @@ final class StartupFeature {
 
   /// Access calls this only after it has authorized the inventory session.
   void completeUnlock(BuildContext context) =>
-      context.read<AppStartupBloc>().add(const AppStartupUnlocked());
+      context.read<AppStartupBloc?>()?.add(const AppStartupUnlocked());
 }

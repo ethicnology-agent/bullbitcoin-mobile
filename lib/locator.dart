@@ -443,6 +443,8 @@ class AppLocator {
               Err() => false,
             },
         fallback: WalletRoute.walletHome.path,
+        onBackUp: (context) =>
+            AppRouter.backupReturn.open(context, BackupsNavigation.open),
       ),
     );
     locator.registerLazySingleton(

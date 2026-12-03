@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:access/setup.dart';
 import 'package:access/testing.dart';
-import 'package:bb_mobile/app.dart';
+import 'package:access/access.dart' show AppUnlockRouteData;
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -421,7 +421,7 @@ void main() {
     );
   });
 
-  testWidgets('real PIN gate then warm unlock returns to a non-Home URI', (
+  testWidgets('real PIN gate then warm unlock starts a new home session', (
     tester,
   ) async {
     final services = GetIt.asNewInstance();
@@ -432,7 +432,10 @@ void main() {
       feature = AccessFeature.mount(
         services: services,
         inventory: inventory,
-        onUnlocked: (_) => fail('Warm override must bypass default route'),
+        onUnlocked: (context) {
+          startup.confirmUnlock();
+          context.go('/');
+        },
         onBackUp: (_) async {},
       );
     });
@@ -511,13 +514,13 @@ void main() {
     await tester.runAsync(() async {
       expect(await inventory.lock(), isTrue);
     });
-    final uri = Uri.parse('/settings?tab=network');
+    final uri = Uri(path: '/');
     final router = GoRouter(
-      initialLocation: uri.toString(),
+      initialLocation: AppUnlockRouteData.path,
       routes: [
         GoRoute(
-          path: '/settings',
-          builder: (_, _) => const Scaffold(body: Text('Settings detail')),
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Wallet home')),
         ),
         ...feature.routes.root,
       ],
@@ -530,10 +533,9 @@ void main() {
         localizationsDelegates: localizations,
       ),
     );
-    returnAfterWalletUnlock(router, uri, startup).go(router);
     await tester.pumpAndSettle();
     await pin('431596');
-    expect(find.text('Settings detail'), findsOneWidget);
+    expect(find.text('Wallet home'), findsOneWidget);
     expect(router.routerDelegate.currentConfiguration.uri, uri);
     expect(initializations, 1);
     expect(requested.skip(2).map((value) => value.key), [btc, liquid]);

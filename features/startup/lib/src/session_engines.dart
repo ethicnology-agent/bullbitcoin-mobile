@@ -90,6 +90,10 @@ final class SessionEngines {
     _unlocks.add(null);
   }
 
+  Future<void> waitForStops() async {
+    await Future.wait([for (final slot in _slots) ?slot.stopping]);
+  }
+
   Future<void> close() {
     _closed = true;
     _token++;

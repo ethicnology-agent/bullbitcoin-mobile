@@ -471,9 +471,5 @@
         "type": "int"
       }
     }
-  },
-  "viewsUnsupported": "This isn't available yet. Nothing was changed.",
-  "@viewsUnsupported": {
-    "description": "Shown when an operation of the views is not available yet"
   }
 }

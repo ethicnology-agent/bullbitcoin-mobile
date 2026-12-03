@@ -86,12 +86,25 @@ final class ViewsFeature {
         redirect: (_, _) async => await developerMode() ? null : fallback,
         builder: (context, state) => BlocProvider(
           create: (_) => viewsCubit(port),
-          child: mirageScreen(port, host: host, onBack: () => context.pop()),
+          child: mirageScreen(
+            port,
+            host: host,
+            onBack: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(fallback);
+              }
+            },
+          ),
         ),
       ),
     ];
     return ViewsFeature._(port, routes);
   }
+
+  /// Whether this session opened another view it can switch to.
+  bool get canSwitch => _port.views.length >= 2;
 
   /// The switcher of the view in use, its label and icon drawn in [color],
   /// the theme token of the surface it sits on.

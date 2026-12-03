@@ -59,8 +59,9 @@ final class ForegroundWalletStartup {
     }
   }
 
-  /// The warm PIN route may return to any URI. An unlocked state emission
-  /// by itself is not this authentication continuation.
+  Future<void> waitForSessionEngines() => _engines.waitForStops();
+
+  /// Admits balance work once authentication or a view switch has completed.
   void confirmUnlock() => _balances?.admitUnlock();
 
   Future<void> dispose() => _disposing ??= _dispose();

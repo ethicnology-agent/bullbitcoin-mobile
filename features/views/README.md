@@ -18,24 +18,10 @@ No screen removes a PIN, for anyone. Removing one would have to remove it from e
 
 The PINs are secrets here too. They live in the private state of the PIN steps that ask them and reach the command as its argument; no cubit state, log or getter holds them, and the PIN pad is drawn only once screen capture is blocked. Capture blocking follows the user's Screen Privacy preference, like every protected screen of the app: with the preference off the pad shows and capture is allowed, as the user asked. The access PIN screens (unlock, PIN setting) never block capture at all, so these screens are never weaker than them; forcing the flag against the preference would be a separate, app-wide decision.
 
-## Pending wiring
+## Inventory integration
 
-The screens use `ViewsPort` (`lib/src/domain/views_port.dart`). `SecretsViewsPort` implements it over the inventory published today; an operation the inventory does not publish yet answers `ViewsUnsupportedFailure` and writes nothing.
+The adapter captures the live foreground grant for each write. The inventory validates wallet membership, checks backups again inside the transaction, and publishes committed view summaries. First protection and view creation commit together. A separate PIN can protect the new view in that same transaction. With protection already configured, changing a view's PIN affects only the named opened view.
 
-| Operation | Today |
-|---|---|
-| `views`, `active`, `changes` | `SecretsInventory.openedViews`, `activeView`, `lockedChanges`, plus the port's own successful commands. Changes of the wallet catalogue are not observed yet. |
-| `wallets()` | `SecretsInventory.listWallets()` of the view in use. |
-| `unbacked(secrets:, everyView: false)` | `SecretsInventory.unbackedSecrets()` of the view in use, kept to `secrets`. |
-| `unbacked(everyView: true)` | Needs a read over every view the first PIN protects; today it answers for the view in use only, and the command checks again when it writes. |
-| `create(protection: inherit)` | `ViewAdministration.create` with `ViewProtection.inherit()`. |
-| `create(protection: own)` | `ViewAdministration.create` with `ViewProtection.pin`. |
-| `create(protection: everyView / split)` | Unsupported: the first PIN on every view and the creation must commit in one transaction, with the backup check of every seed it protects. |
-| `setPin(id, pin)` | Unsupported: `SecretsInventory.setCredential` changes the PIN of the view in use together with the views sharing it, never of one opened view alone. |
-| `activate`, `rename` | `OpenedViews.activate` and `ViewAdministration.rename`, taken from the live session at each command. |
-| `delete` | `ViewAdministration.delete`. The contract (`test/support/views_port_contract.dart`) requires the same visible outcome whether or not a view the session did not open holds the deleted view's seeds. Today the inventory refuses deleting a view that alone shows a seed only when no hidden view holds it; this relies on slice 2 making deletion uniform, with physical deletion deferred, and `SecretsViewsPort` joins the contract suite then. The screens add no workaround. |
-| `setBackground` | `SecretsInventory.setBackgroundEnabled`. |
+Deleting an inactive view checks the backups and custody dependencies of the wallets it lists. The outcome is the same whether or not an unopened view holds the same seed. The custody coordinator completes physical deletion after the inventory records it. The real adapter and the fake both run the deletion contract in `test/support/views_port_contract.dart`.
 
-Inventory failures map in `viewsFailureOf`: every refused PIN proposal to `ViewsPinRefusedFailure`, a cooldown to `ViewsPinCooldownFailure`, a missing backup to `ViewsBackupRequiredFailure`, and any storage fault to the generic `ViewsUnexpectedFailure`, which stays visible: a failed read is never shown as an empty list.
-
-Not in this member yet: the Settings entry and its developer-mode route check, the switcher in the home header, the return from the backup test, and the wallets of a view other than the one in use (the inventory does not publish them), so the deletion warning cannot list the wallets it removes yet. It says the same thing whatever other views hold: wallets of the view that no other view holds are removed from this phone.
+The shell supplies the backup test flow and returns to the calling Mirage step after a successful test. The home header offers view switching when the session opened at least two views, independently of developer mode. The active view supplies wallet rows for Mirage.

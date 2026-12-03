@@ -30,6 +30,7 @@ import 'package:silent/silent.dart' show SilentNavigation;
 import 'package:swap_feature/swap_feature.dart' show SwapNavigation;
 import 'package:sync/sync.dart' show WalletKey;
 import 'package:transactions/transactions.dart';
+import 'package:views/setup.dart' show ViewsFeature;
 
 import 'package:bb_mobile/generated/flutter_gen/assets.gen.dart';
 import 'package:bb_mobile/localization/app_localizations_context.dart';
@@ -47,6 +48,7 @@ abstract final class OverviewRouter {
     required void Function(BuildContext) onActivateExchange,
     required int Function(BuildContext) watchUnreadSupportMessages,
     required Widget Function() announcements,
+    ViewsFeature? views,
     required NetworkWalletProvisioning Function() networkWalletProvisioning,
   }) => GoRoute(
     name: WalletRoute.walletHome.name,
@@ -59,7 +61,10 @@ abstract final class OverviewRouter {
           return OverviewHomeScreen(
             controller: home,
             homePath: WalletRoute.walletHome.path,
-            empty: _EmptyNetworkHome(provisioning: networkWalletProvisioning),
+            empty: _EmptyNetworkHome(
+              provisioning: networkWalletProvisioning,
+              views: views,
+            ),
             header:
                 (
                   context, {
@@ -76,6 +81,7 @@ abstract final class OverviewRouter {
                     unreadSupportMessages: watchUnreadSupportMessages(context),
                   ),
                   background: AssetImage(Assets.backgrounds.bgRed.path),
+                  title: views?.switcher(color: context.appColors.onPrimary),
                   totalSat: totalSat,
                   isLoading: isLoading,
                   hideAmounts: hideAmounts,
@@ -319,7 +325,9 @@ class _SelectedWalletHomeState extends State<_SelectedWalletHome> {
 class _EmptyNetworkHome extends StatefulWidget {
   final NetworkWalletProvisioning Function() provisioning;
 
-  const _EmptyNetworkHome({required this.provisioning});
+  final ViewsFeature? views;
+
+  const _EmptyNetworkHome({required this.provisioning, this.views});
 
   @override
   State<_EmptyNetworkHome> createState() => _EmptyNetworkHomeState();
@@ -331,16 +339,34 @@ class _EmptyNetworkHomeState extends State<_EmptyNetworkHome> {
   );
 
   @override
-  Widget build(BuildContext context) => OnboardingFeature.emptyNetworkWallets(
-    provisioning: widget.provisioning,
-    refreshing: _refreshing,
-    initiallyRefreshing: locator<OverviewHomeController>().value.isRefreshing,
-    onMainnet: () => OnboardingNavigation.go(GoRouter.of(context)),
-    onImport: () => OnboardingNavigation.openPhysicalRecovery(context),
-    onRecoverEncryptedVault: () =>
-        RecoverBullFeature.open(context, RecoverBullFlow.recoverVault),
-    onReady: () => locator<OverviewHomeController>().refreshVisible(),
-  );
+  Widget build(BuildContext context) {
+    final empty = OnboardingFeature.emptyNetworkWallets(
+      provisioning: widget.provisioning,
+      refreshing: _refreshing,
+      initiallyRefreshing: locator<OverviewHomeController>().value.isRefreshing,
+      onMainnet: () {
+        if (widget.views?.canSwitch == true) return;
+        OnboardingNavigation.go(GoRouter.of(context));
+      },
+      onImport: () => OnboardingNavigation.openPhysicalRecovery(context),
+      onRecoverEncryptedVault: () =>
+          RecoverBullFeature.open(context, RecoverBullFlow.recoverVault),
+      onReady: () => locator<OverviewHomeController>().refreshVisible(),
+    );
+    final views = widget.views;
+    if (views == null || !views.canSwitch) return empty;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top + kToolbarHeight,
+          ),
+          child: views.switcher(color: context.appColors.onSurface),
+        ),
+        Expanded(child: empty),
+      ],
+    );
+  }
 }
 
 Stream<bool> _refreshStates(OverviewHomeController home) {

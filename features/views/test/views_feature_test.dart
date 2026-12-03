@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screen_privacy/screen_privacy.dart';
+import 'package:go_router/go_router.dart';
 import 'package:secrets/storage.dart' show ViewId, ViewSummary;
 import 'package:views/setup.dart';
 import 'package:views/src/domain/views_failure.dart';
@@ -309,25 +310,6 @@ void main() {
         findsOneWidget,
       );
       expectNoAttemptCount();
-    });
-
-    testWidgets('an operation not wired yet says so and leaves the form', (
-      tester,
-    ) async {
-      await pumpMirage(tester);
-      await startCreation(tester, 'Secure Bitcoin');
-      await tester.enterText(find.byType(TextField), 'Everyday');
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(BullButton, 'Continue'));
-      await tester.pumpAndSettle();
-      port.refuseNext = const ViewsUnsupportedFailure();
-      await choosePin(tester, '258013');
-      expect(
-        find.text("This isn't available yet. Nothing was changed."),
-        findsOneWidget,
-      );
-      expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets('an untested seed is listed alone and the host test flow is '
@@ -731,5 +713,43 @@ void main() {
         onHeader,
       );
     });
+  });
+
+  testWidgets('direct navigation reads developer mode at runtime', (
+    tester,
+  ) async {
+    var developer = false;
+    final feature = ViewsFeature.forPort(
+      port,
+      developerMode: () async => developer,
+    );
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Text('Wallet home')),
+        ...feature.routes,
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        theme: AppTheme.themeData(AppThemeType.light),
+        localizationsDelegates: const [
+          bullUiLocalizationsDelegate,
+          ViewsLocalizations.delegate,
+        ],
+        supportedLocales: ViewsLocalizations.supportedLocales,
+      ),
+    );
+    router.go(ViewsRouteData.path);
+    await tester.pumpAndSettle();
+    expect(find.byType(MirageScreen), findsNothing);
+    expect(find.text('Wallet home'), findsOneWidget);
+
+    developer = true;
+    router.go(ViewsRouteData.path);
+    await tester.pumpAndSettle();
+    expect(find.byType(MirageScreen), findsOneWidget);
+    expect(find.text('Wallet home'), findsNothing);
   });
 }

@@ -8,8 +8,7 @@ import 'views_failure.dart';
 
 /// What the Mirage screens need of the views. The implementation answers for
 /// the live session only, and knows nothing of a view the session did not
-/// open. Every operation is listed under "Pending wiring" in the README with
-/// what the inventory publishes for it today.
+/// open. Every operation uses the live inventory grant.
 abstract interface class ViewsPort {
   /// The views the session opened, by name. Empty while locked.
   List<ViewSummary> get views;

@@ -16,7 +16,7 @@ extension ViewsFailureL10n on ViewsFailure {
       ViewsPinRefusedFailure() => l10n.viewsPinRefused,
       ViewsPinCooldownFailure(:final remaining) => _cooldown(l10n, remaining),
       ViewsBackupRequiredFailure() => l10n.viewsBackupRequired,
-      ViewsUnsupportedFailure() => l10n.viewsUnsupported,
+      ViewsDeleteBackupRequiredFailure() => l10n.viewSeedBackupRequired,
       ViewsUnexpectedFailure() => l10n.viewsSomethingWentWrong,
     };
   }
