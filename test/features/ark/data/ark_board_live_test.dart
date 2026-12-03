@@ -270,6 +270,7 @@ void main() {
         secrets: secrets,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,

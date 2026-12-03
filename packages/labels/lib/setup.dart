@@ -7,6 +7,8 @@ import 'package:labels/src/data/payjoin_labels_adapter.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart';
 
+export 'src/data/session_label_views.dart' show SessionLabelViews;
+export 'src/domain/label_view.dart' show LabelView, LabelViews;
 export 'src/public/labels.dart' show LabelsSetup;
 
 void setupLabels(GetIt services, Labels labels) {

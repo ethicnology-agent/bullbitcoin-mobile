@@ -4,6 +4,7 @@ import 'package:labels/src/data/drift_labels_repository.dart';
 import 'package:labels/src/domain/label_entity.dart';
 import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
+import 'package:labels/testing.dart' show LabelViewsForTesting;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,7 +16,10 @@ void main() {
 
   setUp(() {
     db = LabelsTestDatabase(NativeDatabase.memory());
-    adapter = DriftLabelsRepository(database: db);
+    adapter = DriftLabelsRepository(
+      database: db,
+      views: LabelViewsForTesting('all'),
+    );
   });
 
   tearDown(() async => db.close());
@@ -78,6 +82,7 @@ void main() {
           .into(db.labelsTable)
           .insert(
             LabelsTableCompanion.insert(
+              viewId: 'all',
               label: 'corrupt',
               reference: 'not-a-valid-64-char-txid',
               type: LabelTypeColumn.tx,

@@ -7,25 +7,41 @@ import 'package:labels/labels_table.drift.dart';
 import '../data/labels_database.dart';
 import '../domain/wallet_freeze_port.dart';
 import '../public/labels.dart' show LabelBackups, createLabelBackupsForTesting;
+import 'label_views_for_testing.dart';
 
 /// The real label backup engine over an in-memory database, for tests of the
 /// members that drive it. Wallet ownership of coins is declared with [own].
+/// Labels belong to the view in use, [views], which starts on [view].
 final class LabelBackupsFixture {
   final LabelBackups backups;
+  final LabelViewsForTesting views;
   final LabelsDatabase _database;
   final _Freezes _freezes;
 
-  LabelBackupsFixture._(this.backups, this._database, this._freezes);
+  LabelBackupsFixture._(
+    this.backups,
+    this.views,
+    this._database,
+    this._freezes,
+  );
 
-  factory LabelBackupsFixture.open() {
+  factory LabelBackupsFixture.open({String view = 'all'}) {
     final database = LabelsDatabase(NativeDatabase.memory());
     final freezes = _Freezes(database);
+    final views = LabelViewsForTesting(view);
     return LabelBackupsFixture._(
-      createLabelBackupsForTesting(database: database, walletFreeze: freezes),
+      createLabelBackupsForTesting(
+        database: database,
+        walletFreeze: freezes,
+        views: views,
+      ),
+      views,
       database,
       freezes,
     );
   }
+
+  String get _view => views.view ?? (throw StateError('No view in use'));
 
   /// Declares that [walletId] holds the coin, so a freeze of it is accepted.
   /// Runs after each coin is frozen, for a test that acts between two freezes.
@@ -35,7 +51,7 @@ final class LabelBackupsFixture {
   void own(String walletId, String txId, int vout) =>
       (_freezes.owned[walletId] ??= {}).add((txId: txId, vout: vout));
 
-  /// Stores a transaction label attributed to [walletId].
+  /// Stores a transaction label attributed to [walletId] in the view in use.
   Future<void> addTransactionLabel({
     required String walletId,
     required String txId,
@@ -44,6 +60,7 @@ final class LabelBackupsFixture {
       .into(_database.labelsTable)
       .insert(
         LabelsTableCompanion.insert(
+          viewId: _view,
           label: label,
           reference: txId,
           type: LabelTypeColumn.tx,
@@ -58,9 +75,12 @@ final class LabelBackupsFixture {
   Future<List<({String walletId, String txId, int vout})>> frozen() =>
       _freezes.getAllFrozen();
 
+  /// The labels of the view in use.
   Future<List<({String label, String reference, String? origin})>>
   labels() async => [
-    for (final row in await _database.select(_database.labelsTable).get())
+    for (final row in await (_database.select(
+      _database.labelsTable,
+    )..where((row) => row.viewId.equals(_view))).get())
       (label: row.label, reference: row.reference, origin: row.origin),
   ];
 

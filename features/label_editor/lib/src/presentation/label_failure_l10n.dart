@@ -27,6 +27,7 @@ extension LabelFailureL10n on LabelFailure {
     LabelsExportFailure() => context.labelLoc.labelsErrorExportFailed,
     LabelBackupRevokedFailure() ||
     LabelBackupStalePlanFailure() ||
+    LabelsSessionFailure() ||
     LabelUnexpectedFailure() ||
     LabelsStorageNotReadyFailure() => context.labelLoc.oopsSomethingWentWrong,
   };

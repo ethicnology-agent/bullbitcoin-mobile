@@ -167,6 +167,7 @@ void main() {
         setupLabels(
           services,
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: () =>
                 services<WalletNativeRuntime>().listAttributedFreezes(),

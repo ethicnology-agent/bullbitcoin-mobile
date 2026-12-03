@@ -6,6 +6,7 @@ import 'package:labels/frozen_utxos_table.drift.dart';
 import 'package:labels/src/data/label_backup_repository.dart';
 import 'package:labels/src/data/labels_database.dart';
 import 'package:labels/src/domain/wallet_freeze_port.dart';
+import 'package:labels/testing.dart' show LabelViewsForTesting;
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ void main() {
   late LabelsDatabase db;
   late LabelBackupRepository adapter;
   late _FreezeStore freezes;
+  late LabelViewsForTesting views;
 
   final group = LabelBackupScope(
     groupId: 'group',
@@ -32,7 +34,12 @@ void main() {
   setUp(() {
     db = LabelsDatabase(NativeDatabase.memory());
     freezes = _FreezeStore(db);
-    adapter = LabelBackupRepository(database: db, walletFreeze: freezes);
+    views = LabelViewsForTesting('all');
+    adapter = LabelBackupRepository(
+      database: db,
+      walletFreeze: freezes,
+      views: views,
+    );
   });
   tearDown(() => db.close());
 
@@ -45,6 +52,7 @@ void main() {
       .into(db.labelsTable)
       .insert(
         LabelsTableCompanion.insert(
+          viewId: views.view ?? 'none',
           label: text,
           reference: ref,
           type: type,
@@ -73,7 +81,7 @@ void main() {
       await addLabel('no wallet', _tx);
       await addLabel('unreadable reference', 'short', wallet: _bitcoin);
       await db.customStatement(
-        "INSERT INTO labels (label, reference, type) VALUES ('legacy', ?, 'bad_type')",
+        "INSERT INTO labels (view_id, label, reference, type) VALUES ('all', 'legacy', ?, 'bad_type')",
         [_tx],
       );
       await freezes.freeze([

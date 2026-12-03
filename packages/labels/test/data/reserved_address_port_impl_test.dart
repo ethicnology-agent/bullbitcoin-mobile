@@ -12,7 +12,9 @@ final class _Labels implements LabelsRepositoryPort {
   bool fail = false;
   String? reference;
   @override
-  Future<List<LabelEntity>> fetchByReference(String reference) async {
+  Future<List<LabelEntity>> fetchByReferenceInEveryView(
+    String reference,
+  ) async {
     this.reference = reference;
     if (fail) throw Exception('storage unavailable');
     return labels;

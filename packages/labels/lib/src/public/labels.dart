@@ -10,6 +10,7 @@ import '../data/frozen_utxos_freeze_store.dart';
 import '../data/label_backup_repository.dart';
 import '../data/reserved_address_port_impl.dart';
 import '../domain/label_backup_scope.dart';
+import '../domain/label_view.dart';
 import '../domain/wallet_freeze_port.dart';
 import '../domain/labels_merge.dart';
 import '../domain/labels_snapshot.dart';
@@ -37,7 +38,13 @@ import 'package:labels/src/public/new_label.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart';
 
-/// Label persistence and BIP-329 import and export.
+/// Label persistence and BIP-329 import and export, per view.
+///
+/// Every operation captures the view in use from [LabelViews] when it starts
+/// and reads, writes, removes, imports and exports only that view's labels.
+/// Without an open session, or when the session changes before the operation
+/// ends, it fails with [LabelsSessionFailure] and keeps nothing. User freezes
+/// are installation-wide for coin safety and are not scoped to a view.
 class Labels {
   final LabelsStore? _store;
   final LabelBackups backup;
@@ -74,6 +81,7 @@ class Labels {
     freezeAttributedOutpoints,
     required Future<Wallet> Function(String) openWallet,
     required ReadOwnedOutpointsInSession readInSession,
+    required LabelViews views,
   }) async {
     try {
       final opened = await LabelsStore.open(file, admission, existing: true);
@@ -98,6 +106,7 @@ class Labels {
             freezeAttributedOutpoints: freezeAttributedOutpoints,
             openWallet: openWallet,
             readInSession: readInSession,
+            views: views,
             store: store,
           );
           published = true;
@@ -134,8 +143,9 @@ class Labels {
     freezeAttributedOutpoints,
     required Future<Wallet> Function(String) openWallet,
     required ReadOwnedOutpointsInSession readInSession,
+    required LabelViews views,
   }) {
-    final repository = DriftLabelsRepository(database: database);
+    final repository = DriftLabelsRepository(database: database, views: views);
     final converter = LabelsConverterAdapter(Bip329LabelsCodec());
     final freezes = WalletFreezeAdapter(
       listAttributedFreezes: listAttributedFreezes,
@@ -146,7 +156,11 @@ class Labels {
     return Labels._(
       store: store,
       backup: LabelBackups._(
-        LabelBackupRepository(database: database, walletFreeze: freezes),
+        LabelBackupRepository(
+          database: database,
+          walletFreeze: freezes,
+          views: views,
+        ),
       ),
       freezes: FrozenUtxosFreezeStore(database: database),
       reservedAddresses: ReservedAddressPortImpl(repository),
@@ -181,14 +195,14 @@ class Labels {
     LabelFormat.bip329 => FormattedLabelsBIP329(jsonl: content),
   });
 
-  /// Lists all labels or those matching [reference]. An empty match is a
-  /// successful read.
+  /// Lists the view's labels, or those matching [reference]. An empty match is
+  /// a successful read.
   Future<Result<List<Label>, LabelFailure>> fetch({String? reference}) async {
     final result = await _fetchLabels.execute(reference: reference);
     return result.map((labels) => labels.map(_toLabel).toList());
   }
 
-  /// Distinct label strings. Receive callers must pass [LabelType.address]
+  /// Distinct label strings of the view. Receive callers must pass [LabelType.address]
   /// because BIP-21 messages are visible to the payer.
   Future<Result<Set<String>, LabelFailure>> suggestions({
     LabelType? type,
@@ -214,11 +228,15 @@ class Labels {
     return result.map((stored) => _toLabel(stored));
   }
 
+  /// Removes the view's label [id]. An id that is not one of the view's labels
+  /// succeeds without change, whether it is absent or another view's.
   Future<Result<void, LabelFailure>> trash(int id) =>
       _trashLabelUsecase.execute(id);
 }
 
-/// Operations are scoped by the caller's current authorized wallet inventory.
+/// Operations are scoped by the caller's current authorized wallet inventory
+/// and by the view in use, captured at the start of each operation. A lock or
+/// view switch before an operation ends reports [LabelBackupRevokedFailure].
 final class LabelBackups {
   final LabelBackupRepository _repository;
 
@@ -267,6 +285,7 @@ Labels createLabelsForTesting({
   required Future<Result<void, SyncFailure>> Function(List<FrozenOutpoint>)
   freezeAttributedOutpoints,
   required Future<Wallet> Function(String) openWallet,
+  required LabelViews views,
   ReadOwnedOutpointsInSession readInSession = _testReadInSession,
 }) => Labels._usingDatabase(
   database: database,
@@ -274,6 +293,7 @@ Labels createLabelsForTesting({
   freezeAttributedOutpoints: freezeAttributedOutpoints,
   openWallet: openWallet,
   readInSession: readInSession,
+  views: views,
 );
 
 Future<Result<List<Outpoint>, SecretFailure>> _testReadInSession(
@@ -284,6 +304,11 @@ Future<Result<List<Outpoint>, SecretFailure>> _testReadInSession(
 LabelBackups createLabelBackupsForTesting({
   required GeneratedDatabase database,
   required WalletFreezePort walletFreeze,
+  required LabelViews views,
 }) => LabelBackups._(
-  LabelBackupRepository(database: database, walletFreeze: walletFreeze),
+  LabelBackupRepository(
+    database: database,
+    walletFreeze: walletFreeze,
+    views: views,
+  ),
 );

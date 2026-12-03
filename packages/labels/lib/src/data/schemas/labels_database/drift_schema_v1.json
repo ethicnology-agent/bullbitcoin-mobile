@@ -32,6 +32,16 @@
             ]
           },
           {
+            "name": "view_id",
+            "getter_name": "viewId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "label",
             "getter_name": "label",
             "moor_type": "string",
@@ -81,6 +91,7 @@
         "constraints": [],
         "unique_keys": [
           [
+            "view_id",
             "label",
             "reference"
           ]
@@ -170,7 +181,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"labels\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"label\" TEXT NOT NULL, \"reference\" TEXT NOT NULL, \"type\" TEXT NOT NULL, \"origin\" TEXT NULL, UNIQUE (\"label\", \"reference\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"labels\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"view_id\" TEXT NOT NULL, \"label\" TEXT NOT NULL, \"reference\" TEXT NOT NULL, \"type\" TEXT NOT NULL, \"origin\" TEXT NULL, UNIQUE (\"view_id\", \"label\", \"reference\"));"
         }
       ]
     },

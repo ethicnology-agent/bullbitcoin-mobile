@@ -4,20 +4,55 @@ import 'package:labels/labels_table.dart';
 import 'package:labels/labels_table.drift.dart';
 import 'package:labels/src/data/label_row_mapper.dart';
 import 'package:labels/src/domain/label_entity.dart';
+import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
 import 'package:labels/src/domain/new_label.dart';
 
 import 'drift_labels_repository.drift.dart';
 
+/// Labels of the view in use. Each call captures the view once, reads or
+/// writes only that view's rows, and fails with [LabelSessionException] when no
+/// session is open or when the session changed before the call finished; a
+/// write is then rolled back.
 @DriftAccessor(tables: [LabelsTable])
 class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
     with $DriftLabelsRepositoryMixin
     implements LabelsRepositoryPort {
-  DriftLabelsRepository({required GeneratedDatabase database})
-    : super(database);
+  final LabelViews _views;
+
+  DriftLabelsRepository({
+    required GeneratedDatabase database,
+    required this._views,
+  }) : super(database);
+
+  LabelView _capture() =>
+      _views.capture() ?? (throw const LabelSessionException());
+
+  Future<T> _read<T>(Future<T> Function(String view) read) async {
+    final view = _capture();
+    final value = await read(view.id);
+    if (!view.isCurrent) throw const LabelSessionException();
+    return value;
+  }
+
+  Future<T> _write<T>(Future<T> Function(String view) write) async {
+    final view = _capture();
+    return transaction(() async {
+      final value = await write(view.id);
+      // The last word before the commit: a lock or a view switch rolls the
+      // whole write back.
+      if (!view.isCurrent) throw const LabelSessionException();
+      return value;
+    });
+  }
 
   @override
-  Future<LabelEntity> store(NewLabel newLabel) async {
+  Future<LabelEntity> store(NewLabel newLabel) =>
+      _write((view) => storeInView(view, newLabel));
+
+  /// Stores [newLabel] in [view], for a caller that already captured the view
+  /// and checks its session before committing.
+  Future<LabelEntity> storeInView(String view, NewLabel newLabel) async {
     // Validate BEFORE writing: constructing a LabelEntity is what enforces
     // its invariants (see LabelEntity._validateReference), and it must
     // throw here — before the insert below — or a caller told the store
@@ -40,12 +75,15 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
       label: LabelEntity.sanitizeLabel(newLabel.label),
       origin: newLabel.origin,
     );
-    final companion = LabelRowMapper.newLabelEntityToCompanion(normalized);
+    final companion = LabelRowMapper.newLabelEntityToCompanion(
+      normalized,
+      viewId: view,
+    );
     final id = await into(labelsTable).insert(
       companion,
       onConflict: DoUpdate(
         (old) => companion,
-        target: [labelsTable.label, labelsTable.reference],
+        target: [labelsTable.viewId, labelsTable.label, labelsTable.reference],
       ),
     );
 
@@ -59,48 +97,67 @@ class DriftLabelsRepository extends DatabaseAccessor<GeneratedDatabase>
   }
 
   @override
-  Future<void> storeAll(List<NewLabel> newLabels) async {
-    await transaction(() async {
-      for (final label in newLabels) {
-        await store(label);
-      }
-    });
-  }
+  Future<void> storeAll(List<NewLabel> newLabels) => _write((view) async {
+    for (final label in newLabels) {
+      await storeInView(view, label);
+    }
+  });
 
   @override
-  Future<List<LabelEntity>> fetchByLabel(String label) async {
-    final rows = await (select(
-      labelsTable,
-    )..where((row) => row.label.equals(label))).get();
-    return _mapRowsTolerantly(rows);
-  }
+  Future<List<LabelEntity>> fetchByLabel(String label) => _read(
+    (view) async => _mapRowsTolerantly(
+      await (select(labelsTable)
+            ..where((row) => row.viewId.equals(view) & row.label.equals(label)))
+          .get(),
+    ),
+  );
 
   @override
-  Future<List<LabelEntity>> fetchByReference(String reference) async {
-    final rows = await (select(
-      labelsTable,
-    )..where((row) => row.reference.equals(reference))).get();
-    return _mapRowsTolerantly(rows);
-  }
+  Future<List<LabelEntity>> fetchByReference(String reference) => _read(
+    (view) async => _mapRowsTolerantly(
+      await (select(labelsTable)..where(
+            (row) => row.viewId.equals(view) & row.reference.equals(reference),
+          ))
+          .get(),
+    ),
+  );
 
   @override
-  Future<LabelEntity?> fetchById(int id) async {
-    final row = await (select(
+  Future<List<LabelEntity>> fetchByReferenceInEveryView(
+    String reference,
+  ) async => _mapRowsTolerantly(
+    await (select(
       labelsTable,
-    )..where((row) => row.id.equals(id))).getSingleOrNull();
+    )..where((row) => row.reference.equals(reference))).get(),
+  );
+
+  @override
+  Future<LabelEntity?> fetchById(int id) => _read((view) async {
+    final row =
+        await (select(labelsTable)
+              ..where((row) => row.viewId.equals(view) & row.id.equals(id)))
+            .getSingleOrNull();
     return row != null ? LabelRowMapper.toLabelEntity(row) : null;
-  }
+  });
+
+  /// Removes the label [id] of the view in use. An id that names no label of
+  /// this view, whether absent or another view's, changes nothing and
+  /// succeeds the same way.
+  @override
+  Future<void> trash(int id) => _write(
+    (view) => (delete(
+      labelsTable,
+    )..where((row) => row.viewId.equals(view) & row.id.equals(id))).go(),
+  );
 
   @override
-  Future<void> trash(int id) async {
-    await (delete(labelsTable)..where((row) => row.id.equals(id))).go();
-  }
-
-  @override
-  Future<List<LabelEntity>> fetchAll() async {
-    final rows = await select(labelsTable).get();
-    return _mapRowsTolerantly(rows);
-  }
+  Future<List<LabelEntity>> fetchAll() => _read(
+    (view) async => _mapRowsTolerantly(
+      await (select(
+        labelsTable,
+      )..where((row) => row.viewId.equals(view))).get(),
+    ),
+  );
 
   /// Maps each row independently and drops (with a log) any row that fails
   /// [LabelEntity]'s validation, instead of letting `.map().toList()`

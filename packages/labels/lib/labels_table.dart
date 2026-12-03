@@ -16,6 +16,10 @@ class LabelsTable extends Table {
   String get tableName => 'labels';
 
   IntColumn get id => integer().autoIncrement()();
+
+  /// The view that owns the label. Every read and write names one view, and
+  /// the same text on the same reference may exist once per view.
+  TextColumn get viewId => text()();
   TextColumn get label => text()();
   TextColumn get reference => text()();
   TextColumn get type => textEnum<LabelTypeColumn>()();
@@ -23,6 +27,6 @@ class LabelsTable extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-    {label, reference},
+    {viewId, label, reference},
   ];
 }

@@ -230,6 +230,7 @@ void main() {
       final owner = freezesOnlySync(directory.path);
       addTearDown(owner.close);
       final labels = createLabelsForTesting(
+        views: LabelViewsForTesting('all'),
         database: database,
         listAttributedFreezes: owner.coins.listFrozen,
         freezeAttributedOutpoints: (_) => fail('Unexpected freeze'),

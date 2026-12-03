@@ -27,6 +27,7 @@ void main() {
       freezeAttributedOutpoints: (_) => fail('Unexpected freeze'),
       openWallet: (_) async =>
           throw StateError('Wallet opening must remain lazy'),
+      views: LabelViewsForTesting('all'),
     );
   });
 

@@ -5,6 +5,7 @@ import 'package:labels/src/data/drift_labels_repository.dart';
 import 'package:labels/src/domain/store_label_application.dart';
 import 'package:labels/src/domain/usecases/store_labels_usecase.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
+import 'package:labels/testing.dart' show LabelViewsForTesting;
 import 'package:bull_logger/bull_logger.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +64,10 @@ void main() {
     );
     log = Logger.replace(directory: directory, reporter: reporter);
     final usecase = StoreLabelUsecase(
-      labelRepository: DriftLabelsRepository(database: database),
+      labelRepository: DriftLabelsRepository(
+        database: database,
+        views: LabelViewsForTesting('all'),
+      ),
     );
     const txid =
         '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';

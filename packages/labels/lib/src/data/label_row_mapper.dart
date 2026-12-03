@@ -6,12 +6,16 @@ import 'package:labels/src/domain/new_label.dart';
 import 'package:labels/src/domain/primitive/label_type.dart';
 
 class LabelRowMapper {
-  static LabelsTableCompanion newLabelEntityToCompanion(NewLabel newLabel) {
+  static LabelsTableCompanion newLabelEntityToCompanion(
+    NewLabel newLabel, {
+    required String viewId,
+  }) {
     final type = _labelTypeToColumnType(newLabel.type);
 
     final id = newLabel.id;
     return LabelsTableCompanion(
       id: id == null ? const Value.absent() : Value(id),
+      viewId: Value(viewId),
       label: Value(newLabel.label),
       reference: Value(newLabel.reference),
       type: Value(type),

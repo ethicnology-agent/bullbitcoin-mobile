@@ -13,10 +13,12 @@ final class ReservedAddressPortImpl implements ReservedAddressPort {
     WalletKey key,
     String address,
   ) async {
-    // Existing labels are global by reference, not scoped to wallet origin.
-    // Keep this behavior, including labels imported without an origin.
+    // Existing labels are global by reference, not scoped to wallet origin
+    // or to a view: a labelled address stays out of reuse whichever view
+    // labelled it. Keep this behavior, including labels imported without an
+    // origin. It needs no session, so it answers while locked too.
     try {
-      final labels = await _labels.fetchByReference(address);
+      final labels = await _labels.fetchByReferenceInEveryView(address);
       return Ok(labels.any((label) => LabelSystem.isSystemLabel(label.label)));
     } on Exception {
       return const Err(SyncStorageFailure());

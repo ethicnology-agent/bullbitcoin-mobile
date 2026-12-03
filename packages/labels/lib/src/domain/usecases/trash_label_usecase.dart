@@ -1,5 +1,6 @@
 import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/label_failure.dart';
+import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
@@ -14,6 +15,8 @@ class TrashLabelUsecase {
     try {
       await _labelRepository.trash(id);
       return const Ok(null);
+    } on LabelSessionException {
+      return const Err(LabelsSessionFailure());
     } catch (e, st) {
       // Keep the technical reason in the logs; the failure carries only the
       // logged-only reason and the UI maps it to a generic message.

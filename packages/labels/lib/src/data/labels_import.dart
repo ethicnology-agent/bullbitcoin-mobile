@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
@@ -14,6 +15,10 @@ import 'labels_store.dart';
 
 const labelsImportReceipt = 'split-v1/labels';
 const labelsFreshReceipt = 'fresh-v1/labels';
+
+/// The view legacy labels belong to: the default view that the custody
+/// inventory creates for every imported or fresh installation.
+const legacyLabelsView = 'all';
 
 final class LabelsImport implements LegacyImportParticipant {
   final File file;
@@ -114,6 +119,10 @@ const _columns = {
   'frozen_utxos': 'wallet_id,tx_id,vout',
 };
 
+/// Tables whose rows belong to a view; their legacy rows go to
+/// [legacyLabelsView]. Freezes stay installation-wide.
+const _viewScoped = {'labels'};
+
 final class _PreparedLabels implements PreparedOwner {
   final LabelsStore store;
   final Future<void> Function(String)? checkpoint;
@@ -151,13 +160,30 @@ final class _PreparedLabels implements PreparedOwner {
               final rows = source.select(
                 'SELECT $columns FROM ${entry.key} ORDER BY $columns',
               );
+              final scoped = _viewScoped.contains(entry.key);
+              final placeholders = List.filled(
+                columns.split(',').length,
+                '?',
+              ).join(',');
               for (final row in rows) {
                 await store.database.customStatement(
-                  'INSERT INTO ${entry.key} ($columns) VALUES (${List.filled(columns.split(',').length, '?').join(',')})',
-                  row.values.toList(),
+                  scoped
+                      ? 'INSERT INTO ${entry.key} (view_id,$columns) VALUES (?,$placeholders)'
+                      : 'INSERT INTO ${entry.key} ($columns) VALUES ($placeholders)',
+                  [if (scoped) legacyLabelsView, ...row.values],
                 );
               }
               await checkpoint?.call('import-rows');
+              if (scoped &&
+                  (await store.database
+                          .customSelect(
+                            'SELECT 1 FROM ${entry.key} WHERE view_id IS NOT ? LIMIT 1',
+                            variables: [Variable<String>(legacyLabelsView)],
+                          )
+                          .get())
+                      .isNotEmpty) {
+                return false;
+              }
               final copied = await store.database
                   .customSelect(
                     'SELECT $columns FROM ${entry.key} ORDER BY $columns',

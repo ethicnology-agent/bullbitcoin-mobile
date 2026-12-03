@@ -1,6 +1,7 @@
 import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_failure.dart';
+import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/label_format.dart';
 import 'package:labels/src/domain/labels_converter_port_registry.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
@@ -38,6 +39,8 @@ class ExportLabelsUsecase {
         frozen: frozen,
       );
       return Ok(_getExportString(formattedLabels));
+    } on LabelSessionException {
+      return const Err(LabelsSessionFailure());
     } on Object catch (e, st) {
       // warning, not severe: the reason can quote the labels being exported.
       log.warning('Failed to export labels', error: e, trace: st);

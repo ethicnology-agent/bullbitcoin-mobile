@@ -1,6 +1,7 @@
 import 'package:startup/setup.dart' show AppBlocObserver;
 import 'package:labels/labels.dart';
 import 'package:labels/migration.dart';
+import 'package:labels/setup.dart' show SessionLabelViews;
 import 'package:electrum/electrum.dart';
 import 'package:electrum/migration.dart';
 
@@ -340,6 +341,9 @@ class Bull {
           freezeAttributedOutpoints: freeze,
           openWallet: openWallet,
           readInSession: (read) => inventory.readInSession(read),
+          // Labels follow the view the session authority granted, captured
+          // per operation; no session means no labels, never a default view.
+          views: SessionLabelViews(sessionAuthority),
         ),
         openElectrum: (readPreferences, tor) => Electrum.open(
           file: electrumFile,

@@ -2,6 +2,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:labels/src/domain/formatted_labels.dart';
 import 'package:labels/src/domain/label_entity.dart';
 import 'package:labels/src/domain/label_failure.dart';
+import 'package:labels/src/domain/label_view.dart';
 import 'package:labels/src/domain/labels_converter_port.dart';
 import 'package:labels/src/domain/labels_import_exception.dart';
 import 'package:labels/src/domain/labels_repository_port.dart';
@@ -34,6 +35,8 @@ class ImportLabelsUsecase {
       // matched by outpoint, so it applies to whichever wallet holds the coin.
       if (importFreezes) await _freezeOwnedOnly(decoded.frozen);
       return Ok(decoded.labels.length);
+    } on LabelSessionException {
+      return const Err(LabelsSessionFailure());
     } on LabelsImportException catch (e) {
       log.warning('Labels import rejected the file: ${e.problem}');
       // The limit travels on the exception, so this layer never has to know

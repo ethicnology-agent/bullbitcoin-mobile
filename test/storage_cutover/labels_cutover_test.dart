@@ -267,6 +267,8 @@ void main() {
             (await probe.customSelect('SELECT * FROM labels').getSingle()).data,
             {
               'id': 71,
+              // Legacy labels belong to the default view.
+              'view_id': 'all',
               'label': 'later',
               'reference': 'reference',
               'type': 'unknown',

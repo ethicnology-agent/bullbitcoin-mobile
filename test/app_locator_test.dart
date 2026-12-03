@@ -159,6 +159,7 @@ void main() {
         locator,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,
@@ -254,6 +255,7 @@ void main() {
           locator,
           openLabels: (listFreezes, freeze, openWallet) async => Ok(
             createLabelsForTesting(
+              views: LabelViewsForTesting('all'),
               database: database,
               listAttributedFreezes: listFreezes,
               freezeAttributedOutpoints: freeze,
@@ -569,6 +571,7 @@ void main() {
         locator,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,
@@ -679,6 +682,7 @@ void main() {
       locator,
       openLabels: (listFreezes, freeze, openWallet) async => Ok(
         createLabelsForTesting(
+          views: LabelViewsForTesting('all'),
           database: database,
           listAttributedFreezes: listFreezes,
           freezeAttributedOutpoints: freeze,

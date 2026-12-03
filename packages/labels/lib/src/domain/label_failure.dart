@@ -70,6 +70,13 @@ final class LabelsStorageNotReadyFailure extends LabelFailure {
   const LabelsStorageNotReadyFailure();
 }
 
+/// No view session is open, or the view in use changed (lock or switch)
+/// while the operation ran. Nothing the operation would have written was
+/// kept, and nothing it read was returned.
+final class LabelsSessionFailure extends LabelFailure {
+  const LabelsSessionFailure();
+}
+
 /// The label inventory changed while the restore preview was open.
 /// The caller withdrew its authorization while a backup operation ran; nothing
 /// of the transaction was kept.
