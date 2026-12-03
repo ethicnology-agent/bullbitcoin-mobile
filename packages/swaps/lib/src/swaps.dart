@@ -314,12 +314,11 @@ final class Swaps
         return Err(failure);
     }
     final AutoSwap settings;
-    try {
-      settings = await _autoSwap.getAutoSwapParams(network, view: view.viewId);
-    } on SwapsFailure catch (failure) {
-      return Err(failure);
-    } on Exception catch (error) {
-      return Err(SwapsStorageFailure(error.runtimeType.toString()));
+    switch (await _autoSwap.getAutoSwapParams(network, view: view.viewId)) {
+      case Ok(:final value):
+        settings = value;
+      case Err(:final failure):
+        return Err(failure);
     }
     var shown = settings;
     if (settings.recipientWalletId case final recipient?) {
@@ -375,17 +374,6 @@ final class Swaps
     }
     // A save started in one view never lands after another view opened.
     if (await _stillOpen(view) case Err(:final failure)) return Err(failure);
-    try {
-      await _autoSwap.updateAutoSwapParams(
-        network,
-        settings,
-        view: view.viewId,
-      );
-      return const Ok(null);
-    } on SwapsFailure catch (failure) {
-      return Err(failure);
-    } on Exception catch (error) {
-      return Err(SwapsStorageFailure(error.runtimeType.toString()));
-    }
+    return _autoSwap.updateAutoSwapParams(network, settings, view: view.viewId);
   }
 }

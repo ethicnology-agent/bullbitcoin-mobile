@@ -1,9 +1,10 @@
 import 'package:drift/drift.dart';
 import 'package:primitives/primitives.dart'
-    show LiquidNetwork, NetworkPersistenceCode;
+    show Err, LiquidNetwork, NetworkPersistenceCode, Ok, Result;
 
 import '../domain/auto_swap_settings_repository.dart';
 import '../domain/entities/auto_swap.dart';
+import '../domain/entities/swap_failure.dart';
 import 'db/boltz_swaps_database.dart'
     show $AutoSwapTable, AutoSwapCompanion, BoltzSwapsDatabase;
 
@@ -57,10 +58,10 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
   AutoSwapSettingsRepositoryImpl(this._database);
 
   @override
-  Future<AutoSwap> getAutoSwapParams(
+  Future<Result<AutoSwap, SwapsFailure>> getAutoSwapParams(
     LiquidNetwork network, {
     required String view,
-  }) async {
+  }) => _guard(() async {
     final row = await (_database.select(
       _database.autoSwap,
     )..where(_key(network.persistenceCode, view))).getSingleOrNull();
@@ -79,14 +80,14 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
             recipientWalletId: row.recipientWalletId,
             showWarning: row.showWarning,
           );
-  }
+  });
 
   @override
-  Future<void> updateAutoSwapParams(
+  Future<Result<void, SwapsFailure>> updateAutoSwapParams(
     LiquidNetwork network,
     AutoSwap params, {
     required String view,
-  }) async {
+  }) => _guard(() async {
     final code = network.persistenceCode;
     await _database.transaction(() async {
       final existing = await (_database.select(
@@ -113,6 +114,17 @@ class AutoSwapSettingsRepositoryImpl implements AutoSwapSettingsRepository {
         )..where(_key(code, view))).write(companion);
       }
     });
+  });
+
+  /// The one boundary where a database error becomes a modeled failure.
+  static Future<Result<T, SwapsFailure>> _guard<T>(
+    Future<T> Function() read,
+  ) async {
+    try {
+      return Ok(await read());
+    } on Exception catch (error) {
+      return Err(SwapsStorageFailure(error.runtimeType.toString()));
+    }
   }
 
   static AutoSwap _seeded(LiquidNetwork network) =>
