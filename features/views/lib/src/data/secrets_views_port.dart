@@ -48,22 +48,10 @@ final class SecretsViewsPort implements ViewsPort {
 
   @override
   Future<Result<List<ViewWallet>, ViewsFailure>> wallets() async =>
-      _map(await _inventory.listWallets())
-          .map((wallets) => [for (final wallet in wallets) ?_wallet(wallet)]);
-
-  /// A wallet whose stored seed fingerprint does not parse cannot be named
-  /// as a member, so it is not offered.
-  ViewWallet? _wallet(RegisteredWallet wallet) {
-    final stored = wallet.secretFingerprint;
-    final secret = stored == null ? null : Fingerprint.tryParse(stored);
-    if (stored != null && secret == null) return null;
-    return ViewWallet(
-      id: wallet.id,
-      label: wallet.label,
-      network: tryNetworkFromPersistenceCode(wallet.network),
-      secret: secret,
-    );
-  }
+      switch (_map(await _inventory.listWallets())) {
+        Ok(:final value) => viewWalletsOf(value),
+        Err(:final failure) => Err(failure),
+      };
 
   /// The inventory reads the seeds of the view in use only, so with
   /// [everyView] this answers for that view; the first PIN checks every view
@@ -191,3 +179,29 @@ ViewsFailure viewsFailureOf(SecretFailure failure) => switch (failure) {
   UseSecretFailure() || ViewNotOpenFailure() => const ViewsUnavailableFailure(),
   _ => const ViewsUnexpectedFailure(),
 };
+
+/// The wallets as the screens name them. A stored seed fingerprint that does
+/// not parse makes the whole read fail visibly: dropping the wallet would show
+/// a view without it as if it held none.
+@visibleForTesting
+Result<List<ViewWallet>, ViewsFailure> viewWalletsOf(
+  List<RegisteredWallet> wallets,
+) {
+  final named = <ViewWallet>[];
+  for (final wallet in wallets) {
+    final stored = wallet.secretFingerprint;
+    final secret = stored == null ? null : Fingerprint.tryParse(stored);
+    if (stored != null && secret == null) {
+      return const Err(ViewsUnexpectedFailure());
+    }
+    named.add(
+      ViewWallet(
+        id: wallet.id,
+        label: wallet.label,
+        network: tryNetworkFromPersistenceCode(wallet.network),
+        secret: secret,
+      ),
+    );
+  }
+  return Ok(List.unmodifiable(named));
+}
