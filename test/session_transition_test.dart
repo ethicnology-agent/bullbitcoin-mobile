@@ -83,6 +83,7 @@ void main() {
       expect(await opened.activate(second.id), isA<Ok>());
     });
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     expect(session.isCurrent(old), isFalse);
     expect(disposed, isTrue);
     expect(find.text('First view transaction'), findsNothing);
@@ -111,6 +112,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Unlock'), findsOneWidget);
     expect(router.canPop(), isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
 

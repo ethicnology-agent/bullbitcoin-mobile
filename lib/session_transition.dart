@@ -45,8 +45,10 @@ final class _SessionTransitionState extends State<SessionTransition> {
       if (next != null && _retirement == null) widget.onUnlock();
       return;
     }
-    final pending = _retirement;
-    setState(() => _retirement = _retire(pending));
+    final retirement = _retire(_retirement);
+    setState(() {
+      _retirement = retirement;
+    });
   }
 
   Future<void> _retire(Future<void>? pending) async {
@@ -67,7 +69,9 @@ final class _SessionTransitionState extends State<SessionTransition> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || !identical(_retirement, retirement)) return;
             widget.replace(_current == null);
-            setState(() => _retirement = null);
+            setState(() {
+              _retirement = null;
+            });
           });
         }
         return const SizedBox.shrink();
