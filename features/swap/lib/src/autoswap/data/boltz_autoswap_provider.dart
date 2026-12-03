@@ -34,10 +34,12 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
 
   @override
   Future<Result<String, AutoswapFailure>> execute(
-    AutoSwap settings, {
+    AutoswapRun run, {
     required LiquidNetwork network,
   }) async {
     try {
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
+      final settings = run.settings;
       final List<SwapWallet> wallets;
       switch (await _walletRepository.execute(network.env)) {
         case Ok(:final value):
@@ -47,8 +49,12 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
             AutoswapProviderFailure('wallets: ${failure.runtimeType}'),
           );
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       final liquidWallet = wallets
-          .where((wallet) => wallet.isDefault && wallet.network == network)
+          .where(
+            (wallet) =>
+                wallet.id == run.sourceWalletId && wallet.network == network,
+          )
           .firstOrNull;
       final recipientWallet = wallets
           .where(
@@ -131,17 +137,20 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
         );
       }
 
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       final ChainSwap swap;
       switch (await _createLiquidToBitcoinSwap.execute(
         sendWalletId: liquidWallet.id,
         amountSat: amountSat,
         destination: ToWallet(recipientWallet.id),
+        isCurrent: run.isCurrent,
       )) {
         case Ok(:final value):
           swap = value;
         case Err(:final failure):
           return Err(_creationFailure(failure));
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       final preparation = await _spend.prepareLiquid(
         walletId: liquidWallet.id,
         address: swap.paymentAddress,
@@ -175,6 +184,7 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
           ),
         );
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       final SignedLiquidSpend signed;
       switch (await _spend.signLiquid(prepared: prepared)) {
         case Ok(:final value):
@@ -182,6 +192,7 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
         case Err(:final failure):
           return Err(AutoswapExecutionFailure(failure.runtimeType.toString()));
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       // Stored before the broadcast so an unclear outcome is settled from
       // this exact transaction and the swap can never be funded twice.
       if (await _recordPendingLockup.execute(
@@ -191,6 +202,8 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
           case Err(:final failure)) {
         return Err(AutoswapExecutionFailure(failure.runtimeType.toString()));
       }
+      // The durable pay-in may already be in the watcher's recovery queue.
+      // Finish this admitted broadcast with the original signed transaction.
       final String txid;
       switch (await _spend.broadcastLiquid(signed)) {
         case Ok(:final value):
@@ -213,6 +226,7 @@ class BoltzAutoswapProvider implements AutoswapProviderPort {
           '(${failure.runtimeType}); the swap status will backfill it',
         );
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       await _labelsFacade.store(
         NewLabel.tx(
           transactionId: txid,

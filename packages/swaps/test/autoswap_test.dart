@@ -24,6 +24,7 @@ void main() {
   late _MockProvider boltz;
   late _MockProvider exchange;
   late Autoswap usecase;
+  late bool sessionCurrent;
 
   const valid = AutoSwap(
     enabled: true,
@@ -39,14 +40,20 @@ void main() {
   });
 
   setUp(() {
+    sessionCurrent = true;
     host = _MockHost();
     boltz = _MockProvider();
     exchange = _MockProvider();
     usecase = Autoswap.open(
       readSettings: host.readSettings,
       resolveRoute: host.getRoute,
-      runBoltz: boltz.execute,
-      runExchange: exchange.execute,
+      captureSession: () =>
+          () => sessionCurrent,
+      readSourceWallet: (_) async => const Ok('liquid-wallet'),
+      runBoltz: (run, {required network}) =>
+          boltz.execute(run.settings, network: network),
+      runExchange: (run, {required network}) =>
+          exchange.execute(run.settings, network: network),
     );
     when(() => host.readSettings(any()))
         .thenAnswer((_) async => const Ok(valid));
@@ -74,6 +81,20 @@ void main() {
     verify(() => host.readSettings(LiquidNetwork.regtest)).called(1);
     verifyNever(() => host.readSettings(LiquidNetwork.mainnet));
     verifyNever(() => host.readSettings(LiquidNetwork.testnet));
+  });
+
+  test('refuses execution after the settings view switches', () async {
+    when(host.getRoute).thenAnswer((_) async {
+      sessionCurrent = false;
+      return SwapRoute.boltz;
+    });
+
+    final result = await usecase.execute(network: LiquidNetwork.mainnet);
+
+    expect(sessionCurrent, isFalse);
+    expect(result, isA<Err<String, AutoswapFailure>>());
+    verifyNever(() => boltz.execute(any(), network: any(named: 'network')));
+    verifyNever(() => exchange.execute(any(), network: any(named: 'network')));
   });
 
   test('runs Boltz by default', () async {

@@ -462,8 +462,10 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required ElectrumConnection lbtcElectrum,
     String? receiveWalletId,
     String? externalRecipientAddress,
+    bool Function()? isCurrent,
   }) async {
     return _withCreationLock(() async {
+      if (isCurrent?.call() == false) throw const SwapsAuthorizationFailure();
       final index = await _reserveSwapKeyIndex(2);
       final chainSwap = await _acceptedCreation(
         () => _boltz.createLbtcToBtcChainSwap(
@@ -475,6 +477,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
           lbtcElectrum: lbtcElectrum,
           receiveWalletId: receiveWalletId,
           externalRecipientAddress: externalRecipientAddress,
+          isCurrent: isCurrent,
         ),
       );
 
@@ -2291,11 +2294,13 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _createChain(
     type: SwapType.liquidToBitcoin,
     sendWalletId: sendWalletId,
     amountSat: amountSat,
     destination: destination,
+    isCurrent: isCurrent,
   );
 
   Future<Result<ChainSwap, SwapsFailure>> _createChain({
@@ -2303,7 +2308,9 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _guard(() async {
+    if (isCurrent?.call() == false) throw const SwapsAuthorizationFailure();
     final fromLiquid = type == SwapType.liquidToBitcoin;
     await _requireWallet(sendWalletId, isLiquid: fromLiquid);
     if (destination case ToWallet(:final walletId)) {
@@ -2326,6 +2333,7 @@ class BoltzSwapRepository implements SwapResolver, SwapRescuer, BoltzSwaps {
               lbtcElectrum: lbtcElectrum,
               receiveWalletId: receiveWalletId,
               externalRecipientAddress: externalRecipientAddress,
+              isCurrent: isCurrent,
             )
           : _boltzCreateBitcoinToLiquidSwap(
               sendWalletId: sendWalletId,

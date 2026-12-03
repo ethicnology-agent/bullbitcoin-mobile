@@ -20,6 +20,8 @@ import 'package:swaps/src/data/swap_status_mapper.dart';
 import 'package:swaps/src/data/models/boltz_network.dart';
 import 'package:swaps/src/domain/entities/derived_swap_master_key.dart';
 import 'package:swaps/src/domain/entities/swap.dart' as swap_entity;
+import 'package:swaps/src/domain/entities/swap_failure.dart'
+    show SwapsAuthorizationFailure;
 import 'package:swaps/src/domain/entities/swap_server.dart';
 import 'package:swaps/src/domain/entities/swap_tx_outspend.dart';
 import 'package:swaps/src/log.dart';
@@ -1131,6 +1133,7 @@ class BoltzDatasource {
     required ElectrumConnection lbtcElectrum,
     String? receiveWalletId,
     String? externalRecipientAddress,
+    bool Function()? isCurrent,
   }) async {
     final attempt = SwapCreationAttempt();
     try {
@@ -1141,6 +1144,9 @@ class BoltzDatasource {
 
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
+      if (isCurrent?.call() == false) {
+        throw const SwapsAuthorizationFailure();
+      }
       final chainSwap = await attempt.send(
         () => ChainSwap.newSwap(
           swapMasterKey: swapMasterKey,

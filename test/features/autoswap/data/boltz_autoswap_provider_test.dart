@@ -2,7 +2,7 @@ import 'package:secrets/testing.dart';
 import 'package:secrets/secrets.dart' show WalletSigner;
 import 'package:primitives/primitives.dart'
     show BitcoinNetwork, LiquidNetwork, NetworkEnv;
-import 'package:primitives/primitives.dart' show Err, Ok, Sats;
+import 'package:primitives/primitives.dart' show Err, Ok, Result, Sats;
 import 'package:fees/fees.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swap_feature/testing.dart';
@@ -91,6 +91,19 @@ void main() {
     );
   });
 
+  Future<Result<String, AutoswapFailure>> execute(
+    AutoSwap settings, {
+    required LiquidNetwork network,
+    bool Function()? isCurrent,
+  }) => provider.execute(
+    AutoswapRun(
+      settings: settings,
+      sourceWalletId: 'liquid-wallet',
+      isCurrent: isCurrent ?? () => true,
+    ),
+    network: network,
+  );
+
   setUp(() {
     getLimitsAndFees = _MockGetSwapLimitsAndFees();
     createLiquidToBitcoinSwap = _MockCreateLiquidToBitcoinSwap();
@@ -166,6 +179,7 @@ void main() {
     );
     when(
       () => createLiquidToBitcoinSwap.execute(
+        isCurrent: any(named: 'isCurrent'),
         sendWalletId: 'liquid-wallet',
         amountSat: 2_499_500,
         destination: any(
@@ -205,6 +219,57 @@ void main() {
         .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
   });
 
+  test('a switch while fetching fees prevents swap creation', () async {
+    var sessionCurrent = true;
+    when(() => getLimitsAndFees.execute(SwapType.liquidToBitcoin))
+        .thenAnswer((_) async {
+          sessionCurrent = false;
+          return const Ok((
+            SwapLimits(min: 3_570, max: 10_000_000),
+            SwapFees(boltzPercent: 0.25, claimFee: 389),
+          ));
+        });
+
+    expect(
+      await execute(
+        settings,
+        network: LiquidNetwork.testnet,
+        isCurrent: () => sessionCurrent,
+      ),
+      isA<Err<String, AutoswapFailure>>().having(
+        (result) => result.failure,
+        'failure',
+        same(autoswapSessionChanged),
+      ),
+    );
+    verifyZeroInteractions(createLiquidToBitcoinSwap);
+  });
+
+  test('a switch after creation prevents signing the lockup', () async {
+    var sessionCurrent = true;
+    when(
+      () => spend.prepareLiquid(
+        walletId: 'liquid-wallet',
+        address: 'tlq1payin',
+        amountSat: 2_499_500,
+        feeRate: any(named: 'feeRate'),
+      ),
+    ).thenAnswer((_) async {
+      sessionCurrent = false;
+      return Ok(prepared);
+    });
+
+    final result = await execute(
+      settings,
+      network: LiquidNetwork.testnet,
+      isCurrent: () => sessionCurrent,
+    );
+
+    expect((result as Err).failure, same(autoswapSessionChanged));
+    verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
+    verifyNever(() => spend.broadcastLiquid(any()));
+  });
+
   test('stops before signing when Liquid build 1 returns Err', () async {
     var builds = 0;
     when(
@@ -219,10 +284,7 @@ void main() {
           ? const Err(SpendNoSpendableInputsFailure())
           : Ok(prepared),
     );
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
     expect(result, isA<Err<String, AutoswapFailure>>());
     expect(builds, 1);
     verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
@@ -243,10 +305,7 @@ void main() {
           ? const Err(SpendNoSpendableInputsFailure())
           : Ok(prepared),
     );
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
     expect(result, isA<Err<String, AutoswapFailure>>());
     expect(builds, 2);
     verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
@@ -256,15 +315,13 @@ void main() {
   test(
     'creates the chain swap, broadcasts the lockup and records it',
     () async {
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect(result, isA<Ok<String, AutoswapFailure>>());
       expect((result as Ok<String, AutoswapFailure>).value, 'swap-id');
       verify(
         () => createLiquidToBitcoinSwap.execute(
+          isCurrent: any(named: 'isCurrent'),
           sendWalletId: 'liquid-wallet',
           amountSat: 2_499_500,
           destination: any(
@@ -294,15 +351,13 @@ void main() {
         ]),
       );
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect((result as Err).failure, isA<AutoswapNoWalletFailure>());
       verifyNever(() => getLimitsAndFees.execute(any()));
       verifyNever(
         () => createLiquidToBitcoinSwap.execute(
+          isCurrent: any(named: 'isCurrent'),
           sendWalletId: any(named: 'sendWalletId'),
           amountSat: any(named: 'amountSat'),
           destination: any(named: 'destination'),
@@ -320,17 +375,14 @@ void main() {
       ]),
     );
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.regtest,
-    );
+    final result = await execute(settings, network: LiquidNetwork.regtest);
 
     expect(result, isA<Ok<String, AutoswapFailure>>());
     verify(() => walletRepository.execute(NetworkEnv.regtest)).called(1);
   });
 
   test('stores the signed lockup before broadcasting it', () async {
-    await provider.execute(settings, network: LiquidNetwork.testnet);
+    await execute(settings, network: LiquidNetwork.testnet);
 
     verifyInOrder([
       () => recordPendingLockup.execute(
@@ -349,10 +401,7 @@ void main() {
       ),
     ).thenAnswer((_) async => const Err(SwapsUnexpectedFailure()));
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect((result as Err).failure, isA<AutoswapExecutionFailure>());
     verifyNever(() => spend.broadcastLiquid(any()));
@@ -363,7 +412,7 @@ void main() {
       () => spend.broadcastLiquid(signed),
     ).thenAnswer((_) async => const Err(SpendBroadcastOutcomeUnknownFailure()));
     expect(
-      await provider.execute(settings, network: LiquidNetwork.testnet),
+      await execute(settings, network: LiquidNetwork.testnet),
       isA<Err<String, AutoswapFailure>>(),
     );
     verifyNever(() => dropPendingLockup.execute(any()));
@@ -383,7 +432,7 @@ void main() {
       ),
     );
     expect(
-      await provider.execute(settings, network: LiquidNetwork.testnet),
+      await execute(settings, network: LiquidNetwork.testnet),
       isA<Err<String, AutoswapFailure>>(),
     );
     verify(() => dropPendingLockup.execute('swap-id')).called(1);
@@ -396,14 +445,12 @@ void main() {
         (_) async => const Err(SwapsBoltzUnavailableFailure('outage')),
       );
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect((result as Err).failure, isA<AutoswapProviderFailure>());
       verifyNever(
         () => createLiquidToBitcoinSwap.execute(
+          isCurrent: any(named: 'isCurrent'),
           sendWalletId: any(named: 'sendWalletId'),
           amountSat: any(named: 'amountSat'),
           destination: any(named: 'destination'),
@@ -415,6 +462,7 @@ void main() {
   test('a refused creation preserves its amount failure', () async {
     when(
       () => createLiquidToBitcoinSwap.execute(
+        isCurrent: any(named: 'isCurrent'),
         sendWalletId: any(named: 'sendWalletId'),
         amountSat: any(named: 'amountSat'),
         destination: any(named: 'destination'),
@@ -425,10 +473,7 @@ void main() {
       ),
     );
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect((result as Err).failure, isA<AutoswapAmountOutOfBoundsFailure>());
     verifyNever(() => spend.broadcastLiquid(any()));

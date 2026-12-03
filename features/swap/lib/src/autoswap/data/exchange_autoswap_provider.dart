@@ -38,10 +38,12 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
 
   @override
   Future<Result<String, AutoswapFailure>> execute(
-    AutoSwap settings, {
+    AutoswapRun run, {
     required LiquidNetwork network,
   }) async {
     try {
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
+      final settings = run.settings;
       final List<SwapWallet> wallets;
       switch (await _walletRepository.execute(network.env)) {
         case Ok(:final value):
@@ -51,8 +53,12 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
             AutoswapProviderFailure('wallets: ${failure.runtimeType}'),
           );
       }
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       final liquidWallet = wallets
-          .where((wallet) => wallet.isDefault && wallet.network == network)
+          .where(
+            (wallet) =>
+                wallet.id == run.sourceWalletId && wallet.network == network,
+          )
           .firstOrNull;
       final recipientWallet = wallets
           .where(
@@ -78,11 +84,12 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
               (order) =>
                   order.purpose == OrderSwapPurpose.autoswap &&
                   order.network == network &&
-                  order.sourceWalletId == liquidWallet.id,
+                  order.sourceWalletId == liquidWallet.id &&
+                  order.destinationWalletId == recipientWallet.id,
             )
             .firstOrNull;
         if (pending != null) {
-          return await _resume(pending, liquidWallet, settings);
+          return await _resume(pending, liquidWallet, run);
         }
       } else if (pendingResult case Err(:final failure)) {
         return Err(AutoswapProviderFailure(failure.runtimeType.toString()));
@@ -184,6 +191,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
             quotedCounterpartAmountSat: quote.outAmountSat,
           );
 
+      if (!run.isCurrent()) return const Err(autoswapSessionChanged);
       var createResult = await create();
       // The quote just used the rate-limit slot, so this call is the one that
       // gets refused. Nothing was created server-side, so one retry is safe.
@@ -193,6 +201,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
         final wait = failure.retryAfter ?? _createRetryDelay;
         if (wait <= _maxCreateRetryDelay) {
           await _delay(wait);
+          if (!run.isCurrent()) return const Err(autoswapSessionChanged);
           createResult = await create();
         }
       }
@@ -200,7 +209,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
         return Err(AutoswapProviderFailure(failure.runtimeType.toString()));
       }
       final record = (createResult as Ok<OrderSwapRecord, SwapFailure>).value;
-      return await _prepareAndBroadcast(record, liquidWallet, settings);
+      return await _prepareAndBroadcast(record, liquidWallet, run);
     } catch (error) {
       return Err(AutoswapExecutionFailure(error.runtimeType.toString()));
     }
@@ -209,7 +218,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
   Future<Result<String, AutoswapFailure>> _resume(
     OrderSwapRecord record,
     SwapWallet wallet,
-    AutoSwap settings,
+    AutoswapRun run,
   ) async {
     if (record.localStatus == OrderSwapLocalStatus.payinBroadcast ||
         record.localStatus == OrderSwapLocalStatus.payoutInProgress) {
@@ -231,13 +240,13 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
       }
       if (refreshed.localStatus == OrderSwapLocalStatus.broadcastUnknown &&
           refreshed.hasPreparedPayin) {
-        return await _broadcast(refreshed, wallet);
+        return await _broadcast(refreshed, wallet, run);
       }
       return const Err(AutoswapPendingFailure());
     }
-    if (record.hasPreparedPayin) return await _broadcast(record, wallet);
+    if (record.hasPreparedPayin) return await _broadcast(record, wallet, run);
     if (record.order != null) {
-      return await _prepareAndBroadcast(record, wallet, settings);
+      return await _prepareAndBroadcast(record, wallet, run);
     }
     return const Err(AutoswapPendingFailure());
   }
@@ -245,8 +254,10 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
   Future<Result<String, AutoswapFailure>> _prepareAndBroadcast(
     OrderSwapRecord record,
     SwapWallet wallet,
-    AutoSwap settings,
+    AutoswapRun run,
   ) async {
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
+    final settings = run.settings;
     final order = record.order;
     if (order == null) return const Err(AutoswapPendingFailure());
     final preparation = await _spend.prepareLiquid(
@@ -286,6 +297,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
         ),
       );
     }
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
     final SignedLiquidSpend signed;
     switch (await _spend.signLiquid(prepared: prepared)) {
       case Ok(:final value):
@@ -293,6 +305,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
       case Err(:final failure):
         return Err(AutoswapExecutionFailure(failure.runtimeType.toString()));
     }
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
     final preparedResult = await _orders.savePreparedPayin(
       localId: record.localId,
       signedTransaction: signed.signedPset,
@@ -304,13 +317,15 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
     return await _broadcast(
       (preparedResult as Ok<OrderSwapRecord, SwapFailure>).value,
       wallet,
+      run,
       signed: signed,
     );
   }
 
   Future<Result<String, AutoswapFailure>> _broadcast(
     OrderSwapRecord record,
-    SwapWallet wallet, {
+    SwapWallet wallet,
+    AutoswapRun run, {
     SignedLiquidSpend? signed,
   }) async {
     final order = record.order;
@@ -325,6 +340,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
         (signed != null && signed.signedPset != storedPset)) {
       return const Err(AutoswapPayinMismatchFailure());
     }
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
     final unknownResult = await _orders.markBroadcastUnknown(record.localId);
     if (unknownResult case Err(:final failure)) {
       return Err(AutoswapProviderFailure(failure.runtimeType.toString()));
@@ -335,6 +351,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
         broadcasting.payinIsPsbt != false) {
       return const Err(AutoswapPendingFailure());
     }
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
     final receipt = signed == null
         ? await _spend.resumeLiquidPayin(
             signedPset: storedPset,
@@ -365,6 +382,7 @@ class ExchangeAutoswapProvider implements AutoswapProviderPort {
     if (paidResult case Err(:final failure)) {
       return Err(AutoswapProviderFailure(failure.runtimeType.toString()));
     }
+    if (!run.isCurrent()) return const Err(autoswapSessionChanged);
     await _labelsFacade.store(
       NewLabel.tx(
         transactionId: txid,

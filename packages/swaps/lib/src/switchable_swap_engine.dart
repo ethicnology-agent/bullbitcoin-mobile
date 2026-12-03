@@ -335,11 +335,13 @@ class SwitchableSwapEngine
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLiquidToBitcoinSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: isCurrent,
     ),
   );
 

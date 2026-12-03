@@ -15,6 +15,7 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:receive/receive.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show ForegroundSession;
 import 'package:signers/storage.dart';
 import 'package:spend/spend.dart';
 import 'package:swaps/order_swaps.dart';
@@ -109,6 +110,7 @@ abstract interface class SwapFeature implements SwapActivity {
     required Swaps swaps,
     required OrderSwaps orders,
     required WalletInventory inventory,
+    required ForegroundSession session,
     required WalletNativeRuntime sync,
     required Future<Result<void, SyncFailure>> Function(WalletKey) synchronize,
     required Stream<WalletKey> finished,
@@ -155,6 +157,20 @@ abstract interface class SwapFeature implements SwapActivity {
       labels,
     );
     final autoswap = Autoswap.open(
+      captureSession: () {
+        final token = session.capture();
+        return token == null ? null : () => session.isCurrent(token);
+      },
+      readSourceWallet: (network) async =>
+          switch (await inventory.walletsForNetwork(network)) {
+            Ok(value: WalletSelection(defaultWallet: final wallet?)) => Ok(
+              wallet.id,
+            ),
+            Ok() => const Err(AutoswapNoWalletFailure()),
+            Err(:final failure) => Err(
+              AutoswapProviderFailure('wallets: ${failure.runtimeType}'),
+            ),
+          },
       readSettings: (network) async =>
           (await swaps.readAutoSwap(network: network)).mapErr(
             (failure) => switch (failure) {

@@ -134,6 +134,19 @@ void main() {
     );
   });
 
+  Future<Result<String, AutoswapFailure>> execute(
+    AutoSwap settings, {
+    required LiquidNetwork network,
+    bool Function()? isCurrent,
+  }) => provider.execute(
+    AutoswapRun(
+      settings: settings,
+      sourceWalletId: 'liquid-wallet',
+      isCurrent: isCurrent ?? () => true,
+    ),
+    network: network,
+  );
+
   setUp(() {
     walletRepository = _MockWalletRepository();
     spend = _MockSpend();
@@ -183,10 +196,7 @@ void main() {
         ]),
       );
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect((result as Err).failure, isA<AutoswapNoWalletFailure>());
       verifyNever(() => swapFacade.getPendingOrders());
@@ -217,10 +227,7 @@ void main() {
           ? const Err(SpendNoSpendableInputsFailure())
           : Ok(preparedPset),
     );
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
     expect(result, isA<Err<String, AutoswapFailure>>());
     expect(builds, 1);
     verifyNever(() => spend.signLiquid(prepared: any(named: 'prepared')));
@@ -240,10 +247,7 @@ void main() {
           feeRate: any(named: 'feeRate'),
         ),
       ).thenAnswer((_) async => const Err(SpendBuildRefusedFailure()));
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
       expect(
         (result as Err<String, AutoswapFailure>).failure,
         isA<AutoswapExecutionFailure>(),
@@ -348,10 +352,7 @@ void main() {
       ),
     );
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
     expect(result, isA<Ok<String, AutoswapFailure>>());
     expect((result as Ok<String, AutoswapFailure>).value, 'local-id');
     verifyInOrder([
@@ -403,7 +404,7 @@ void main() {
     );
 
     expect(
-      await provider.execute(settings, network: LiquidNetwork.testnet),
+      await execute(settings, network: LiquidNetwork.testnet),
       isA<Ok<String, AutoswapFailure>>(),
     );
     verifyNever(
@@ -447,10 +448,7 @@ void main() {
     when(() => swapFacade.refreshOrder('local-id'))
         .thenAnswer((_) async => Ok(paid));
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect(result, isA<Ok<String, AutoswapFailure>>());
     verify(() => swapFacade.refreshOrder('local-id')).called(1);
@@ -504,10 +502,7 @@ void main() {
       ),
     );
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect(result, isA<Ok<String, AutoswapFailure>>());
     expect((result as Ok<String, AutoswapFailure>).value, 'local-id');
@@ -535,10 +530,7 @@ void main() {
     when(() => swapFacade.refreshOrder('local-id'))
         .thenAnswer((_) async => Ok(observed));
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect(result, isA<Ok<String, AutoswapFailure>>());
     verify(() => swapFacade.refreshOrder('local-id')).called(1);
@@ -570,10 +562,7 @@ void main() {
       resume,
     ).thenAnswer((_) async => const Err(SpendBroadcastOutcomeUnknownFailure()));
 
-    final result = await provider.execute(
-      settings,
-      network: LiquidNetwork.testnet,
-    );
+    final result = await execute(settings, network: LiquidNetwork.testnet);
 
     expect(
       (result as Err<String, AutoswapFailure>).failure,
@@ -607,10 +596,7 @@ void main() {
         ),
       );
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect(result, isA<Err<String, AutoswapFailure>>());
       expect(
@@ -685,10 +671,7 @@ void main() {
         const Err(SwapProviderFailure('second attempt')),
       ]);
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       // Waited exactly as long as the server asked, then tried again.
       expect(delays, [const Duration(seconds: 5)]);
@@ -720,7 +703,7 @@ void main() {
         const Err(SwapProviderFailure('second attempt')),
       ]);
 
-      await provider.execute(settings, network: LiquidNetwork.testnet);
+      await execute(settings, network: LiquidNetwork.testnet);
 
       expect(delays, [const Duration(seconds: 5)]);
     });
@@ -733,10 +716,7 @@ void main() {
         const Err(SwapRateLimitedFailure(retryAfter: Duration(minutes: 10))),
       ]);
 
-      final result = await provider.execute(
-        settings,
-        network: LiquidNetwork.testnet,
-      );
+      final result = await execute(settings, network: LiquidNetwork.testnet);
 
       expect(delays, isEmpty);
       expect(
@@ -764,7 +744,7 @@ void main() {
     test('other failures are not retried', () async {
       stubUpToCreate([const Err(SwapProviderFailure('nope'))]);
 
-      await provider.execute(settings, network: LiquidNetwork.testnet);
+      await execute(settings, network: LiquidNetwork.testnet);
 
       expect(delays, isEmpty);
       verify(

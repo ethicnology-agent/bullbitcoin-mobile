@@ -70,6 +70,7 @@ abstract interface class BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   });
 
   /// The rescue key of the default Bitcoin wallet, if one was derived.

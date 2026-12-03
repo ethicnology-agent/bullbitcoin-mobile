@@ -15,11 +15,13 @@ class CreateLiquidToBitcoinSwapUsecase {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) async {
     final created = await _boltz.createLiquidToBitcoinSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: isCurrent,
     );
     if (created case Ok()) _swapWatcher.ensureRunning();
     return created;
