@@ -23,6 +23,7 @@ class RecoverBullFlowScope extends InheritedWidget {
   /// Leaves a successfully tested backup for the wallet home.
   final VoidCallback onFinished;
   final VoidCallback? onOpenTorSettings;
+  final bool routeIsCurrent;
 
   const RecoverBullFlowScope({
     super.key,
@@ -32,6 +33,7 @@ class RecoverBullFlowScope extends InheritedWidget {
     required this.onTestVault,
     required this.onFinished,
     required super.child,
+    this.routeIsCurrent = true,
     this.onRecovered,
     this.onOpenTorSettings,
   });
@@ -45,7 +47,9 @@ class RecoverBullFlowScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(RecoverBullFlowScope oldWidget) =>
-      flow != oldWidget.flow || presentation != oldWidget.presentation;
+      flow != oldWidget.flow ||
+      presentation != oldWidget.presentation ||
+      routeIsCurrent != oldWidget.routeIsCurrent;
 }
 
 /// Leaves the current page, or the whole flow from its first page.
@@ -130,6 +134,7 @@ class _RecoverBullFlowNavigatorState extends State<RecoverBullFlowNavigator> {
       onTestVault: widget.onTestVault,
       onFinished: widget.onFinished,
       onOpenTorSettings: widget.onOpenTorSettings,
+      routeIsCurrent: ModalRoute.isCurrentOf(context) ?? true,
       page: widget.flow != RecoverBullFlow.settings && !granted
           ? const ServerConfirmationPage()
           : recoverBullEntryPage(
@@ -150,6 +155,7 @@ class RecoverBullFlowHost extends StatefulWidget {
   final VoidCallback onTestVault;
   final VoidCallback onFinished;
   final VoidCallback? onOpenTorSettings;
+  final bool routeIsCurrent;
 
   const RecoverBullFlowHost({
     super.key,
@@ -161,6 +167,7 @@ class RecoverBullFlowHost extends StatefulWidget {
     required this.onFinished,
     this.onRecovered,
     this.onOpenTorSettings,
+    this.routeIsCurrent = true,
   });
 
   @override
@@ -181,6 +188,7 @@ class _RecoverBullFlowHostState extends State<RecoverBullFlowHost> {
       onTestVault: widget.onTestVault,
       onFinished: widget.onFinished,
       onOpenTorSettings: widget.onOpenTorSettings,
+      routeIsCurrent: widget.routeIsCurrent,
       child: NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _navigatorKey.currentState?.maybePop(),
         child: Navigator(

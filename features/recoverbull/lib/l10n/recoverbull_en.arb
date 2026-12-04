@@ -967,5 +967,9 @@
   "recoverbullUnlockWithPasskey": "Unlock with passkey",
   "@recoverbullUnlockWithPasskey": {"description": "Primary action on the selected version 2 vault screen that asserts the passkey"},
   "recoverbullPendingPasskeyProviderSave": "Your passkey backup is ready, but saving did not complete. Retry saving the same backup. No new passkey is created.",
-  "@recoverbullPendingPasskeyProviderSave": {"description": "Passkey-specific save-only retry copy; it never mentions a password being confirmed"}
+  "@recoverbullPendingPasskeyProviderSave": {"description": "Passkey-specific save-only retry copy; it never mentions a password being confirmed"},
+  "recoverbullServerStep": "Server",
+  "@recoverbullServerStep": {
+    "description": "Short server stage label in the RecoverBull connection scene. The screen already names RecoverBull."
+  }
 }
