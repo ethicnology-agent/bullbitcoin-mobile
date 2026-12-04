@@ -1,7 +1,7 @@
 import 'package:swaps/testing.dart';
 import 'package:drift/native.dart';
 import 'package:get_it/get_it.dart';
-import 'package:swaps/swaps.dart';
+import 'package:swaps/setup.dart' show BoltzSwapsDatabase;
 
 void registerTestOwnerDatabases(GetIt locator) {
   final fixture = orderSwapsForTesting();

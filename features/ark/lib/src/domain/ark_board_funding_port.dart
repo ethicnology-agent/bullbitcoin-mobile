@@ -29,12 +29,17 @@ abstract interface class ArkBoardFundingPort {
 
   /// Resolve the original journal binding and recheck current authority before
   /// any seal/sign/broadcast. A caller's display metadata grants nothing.
+  /// [stillAdmitted] is asked once, right before the signing admission: false
+  /// stops the confirmation with the journal still 'prepared'. A failure
+  /// between the seal and the signature (a lock refusing the seed read, an
+  /// expiry) undoes the seal, so the reserved coins never stay stuck.
   @useResult
   Future<Result<ArkOperation, ArkFailure>> confirm(
     ArkAccountId account,
     String operationId,
-    String reviewBinding,
-  );
+    String reviewBinding, {
+    Future<bool> Function()? stillAdmitted,
+  });
 }
 
 /// Optional host capability for a transfer bound to an explicit source.

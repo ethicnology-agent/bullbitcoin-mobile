@@ -1,3 +1,4 @@
+import 'package:swaps/order_swaps.dart';
 import 'package:primitives/primitives.dart';
 import 'package:swaps/swaps.dart';
 import 'package:transactions/testing.dart';
@@ -8,7 +9,60 @@ import 'package:bull_payjoin/bull_payjoin.dart';
 class _MockGetTransactionsUsecase extends Mock
     implements GetTransactionsUsecase {}
 
+/// A view holding [held] (every wallet when null); [broken] fails the read.
+final class _FakeViewScope implements TransactionsViewScope, TransactionsView {
+  final Set<String>? held;
+  final bool broken;
+  var _current = true;
+
+  _FakeViewScope({this.held, this.broken = false});
+
+  /// Moves the session to another view.
+  void switchView() => _current = false;
+
+  @override
+  Future<Result<TransactionsView, TransactionFailure>> current() async =>
+      Ok(this);
+
+  @override
+  bool get isCurrent => _current;
+
+  @override
+  Future<Result<List<String>, TransactionFailure>> walletIds() async => Ok([
+    for (final walletId in _wallets)
+      if (held?.contains(walletId) ?? true) walletId,
+  ]);
+
+  @override
+  Future<Result<bool, TransactionFailure>> holdsWallet(String walletId) async {
+    if (broken) return const Err(TransactionUnexpectedFailure());
+    return Ok(held?.contains(walletId) ?? true);
+  }
+}
+
+/// Every wallet the fake installation knows.
+const _wallets = ['w1', 'w2', 'hidden'];
+
+/// The wallets a row names.
+Set<String?> _named(Transaction tx) => {
+  tx.walletTransaction?.walletId,
+  tx.swap?.walletId,
+  if (tx.swap case ChainSwap(:final receiveWalletId)) receiveWalletId,
+  tx.orderSwap?.sourceWalletId,
+  tx.orderSwap?.destinationWalletId,
+  tx.payjoin?.walletId,
+}..remove(null);
+
+/// [tx] as the history of [walletId] shows it: a broadcast leg belongs to
+/// its own wallet only, so another wallet of the swap sees the swap alone.
+Transaction _asSeenBy(Transaction tx, String? walletId) {
+  final leg = tx.walletTransaction;
+  if (leg == null || leg.walletId == walletId) return tx;
+  return Transaction(swap: tx.swap, orderSwap: tx.orderSwap);
+}
+
 WalletTransaction _walletTx({
+  String walletId = 'w1',
   required String txId,
   required int amountSat,
   Network network = BitcoinNetwork.mainnet,
@@ -17,7 +71,7 @@ WalletTransaction _walletTx({
   DateTime? confirmationTime,
 }) {
   return WalletTransaction(
-    walletId: 'w1',
+    walletId: walletId,
     network: network,
     direction: direction,
     status: WalletTransactionStatus.confirmed,
@@ -94,23 +148,34 @@ void main() {
   late _MockGetTransactionsUsecase getTransactions;
   late ExportTransactionsCsvUsecase usecase;
 
+  ExportTransactionsCsvUsecase inView(_FakeViewScope view) =>
+      ExportTransactionsCsvUsecase(
+        getTransactionsUsecase: getTransactions,
+        formatter: CsvTransactionExportFormatter(),
+        views: view,
+      );
+
   setUp(() {
     getTransactions = _MockGetTransactionsUsecase();
-    usecase = ExportTransactionsCsvUsecase(
-      getTransactionsUsecase: getTransactions,
-      formatter: CsvTransactionExportFormatter(),
-    );
+    usecase = inView(_FakeViewScope());
   });
 
-  void stub(List<Transaction> txs) {
-    when(() => getTransactions.execute()).thenAnswer(
-      (_) async => Ok<TransactionHistory, TransactionFailure>(
-        TransactionHistory(
-          transactions: txs,
-          exchangeOrders: const ExchangeOrdersMerged(),
-        ),
-      ),
-    );
+  /// Each wallet's history holds the rows that name it.
+  void stub(List<Transaction> txs, {void Function()? whileReading}) {
+    when(() => getTransactions.execute(walletId: any(named: 'walletId')))
+        .thenAnswer((invocation) async {
+          whileReading?.call();
+          final walletId = invocation.namedArguments[#walletId] as String?;
+          return Ok<TransactionHistory, TransactionFailure>(
+            TransactionHistory(
+              transactions: [
+                for (final tx in txs)
+                  if (_named(tx).contains(walletId)) _asSeenBy(tx, walletId),
+              ],
+              exchangeOrders: const ExchangeOrdersMerged(),
+            ),
+          );
+        });
   }
 
   /// Unwraps the `Result` for the tests that assert on CSV content: there a
@@ -520,6 +585,29 @@ void main() {
     expect(row[8], 'bitcoin'); // network = send network (the kept leg)
   });
 
+  test('a chain swap between two held wallets keeps its unbroadcast side '
+      'out of the file', () async {
+    final swap = _chainSwap(sendTxid: 'chain_send_only', receiveTxid: null);
+    stub([
+      Transaction(
+        swap: swap,
+        walletTransaction: _walletTx(
+          txId: 'chain_send_only',
+          amountSat: 100000,
+          direction: WalletTransactionDirection.outgoing,
+          confirmationTime: DateTime.utc(2026, 3, 3, 10),
+        ),
+      ),
+    ]);
+
+    final csv = await inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+
+    final lines = (csv as Ok<String, TransactionFailure>).value.trim().split(
+      '\n',
+    );
+    expect(lines.length, 2, reason: 'one row for the one broadcast leg');
+  });
+
   test('expired swaps are excluded from the export', () async {
     stub([
       Transaction(
@@ -585,5 +673,235 @@ void main() {
     expect(row[1], 'payjoin_receive');
     expect(row[2], 'incoming');
     expect(row[8], 'bitcoin');
+  });
+
+  group('in a view', () {
+    final at = DateTime.utc(2026, 1, 15, 10, 30);
+
+    test('exports only transactions of wallets the view holds', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+        Transaction(
+          walletTransaction: _walletTx(
+            walletId: 'hidden',
+            txId: 'other',
+            amountSat: 2000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      final csv = (result as Ok<String, TransactionFailure>).value;
+      expect(csv, contains('held'));
+      expect(csv, isNot(contains('other')));
+    });
+
+    test('a chain swap leaves only when the view holds both sides', () async {
+      stub([
+        Transaction(
+          swap: _chainSwap(sendTxid: 'send', receiveTxid: 'recv'),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      switch (result) {
+        case Ok():
+          fail('the receive side belongs to a wallet outside the view');
+        case Err(:final failure):
+          expect(failure, isA<TransactionExportEmptyFailure>());
+      }
+    });
+
+    test('nothing held reads as an empty history', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            walletId: 'hidden',
+            txId: 'other',
+            amountSat: 2000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {})).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportEmptyFailure>(),
+      );
+    });
+
+    test('an unreadable view fails instead of exporting less', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(broken: true)).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionUnexpectedFailure>(),
+      );
+    });
+
+    Transaction orderSwap({String? source, String? destination}) => Transaction(
+      orderSwap: OrderSwapRecord(
+        localId: 'local-1',
+        purpose: OrderSwapPurpose.transfer,
+        network: LiquidNetwork.mainnet,
+        inNetwork: OrderSwapNetwork.liquid,
+        outNetwork: OrderSwapNetwork.bitcoin,
+        isInAmountFixed: false,
+        requestedAmountSat: BigInt.from(1000),
+        sourceWalletId: source,
+        destinationWalletId: destination,
+        destination: 'bc1destination',
+        fallback: 'lq1fallback',
+        createdAt: at,
+        localStatus: OrderSwapLocalStatus.creating,
+      ),
+    );
+
+    Future<Result<String, TransactionFailure>> exportOrderSwap({
+      String? source,
+      String? destination,
+    }) {
+      stub([orderSwap(source: source, destination: destination)]);
+      return inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+    }
+
+    test('a row naming no wallet is never exported', () async {
+      final result = await exportOrderSwap();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportEmptyFailure>(),
+      );
+    });
+
+    test('an order swap between held wallets is exported', () async {
+      for (final (source, destination) in [
+        ('w1', 'w2'),
+        ('w1', null),
+        (null, 'w2'),
+      ]) {
+        final result = await exportOrderSwap(
+          source: source,
+          destination: destination,
+        );
+
+        expect(
+          result,
+          isA<Ok<String, TransactionFailure>>(),
+          reason: '$source -> $destination',
+        );
+      }
+    });
+
+    test('an order swap between two held wallets with one broadcast leg is '
+        'one row', () async {
+      final record = orderSwap(source: 'w1', destination: 'w2').orderSwap;
+      stub([
+        Transaction(
+          orderSwap: record,
+          walletTransaction: _walletTx(
+            walletId: 'w2',
+            txId: 'order_payout',
+            amountSat: 1000,
+            direction: WalletTransactionDirection.incoming,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+
+      final result = await inView(_FakeViewScope(held: {'w1', 'w2'})).execute();
+
+      final rows = (result as Ok<String, TransactionFailure>).value
+          .trim()
+          .split('\n')
+          .skip(1)
+          .toList();
+      expect(rows, hasLength(1));
+      expect(rows.single.split(',')[7], 'order_payout');
+    });
+
+    test('an order swap touching a hidden wallet is not exported', () async {
+      for (final (source, destination) in [
+        ('hidden', null),
+        (null, 'hidden'),
+        ('w1', 'hidden'),
+        ('hidden', 'w2'),
+      ]) {
+        final result = await exportOrderSwap(
+          source: source,
+          destination: destination,
+        );
+
+        expect(
+          (result as Err<String, TransactionFailure>).failure,
+          isA<TransactionExportEmptyFailure>(),
+          reason: '$source -> $destination',
+        );
+      }
+    });
+
+    test('a view switch before delivery refuses the file', () async {
+      final view = _FakeViewScope();
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+      ], whileReading: view.switchView);
+
+      final result = await inView(view).execute();
+
+      expect(
+        (result as Err<String, TransactionFailure>).failure,
+        isA<TransactionExportFailure>(),
+      );
+    });
+
+    test('a hidden wallet whose history fails is never read', () async {
+      stub([
+        Transaction(
+          walletTransaction: _walletTx(
+            txId: 'held',
+            amountSat: 1000,
+            confirmationTime: at,
+          ),
+        ),
+      ]);
+      when(() => getTransactions.execute(walletId: 'hidden')).thenAnswer(
+        (_) async => const Err(TransactionAggregationFailure('unreadable')),
+      );
+
+      final result = await inView(_FakeViewScope(held: {'w1'})).execute();
+
+      expect(
+        (result as Ok<String, TransactionFailure>).value,
+        contains('held'),
+      );
+      verifyNever(() => getTransactions.execute(walletId: 'hidden'));
+    });
   });
 }

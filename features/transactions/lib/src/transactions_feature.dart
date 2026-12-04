@@ -5,6 +5,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show ActiveView;
 import 'package:swaps/order_swaps.dart';
 import 'package:sync/sync.dart';
 
@@ -36,6 +37,7 @@ final class TransactionsFeature {
   static TransactionsFeature mount(
     GetIt services, {
     required WalletInventory inventory,
+    required ActiveView? Function() captureView,
     required Future<Result<Wallet, SyncFailure>> Function(WalletKey) loadWallet,
     required Future<Result<PublicWalletDescriptor, SyncFailure>> Function(
       WalletKey,
@@ -55,6 +57,7 @@ final class TransactionsFeature {
     TransactionsLocator.registerHistory(
       services,
       inventory: inventory,
+      captureView: captureView,
       loadWallet: loadWallet,
       findDescriptor: findDescriptor,
       synchronize: synchronize,

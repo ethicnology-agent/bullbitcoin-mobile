@@ -23,6 +23,9 @@ import 'package:bb_mobile/localizations.dart';
 import 'package:bb_mobile/init.dart';
 import 'package:bip39_mnemonic/bip39_mnemonic.dart' as bip39;
 import 'package:bull_recoverbull/bull_recoverbull.dart' as rb;
+import 'package:bull_recoverbull/setup.dart' as rb;
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/google_drive_repository.dart';
@@ -51,6 +54,7 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
 import '../secrets_derivation_vectors_test.dart' as vectors;
+
 import '../../features/recoverbull/test/support/inventory.dart';
 
 T custodyValue<T>(Result<T, SecretFailure> result) => switch (result) {
@@ -71,6 +75,7 @@ final class _DeviceWallets extends Fake implements rb.RecoverBullWalletPort {
   @override
   Future<Result<rb.VaultContext, rb.RecoverBullFailure>> restoreDefaults(
     rb.VaultContext requested,
+    rb.RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);
@@ -99,6 +104,7 @@ VaultFlowPresentation _vaultPresentation(
 ) {
   final files = _DeviceFiles();
   final drive = _DeviceDrive();
+  final view = wholeInstallationViewForTesting();
   return VaultFlowPresentation(
     VaultFlowCubit(
       const ManageBackupSettingsUsecase(
@@ -107,15 +113,15 @@ VaultFlowPresentation _vaultPresentation(
       ),
       (
         pick: PickVaultUsecase(files),
-        list: ListDriveVaultsUsecase(drive),
-        select: ReadDriveVaultUsecase(drive),
-        delete: DeleteDriveVaultUsecase(drive),
-        export: ExportDriveVaultUsecase(files, drive),
+        list: ListDriveVaultsUsecase(drive, view),
+        select: ReadDriveVaultUsecase(drive, view),
+        delete: DeleteDriveVaultUsecase(drive, view),
+        export: ExportDriveVaultUsecase(files, drive, view),
       ),
       null,
       CompleteVaultUsecase(
-        TestVaultUsecase(vaults, wallets),
-        RestoreVaultUsecase(vaults, wallets),
+        TestVaultUsecase(vaults, wallets, view),
+        RestoreVaultUsecase(vaults, wallets, view),
         null,
         null,
       ),

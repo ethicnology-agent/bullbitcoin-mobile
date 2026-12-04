@@ -18,6 +18,11 @@ final class SessionEngine {
   });
 }
 
+/// A stop failed after revoking access. The app must restart to recover.
+final class SessionEngineRestartRequired implements Exception {
+  const SessionEngineRestartRequired();
+}
+
 /// Suspends every engine on lock and resumes each one once, for the session
 /// that is current when its stop is confirmed.
 ///
@@ -60,7 +65,7 @@ final class SessionEngines {
   /// The engines have been started by the first launch: later locks stop them.
   void markStarted() {
     for (final slot in _slots) {
-      if (!slot.failed) slot.running = true;
+      if (!slot.stopFailed) slot.running = true;
     }
   }
 
@@ -90,6 +95,16 @@ final class SessionEngines {
     _unlocks.add(null);
   }
 
+  /// Waits for every stop and reports an unconfirmed stop on every call.
+  Future<void> waitForStops() async {
+    await Future.wait([for (final slot in _slots) ?slot.stopping]);
+    for (final slot in _slots) {
+      if (slot.stopFailed) {
+        throw const SessionEngineRestartRequired();
+      }
+    }
+  }
+
   Future<void> close() {
     _closed = true;
     _token++;
@@ -100,16 +115,17 @@ final class SessionEngines {
     try {
       await slot.engine.suspend();
     } catch (_) {
-      slot.failed = true;
-    } finally {
-      slot.stopping = null;
+      // Observe the failure even if no retirement barrier is waiting yet.
+      slot.stopFailed = true;
     }
   }
 
   Future<void> _resume(_Slot slot, int token) async {
     final stopping = slot.stopping;
     if (stopping != null) await stopping;
-    if (token != _token || _locked || slot.failed || !slot.needsResume) return;
+    if (token != _token || _locked || slot.stopFailed || !slot.needsResume) {
+      return;
+    }
     slot.needsResume = false;
     slot.running = true;
     slot.engine.resume();
@@ -121,7 +137,7 @@ final class _Slot {
   Future<void>? stopping;
   var running = false;
   var needsResume = false;
-  var failed = false;
+  var stopFailed = false;
 
   _Slot(this.engine);
 }

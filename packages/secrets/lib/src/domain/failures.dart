@@ -1,5 +1,7 @@
 import 'package:primitives/primitives.dart';
 
+import 'pin_length.dart';
+
 /// Import refused an existing secret without changing its stored value.
 final class SecretAlreadyExistsFailure extends SecretFailure {
   final Fingerprint id;
@@ -7,16 +9,14 @@ final class SecretAlreadyExistsFailure extends SecretFailure {
   const SecretAlreadyExistsFailure(this.id) : super('secret already exists');
 }
 
+/// A wallet of the view in use still uses the seed: remove the wallet first.
+final class SecretInUseFailure extends SecretFailure {
+  const SecretInUseFailure() : super('secret in use');
+}
+
 /// The inventory already has a registration for this native wallet ID.
 final class WalletAlreadyRegisteredFailure extends SecretFailure {
   const WalletAlreadyRegisteredFailure() : super('wallet already registered');
-}
-
-/// The secret already belongs to another view. A view takes a secret only from
-/// the view that holds it; a fingerprint naming it is not a right to it.
-final class SecretOwnedByAnotherViewFailure extends SecretFailure {
-  const SecretOwnedByAnotherViewFailure()
-    : super('secret owned by another view');
 }
 
 /// The view was not opened by the authentication that is asking: it may not
@@ -31,18 +31,6 @@ final class LastViewFailure extends SecretFailure {
   const LastViewFailure() : super('last view');
 }
 
-/// The view holds a seed no other view holds. Deleting the view or detaching
-/// the seed would leave it in no view; move it first.
-final class ViewHoldsSecretsFailure extends SecretFailure {
-  const ViewHoldsSecretsFailure() : super('view holds secrets');
-}
-
-/// Another view still refers to what the wallet is made of, so deleting its
-/// row would reach into that view. Detach the member from this view instead.
-final class SharedWithOtherViewFailure extends SecretFailure {
-  const SharedWithOtherViewFailure() : super('shared with another view');
-}
-
 /// A view name must be a non-empty single line of at most 64 characters.
 final class InvalidViewNameFailure extends SecretFailure {
   const InvalidViewNameFailure() : super('invalid view name');
@@ -53,9 +41,39 @@ final class ViewInUseFailure extends SecretFailure {
   const ViewInUseFailure() : super('view in use');
 }
 
-/// This build supports one view only. Nothing was written.
-final class ViewsUnsupportedFailure extends SecretFailure {
-  const ViewsUnsupportedFailure() : super('views unsupported');
+/// A PIN being set or changed needs at least six digits. A PIN set before
+/// this rule keeps opening the inventory; only a new one is judged. Nothing
+/// was changed.
+final class PinTooShortFailure extends SecretFailure {
+  const PinTooShortFailure() : super('pin too short');
+}
+
+/// A PIN was proposed during the cooldown of failed attempts, which
+/// proposals share with unlocking. Nothing was changed and no attempt was
+/// spent; [remaining] is the wait before the next one.
+final class PinCooldownFailure extends SecretFailure {
+  final Duration remaining;
+
+  const PinCooldownFailure(this.remaining) : super('pin cooldown');
+}
+
+/// A view can have a PIN of its own only once the views in place have one:
+/// the first PIN protects every view. Nothing was written.
+final class FirstPinRequiredFailure extends SecretFailure {
+  const FirstPinRequiredFailure() : super('first pin required');
+}
+
+/// A PIN has at most [PinLength.maximum] digits, the most the unlock screen
+/// takes. Nothing was changed.
+final class PinTooLongFailure extends SecretFailure {
+  const PinTooLongFailure() : super('pin too long');
+}
+
+/// The proposed PIN cannot be set. One failure, whatever the reason (a weak
+/// PIN, or no room for another credential), so a refusal never tells whether
+/// other PINs exist. The attempt was spent; nothing else changed.
+final class PinRejectedFailure extends SecretFailure {
+  const PinRejectedFailure() : super('pin rejected');
 }
 
 sealed class SecretFailure extends Failure {

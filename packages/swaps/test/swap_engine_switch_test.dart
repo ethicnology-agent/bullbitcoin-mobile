@@ -1,3 +1,5 @@
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
+
 import 'dart:async';
 
 import 'package:preferences/preferences.dart' hide Environment;
@@ -5,6 +7,7 @@ import 'package:preferences/preferences.dart' as settings;
 import 'package:swaps/src/swap_engine_switcher.dart';
 import 'package:swaps/src/switchable_swap_engine.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -51,7 +54,9 @@ void main() {
       final testnet = _Engine(environment: NetworkEnv.testnet);
       final repository = SwitchableSwapEngine(mainnet.parts);
       final seen = <String>[];
-      final sub = repository.updates.listen((swap) => seen.add(swap.id));
+      final sub = repository.providerUpdates.listen(
+        (swap) => seen.add(swap.id),
+      );
       addTearDown(sub.cancel);
 
       await repository.ongoing();

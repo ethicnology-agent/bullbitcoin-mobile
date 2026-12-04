@@ -122,6 +122,22 @@ void main() {
 
     final admission = await runtime();
     try {
+      final imported = await InventoryStore.open(
+        destination,
+        admission,
+        existing: true,
+      );
+      final store = (imported as Ok<InventoryStore, DatabaseOpenFailure>).value;
+      try {
+        final raw = await store.database
+            .select(store.database.accessState)
+            .getSingle();
+        expect(raw.failedAttempts, 2);
+        expect(raw.lockedUntil, deadline.millisecondsSinceEpoch);
+      } finally {
+        await store.close();
+      }
+
       Future<SecretsInventory> open() async => (await SecretsInventory.open(
         authority: SessionAuthority(),
         file: destination,
@@ -131,12 +147,11 @@ void main() {
       Future<void> expectStoredAccess(SecretsInventory inventory) async {
         final status = await inventory.accessStatus();
         expect(status.fold((value) => value.failedAttempts, (_) => -1), 2);
+        // The legacy timestamp was copied. Mirage displays only a wait its
+        // boot-clock policy actually requires at this attempt count.
         expect(
-          status.fold(
-            (value) => value.lockedUntil?.millisecondsSinceEpoch,
-            (_) => null,
-          ),
-          deadline.millisecondsSinceEpoch,
+          status.fold((value) => value.remaining, (_) => null),
+          Duration.zero,
         );
         expect(
           (await inventory.isProtected()).fold((value) => value, (_) => null),
@@ -245,8 +260,29 @@ void main() {
       expect(members.map((row) => row.data['member']), [
         'secret:orphan-parent',
         'secret:owner',
-        'wallet:$_hardwareWalletId',
-      ]);
+      ], reason: 'view members keep custody only');
+      final listed = await store.database
+          .customSelect(
+            'SELECT view_id, wallet_id, label, birthday, is_default '
+            'FROM wallet_members ORDER BY wallet_id',
+          )
+          .get();
+      expect(listed.map((row) => row.data), [
+        {
+          'view_id': 'all',
+          'wallet_id': _hardwareWalletId,
+          'label': '',
+          'birthday': null,
+          'is_default': 0,
+        },
+        {
+          'view_id': 'all',
+          'wallet_id': _localWalletId,
+          'label': null,
+          'birthday': '2026-11-21T10:23:17.000Z',
+          'is_default': 1,
+        },
+      ], reason: 'the first view lists every wallet with its properties');
       expect(
         await store.database.select(store.database.credentials).get(),
         isEmpty,
@@ -419,29 +455,33 @@ void main() {
           final members = await store.database
               .customSelect('SELECT member FROM view_members ORDER BY member')
               .get();
-          // An admitted local wallet is a secret member under its
-          // fingerprint; only the remote one is a wallet member.
           expect(members.map((row) => row.data['member']), [
             'secret:0f1e2d3c',
             'secret:admitted-owner',
             'secret:orphan-parent',
-            'wallet:$anomaly',
           ]);
-          for (final omitted in {
-            testnet: 'testnet-owner',
-            regtest: 'regtest-owner',
-            unresolved: 'unresolved-owner',
-            contradictory: 'contradictory-owner',
-          }.entries) {
-            expect(
-              members.map((row) => row.data['member']),
-              isNot(contains('wallet:${omitted.key}')),
-            );
-            expect(
-              members.map((row) => row.data['member']),
-              isNot(contains('secret:${omitted.value}')),
-            );
-          }
+          final walletMembers = await store.database
+              .customSelect(
+                'SELECT view_id, wallet_id, label, birthday, is_default '
+                'FROM wallet_members ORDER BY wallet_id',
+              )
+              .get();
+          expect(walletMembers.map((row) => row.data), [
+            {
+              'view_id': 'all',
+              'wallet_id': anomaly,
+              'label': '',
+              'birthday': null,
+              'is_default': 0,
+            },
+            {
+              'view_id': 'all',
+              'wallet_id': admitted,
+              'label': 'Admitted',
+              'birthday': '2026-11-21T10:23:17.000Z',
+              'is_default': 1,
+            },
+          ]);
 
           final credentials = await store.database
               .select(store.database.credentials)
@@ -752,7 +792,7 @@ void main() {
           (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
           isTrue,
         );
-        _expectOk(await inventory.removeCredential());
+        await dropProtection(file: destination, admission: admission);
         await inventory.close();
 
         final reopened = await open();
@@ -796,9 +836,11 @@ void main() {
           (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;
       final status = await inventory.accessStatus();
       expect(status.fold((v) => v.failedAttempts, (_) => -1), 4);
+      // The deadline is reported from the wait still owed, the imported
+      // minute.
       expect(
         status.fold((v) => v.lockedUntil?.millisecondsSinceEpoch, (_) => null),
-        deadline.millisecondsSinceEpoch,
+        closeTo(deadline.millisecondsSinceEpoch, 2000),
       );
       expect(
         (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
@@ -809,6 +851,72 @@ void main() {
       await admission.close();
     }
   });
+
+  // The wait is derived again from the merged count, whatever deadline the
+  // legacy keychain held: later, sooner or already past.
+  for (final (name, offset) in [
+    ('a later', const Duration(minutes: 2)),
+    ('a sooner', const Duration(seconds: 10)),
+    ('an expired', const Duration(hours: -1)),
+  ]) {
+    test('a legacy cooldown with $name deadline reconciled over a cleared '
+        'earned wait is owed in full for its count', () async {
+      await admitBeforeCatalog(OwnerOrigin.fresh);
+      final admission = await runtime();
+      try {
+        // The inventory recorded that no wait was owed, as after an unlock.
+        final opened = await InventoryStore.open(
+          destination,
+          admission,
+          existing: true,
+        );
+        final store = (opened as Ok<InventoryStore, DatabaseOpenFailure>).value;
+        await store.database.customStatement(
+          'UPDATE access_state SET cooldown_ms = 0, cooldown_boot_ms = NULL, '
+          'decay_boot_ms = 1',
+        );
+        await store.close();
+        final keychain = OwnerKeychain();
+        final pin = Random.secure()
+            .nextInt(100000000)
+            .toString()
+            .padLeft(8, '0');
+        _expectOk(await keychain.write(OwnerKey.pin, pin));
+        _expectOk(await keychain.write(OwnerKey.attempts, '5'));
+        _expectOk(
+          await keychain.write(
+            OwnerKey.lockedUntil,
+            DateTime.now().add(offset).millisecondsSinceEpoch.toString(),
+          ),
+        );
+        final inventory = (await SecretsInventory.open(
+          authority: SessionAuthority(),
+          file: destination,
+          admission: admission,
+        ) as Ok<SecretsInventory, DatabaseOpenFailure>).value;
+        final status = (await inventory.accessStatus()).fold(
+          (v) => v,
+          (_) => null,
+        );
+        expect(status?.failedAttempts, 5);
+        expect(
+          status?.remaining,
+          greaterThan(const Duration(seconds: 115)),
+          reason: 'five failures earn two minutes, whatever the deadline',
+        );
+        expect(
+          status?.remaining,
+          lessThanOrEqualTo(const Duration(minutes: 2)),
+        );
+        expect(
+          (await inventory.unlock(pin)).fold((v) => v.accepted, (_) => null),
+          isFalse,
+        );
+      } finally {
+        await admission.close();
+      }
+    });
+  }
 
   test('a native PIN survives a stale keychain on a fresh receipt', () async {
     await admitBeforeCatalog(OwnerOrigin.fresh);

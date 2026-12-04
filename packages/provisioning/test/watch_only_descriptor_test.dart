@@ -40,6 +40,9 @@ void main() {
   Future<RegisteredWallet> importXpub(ScriptType scriptType) async {
     expect(
       await accounts.importXpub(
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
         xpub: _xpub,
         network: BitcoinNetwork.mainnet,
         scriptType: scriptType,

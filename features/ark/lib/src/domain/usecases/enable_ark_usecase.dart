@@ -3,6 +3,7 @@ import 'package:primitives/primitives.dart';
 
 import '../ark_failure.dart';
 import '../ark_provisioning_port.dart';
+import '../ark_view_scope.dart';
 import '../repositories/ark_repository.dart';
 import '../repositories/ark_preferences_repository.dart';
 
@@ -10,10 +11,12 @@ final class EnableArkUsecase {
   final ArkRepository _repository;
   final ArkProvisioningPort _provisioning;
   final ArkPreferencesRepository _preferences;
+  final ArkViewScope _scope;
   const EnableArkUsecase(
     this._repository,
     this._preferences,
     this._provisioning,
+    this._scope,
   );
 
   Future<Result<ArkSnapshot, ArkFailure>> execute(
@@ -28,6 +31,11 @@ final class EnableArkUsecase {
       NetworkCapability.ark,
     )) {
       return const Err(ArkNetworkUnavailableFailure());
+    }
+    // Before any custody is provisioned: a seed the view does not hold is
+    // never given an Ark account from this view.
+    if (await admitArkAccount(_scope, config.id) case Err(:final failure)) {
+      return Err(failure);
     }
     final result = await _provisioning.run(
       config,

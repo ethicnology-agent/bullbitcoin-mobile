@@ -27,6 +27,7 @@ import '../domain/recoverbull_environment_port.dart';
 import '../domain/recoverbull_failure.dart';
 import '../domain/recoverbull_permission_port.dart';
 import '../domain/recoverbull_route_port.dart';
+import '../domain/recoverbull_view_scope.dart';
 import '../domain/recoverbull_wallet_port.dart';
 import '../domain/wallet_backup_usage.dart';
 import '../domain/usecases/acknowledge_backup_alerts_usecase.dart';
@@ -64,6 +65,7 @@ final class RecoverBullRuntime {
   final RecoverBullStorage _storage;
   final SecretsVaultRepository _vaults;
   final RecoverBullWalletPort _wallets;
+  final RecoverBullViewScope _view;
   final StartVaultFlowUsecase _startFlow;
   final GoogleDriveRepositoryImpl _drive;
   final FileSystem _files;
@@ -78,6 +80,7 @@ final class RecoverBullRuntime {
     this._storage,
     this._vaults,
     this._wallets,
+    this._view,
     this._startFlow,
     this._drive,
     this._files,
@@ -108,12 +111,14 @@ final class RecoverBullRuntime {
     required RecoverBullPermissionPort permission,
     required RecoverBullRoutePort routes,
     required TorHttpClientFactory clients,
+    required RecoverBullViewScope view,
     required RecoverBullWalletBackups backups,
   }) => openWithStorage(
     storage: RecoverBullStorage.borrowing(backups),
     secrets: secrets,
     inventory: inventory,
     wallets: wallets,
+    view: view,
     environment: environment,
     routes: routes,
     clients: clients,
@@ -125,6 +130,7 @@ final class RecoverBullRuntime {
     required Secrets secrets,
     required SecretsInventory inventory,
     required RecoverBullWalletPort wallets,
+    required RecoverBullViewScope view,
     required RecoverBullEnvironmentPort environment,
     required RecoverBullRoutePort routes,
     required TorHttpClientFactory clients,
@@ -158,7 +164,7 @@ final class RecoverBullRuntime {
     StartBackupMonitoringUsecase? coldStart;
     if (metadata != null && monitoring != null) {
       coldStart = StartBackupMonitoringUsecase(
-        DiscoverDriveBackupsUsecase(drive, vaults, metadata, monitoring),
+        DiscoverDriveBackupsUsecase(drive, vaults, metadata, monitoring, view),
         CheckBackupMonitoringUsecase(
           monitoring,
           OpenKeyServerUsecase(metadata, sessions),
@@ -169,6 +175,7 @@ final class RecoverBullRuntime {
       storage,
       vaults,
       wallets,
+      view,
       StartVaultFlowUsecase(wallets, environment),
       drive,
       files,
@@ -182,7 +189,7 @@ final class RecoverBullRuntime {
   }
 
   ReadBackupStatusUsecase get readStatus =>
-      ReadBackupStatusUsecase(_metadata, unavailable);
+      ReadBackupStatusUsecase(_metadata, _view, unavailable);
 
   CheckBackupServerUsecase get checkServer {
     final metadata = _metadata;
@@ -198,8 +205,8 @@ final class RecoverBullRuntime {
     return monitoring == null
         ? null
         : BackupMonitoringCubit(
-            WatchBackupMonitoringUsecase(monitoring),
-            AcknowledgeBackupAlertsUsecase(monitoring),
+            WatchBackupMonitoringUsecase(monitoring, _view),
+            AcknowledgeBackupAlertsUsecase(monitoring, _view),
           );
   }
 
@@ -236,8 +243,8 @@ final class RecoverBullRuntime {
     final metadata = _metadata;
     final monitoring = _monitoring;
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_vaults, wallets),
-      RestoreVaultUsecase(_vaults, wallets),
+      TestVaultUsecase(_vaults, wallets, _view),
+      RestoreVaultUsecase(_vaults, wallets, _view),
       metadata,
       monitoring,
       unavailableFailure: unavailable,
@@ -250,7 +257,7 @@ final class RecoverBullRuntime {
         OpenKeyServerUsecase(metadata, _sessions),
         fetch,
         CreateAndStoreVaultUsecase(
-          CreateVaultUsecase(_vaults, wallets),
+          CreateVaultUsecase(_vaults, wallets, _view),
           SaveVaultUsecase(_files, _drive),
           metadata,
           monitoring,
@@ -278,10 +285,10 @@ final class RecoverBullRuntime {
         ManageBackupSettingsUsecase(metadata, unavailable),
         (
           pick: PickVaultUsecase(_files),
-          list: ListDriveVaultsUsecase(_drive),
-          select: ReadDriveVaultUsecase(_drive),
-          delete: DeleteDriveVaultUsecase(_drive),
-          export: ExportDriveVaultUsecase(_files, _drive),
+          list: ListDriveVaultsUsecase(_drive, _view),
+          select: ReadDriveVaultUsecase(_drive, _view),
+          delete: DeleteDriveVaultUsecase(_drive, _view),
+          export: ExportDriveVaultUsecase(_files, _drive, _view),
         ),
         operations.session,
         operations.complete,
@@ -295,8 +302,8 @@ final class RecoverBullRuntime {
       monitoring == null
           ? null
           : BackupMonitoringCubit(
-              WatchBackupMonitoringUsecase(monitoring),
-              AcknowledgeBackupAlertsUsecase(monitoring),
+              WatchBackupMonitoringUsecase(monitoring, _view),
+              AcknowledgeBackupAlertsUsecase(monitoring, _view),
             ),
       defaultHasPassphrase: switch (captured.wallet) {
         Ok(value: final context?) => context.hasPassphrase,

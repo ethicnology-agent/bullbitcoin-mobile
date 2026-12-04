@@ -37,7 +37,6 @@ except ModuleNotFoundError:  # Direct execution: python3 tools/unit_test_matrix.
 
 ROOT_PACKAGE = "bb_mobile"
 ROOT_SHARDS = 3
-MULTI_VIEW_PACKAGES = frozenset({"secrets", "sync"})
 
 
 def selected_packages(
@@ -69,8 +68,8 @@ def build_jobs(
     packages: str,
     members: Mapping[str, str],
     workspace: Path,
-) -> Tuple[list[dict], bool]:
-    """Return matrix include entries and whether multi-view tests are needed."""
+) -> list[dict]:
+    """Return matrix include entries."""
     selected = selected_packages(mode=mode, packages=packages, members=members)
     jobs = []
     for package in selected:
@@ -99,16 +98,14 @@ def build_jobs(
                 "shards": 1,
             }
         )
-    multi_view = mode == FULL or bool(MULTI_VIEW_PACKAGES.intersection(selected))
-    return jobs, multi_view
+    return jobs
 
 
-def github_output(jobs: list[dict], multi_view: bool) -> str:
+def github_output(jobs: list[dict]) -> str:
     return (
         "jobs<<BULL_UNIT_TEST_MATRIX\n"
         + json.dumps(jobs, separators=(",", ":"))
         + "\nBULL_UNIT_TEST_MATRIX\n"
-        + f"multi_view={'true' if multi_view else 'false'}\n"
     )
 
 
@@ -132,20 +129,20 @@ def main(
     out = stdout if stdout is not None else sys.stdout
     try:
         members = load_members(run, args.fvm)
-        jobs, multi_view = build_jobs(
+        jobs = build_jobs(
             mode=args.mode,
             packages=args.packages,
             members=members,
             workspace=Path(args.workspace),
         )
-        payload = github_output(jobs, multi_view)
+        payload = github_output(jobs)
         if args.output:
             with open(args.output, "a", encoding="utf-8") as handle:
                 handle.write(payload)
     except (ToolError, OSError) as error:
         print(f"unit_test_matrix: {error}", file=sys.stderr)
         return 1
-    json.dump({"jobs": jobs, "multi_view": multi_view}, out, indent=2)
+    json.dump({"jobs": jobs}, out, indent=2)
     out.write("\n")
     return 0
 

@@ -71,6 +71,22 @@ final class FakeBackupSecrets implements BackupSecretsPort {
   Future<Result<BackupSessionRef, BackupMetadataFailure>> session() async =>
       live.current ? Ok(live) : const Err(BackupMetadataNotReadyFailure());
 
+  /// Wallets another view shares: not exclusive, never ambiguous here.
+  Set<String> walletIds = {'wallet', 'bitcoin', 'testnet', 'liquid-only'};
+  Set<String> shared = {};
+  final Set<String> sharedElsewhere = {};
+
+  /// Every wallet is exclusive but [shared] ones, ambiguous in this view, and
+  /// [sharedElsewhere] ones. The fake group's wallet is named 'wallet'.
+  @override
+  Future<Result<Map<String, WalletExclusivity>, BackupMetadataFailure>>
+  exclusivity(BackupSessionRef session, BitcoinNetwork network) async => Ok({
+    for (final id in {...walletIds, ...shared, ...sharedElsewhere})
+      id: (
+        exclusive: !shared.contains(id) && !sharedElsewhere.contains(id),
+        ambiguous: shared.contains(id),
+      ),
+  });
   @override
   Future<Result<BackupDerivation, BackupMetadataFailure>> reserveMetadataPath(
     BackupSessionRef session,

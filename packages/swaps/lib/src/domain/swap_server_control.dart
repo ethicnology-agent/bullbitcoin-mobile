@@ -107,6 +107,9 @@ final class SwapServerControl implements SwapServerSettings {
       final stored = await _servers.fetch(isTestnet: isTestnet);
       if (server.host != stored.host) {
         final now = DateTime.now();
+        // Every stored swap, whichever wallet view holds it: a switch would
+        // cut a hidden swap off from its provider. The refusal is the generic
+        // one; the residual hint is documented in the package README.
         switch (await _store.ongoing()) {
           case Ok(value: final open)
               when open.any((swap) => swap.mayStillNeedProvider(now)):

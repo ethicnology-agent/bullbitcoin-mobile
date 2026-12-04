@@ -85,7 +85,6 @@ void main() {
         catalog: catalog,
         reserved: _Reserved(),
         inputReservations: _NoInputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: ElectrumSync(
           connections: _Offline(),
           documentsDirectory: () async => directory.path,
@@ -131,7 +130,6 @@ void main() {
         catalog: catalog,
         reserved: _Reserved(),
         inputReservations: _NoInputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: ElectrumSync(
           connections: _Offline(),
           documentsDirectory: () async => directory.path,
@@ -163,7 +161,6 @@ void main() {
         catalog: catalog,
         reserved: _Reserved(),
         inputReservations: _NoInputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: ElectrumSync(
           connections: _Offline(),
           documentsDirectory: () async => directory.path,
@@ -232,17 +229,11 @@ void main() {
     secret.dispose();
     mnemonic.dispose();
     final rows = <String, PublicWalletDescriptor>{row.key.id: row};
-    final deletedFromCatalog = <String>[];
     final catalog = _Catalog(rows);
     WalletNativeRuntime open() => WalletNativeRuntime.open(
       catalog: catalog,
       reserved: _Reserved(),
       inputReservations: _NoInputReservations(),
-      deleteCatalogEntry: (key) async {
-        deletedFromCatalog.add(key.id);
-        rows.remove(key.id);
-        return const Ok(null);
-      },
       sync: ElectrumSync(
         connections: _Offline(),
         documentsDirectory: () async => directory.path,
@@ -278,6 +269,24 @@ void main() {
       var address = _value(await runtime.receive(row.key));
       final wallet = await loaded(row);
       expect(wallet.balances.now.data?.totalSat, BigInt.zero);
+
+      // Switch the foreground catalog to a view that no longer has this
+      // wallet. Recovery uses the same native writer and durable index.
+      final recovery = _Catalog({row.key.id: row});
+      rows.remove(row.key.id);
+      expect(await runtime.loadWallet(row.key), isA<Err>());
+      final recovered = _value(
+        await runtime.issueRecoveryAddress(row.key, recovery),
+      );
+      expect(recovered, isNot(address.address));
+      expect(
+        _value(await runtime.issuedReceiveIndex(row.key)),
+        address.index + 1,
+      );
+      expect(_value(await runtime.recoveryHistory(row.key, recovery)), isEmpty);
+      rows[row.key.id] = row;
+      address = _value(await runtime.receive(row.key));
+      expect(address.address, recovered);
 
       // A failed global enumeration does not hide a known wallet whose own
       // catalog entry and native stores remain available.
@@ -380,15 +389,42 @@ void main() {
         ),
         isNotEmpty,
       );
-      _value(await runtime.delete(row.key));
+      // A holder that came back under the writer lock keeps the store.
+      expect(
+        await runtime.release(
+          row.key.id,
+          'bitcoinTestnet',
+          stillReleased: () async => false,
+        ),
+        isA<Err<void, Failure>>(),
+      );
+      expect(await loaded(row), isA<sync.Wallet>());
+      expect(
+        await runtime.release(
+          row.key.id,
+          'bitcoinTestnet',
+          stillReleased: () async => true,
+        ),
+        isA<Ok<void, Failure>>(),
+      );
       await expectLater(loaded(row), throwsA(isA<WalletSnapshotException>()));
-      // Simulate crash after writer.delete and before catalog deletion.
+      // A view listing the wallet again after its store was deleted is a
+      // reimport: the next start recreates the store, never deletes it.
       expect(rows, isNotEmpty);
       await runtime.close();
       runtime = open();
       _value(await runtime.initialize());
-      expect(rows, isEmpty);
-      expect(deletedFromCatalog, [row.key.id]);
+      expect(rows[row.key.id], row);
+      expect(await loaded(row), isA<sync.Wallet>());
+      expect(
+        await runtime.release(
+          row.key.id,
+          'bitcoinTestnet',
+          stillReleased: () async => true,
+        ),
+        isA<Ok<void, Failure>>(),
+      );
+      rows.remove(row.key.id);
       // Re-import is interrupted after its catalog row becomes visible.
       _value(await runtime.prepareCreate(row.key));
       rows[row.key.id] = row;
@@ -399,7 +435,14 @@ void main() {
       expect(await loaded(row), isA<sync.Wallet>());
       // If corruption destroys a deletion tombstone before catalog removal,
       // the surviving row is indistinguishable from an interrupted import.
-      _value(await runtime.delete(row.key));
+      expect(
+        await runtime.release(
+          row.key.id,
+          'bitcoinTestnet',
+          stillReleased: () async => true,
+        ),
+        isA<Ok<void, Failure>>(),
+      );
       await runtime.close();
       metadataFile.writeAsStringSync('corrupt deletion metadata');
       runtime = open();
@@ -456,7 +499,6 @@ void main() {
       catalog: catalog,
       reserved: _Reserved(),
       inputReservations: _NoInputReservations(),
-      deleteCatalogEntry: (_) async => const Ok(null),
       sync: ElectrumSync(
         connections: _Offline(),
         documentsDirectory: () async => directory.path,

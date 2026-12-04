@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:bull_ark/ark_wallet_setup.dart';
 import 'package:secrets/bip85.dart';
 
@@ -441,6 +442,8 @@ void main() {
       final first = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://100.64.0.9:3535'),
         primaryEsploraUrl: Uri.parse('http://100.64.0.9:3000'),
         initializeNew: true,
@@ -456,6 +459,8 @@ void main() {
       final reopened = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://100.64.0.9:3535'),
         primaryEsploraUrl: Uri.parse('http://100.64.0.9:3000'),
         initializeNew: false,
@@ -546,6 +551,8 @@ void main() {
       final result = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://100.64.0.9:3535'),
         primaryEsploraUrl: Uri.parse('http://100.64.0.9:3000'),
         initializeNew: true,
@@ -567,6 +574,8 @@ void main() {
       final result = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
         primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
         initializeNew: true,
@@ -584,6 +593,8 @@ void main() {
     ArkForegroundHost host() => ArkForegroundHost(
       locator,
       inventory: locator<WalletInventory>(),
+      notificationPolicy: FakeNotificationPolicy(),
+      viewScope: FakeArkViewScope(),
       arkUrl: Uri.parse('http://127.0.0.1:3535'),
       primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
       initializeNew: true,
@@ -596,6 +607,8 @@ void main() {
       final subject = ArkForegroundHost(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
         primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
         initializeNew: true,
@@ -641,6 +654,8 @@ void main() {
       final result = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
         primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
         initializeNew: true,
@@ -670,6 +685,8 @@ void main() {
           openArkForeground(
             locator,
             inventory: locator<WalletInventory>(),
+            notificationPolicy: FakeNotificationPolicy(),
+            viewScope: FakeArkViewScope(),
             arkUrl: Uri.parse('http://127.0.0.1:3535'),
             primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
             initializeNew: true,
@@ -688,6 +705,8 @@ void main() {
       final subject = ArkForegroundHost(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://127.0.0.1:3535'),
         primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
         initializeNew: true,
@@ -723,6 +742,8 @@ void main() {
         ArkForegroundHost(
           locator,
           inventory: locator<WalletInventory>(),
+          notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),
           primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
           initializeNew: true,
@@ -807,6 +828,8 @@ void main() {
         final subject = ArkForegroundHost(
           locator,
           inventory: locator<WalletInventory>(),
+          notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),
           primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
           initializeNew: true,
@@ -841,6 +864,8 @@ void main() {
         final subject = ArkForegroundHost(
           locator,
           inventory: locator<WalletInventory>(),
+          notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
           arkUrl: Uri.parse('http://127.0.0.1:3535'),
           primaryEsploraUrl: Uri.parse('http://127.0.0.1:3000'),
           initializeNew: true,
@@ -870,6 +895,8 @@ void main() {
       final result = await openArkForeground(
         locator,
         inventory: locator<WalletInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
+        viewScope: FakeArkViewScope(),
         arkUrl: Uri.parse('http://100.64.0.9:3535'),
         primaryEsploraUrl: Uri.parse('http://100.64.0.9:3000'),
         initializeNew: true,
@@ -888,6 +915,8 @@ void main() {
         await openArkForeground(
           locator,
           inventory: locator<WalletInventory>(),
+          notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
           arkUrl: Uri.parse('http://100.64.0.9:3535'),
           primaryEsploraUrl: Uri.parse('http://100.64.0.9:3000'),
           initializeNew: true,

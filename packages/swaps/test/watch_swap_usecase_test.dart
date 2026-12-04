@@ -1,3 +1,10 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
+
 import 'dart:async';
 
 import 'package:drift/native.dart';
@@ -169,7 +176,9 @@ void main() {
 
     test('an error on the watch ends it with one typed failure', () async {
       when(() => store.watch(id)).thenAnswer(
-        (_) => Stream<Swap>.error(SwapsException('no swap store mounted')),
+        (_) => Stream<Result<Swap, SwapsFailure>>.error(
+          SwapsException('no swap store mounted'),
+        ),
       );
       final List<Result<Swap, SwapsFailure>> results = [];
       final errors = <Object>[];
@@ -208,7 +217,7 @@ void main() {
         'closed stream', () async {
       final source = StreamController<Swap>();
       addTearDown(source.close);
-      when(() => store.watch(id)).thenAnswer((_) => source.stream);
+      when(() => store.watch(id)).thenAnswer((_) => _results(source.stream));
 
       final results = <Result<Swap, SwapsFailure>>[];
       final errors = <Object>[];
@@ -272,7 +281,7 @@ void main() {
         cancelCalls++;
         return cancelGate.future;
       };
-      when(() => store.watch(id)).thenAnswer((_) => source.stream);
+      when(() => store.watch(id)).thenAnswer((_) => _results(source.stream));
     });
 
     tearDown(() async {
@@ -379,3 +388,8 @@ void main() {
     });
   });
 }
+
+/// A store watch built from a plain swap source: swaps become [Ok], source
+/// errors stay untyped stream errors for the use case to classify.
+Stream<Result<Swap, SwapsFailure>> _results(Stream<Swap> source) =>
+    source.map((swap) => Ok(swap));

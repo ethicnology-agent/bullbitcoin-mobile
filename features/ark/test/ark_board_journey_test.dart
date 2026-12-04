@@ -1,3 +1,4 @@
+import 'package:bull_ark/testing.dart';
 import 'package:ark/ark.dart';
 import 'package:bull_ark/ark_setup.dart';
 import 'package:bull_ark/bull_ark.dart' show ArkBoardReview;
@@ -65,6 +66,7 @@ void main() {
       ..confirmed = const Err(ArkSubmissionUncertainFailure('host-operation'));
     final preferences = Preferences();
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       client: FakeArkClient(),
       preferences: preferences,
       provisioning: Provisioner(),
@@ -103,6 +105,7 @@ void main() {
       final funding = FakeArkBoardFunding()..observed = Ok(prepared());
       final preferences = Preferences()..enabled = false;
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         client: FakeArkClient(),
         preferences: preferences,
         provisioning: Provisioner(),
@@ -272,6 +275,7 @@ void main() {
     () async {
       final funding = FakeArkBoardFunding()..observed = Ok(prepared());
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         client: FakeArkClient(),
         preferences: Preferences(),
         provisioning: Provisioner(),

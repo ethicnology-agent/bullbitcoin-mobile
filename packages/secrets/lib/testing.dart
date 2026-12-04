@@ -10,6 +10,7 @@ library;
 export 'src/testing/testing.dart'
     show
         FakeSecureStoragePlatform,
+        dropProtection,
         ExchangeKeychainProbe,
         LegacyAccessKeychainFixture,
         LegacyExchangeKeychainFixture,

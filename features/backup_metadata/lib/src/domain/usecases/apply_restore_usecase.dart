@@ -25,7 +25,7 @@ final class ApplyRestoreUsecase {
     MergePlan plan,
     MergeChoices choices,
   ) async {
-    if (backup.group.ambiguous) {
+    if (backup.group.ambiguous || backup.group.excluded) {
       return const Err(BackupMetadataIncompatibleFailure());
     }
     if (!backup.scope.isCurrent) {

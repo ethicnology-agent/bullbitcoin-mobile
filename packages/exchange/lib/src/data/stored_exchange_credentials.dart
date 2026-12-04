@@ -44,22 +44,56 @@ class StoredExchangeCredentials implements ExchangeCredentials {
     return result;
   }
 
-  Future<Result<String?, ExchangeFailure>> _readActiveApiKey({
+  /// Null means this environment is known to have never had a local account.
+  Future<Result<String?, ExchangeFailure>> readCustodyApiKey({
     required bool isTestnet,
   }) async {
-    final String? stored;
     try {
-      stored = await _storage.readApiKeyRecord(isTestnet: isTestnet);
+      final state = await _storage.readCustodyApiKeyRecord(
+        isTestnet: isTestnet,
+      );
+      final record = state.record;
+      if (state.hasUnattributedHistory) {
+        return const Err(ExchangeNotAuthenticatedFailure());
+      }
+      if (state.accountIds.isEmpty && record == null) return const Ok(null);
+      // Only one credential is available per environment. It must cover
+      // every historical account before a clear scan can release custody.
+      if (record == null ||
+          state.accountIds.length != 1 ||
+          !state.accountIds.contains(ExchangeApiKeyMapper.readUserId(record))) {
+        return const Err(ExchangeNotAuthenticatedFailure());
+      }
+      return _decodeKey(record, requireActiveRecord: true);
     } on Exception {
       return const Err(ExchangeCredentialReadFailure());
     }
-    if (stored == null || stored.isEmpty) return const Ok(null);
+  }
+
+  Future<Result<String?, ExchangeFailure>> _readActiveApiKey({
+    required bool isTestnet,
+  }) async {
+    try {
+      final stored = await _storage.readApiKeyRecord(isTestnet: isTestnet);
+      if (stored == null || stored.isEmpty) return const Ok(null);
+      return _decodeKey(stored, requireActiveRecord: false);
+    } on Exception {
+      return const Err(ExchangeCredentialReadFailure());
+    }
+  }
+
+  Result<String?, ExchangeFailure> _decodeKey(
+    String stored, {
+    required bool requireActiveRecord,
+  }) {
     try {
       // Authentication deliberately ignores account metadata and timestamps.
       return switch (jsonDecode(stored)) {
         {'key': final String key, 'isActive': final bool active}
             when ExchangeApiKey.isValidKey(key) =>
-          Ok(active ? key : null),
+          active || !requireActiveRecord
+              ? Ok(active ? key : null)
+              : const Err(ExchangeCredentialReadFailure()),
         _ => const Err(ExchangeApiKeyInvalidFailure()),
       };
     } on FormatException {

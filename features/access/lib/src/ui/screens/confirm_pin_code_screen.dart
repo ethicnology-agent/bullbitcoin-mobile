@@ -1,11 +1,21 @@
 import 'package:access/src/access_l10n.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
+import 'package:access/src/ui/pin_entry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
 
 class ConfirmPinCodeScreen extends StatelessWidget {
-  const ConfirmPinCodeScreen({super.key});
+  const ConfirmPinCodeScreen({
+    super.key,
+    required this.chosen,
+    required this.confirmation,
+  });
+
+  /// The new PIN chosen on the previous screen and its confirmation being
+  /// typed, kept by the flow rather than the bloc.
+  final PinEntry chosen;
+  final PinEntry confirmation;
 
   @override
   Widget build(BuildContext context) {
@@ -50,27 +60,16 @@ class ConfirmPinCodeScreen extends StatelessWidget {
                           maxLines: 3,
                         ),
                         const Gap(30),
-                        BlocSelector<
-                          PinCodeSettingBloc,
-                          PinCodeSettingState,
-                          (String, bool)
-                        >(
-                          selector: (state) =>
-                              (state.pinCodeConfirmation, state.obscurePinCode),
-                          builder: (context, data) {
-                            final (pinCode, obscurePinCode) = data;
-                            return BullPinDots(
-                              showLabel: context.loc.pinCodeShowPin,
-                              hideLabel: context.loc.pinCodeHidePin,
-                              value: pinCode,
-                              obscure: obscurePinCode,
-                              semanticLabel: context.loc.pinCodeConfirmTitle,
-                              onToggleObscure: () =>
-                                  context.read<PinCodeSettingBloc>().add(
-                                    const PinCodeSettingPinCodeObscureToggled(),
-                                  ),
-                            );
-                          },
+                        ListenableBuilder(
+                          listenable: confirmation,
+                          builder: (context, _) => BullPinDots(
+                            showLabel: context.loc.pinCodeShowPin,
+                            hideLabel: context.loc.pinCodeHidePin,
+                            value: confirmation.digits,
+                            obscure: confirmation.obscure,
+                            semanticLabel: context.loc.pinCodeConfirmTitle,
+                            onToggleObscure: confirmation.toggleObscure,
+                          ),
                         ),
                         const Gap(2),
                         BlocSelector<
@@ -100,12 +99,13 @@ class ConfirmPinCodeScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: BullPinPad(
                   scrambleHint: context.loc.pinCodeScrambleKeypadHint,
-                  onDigit: (digit) => context.read<PinCodeSettingBloc>().add(
-                    PinCodeSettingPinCodeConfirmationNumberAdded(digit),
-                  ),
-                  onBackspace: () => context.read<PinCodeSettingBloc>().add(
-                    const PinCodeSettingPinCodeConfirmationNumberRemoved(),
-                  ),
+                  onDigit: (digit) {
+                    confirmation.add(digit);
+                    context.read<PinCodeSettingBloc>().add(
+                      const PinCodeSettingConfirmationEdited(),
+                    );
+                  },
+                  onBackspace: confirmation.remove,
                 ),
               ),
               const Gap(32),
@@ -121,7 +121,7 @@ class ConfirmPinCodeScreen extends StatelessWidget {
               right: 16,
               bottom: MediaQuery.of(context).viewInsets.bottom + 10,
             ),
-            child: const _ConfirmButton(),
+            child: _ConfirmButton(chosen: chosen, confirmation: confirmation),
           ),
         ),
       ),
@@ -130,15 +130,22 @@ class ConfirmPinCodeScreen extends StatelessWidget {
 }
 
 class _ConfirmButton extends StatelessWidget {
-  const _ConfirmButton();
+  const _ConfirmButton({required this.chosen, required this.confirmation});
+
+  final PinEntry chosen;
+  final PinEntry confirmation;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: BlocSelector<PinCodeSettingBloc, PinCodeSettingState, bool>(
-        selector: (state) => state.canConfirm,
-        builder: (context, canConfirm) {
+      child: ListenableBuilder(
+        listenable: confirmation,
+        builder: (context, _) {
+          final canConfirm = context
+              .watch<PinCodeSettingBloc>()
+              .state
+              .canConfirm(confirmation.length);
           return BullButton.primary(
             label: context.loc.pinCodeConfirm,
             textStyle: context.bullType.subtitle.copyWith(
@@ -148,8 +155,13 @@ class _ConfirmButton extends StatelessWidget {
                 ? null
                 : () {
                     if (canConfirm) {
+                      // Handed over once; a mismatch asks for the
+                      // confirmation again.
                       context.read<PinCodeSettingBloc>().add(
-                        const PinCodeSettingPinCodeConfirmed(),
+                        PinCodeSettingPinCodeConfirmed(
+                          pin: chosen.digits,
+                          confirmation: confirmation.take(),
+                        ),
                       );
                     }
                   },

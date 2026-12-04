@@ -37,6 +37,7 @@ class CheckForExistingDefaultWalletsUsecase {
   }
 
   Future<Result<bool, AppStartupFailure>> _check() async {
+    final session = _secrets.foregroundSession.capture();
     final environment = await _preferences.readActiveEnvironment();
     if (environment case Err(:final failure)) return Err(_readFailed(failure));
     final env = (environment as Ok<Environment, PreferencesFailure>).value;
@@ -52,8 +53,15 @@ class CheckForExistingDefaultWalletsUsecase {
       return (await _hasWallets()).mapErr(_readFailed);
     }
 
-    if (await _repair.execute(defaults, bitcoin: bitcoin, liquid: liquid)
-        case Ok(value: true)) {
+    final repaired = session == null
+        ? const Ok<bool, ProvisioningFailure>(false)
+        : await _repair.execute(
+            defaults,
+            bitcoin: bitcoin,
+            liquid: liquid,
+            session: session,
+          );
+    if (repaired case Ok(value: true)) {
       switch (await _readDefaults(bitcoin, liquid)) {
         case Ok(:final value):
           defaults = value;

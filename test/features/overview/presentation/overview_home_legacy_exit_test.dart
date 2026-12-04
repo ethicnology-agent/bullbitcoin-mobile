@@ -5,6 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:overview/overview.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/order_swaps.dart' show SwapFailure;
 import 'package:silent/silent.dart';
 
 import '../support/overview_home_harness.dart';
@@ -51,7 +52,7 @@ void main() {
   test('user refresh does not await a blocked swap retry', () async {
     final h = OverviewHomeHarness();
     addTearDown(h.close);
-    final retry = Completer<void>();
+    final retry = Completer<Result<void, SwapFailure>>();
     when(() => h.swapActivity.retryOngoingSwaps())
         .thenAnswer((_) => retry.future);
     await h.mount();
@@ -61,7 +62,7 @@ void main() {
     await h.controller.refresh();
     verify(() => h.swapActivity.retryOngoingSwaps()).called(1);
     expect(retry.isCompleted, isFalse);
-    retry.complete();
+    retry.complete(const Ok(null));
   });
 
   test('closing Home cancels the amount preferences subscription', () async {

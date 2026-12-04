@@ -10,6 +10,11 @@ typedef PayjoinOriginalAdmission =
       required Future<void> Function() persist,
     });
 
+/// Asked inside a receiver's session lock, immediately before that session is
+/// settled on the caller's behalf: `false` leaves it untouched and stops any
+/// sweep in progress.
+typedef PayjoinSettleAdmission = Future<bool> Function(String walletId);
+
 final class PreparedPayjoinOriginal {
   final String signedPsbt;
   final PayjoinOriginalAdmission admit;

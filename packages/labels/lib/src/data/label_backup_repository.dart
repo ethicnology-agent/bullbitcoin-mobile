@@ -6,7 +6,8 @@ import 'package:drift/drift.dart'
         GeneratedDatabase,
         BooleanExpressionOperators,
         OrderingTerm,
-        TableUpdateQuery;
+        TableUpdateQuery,
+        Variable;
 import 'package:labels/labels_table.dart';
 import 'package:labels/labels_table.drift.dart';
 import 'package:primitives/primitives.dart';
@@ -15,6 +16,7 @@ import '../domain/bip329_wallet_origin.dart';
 import '../domain/label_backup_scope.dart';
 import '../domain/label_entity.dart';
 import '../domain/label_failure.dart';
+import '../domain/label_view.dart';
 import '../domain/labels_merge.dart';
 import '../domain/labels_snapshot.dart';
 import '../domain/new_label.dart';
@@ -28,19 +30,33 @@ import 'label_row_mapper.dart';
 typedef _LabelKey = (BackupLabelChain, BackupLabelType, String);
 typedef _SqlKey = (String, String);
 
+/// Backup capture, preview and apply over the labels of the view in use. Each
+/// operation captures the view once at its start: it reads and writes only
+/// that view's labels, and a lock or view switch before it finishes reports a
+/// revoked backup: a label transaction still open is rolled back, labels
+/// committed before the freezes stay in their view, and no report is
+/// published. Freezes stay global for coin safety and are attributed only to
+/// the scope's wallets.
 final class LabelBackupRepository {
   final GeneratedDatabase _database;
   final WalletFreezePort _walletFreeze;
+  final LabelViews _views;
   final DriftLabelsRepository _labels;
   final FrozenUtxosFreezeStore _freezes;
 
   LabelBackupRepository({
     required GeneratedDatabase database,
     required this._walletFreeze,
+    required LabelViews views,
   }) : _database = database,
-       _labels = DriftLabelsRepository(database: database),
+       _views = views,
+       _labels = DriftLabelsRepository(database: database, views: views),
        _freezes = FrozenUtxosFreezeStore(database: database);
 
+  LabelView _capture() => _views.capture() ?? (throw const _Revoked());
+
+  /// Any change of labels or freezes. It carries no content: a consumer
+  /// captures again, in the view in use, to learn what changed.
   Stream<void> get changes => _database
       .tableUpdates(
         TableUpdateQuery.onAllTables([
@@ -53,9 +69,10 @@ final class LabelBackupRepository {
   Future<Result<LabelsSnapshot, LabelFailure>> capture(
     LabelBackupScope scope,
   ) async {
-    return _run(
-      () => _database.transaction(() async {
-        final rows = await _readRows();
+    return _run(() async {
+      final view = _capture();
+      final snapshot = await _database.transaction(() async {
+        final rows = await _readRows(view.id);
         final freezes = _database.select(_freezes.frozenUtxos)
           ..orderBy([
             (row) => OrderingTerm.asc(row.walletId),
@@ -122,8 +139,10 @@ final class LabelBackupRepository {
           unattributedCount: unattributed,
           skippedCount: skipped,
         );
-      }),
-    );
+      });
+      if (!view.isCurrent) throw const _Revoked();
+      return snapshot;
+    });
   }
 
   Future<Result<MergePlan, LabelFailure>> preview(
@@ -131,7 +150,9 @@ final class LabelBackupRepository {
     LabelsSnapshot incoming,
   ) async {
     return _run(() async {
-      final rows = await _readRows();
+      final view = _capture();
+      final rows = await _readRows(view.id);
+      if (!view.isCurrent) throw const _Revoked();
       final local = _localLabels(rows, scope);
       final additions = <BackupLabelRecord>[];
       final conflicts = <_LabelKey, LabelConflict>{};
@@ -195,7 +216,7 @@ final class LabelBackupRepository {
       }
       return MergePlan(
         groupId: scope.groupId,
-        baseDigest: _digest(rows, scope),
+        baseDigest: _digest(rows, scope, view.id),
         additions: additions,
         unchanged: unchanged,
         conflicts: conflicts.values.toList(),
@@ -211,21 +232,26 @@ final class LabelBackupRepository {
   ) async {
     return _run(() async {
       if (scope.groupId != plan.groupId) throw const _StalePlan();
-      if (!scope.authority()) throw const _Revoked();
+      final view = _capture();
+      bool authorized() => scope.authority() && view.isCurrent;
+      if (!authorized()) throw const _Revoked();
       final writes = await _database.transaction(() async {
-        final written = await _applyLabels(scope, plan, choices);
-        // The last word before the commit: a withdrawn authorization rolls the
-        // whole transaction back.
-        if (!scope.authority()) throw const _Revoked();
+        final written = await _applyLabels(view.id, scope, plan, choices);
+        // The last word before the commit: a withdrawn authorization or a
+        // lock or view switch rolls the whole transaction back.
+        if (!authorized()) throw const _Revoked();
         return written;
       });
       final freezes = <FreezeRequest, FreezeOutcome>{};
       for (final request in plan.freezes) {
         // Each freeze is its own effect after the transaction: asked again.
-        freezes[request] = scope.authority()
-            ? await _applyFreeze(scope, request)
+        freezes[request] = authorized()
+            ? await _applyFreeze(scope, request, authorized)
             : FreezeOutcome.failed;
       }
+      // The report names this view's counters, wallets and outpoints: it is
+      // published only while the session it was made in is still live.
+      if (!view.isCurrent) throw const _Revoked();
       return ApplyReport(
         labelsApplied: writes.applied,
         labelsUnchanged: writes.unchanged,
@@ -236,11 +262,12 @@ final class LabelBackupRepository {
   }
 
   Future<_LabelWrites> _applyLabels(
+    String view,
     LabelBackupScope scope,
     MergePlan plan,
     MergeChoices choices,
   ) async {
-    final rows = await _readRows();
+    final rows = await _readRows(view);
     final local = _localLabels(rows, scope);
     final kept = plan.conflicts.where(
       (conflict) =>
@@ -320,7 +347,7 @@ final class LabelBackupRepository {
         if (existing[entry.key]?.exactlyMatches(entry.value) ?? false)
           entry.key,
     };
-    final fresh = _digest(rows, scope) == plan.baseDigest;
+    final fresh = _digest(rows, scope, view) == plan.baseDigest;
     // A retry may see rows this same plan already inserted. Removing exactly
     // those rows must recover the original digest; unrelated edits still fail.
     final replay =
@@ -328,6 +355,7 @@ final class LabelBackupRepository {
         _digest(
               rows.where((row) => !alreadyWritten.contains(row.key)),
               scope,
+              view,
             ) ==
             plan.baseDigest;
     if (!fresh && !replay) throw const _StalePlan();
@@ -337,7 +365,7 @@ final class LabelBackupRepository {
     for (final entry in pending.entries) {
       final row = existing[entry.key];
       if (row == null) {
-        await _labels.store(entry.value);
+        await _labels.storeInView(view, entry.value);
         applied++;
       } else if (row.sameAttribution(entry.value, scope)) {
         unchanged++;
@@ -352,6 +380,7 @@ final class LabelBackupRepository {
   Future<FreezeOutcome> _applyFreeze(
     LabelBackupScope scope,
     FreezeRequest request,
+    bool Function() authorized,
   ) async {
     if (!scope.wallets.containsKey(request.walletId)) {
       return FreezeOutcome.notOwned;
@@ -388,7 +417,7 @@ final class LabelBackupRepository {
       if (verified.isEmpty) return FreezeOutcome.pendingDiscovery;
       // The ownership check took time: the caller may have withdrawn since.
       // Asked again immediately before the write.
-      if (!scope.authority()) return FreezeOutcome.failed;
+      if (!authorized()) return FreezeOutcome.failed;
       // Sync uses an insert-if-absent for durable freezes.
       await _walletFreeze.freeze(verified);
       return FreezeOutcome.applied;
@@ -411,13 +440,15 @@ final class LabelBackupRepository {
     }
   }
 
-  Future<List<_StoredLabel>> _readRows() async {
+  Future<List<_StoredLabel>> _readRows(String view) async {
     final rows = await _database
         .customSelect(
           '''
-      SELECT id, label, reference, type, origin FROM labels
+      SELECT id, view_id, label, reference, type, origin FROM labels
+      WHERE view_id = ?
       ORDER BY label, reference
     ''',
+          variables: [Variable<String>(view)],
           readsFrom: {_labels.labelsTable},
         )
         .get();
@@ -425,6 +456,7 @@ final class LabelBackupRepository {
       for (final row in rows)
         _StoredLabel(
           row.read<int>('id'),
+          row.read<String>('view_id'),
           row.read<String>('label'),
           row.read<String>('reference'),
           row.read<String>('type'),
@@ -436,6 +468,7 @@ final class LabelBackupRepository {
 
 final class _StoredLabel {
   final int id;
+  final String viewId;
   final String label;
   final String reference;
   final String type;
@@ -443,6 +476,7 @@ final class _StoredLabel {
 
   const _StoredLabel(
     this.id,
+    this.viewId,
     this.label,
     this.reference,
     this.type,
@@ -460,6 +494,7 @@ final class _StoredLabel {
       return LabelRowMapper.toLabelEntity(
         LabelRow(
           id: id,
+          viewId: viewId,
           label: label,
           reference: reference,
           type: category,
@@ -545,12 +580,18 @@ String? _conflictWallet(
       ?.origin;
 }
 
-String _digest(Iterable<_StoredLabel> rows, LabelBackupScope scope) {
+/// Names the view too: a plan previewed in one view never applies in another.
+String _digest(
+  Iterable<_StoredLabel> rows,
+  LabelBackupScope scope,
+  String view,
+) {
   final wallets = scope.wallets.keys.toList()..sort();
   return sha256
       .convert(
         utf8.encode(
           jsonEncode([
+            view,
             [
               for (final id in wallets) [id, scope.wallets[id]?.name],
             ],

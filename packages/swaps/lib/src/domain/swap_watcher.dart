@@ -1,7 +1,10 @@
+import 'view_scoped_swap_store.dart';
+
 import 'dart:async';
 import 'dart:math';
 
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
@@ -21,6 +24,7 @@ import 'package:swaps/src/log.dart';
 class SwapWatcher {
   final SwapStore _store;
   final Map<SwapProvider, SwapResolver> _resolvers;
+  final Iterable<Stream<Swap>> _providerUpdates;
   final Duration _heartbeat;
   final Duration _requestBudget;
 
@@ -42,6 +46,7 @@ class SwapWatcher {
   SwapWatcher({
     required this._store,
     required this._resolvers,
+    this._providerUpdates = const [],
     this._heartbeat = const Duration(minutes: 3),
     this._requestBudget = const Duration(milliseconds: 100),
   });
@@ -82,9 +87,9 @@ class SwapWatcher {
       (_) => unawaited(_onHeartbeat()),
     );
     if (_updates.isEmpty) {
-      for (final resolver in _resolvers.values) {
+      for (final updates in _providerUpdates) {
         _updates.add(
-          resolver.updates.listen(
+          updates.listen(
             (swap) => unawaited(processSwap(swap)),
             onError: (Object e) =>
                 swapsLog.warning('SWAPS: updates error (${e.runtimeType})'),
@@ -174,6 +179,16 @@ class SwapWatcher {
     _retrySchedule.clear();
     if (_sweeping) return;
     await _runSweep();
+  }
+
+  /// Clears backoff and drives the stored state of each visible swap.
+  /// Provider reconciliation continues in the installation-wide heartbeat.
+  Future<void> refreshVisible(List<Swap> swaps, SwapViewFilter view) async {
+    for (final swap in swaps) {
+      if (!view.isCurrent) return;
+      _clearRetries(swap.id);
+      await processSwap(swap, view: view);
+    }
   }
 
   bool _sweeping = false;
@@ -275,7 +290,7 @@ class SwapWatcher {
   /// Hands [swap] to its provider's resolver. Safe to call repeatedly:
   /// resolution is idempotent on recorded txids, concurrent calls for the
   /// same swap coalesce, and failures back off exponentially.
-  Future<void> processSwap(Swap swap) async {
+  Future<void> processSwap(Swap swap, {SwapViewFilter? view}) async {
     if (_stopped || _draining || _suspended || !_shouldAttempt(swap.id)) return;
     final resolver = _resolvers[swap.provider];
     if (resolver == null) return;
@@ -283,7 +298,7 @@ class SwapWatcher {
       swapsLog.fine('SWAPS: ${swap.id} action already in flight — coalesced');
       return;
     }
-    final action = _resolve(swap, resolver.resolve);
+    final action = _resolve(swap, (swap) => resolver.resolve(swap, view: view));
     _inFlight[swap.id] = action;
     try {
       await action;
@@ -292,9 +307,58 @@ class SwapWatcher {
     }
   }
 
+  /// Re-evaluates a stored swap: its provider's reopen logic first checks a
+  /// settlement recorded without proof — using [funds], the provider's
+  /// restore verdict, when a rescue found one — then the swap as stored now
+  /// is driven. The row is changed only by that logic and the resolution
+  /// itself, never its wallets.
+  ///
+  /// With [funds], a failure to act on them is returned (retryable): the
+  /// caller still holds that evidence and the row was left unchanged.
+  Future<Result<void, SwapsFailure>> reevaluate(
+    Swap swap, {
+    RestoredSwap? funds,
+  }) async {
+    if (_stopped || _draining || _suspended) {
+      return funds == null ? const Ok(null) : const Err(SwapsBusyFailure());
+    }
+    final resolver = _resolvers[swap.provider];
+    if (resolver == null) {
+      return funds == null
+          ? const Ok(null)
+          : Err(SwapsUnexpectedFailure('no resolver for ${swap.provider}'));
+    }
+    final verified = await resolver.verifyCompletions(
+      swapId: swap.id,
+      network: swap.network,
+      funds: funds,
+    );
+    if (verified case Err(:final failure)) {
+      swapsLog.warning('SWAPS: ${swap.id} not re-verified: $failure');
+      if (funds != null) return Err(failure);
+    }
+    // Re-read by identity, `(network, id)`: a same-id swap on the other chain
+    // is never the one driven.
+    switch (await _store.all()) {
+      case Ok(:final value):
+        for (final stored in value) {
+          if (stored.id == swap.id && stored.network == swap.network) {
+            await processSwap(stored);
+          }
+        }
+        return const Ok(null);
+      case Err(:final failure):
+        swapsLog.warning('SWAPS: ${swap.id} not re-read: $failure');
+        return Err(failure);
+    }
+  }
+
   /// User-triggered retry on the script path only, without the provider.
   /// Reports Busy while another action owns the swap, never beside it.
-  Future<Result<Swap, SwapsFailure>> retry(Swap swap) async {
+  Future<Result<Swap, SwapsFailure>> retry(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) async {
     if (_stopped || _draining || _suspended || _inFlight.containsKey(swap.id)) {
       return const Err(SwapsBusyFailure());
     }
@@ -305,7 +369,7 @@ class SwapWatcher {
     final completer = Completer<void>();
     _inFlight[swap.id] = completer.future;
     try {
-      final result = await resolver.resolveScriptPath(swap);
+      final result = await resolver.resolveScriptPath(swap, view: view);
       if (result case Ok()) _clearRetries(swap.id);
       return result;
     } finally {

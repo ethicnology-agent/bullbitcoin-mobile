@@ -4,6 +4,8 @@ library;
 import 'package:ark/ark.dart';
 
 import '../data/ark_repository_impl.dart';
+import '../data/view_scoped_ark.dart';
+import '../domain/ark_view_scope.dart';
 import '../domain/repositories/ark_preferences_repository.dart';
 import '../domain/usecases/enable_ark_usecase.dart';
 import '../domain/ark_provisioning_port.dart';
@@ -29,24 +31,31 @@ ArkFacade createArkFacade({
   required ArkPreferencesRepository preferences,
   required ArkProvisioningPort provisioning,
   required ArkBoardFundingPort boardFunding,
+  required ArkViewScope viewScope,
   ArkAccountRegistryRepository? registry,
 }) {
-  final repository = ArkRepositoryImpl(client);
+  // Foreground journeys only: every account command is admitted by the view.
+  final repository = ViewScopedArkRepository(
+    ArkRepositoryImpl(client),
+    viewScope,
+  );
+  final scopedPreferences = ViewScopedArkPreferences(preferences, viewScope);
+  final scopedFunding = ViewScopedArkBoardFunding(boardFunding, viewScope);
   return ArkFacade(
-    EnableArkUsecase(repository, preferences, provisioning),
-    IsArkEnabledUsecase(preferences),
-    SetArkEnabledUsecase(repository, preferences),
+    EnableArkUsecase(repository, scopedPreferences, provisioning, viewScope),
+    IsArkEnabledUsecase(scopedPreferences),
+    SetArkEnabledUsecase(repository, scopedPreferences),
     ReadArkUsecase(repository),
     SynchronizeArkUsecase(repository),
-    QuoteArkOperationUsecase(repository, preferences),
-    ConfirmArkOperationUsecase(repository, preferences),
-    CreateArkReceiveUsecase(repository, preferences),
-    PrepareArkBoardUsecase(boardFunding, preferences),
-    ReadArkBoardUsecase(boardFunding),
-    ConfirmArkBoardUsecase(boardFunding, preferences),
+    QuoteArkOperationUsecase(repository, scopedPreferences),
+    ConfirmArkOperationUsecase(repository, scopedPreferences),
+    CreateArkReceiveUsecase(repository, scopedPreferences),
+    PrepareArkBoardUsecase(scopedFunding, scopedPreferences),
+    ReadArkBoardUsecase(scopedFunding),
+    ConfirmArkBoardUsecase(scopedFunding, scopedPreferences),
     registry == null
         ? null
-        : ListEnabledArkAccountsUsecase(registry, preferences),
+        : ListEnabledArkAccountsUsecase(registry, preferences, viewScope),
     ReviewArkClaimRecoveryUsecase(repository),
     RebroadcastArkClaimUsecase(repository),
   );

@@ -9,6 +9,7 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:primitives/primitives.dart';
 import 'package:legacy_storage/app_database.dart' show SqliteDatabase;
 import 'package:bb_mobile/storage_owner_manifest.dart';
+import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:background_tasks/background_tasks.dart';
 import 'package:background_tasks/wallet_jobs.dart';
 import 'package:settings/settings.dart' show LanguageExtension;
@@ -55,6 +56,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
   final logger = await LoggerBackgroundTaskLogger.open(documents);
   const intervals = SharedPreferencesBackgroundSyncIntervalRepository();
   final support = await getApplicationSupportDirectory();
+  final secretsFile = File('${support.path}/databases/secrets.sqlite');
   final preferencesFile = File('${support.path}/databases/preferences.sqlite');
   final cutover = StorageCutover(
     directory: Directory('${support.path}/storage-coordination'),
@@ -67,8 +69,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
     ),
     expectedOwners: storageOwnerManifest,
     participants: [
-      if (task == BackgroundTask.walletsSync)
-        SecretsImport(file: File('${support.path}/databases/secrets.sqlite')),
+      if (task == BackgroundTask.walletsSync) SecretsImport(file: secretsFile),
       if (task == BackgroundTask.walletsSync)
         ElectrumImport(file: File('${support.path}/databases/electrum.sqlite')),
       if (task == BackgroundTask.arkRenewal ||
@@ -93,13 +94,23 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
     logger: logger,
     intervals: intervals,
     tasks: {
-      BackgroundTask.arkRenewal: (resources) => setupArkBackgroundTask(
+      BackgroundTask.arkRenewal: (resources) async => setupArkBackgroundTask(
         resources,
         documents,
         preferencesFile: preferencesFile,
+        notificationPolicy: await openBackgroundNotificationPolicy(
+          file: secretsFile,
+          admission: resources.storageAdmission,
+          onClose: resources.onClose,
+        ),
       ),
       BackgroundTask.logsPrune: (_) async => logger.prune,
       BackgroundTask.walletsSync: (resources) async {
+        final policy = await openBackgroundNotificationPolicy(
+          file: secretsFile,
+          admission: resources.storageAdmission,
+          onClose: resources.onClose,
+        );
         return setupBackgroundWalletTask(
           resources,
           documents,
@@ -111,6 +122,7 @@ Future<BackgroundTaskRunner> bootstrapAdmittedBackgroundRunner(
                 documents,
                 language?.locale,
                 resources.onClose,
+                policy: policy,
               ),
           paymentCopy: (language) =>
               PaymentNotifications.copy(language?.locale),

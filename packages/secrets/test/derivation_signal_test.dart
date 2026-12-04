@@ -34,7 +34,11 @@ void main() {
       scratchDirectory: () async => directory.path,
     );
     parent = valueOf(await secrets.generate()).id;
-    valueOf(await inventory.registerWallet(localWallet('parent', parent.hex)));
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        localWallet('parent', parent.hex),
+      ),
+    );
     derivations = inventory.bip85(secrets);
     events = [];
     final subscription = derivations.changes.listen((_) => events.add(null));

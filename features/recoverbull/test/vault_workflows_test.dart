@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
@@ -100,8 +101,10 @@ void main() {
       ),
     );
     final vault = _ok(repository.parse(sealed.vault.json));
+    final otherWallet = Fingerprint('ffffffff');
+    await fixture.add(otherWallet);
     wallets.current = VaultContext(
-      fingerprint: Fingerprint('ffffffff'),
+      fingerprint: otherWallet,
       network: BitcoinNetwork.testnet,
     );
     expect(
@@ -290,6 +293,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) {
     restores++;
     started.complete();

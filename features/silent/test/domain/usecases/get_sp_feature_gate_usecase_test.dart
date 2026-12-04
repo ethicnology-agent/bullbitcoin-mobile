@@ -28,7 +28,7 @@ void main() {
     await config.save(spBackendConfig(network: BitcoinNetwork.mainnet));
     usecase = GetSpFeatureGateUsecase(
       settingsRepository: settingsRepo,
-      configRepository: config,
+      instances: resolveSpInstances(config),
     );
   });
 

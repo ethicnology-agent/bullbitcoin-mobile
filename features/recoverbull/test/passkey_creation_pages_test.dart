@@ -1,6 +1,10 @@
 import 'dart:math';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_wallet_port.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/domain/entities/attempt_observation.dart';
 import 'package:bull_recoverbull/src/domain/entities/backup_monitoring.dart';
@@ -111,29 +115,46 @@ void _phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-VaultFlowCubit _cubit({bool passkeyAvailable = false, _Fixture? fixture}) =>
-    VaultFlowCubit(
-      ManageBackupSettingsUsecase(
-        fixture?.metadata ?? _Metadata(<String>[], _settings),
-        const VaultStorageFailure(),
-      ),
-      (
-        pick: PickVaultUsecase(_Files(<String>[])),
-        list: ListDriveVaultsUsecase(_Drive()),
-        select: ReadDriveVaultUsecase(_Drive()),
-        delete: DeleteDriveVaultUsecase(_Drive()),
-        export: ExportDriveVaultUsecase(_Files(<String>[]), _Drive()),
-      ),
-      fixture?.session,
-      CompleteVaultUsecase(
-        TestVaultUsecase(fixture?.vaults ?? _Vaults(<String>[]), _Wallets()),
-        RestoreVaultUsecase(fixture?.vaults ?? _Vaults(<String>[]), _Wallets()),
-        fixture?.metadata ?? _Metadata(<String>[], _settings),
-        fixture?.monitoring ?? _Monitoring(<String>[]),
-      ),
-      unavailable: const VaultStorageFailure(),
-      passkeyAvailable: passkeyAvailable,
-    );
+VaultFlowCubit _cubit({
+  bool passkeyAvailable = false,
+  _Fixture? fixture,
+}) => VaultFlowCubit(
+  ManageBackupSettingsUsecase(
+    fixture?.metadata ?? _Metadata(<String>[], _settings),
+    const VaultStorageFailure(),
+  ),
+  (
+    pick: PickVaultUsecase(_Files(<String>[])),
+    list: ListDriveVaultsUsecase(_Drive(), wholeInstallationViewForTesting()),
+    select: ReadDriveVaultUsecase(_Drive(), wholeInstallationViewForTesting()),
+    delete: DeleteDriveVaultUsecase(
+      _Drive(),
+      wholeInstallationViewForTesting(),
+    ),
+    export: ExportDriveVaultUsecase(
+      _Files(<String>[]),
+      _Drive(),
+      wholeInstallationViewForTesting(),
+    ),
+  ),
+  fixture?.session,
+  CompleteVaultUsecase(
+    TestVaultUsecase(
+      fixture?.vaults ?? _Vaults(<String>[]),
+      _Wallets(),
+      wholeInstallationViewForTesting(),
+    ),
+    RestoreVaultUsecase(
+      fixture?.vaults ?? _Vaults(<String>[]),
+      _Wallets(),
+      wholeInstallationViewForTesting(),
+    ),
+    fixture?.metadata ?? _Metadata(<String>[], _settings),
+    fixture?.monitoring ?? _Monitoring(<String>[]),
+  ),
+  unavailable: const VaultStorageFailure(),
+  passkeyAvailable: passkeyAvailable,
+);
 
 VaultFlowPresentation _presentation(
   VaultFlowCubit cubit, {
@@ -611,8 +632,8 @@ final class _Fixture {
   late final _Files files = _Files(events);
 
   late final CompleteVaultUsecase complete = CompleteVaultUsecase(
-    TestVaultUsecase(vaults, _Wallets()),
-    RestoreVaultUsecase(vaults, _Wallets()),
+    TestVaultUsecase(vaults, _Wallets(), wholeInstallationViewForTesting()),
+    RestoreVaultUsecase(vaults, _Wallets(), wholeInstallationViewForTesting()),
     metadata,
     monitoring,
   );
@@ -622,7 +643,7 @@ final class _Fixture {
     OpenKeyServerUsecase(metadata, _Sessions(server)),
     FetchVaultKeyUsecase(monitoring),
     CreateAndStoreVaultUsecase(
-      CreateVaultUsecase(vaults, _Wallets()),
+      CreateVaultUsecase(vaults, _Wallets(), wholeInstallationViewForTesting()),
       SaveVaultUsecase(files, _Drive()),
       metadata,
       monitoring,
@@ -828,5 +849,6 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async => Ok(requested);
 }

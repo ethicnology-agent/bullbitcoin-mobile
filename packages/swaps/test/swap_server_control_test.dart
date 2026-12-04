@@ -1,3 +1,5 @@
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
+
 import 'dart:async';
 
 import 'package:swaps/src/switchable_swap_engine.dart';
@@ -6,6 +8,7 @@ import 'package:swaps/src/domain/swap_server_setting_repository.dart';
 import 'package:swaps/src/swap_engine_switcher.dart';
 import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/swap_server_control.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

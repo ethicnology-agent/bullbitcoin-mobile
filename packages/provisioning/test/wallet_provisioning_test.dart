@@ -122,8 +122,10 @@ void main() {
     FakeSecureStoragePlatform().install();
     directory = await Directory.systemTemp.createTemp('wallet-provisioning-');
     log = Logger.replace(directory: directory);
+    final authority = unlockedSessionAuthority();
+    fixture = await InventoryFixture.open(directory, authority: authority);
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
     secret = switch (await secrets.import(
@@ -140,7 +142,6 @@ void main() {
       'fd13aac9',
       reason: 'the xpub import identifies the account key, not the master key',
     );
-    fixture = await InventoryFixture.open(directory);
     native = FakeNativeLifecycle();
     admission = FakeAdmission();
     accounts = WalletProvisioning.open(
@@ -157,14 +158,22 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<Result<String, WalletProvisioningFailure>> createSecret() =>
-      accounts.createDefault(secret, BitcoinNetwork.mainnet);
+  Future<Result<String, WalletProvisioningFailure>> createSecret() => accounts
+      .createDefault(secret, BitcoinNetwork.mainnet, session: secret.session);
 
   Future<Result<void, WalletProvisioningFailure>> createDescriptor() async =>
-      accounts.importDescriptor(await watchOnly(secret));
+      accounts.importDescriptor(
+        await watchOnly(secret),
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      );
 
   Future<Result<void, WalletProvisioningFailure>> createXpub() =>
       accounts.importXpub(
+        session:
+            fixture.inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
         xpub: xpub,
         network: BitcoinNetwork.mainnet,
         scriptType: ScriptType.bip84,
@@ -230,6 +239,9 @@ void main() {
     test('an existing wallet survives a rejected creation', () async {
       expect(
         await accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -252,10 +264,10 @@ void main() {
       expect(after.isDefault, isFalse);
       expect(after.secretFingerprint, _fingerprint);
       expect(native.created, isEmpty);
-      expect(native.deleted, isEmpty);
     });
 
-    test('a registration conflict never compensates the winning row', () async {
+    test('a registration arriving during provisioning waits for it and is '
+        'the duplicate', () async {
       final paused = PausedCreate();
       native.onPrepare = (_) => paused.pause();
       final creating = createSecret();
@@ -265,7 +277,9 @@ void main() {
         BitcoinNetwork.mainnet,
         ScriptType.bip84,
       );
-      await fixture.addWallet(
+      // One custody command at a time: this registration waits for the
+      // provisioning that holds the custody lock.
+      final concurrent = fixture.inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: _bip84MainnetId,
           secretFingerprint: _fingerprint,
@@ -275,39 +289,37 @@ void main() {
           xpub: xpub,
           externalDescriptor: descriptors.external,
           internalDescriptor: descriptors.internal,
-          label: 'concurrent winner',
+          label: 'concurrent',
           birthday: null,
           isDefault: true,
         ),
       );
       paused.release();
-      final result = await creating;
+      expect(await creating, isA<Ok<String, WalletProvisioningFailure>>());
       expect(
-        (result as Err<String, WalletProvisioningFailure>).failure,
-        isA<WalletProvisioningConflictFailure>(),
+        (await concurrent as Err<void, SecretFailure>).failure,
+        isA<WalletAlreadyRegisteredFailure>(),
       );
-      expect((await singleRow()).label, 'concurrent winner');
-      expect(native.created, isEmpty);
-      expect(native.deleted, isEmpty);
+      expect((await singleRow()).label, 'Secure Bitcoin');
+      expect(native.created, hasLength(1));
     });
 
     test(
-      'a concurrent duplicate cannot replace a successful creation',
+      'a concurrent duplicate waits for a successful creation and is refused',
       () async {
         final paused = PausedCreate();
         native.onCreate = (_) => paused.pause();
         final first = createXpub();
         await paused.entered.future;
-        final second = await createXpub();
-        expect(
-          (second as Err<void, WalletProvisioningFailure>).failure,
-          isA<WalletProvisioningConflictFailure>(),
-        );
+        final second = createXpub();
         paused.release();
         expect(await first, isA<Ok<void, WalletProvisioningFailure>>());
+        expect(
+          (await second as Err<void, WalletProvisioningFailure>).failure,
+          isA<WalletProvisioningConflictFailure>(),
+        );
         expect((await singleRow()).id, _bip84MainnetWatchOnlyId);
         expect(native.created, hasLength(1));
-        expect(native.deleted, isEmpty);
       },
     );
   });
@@ -389,7 +401,6 @@ void main() {
           (await singleRow()).id,
           path == 'xpub' ? _bip84MainnetWatchOnlyId : _bip84MainnetId,
         );
-        expect(native.deleted, isEmpty);
       });
     }
   });
@@ -431,7 +442,12 @@ void main() {
         properties: [signers, freshness],
       );
       expect(
-        await provisioned.importDescriptor(await watchOnly(secret)),
+        await provisioned.importDescriptor(
+          await watchOnly(secret),
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
         isA<Ok<void, WalletProvisioningFailure>>(),
       );
       expect(signers.drafts, hasLength(1));
@@ -454,7 +470,12 @@ void main() {
         properties: [refusing],
       );
       expect(
-        await provisioned.importDescriptor(await watchOnly(secret)),
+        await provisioned.importDescriptor(
+          await watchOnly(secret),
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
         isA<Err<void, WalletProvisioningFailure>>().having(
           (result) => result.failure,
           'failure',
@@ -471,6 +492,9 @@ void main() {
     test('a mnemonic import registers a non-default local account', () async {
       expect(
         await accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -511,6 +535,9 @@ void main() {
     test('an invalid xpub is refused before publication', () async {
       expect(
         await accounts.importXpub(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           xpub: 'xpub-not',
           network: BitcoinNetwork.mainnet,
           scriptType: ScriptType.bip84,
@@ -530,6 +557,7 @@ void main() {
       final created = await accounts.createDefault(
         secret,
         BitcoinNetwork.signet,
+        session: secret.session,
       );
       expect(
         (created as Err<String, WalletProvisioningFailure>).failure,
@@ -542,6 +570,9 @@ void main() {
     test('regtest refuses a legacy script after admission', () async {
       await expectLater(
         accounts.importMnemonic(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           parent: secret.id,
           secrets: secrets,
           admission: admission,
@@ -566,6 +597,9 @@ void main() {
     test('a mainnet account keeps BIP32 mainnet key versions', () async {
       expect(
         await accounts.importXpub(
+          session:
+              fixture.inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
           xpub: 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj',
           network: BitcoinNetwork.mainnet,
           scriptType: ScriptType.bip84,
@@ -588,6 +622,9 @@ void main() {
           native.onCreate = (_) async => const Err(SyncStorageFailure());
           expect(
             await accounts.importXpub(
+              session:
+                  fixture.inventory.foregroundSession.capture() ??
+                  (throw StateError('Expected an unlocked test session')),
               xpub: _vpub,
               network: BitcoinNetwork.testnet,
               scriptType: ScriptType.bip84,
@@ -610,6 +647,9 @@ void main() {
         }
         expect(
           await accounts.importXpub(
+            session:
+                fixture.inventory.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
             xpub: _vpub,
             network: BitcoinNetwork.testnet,
             scriptType: ScriptType.bip84,

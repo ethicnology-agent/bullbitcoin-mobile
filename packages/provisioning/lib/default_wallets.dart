@@ -58,8 +58,12 @@ class DefaultWalletProvisioning {
     required this._accounts,
   });
 
+  /// The foreground grant callers use for the whole provisioning operation.
+  ForegroundSession get foregroundSession => _secrets.foregroundSession;
+
   @useResult
   Future<Result<List<WalletRegistration>, DefaultWalletFailure>> execute({
+    required SessionToken session,
     List<String>? mnemonicWords,
     Language? language,
     Secret? secret,
@@ -78,6 +82,11 @@ class DefaultWalletProvisioning {
     }
     if (secret != null && !secret.info.isMnemonic) {
       return const Err(DefaultWalletMnemonicRequiredFailure());
+    }
+    final foreground = foregroundSession;
+    if (!foreground.isCurrent(session) ||
+        (secret != null && !identical(secret.session, session))) {
+      return const Err(DefaultWalletSecretFailure());
     }
     try {
       final NetworkEnv environment;
@@ -98,11 +107,20 @@ class DefaultWalletProvisioning {
         log.warning('Default wallet setup failed: provisioning resume');
         return const Err(DefaultWalletUnexpectedFailure());
       }
+      if (!foreground.isCurrent(session)) {
+        return const Err(DefaultWalletSecretFailure());
+      }
       final bitcoin = BitcoinNetwork.values.byName(environment.name);
       final liquid = LiquidNetwork.values.byName(environment.name);
       final existing = <WalletRegistration>[];
       for (final network in <Network>[bitcoin, liquid]) {
-        switch (await _inventory.walletsForNetwork(network)) {
+        // Inventory captures its grant synchronously. The caller's grant
+        // was checked before this read and must still be live on completion.
+        final result = await _inventory.walletsForNetwork(network);
+        if (!foreground.isCurrent(session)) {
+          return const Err(DefaultWalletSecretFailure());
+        }
+        switch (result) {
           case Ok(value: final selection) when selection.isComplete:
             if (selection.defaults.length > 1) {
               return const Err(DefaultWalletStorageFailure());
@@ -132,51 +150,45 @@ class DefaultWalletProvisioning {
           if (secret != null || mnemonicWords != null) {
             return const Err(DefaultWalletAlreadyExistsFailure());
           }
-          _notify(
-            observer,
-            const DefaultWalletExisting(DefaultWalletChain.bitcoin),
-          );
-          _notify(
-            observer,
-            const DefaultWalletExisting(DefaultWalletChain.liquid),
-          );
-          return Ok(existing);
-        }
-        resumedSecret =
-            secret ??
-            switch (await _secrets.fetch(fingerprint)) {
-              Ok(:final value) => value,
-              Err() => null,
-            };
-        if (resumedSecret == null) {
-          return const Err(DefaultWalletSecretFailure());
-        }
-        if (!resumedSecret.info.isMnemonic) {
-          return const Err(DefaultWalletMnemonicRequiredFailure());
-        }
-        if (mnemonicWords != null) {
-          final words = await resumedSecret.verify.mnemonic(mnemonicWords);
-          final phrase = await resumedSecret.verify.passphrase(passphrase);
-          if (words is! Ok<bool, SecretFailure> ||
-              !words.value ||
-              phrase is! Ok<bool, SecretFailure> ||
-              !phrase.value) {
-            return const Err(DefaultWalletAlreadyExistsFailure());
+        } else {
+          resumedSecret =
+              secret ??
+              switch (await _secrets.fetch(fingerprint)) {
+                Ok(:final value) => value,
+                Err() => null,
+              };
+          if (resumedSecret == null) {
+            return const Err(DefaultWalletSecretFailure());
+          }
+          if (!resumedSecret.info.isMnemonic) {
+            return const Err(DefaultWalletMnemonicRequiredFailure());
+          }
+          if (mnemonicWords != null) {
+            final words = await resumedSecret.verify.mnemonic(mnemonicWords);
+            final phrase = await resumedSecret.verify.passphrase(passphrase);
+            if (words is! Ok<bool, SecretFailure> ||
+                !words.value ||
+                phrase is! Ok<bool, SecretFailure> ||
+                !phrase.value) {
+              return const Err(DefaultWalletAlreadyExistsFailure());
+            }
           }
         }
       }
-      if (hasBitcoin) {
-        _notify(
-          observer,
-          const DefaultWalletExisting(DefaultWalletChain.bitcoin),
-        );
+      for (final chain in [
+        if (hasBitcoin) DefaultWalletChain.bitcoin,
+        if (hasLiquid) DefaultWalletChain.liquid,
+      ]) {
+        if (!foreground.isCurrent(session)) {
+          return const Err(DefaultWalletSecretFailure());
+        }
+        _notify(observer, DefaultWalletExisting(chain));
       }
-      if (hasLiquid) {
-        _notify(
-          observer,
-          const DefaultWalletExisting(DefaultWalletChain.liquid),
-        );
+      if (!foreground.isCurrent(session)) {
+        return const Err(DefaultWalletSecretFailure());
       }
+      if (hasBitcoin && hasLiquid) return Ok(existing);
+
       final generated =
           resumedSecret == null && secret == null && mnemonicWords == null;
       final birthday = generated ? DateTime.now().toUtc() : null;
@@ -206,6 +218,7 @@ class DefaultWalletProvisioning {
             current,
             network,
             birthday: birthday,
+            session: session,
           )) {
             case Ok(:final value):
               id = value;
@@ -216,6 +229,9 @@ class DefaultWalletProvisioning {
                 'Default wallet creation failed: ${failure.runtimeType}',
               );
               return const Err(DefaultWalletCreationFailure());
+          }
+          if (!foreground.isCurrent(session)) {
+            return const Err(DefaultWalletSecretFailure());
           }
           final committed = await _inventory.readWallet(id);
           if (committed is! Ok<WalletRegistration, SecretFailure>) {

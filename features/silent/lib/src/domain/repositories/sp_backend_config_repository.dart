@@ -3,6 +3,15 @@ import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:meta/meta.dart';
 
+/// The stored configuration with the seed that owns the instance. [owner] is
+/// null for an instance created before owners were recorded; [revoked] marks
+/// an instance whose revoke has started and must never be reopened.
+typedef SpStoredBackend = ({
+  SpBackendConfig config,
+  Fingerprint? owner,
+  bool revoked,
+});
+
 /// Persists the [SpBackendConfig] so the live session can be reconstructed via
 /// `createFromSecret` on every load, instead of relying on `SpAccount.load`
 /// reading a config file the FFI create path never writes.
@@ -20,10 +29,45 @@ abstract interface class SpBackendConfigRepository {
   /// Update the cached view. Called by the setup check, create, and revoke.
   void setIsSetUpNow({required bool isSetUp});
 
-  /// Persist the config. This is a try/catch boundary; a storage write failure
-  /// is `Err`, never a throw.
+  /// Changes whenever [invalidateSetUpNow] runs. A setup check publishes its
+  /// answer only while the generation it started under is still current, so a
+  /// read authorized for one view never lands in the cache under the next.
+  int get setUpGeneration;
+
+  /// Clear the cached view and start a new generation, on a view change.
+  void invalidateSetUpNow();
+
+  /// Persist the config, keeping the owner already stored with it. This is a
+  /// try/catch boundary; a storage write failure is `Err`, never a throw.
   @useResult
   Future<Result<void, SilentFailure>> save(SpBackendConfig config);
+
+  /// Persist the config of a new instance together with its [owner].
+  @useResult
+  Future<Result<void, SilentFailure>> saveOwned(
+    SpBackendConfig config,
+    Fingerprint owner,
+  );
+
+  /// Record [owner] on the stored instance only while it still has none and
+  /// [stillProvable] holds, checked inside the write. `Ok(false)` when nothing
+  /// was written because the instance is gone, already owned, or its owner is
+  /// no longer provable; the caller reads it again. Serialized with every
+  /// other write, so a concurrent delete is never undone.
+  @useResult
+  Future<Result<bool, SilentFailure>> claim(
+    Fingerprint owner, {
+    required Future<bool> Function() stillProvable,
+  });
+
+  /// Mark the stored instance revoked, keeping its config and owner, before
+  /// any of its files is touched. `Ok(false)` when nothing is stored.
+  @useResult
+  Future<Result<bool, SilentFailure>> markRevoked();
+
+  /// Read the stored config and its owner, with the same outcomes as [fetch].
+  @useResult
+  Future<Result<SpStoredBackend?, SilentFailure>> fetchStored();
 
   /// Read the stored config. `Ok(null)` when nothing is stored; `Err` with
   /// [SilentConfigInvalid] when the stored JSON is corrupt or names an unknown

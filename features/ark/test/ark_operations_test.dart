@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'fake_ark_board_funding.dart';
 
 import 'package:ark/ark.dart';
@@ -141,6 +143,7 @@ void main() {
         );
       final preferences = Preferences()..enabled = false;
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: preferences,

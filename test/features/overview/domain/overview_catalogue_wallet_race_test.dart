@@ -66,7 +66,6 @@ void main() {
       catalog: SecretsWalletCatalog.foreground(inventory),
       reserved: const NoReservedAddresses(),
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () => throw StateError('Unexpected sync'),
@@ -132,7 +131,7 @@ void main() {
 
   Future<void> registerBoth() async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: bitcoin.key.id,
           secretFingerprint: '73c5da0a',
@@ -149,7 +148,7 @@ void main() {
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',
@@ -358,7 +357,14 @@ void main() {
           isTrue,
         );
 
-        valueOf(await inventory.removeWallet(liquid.id));
+        valueOf(
+          await inventory.removeWallet(
+            liquid.id,
+            session:
+                inventory.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
+          ),
+        );
         await flushEvents();
         // A removal retires the old context at once: the removed row is gone
         // even though its balance load is still pending.

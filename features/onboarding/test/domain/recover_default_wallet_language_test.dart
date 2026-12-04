@@ -32,6 +32,7 @@ final class _Accounts implements WalletProvisioning {
   Future<p.Result<String, WalletProvisioningFailure>> createDefault(
     s.Secret secret,
     p.Network network, {
+    required s.SessionToken session,
     DateTime? birthday,
   }) async {
     created.add(secret);
@@ -51,6 +52,7 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<p.Result<void, s.ParentCustodyFailure>> importMnemonic({
+    required s.SessionToken session,
     required p.Fingerprint parent,
     required s.Secrets secrets,
     required s.ParentCustodyAdmissionPort admission,
@@ -61,11 +63,13 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<p.Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => throw StateError('Unexpected descriptor provisioning');
+    WatchOnlyAccount account, {
+    required s.SessionToken session,
+  }) => throw StateError('Unexpected descriptor provisioning');
 
   @override
   Future<p.Result<void, WalletProvisioningFailure>> importXpub({
+    required s.SessionToken session,
     required String xpub,
     required p.BitcoinNetwork network,
     required p.ScriptType scriptType,

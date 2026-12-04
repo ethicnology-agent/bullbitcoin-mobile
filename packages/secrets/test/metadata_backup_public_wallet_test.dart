@@ -42,7 +42,7 @@ void main() {
     'the backup projection lists a watch-only wallet by its public descriptors',
     () async {
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(id, label: 'Cold', birthday: '2026-11-21T00:00:00Z'),
         ),
       );
@@ -65,7 +65,9 @@ void main() {
   test(
     'a match needs the network and both descriptors, never an identifier',
     () async {
-      valueOf(await inventory.registerWallet(watchOnlyWallet(id)));
+      valueOf(
+        await inventory.registerProvedWalletForTesting(watchOnlyWallet(id)),
+      );
       Future<Result<String, SecretFailure>> match({
         BitcoinNetwork network = BitcoinNetwork.testnet,
         String external = _external,
@@ -96,9 +98,11 @@ void main() {
   );
 
   test('two wallets with the same public material are ambiguous', () async {
-    valueOf(await inventory.registerWallet(watchOnlyWallet(id)));
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(watchOnlyWallet(id)),
+    );
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('wpkh([89abcdef/84h/1h/0h])'),
       ),
     );
@@ -122,7 +126,7 @@ void main() {
     'restoring fills blanks only and never touches signer or default',
     () async {
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(id, label: '', birthday: null, isDefault: false),
         ),
       );

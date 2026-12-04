@@ -8,12 +8,10 @@ import 'package:swaps/src/log.dart';
 
 /// Watches one stored swap by id.
 ///
-/// The store's watch is a throwing stream: an id that both chains of the
-/// environment hold ends it with `SwapAmbiguousIdentityException`, and a failed
-/// read ends it with an infrastructure error. This is the boundary that turns
-/// those into the engine's modeled [SwapsFailure], so no consumer ever receives
-/// an untyped stream error. The watch ends with the single [Err]; the caller
-/// stops there and decides what its own state shows.
+/// The store's watch reports a failed read as a modeled [Err]; an untyped
+/// error a store still raises is classified here, so no consumer ever
+/// receives an untyped stream error. The watch ends with the single [Err];
+/// the caller stops there and decides what its own state shows.
 ///
 /// The bridge is an explicit controller rather than an `async*` generator: a
 /// generator suspended on a yielded event does not complete its cancellation
@@ -25,7 +23,7 @@ class WatchSwapUsecase {
   const WatchSwapUsecase(this._store);
 
   Stream<Result<Swap, SwapsFailure>> execute(String swapId) {
-    StreamSubscription<Swap>? subscription;
+    StreamSubscription<Result<Swap, SwapsFailure>>? subscription;
     Future<void>? cancellation;
     var ended = false;
     late final StreamController<Result<Swap, SwapsFailure>> controller;
@@ -80,7 +78,7 @@ class WatchSwapUsecase {
 
     controller = StreamController(
       onListen: () {
-        final Stream<Swap> source;
+        final Stream<Result<Swap, SwapsFailure>> source;
         try {
           source = _store.watch(swapId);
         } catch (error, stackTrace) {
@@ -88,8 +86,15 @@ class WatchSwapUsecase {
           return;
         }
         subscription = source.listen(
-          (swap) {
-            if (!ended) controller.add(Ok(swap));
+          (read) {
+            if (ended) return;
+            controller.add(read);
+            if (read case Err(:final failure)) {
+              swapsLog.warning(
+                'SWAPS: watching a swap failed: ${failure.runtimeType}',
+              );
+              end();
+            }
           },
           onError: fail,
           onDone: () {

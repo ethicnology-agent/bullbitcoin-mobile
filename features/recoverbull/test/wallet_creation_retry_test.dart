@@ -1,4 +1,5 @@
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/domain/repositories/vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/attempt_monitoring_repository.dart';
@@ -6,6 +7,8 @@ import 'package:bull_recoverbull/src/domain/usecases/complete_vault_usecase.dart
 import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 void main() {
   final secret = Fingerprint('73c5da0a');
@@ -25,8 +28,16 @@ void main() {
           final wallets = _Wallets()..failures = 2;
           final metadata = _Metadata()..fails = metadataFails;
           final complete = CompleteVaultUsecase(
-            TestVaultUsecase(vaults, wallets),
-            RestoreVaultUsecase(vaults, wallets),
+            TestVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
+            RestoreVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
             metadata,
             _Monitoring(),
           );
@@ -43,10 +54,12 @@ void main() {
           expect(initial.recovery, isA<VaultRecoveryNeedsWallets>());
           expect(initial.verifiedContext, isNull);
           expect(metadata.writes, isEmpty);
-          final stillMissing = await complete.retryWallets(initial);
+          final stillMissing = _completed(await complete.retryWallets(initial));
           expect(stillMissing.recovery, isA<VaultRecoveryNeedsWallets>());
           expect(metadata.writes, isEmpty);
-          final completed = await complete.retryWallets(stillMissing);
+          final completed = _completed(
+            await complete.retryWallets(stillMissing),
+          );
           final recovery = completed.recovery;
           expect(recovery, isA<VaultRecovered>());
           if (recovery is! VaultRecovered) return;
@@ -71,7 +84,10 @@ void main() {
               expect(completed.warning, isNull);
             }
           }
-          expect(await complete.retryWallets(completed), same(completed));
+          expect(
+            _completed(await complete.retryWallets(completed)),
+            same(completed),
+          );
           expect(metadata.writes.length, unverified ? 0 : 1);
         },
       );
@@ -82,8 +98,8 @@ void main() {
     final vaults = _ImportedVaults();
     final wallets = _Wallets()..failures = 1;
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(vaults, wallets),
-      RestoreVaultUsecase(vaults, wallets),
+      TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       null,
       null,
     );
@@ -95,7 +111,7 @@ void main() {
       passphrase: 'correct',
     );
     final initial = (result as Ok<VaultCompletion, RecoverBullFailure>).value;
-    final completed = await complete.retryWallets(initial);
+    final completed = _completed(await complete.retryWallets(initial));
     expect(completed.recovery, isA<VaultRecovered>());
     expect(completed.verifiedContext?.fingerprint.hex, secret.hex);
     expect(completed.warning, isA<RecoverBullJournalFailure>());
@@ -108,18 +124,24 @@ void main() {
       final wallets = _Wallets();
       final metadata = _Metadata();
       final complete = CompleteVaultUsecase(
-        TestVaultUsecase(_Vaults(), wallets),
-        RestoreVaultUsecase(_Vaults(), wallets),
+        TestVaultUsecase(_Vaults(), wallets, wholeInstallationViewForTesting()),
+        RestoreVaultUsecase(
+          _Vaults(),
+          wallets,
+          wholeInstallationViewForTesting(),
+        ),
         metadata,
         _Monitoring(),
       );
-      final completed = await complete.retryWallets(
-        VaultCompletion(
-          vault: vault,
-          recovery: VaultRecoveryNeedsWallets(
-            secret,
-            const VaultStorageFailure(),
-            network: BitcoinNetwork.testnet,
+      final completed = _completed(
+        await complete.retryWallets(
+          VaultCompletion(
+            vault: vault,
+            recovery: VaultRecoveryNeedsWallets(
+              secret,
+              const VaultStorageFailure(),
+              network: BitcoinNetwork.testnet,
+            ),
           ),
         ),
       );
@@ -132,8 +154,12 @@ void main() {
   test('a retry creates the wallets an import left missing', () async {
     final wallets = _Wallets()..failures = 1;
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), wallets),
-      RestoreVaultUsecase(_Vaults(), wallets),
+      TestVaultUsecase(_Vaults(), wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(
+        _Vaults(),
+        wallets,
+        wholeInstallationViewForTesting(),
+      ),
       null,
       null,
     );
@@ -146,10 +172,10 @@ void main() {
       ),
     );
 
-    final stillMissing = await complete.retryWallets(incomplete);
+    final stillMissing = _completed(await complete.retryWallets(incomplete));
     expect(stillMissing.recovery, isA<VaultRecoveryNeedsWallets>());
 
-    final recovered = await complete.retryWallets(stillMissing);
+    final recovered = _completed(await complete.retryWallets(stillMissing));
     expect(recovered.vault, vault);
     final recovery = recovered.recovery;
     expect(recovery, isA<VaultRecovered>());
@@ -169,6 +195,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext context,
+    RecoverBullView view,
   ) async {
     requested.add(context);
     if (failures > 0) {
@@ -240,3 +267,10 @@ final class _Monitoring extends Fake implements AttemptMonitoringRepository {
     EncryptedVault vault,
   ) async => const Ok(null);
 }
+
+VaultCompletion _completed(
+  Result<VaultCompletion, RecoverBullFailure> result,
+) => switch (result) {
+  Ok(:final value) => value,
+  Err(:final failure) => throw StateError('retry failed: $failure'),
+};

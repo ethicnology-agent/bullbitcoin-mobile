@@ -37,6 +37,12 @@ class _Keys {
 abstract class SwapRowStore {
   Future<void> store(SwapModel swapModel);
 
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  );
+
   Future<SwapModel?> fetch(Network network, String swapId);
 
   /// Persistence codes of every row that claims [swapId], across both chains
@@ -60,7 +66,19 @@ abstract class SwapRowStore {
     required String txId,
   });
 
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  );
+
+  Future<int?> rescuedClaimAmount(Network network, String swapId);
+
   Future<void> trash(Network network, String swapId);
+
+  /// The raw `(network persistence code, id)` of every row on [networks],
+  /// including rows that no longer map to a model.
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks);
 }
 
 /// Owns swap persistence, using the closed keychain capability for secrets.
@@ -140,6 +158,12 @@ class SwapStorage {
   // LOCAL ROWS
   Future<void> store(SwapModel swap) => _rows.store(swap);
 
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  ) => _rows.storeRescuedWithClaimAmount(swap, network, amountSat);
+
   Future<SwapModel?> fetch(Network network, String swapId) =>
       _rows.fetch(network, swapId);
 
@@ -158,6 +182,37 @@ class SwapStorage {
     if (candidates.length > 1) throw const SwapAmbiguousIdentityException();
     if (candidates.isEmpty) return null;
     return _rows.fetch(candidates.single, swapId);
+  }
+
+  /// Whether a row holds [swapId] on any of [networks], readable or not.
+  Future<bool> holdsAny(Set<Network> networks, String swapId) async {
+    final owners = await _rows.fetchNetworkCodes(swapId);
+    return networks.any((network) => owners.contains(network.persistenceCode));
+  }
+
+  /// A signal on every stored change to a row holding [swapId] on any of
+  /// [networks].
+  Stream<void> changesAny(Set<Network> networks, String swapId) {
+    late final StreamController<void> controller;
+    final subscriptions = <StreamSubscription<SwapModel>>[];
+    controller = StreamController<void>(
+      onListen: () {
+        for (final network in networks) {
+          subscriptions.add(
+            _rows
+                .watch(network, swapId)
+                .listen(
+                  (_) => controller.add(null),
+                  onError: controller.addError,
+                ),
+          );
+        }
+      },
+      onCancel: () => Future.wait([
+        for (final subscription in subscriptions) subscription.cancel(),
+      ]),
+    );
+    return controller.stream;
   }
 
   /// Watches one id over the explicitly named networks of an environment.
@@ -260,6 +315,9 @@ class SwapStorage {
     required String txId,
   }) => _rows.fetchByTxId(networks: networks, txId: txId);
 
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks) =>
+      _rows.fetchIdentities(networks);
+
   Future<void> trash(Network network, String swapId) =>
       _rows.trash(network, swapId);
 
@@ -358,9 +416,11 @@ class SwapStorage {
     BoltzNetwork network, {
     required String walletFingerprint,
     required String keyFingerprint,
+    bool Function()? isCurrent,
   }) {
     final key = _swapMasterKeyStorageKey(network, walletFingerprint);
     return (_masterKeyLocks[key] ??= Lock()).synchronized(() async {
+      if (isCurrent?.call() == false) return false;
       final stored = await _readSecret(key);
       if (stored == null) return false;
       final model = _decodeMasterKey(stored);
@@ -368,6 +428,7 @@ class SwapStorage {
           model.network != network.value) {
         return false;
       }
+      if (isCurrent?.call() == false) return false;
       await _deleteSecret(key);
       return true;
     });
@@ -416,6 +477,11 @@ class SwapStorage {
       });
 
   // SECURE STORAGE — BULL_SDK SWAP OBJECTS
+  /// Writes a swap blob already serialized, so a caller can prepare it before
+  /// a critical section and write it there without a native call.
+  Future<void> storeSwapBlob(Network network, String swapId, String json) =>
+      _writeSecret(_swapBlobKey(network, swapId), json);
+
   Future<void> storeBtcLnSwap(Network network, BtcLnSwap swap) async {
     await _writeSecret(_swapBlobKey(network, swap.id), await swap.toJson());
   }
@@ -480,38 +546,82 @@ class SwapStorage {
     );
   }
 
-  Future<String?> storedSwapBlob(Network network, String swapId) async {
-    try {
-      return await readSwapBlob(network, swapId, onLoad: (blob) => blob);
-    } on SwapsException {
-      return null;
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  ) => _rows.rememberRescuedClaimAmount(network, swapId, amountSat);
+
+  /// Supplies an approved amount to a claim without rewriting its recovery
+  /// blob. An amount already committed in the blob always takes precedence.
+  Future<String> readClaimBlob(
+    Network network,
+    String swapId, {
+    required String Function(String blob) onLoad,
+  }) async {
+    final blob = await readSwapBlob(network, swapId, onLoad: onLoad);
+    final data = jsonDecode(blob);
+    if (data is! Map<String, dynamic> ||
+        data['expected_onchain_amount'] is int) {
+      return blob;
     }
+    final amount = await rescuedClaimAmount(network, swapId);
+    if (amount == null) return blob;
+    data['expected_onchain_amount'] = amount;
+    return jsonEncode(data);
   }
 
-  Future<void> storeSwapBlob(Network network, String swapId, String blob) =>
-      _writeSecret(_swapBlobKey(network, swapId), blob);
+  Future<int?> rescuedClaimAmount(Network network, String swapId) =>
+      _rows.rescuedClaimAmount(network, swapId);
+
+  /// Checks both the current key and any published key this row can adopt.
+  /// The caller holds the swap lock when deciding whether to restore a blob.
+  Future<bool> hasRecoveryBlob(Network network, String swapId) async {
+    if (await storedSwapBlob(network, swapId) != null) return true;
+    final owners = await _rows.fetchNetworkCodes(swapId);
+    return _mayAdoptPublishedBlob(network, owners) &&
+        await _readSecret('${_Keys.swap}$swapId') != null;
+  }
+
+  Future<String?> storedSwapBlob(Network network, String swapId) =>
+      _readSecret(_swapBlobKey(network, swapId));
 
   Future<BtcLnSwap> fetchBtcLnSwap(
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => BtcLnSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 
   Future<LbtcLnSwap> fetchLbtcLnSwap(
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => LbtcLnSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 
   Future<ChainSwap> fetchChainSwap(
     Network network,
     String swapId, {
     required String Function(String blob) onLoad,
+    bool forClaim = false,
   }) async => ChainSwap.fromJson(
-    jsonStr: await readSwapBlob(network, swapId, onLoad: onLoad),
+    jsonStr: await (forClaim ? readClaimBlob : readSwapBlob)(
+      network,
+      swapId,
+      onLoad: onLoad,
+    ),
   );
 }

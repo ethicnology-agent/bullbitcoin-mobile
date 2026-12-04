@@ -12,7 +12,9 @@
   },
   "appStartupErrorTitle": "Помилка старту",
   "coreScreensPageNotFound": "Не знайдено",
-  "retry": "Птиця",
+  "oopsSomethingWentWrong": "Щось пішло не так",
+  "sessionRestartRequired": "Закрийте й знову відкрийте застосунок.",
+  "retry": "Повторити",
   "@retry": {
     "description": "Generic retry button label"
   },

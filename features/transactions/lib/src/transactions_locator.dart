@@ -1,4 +1,5 @@
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show ActiveView;
 import 'package:sync/sync.dart';
 import 'package:primitives/primitives.dart';
 
@@ -17,6 +18,8 @@ import 'package:transactions/src/domain/usecases/get_wallet_transaction_usecase.
 import 'package:transactions/src/domain/usecases/watch_wallet_transaction_by_tx_id_usecase.dart';
 import 'package:labels/labels.dart';
 import 'package:transactions/src/data/csv_transaction_export_formatter.dart';
+import 'package:transactions/src/data/secrets_transactions_view_scope.dart';
+import 'package:transactions/src/domain/transactions_view_scope.dart';
 import 'package:transactions/src/domain/transaction_export_formatter.dart';
 import 'package:transactions/src/domain/usecases/save_transactions_csv_usecase.dart';
 import 'package:transactions/src/domain/usecases/export_transactions_csv_usecase.dart';
@@ -25,6 +28,7 @@ import 'package:transactions/src/domain/usecases/get_transactions_usecase.dart';
 import 'package:transactions/src/domain/usecases/refresh_transaction_labels_usecase.dart';
 import 'package:transactions/src/domain/usecases/broadcast_original_transaction_usecase.dart';
 import 'package:transactions/src/domain/usecases/retry_payjoin_proposal_usecase.dart';
+import 'package:transactions/src/domain/usecases/retry_transaction_swap_usecase.dart';
 import 'package:transactions/src/domain/usecases/get_payjoin_by_id_usecase.dart';
 import 'package:transactions/src/domain/usecases/get_payjoin_by_tx_id_usecase.dart';
 import 'package:transactions/src/domain/usecases/get_payjoin_receive_minimum_usecase.dart';
@@ -55,6 +59,7 @@ class TransactionsLocator {
   static void registerHistory(
     GetIt locator, {
     required WalletInventory inventory,
+    required ActiveView? Function() captureView,
     required Future<Result<Wallet, SyncFailure>> Function(WalletKey) loadWallet,
     required Future<Result<PublicWalletDescriptor, SyncFailure>> Function(
       WalletKey,
@@ -70,6 +75,10 @@ class TransactionsLocator {
         Err(:final failure) => Err(failure),
       };
     }
+
+    locator.registerLazySingleton<TransactionsViewScope>(
+      () => SecretsTransactionsViewScope(captureView),
+    );
 
     locator.registerLazySingleton<WalletTransactionRepository>(
       () => WalletTransactionRepositoryImpl(
@@ -178,6 +187,7 @@ class TransactionsLocator {
       () => ExportTransactionsCsvUsecase(
         getTransactionsUsecase: locator<GetTransactionsUsecase>(),
         formatter: locator<TransactionExportFormatter>(),
+        views: locator<TransactionsViewScope>(),
       ),
     );
 
@@ -271,7 +281,9 @@ class TransactionsLocator {
         getPayjoinReceiveMinimumUsecase:
             locator<GetPayjoinReceiveMinimumUsecase>(),
         retryPayjoinProposalUsecase: locator<RetryPayjoinProposalUsecase>(),
-        retrySwapUsecase: locator<RetrySwapUsecase>(),
+        retryTransactionSwapUsecase: RetryTransactionSwapUsecase(
+          locator<Swaps>().retry,
+        ),
       ),
     );
   }

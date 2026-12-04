@@ -1,15 +1,21 @@
+import 'package:bip32_keys/bip32_keys.dart';
+import 'package:convert/convert.dart' show hex;
 import 'package:meta/meta.dart';
 import 'package:drift/drift.dart';
 import 'package:primitives/primitives.dart';
 
+import '../domain/backup_candidate.dart';
 import '../domain/domain.dart';
 import '../domain/metadata_backup_wallet.dart';
 import '../domain/registered_wallet.dart';
 import '../domain/wallet_registration.dart';
+import '../public/custody_ports.dart';
 import 'backup_guard.dart';
 import 'boundary.dart';
+import 'deletion_intent_repository.dart';
 import 'secrets_database.dart';
 import 'secrets_database.drift.dart';
+import 'wallet_dependency_veto.dart';
 import 'wallet_registration_mapper.dart';
 
 final class InventoryRepository {
@@ -125,16 +131,18 @@ final class InventoryRepository {
               (localLabel == null || localLabel.trim().isEmpty);
           final newBirthday = birthday != null && localBirthday == null;
           if (newLabel || newBirthday) {
-            await (_database.update(
-              _database.wallets,
-            )..where((wallet) => wallet.id.equals(id))).write(
-              WalletsCompanion(
-                label: newLabel ? Value(label) : const Value.absent(),
-                birthday: newBirthday
-                    ? Value(birthday.toIso8601String())
-                    : const Value.absent(),
-              ),
-            );
+            await (_database.update(_database.walletMembers)..where(
+                  (member) =>
+                      member.viewId.equals(view) & member.walletId.equals(id),
+                ))
+                .write(
+                  WalletMembersCompanion(
+                    label: newLabel ? Value(label) : const Value.absent(),
+                    birthday: newBirthday
+                        ? Value(birthday.toIso8601String())
+                        : const Value.absent(),
+                  ),
+                );
           }
           return (label: newLabel, birthday: newBirthday);
         },
@@ -149,6 +157,108 @@ final class InventoryRepository {
       Err(:final failure) => Err(failure),
     };
   }
+
+  /// The Bitcoin wallets of [network] visible in [view], each with a verdict of
+  /// exclusivity for its descriptor public keys.
+  ///
+  /// A recipient key is the x-only public key of an extended public key in the
+  /// descriptor: the descriptor's text,
+  /// its checksum, its script and its derivation do not matter. A wallet is
+  /// exclusive only if no other view lists it or holds its seed, and none of
+  /// its keys is carried by another wallet of the network, in any view. Only
+  /// [view]'s own wallets are returned: nothing of another view, descriptor
+  /// or identifier, ever leaves.
+  Future<Result<List<BackupCandidate>, SecretFailure>> backupCandidates(
+    String view,
+    BitcoinNetwork network,
+  ) => boundary(() async {
+    final rows = await _database
+        .customSelect(
+          '''
+          SELECT w.id AS id, w.network AS network,
+            w.external_descriptor AS external_descriptor,
+            w.internal_descriptor AS internal_descriptor,
+            (SELECT count(*) FROM views v WHERE
+              EXISTS (SELECT 1 FROM wallet_members m
+                WHERE m.view_id = v.id AND m.wallet_id = w.id)
+              OR EXISTS (SELECT 1 FROM view_members c
+                WHERE c.view_id = v.id
+                  AND c.member = 'secret:' || w.secret_fingerprint)) AS views,
+            EXISTS (SELECT 1 FROM wallet_members m
+              WHERE m.view_id = ? AND m.wallet_id = w.id) AS visible
+          FROM wallets w
+          ORDER BY w.id
+          ''',
+          variables: [Variable(view)],
+          readsFrom: {
+            _database.wallets,
+            _database.views,
+            _database.walletMembers,
+            _database.viewMembers,
+          },
+        )
+        .get();
+    // Holders are compared across every network and every view: a network only
+    // filters which wallets are reported, never who else carries a key.
+    final extracted = <String, ({Set<String> keys, bool complete})>{};
+    final owners = <String, Set<String>>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final external = extractRecipientKeys(
+        row.read<String>('external_descriptor'),
+      );
+      final internal = extractRecipientKeys(
+        row.read<String>('internal_descriptor'),
+      );
+      final own = {...external.keys, ...internal.keys};
+      extracted[id] = (
+        keys: own,
+        complete: external.complete && internal.complete,
+      );
+      for (final key in own) {
+        (owners[key] ??= {}).add(id);
+      }
+    }
+    final wanted = storedWalletNetwork(network);
+    final visible = {
+      for (final row in rows)
+        if (row.read<int>('visible') == 1) row.read<String>('id'),
+    };
+    return List<BackupCandidate>.unmodifiable([
+      for (final row in rows)
+        if (row.read<int>('visible') == 1 &&
+            row.read<String>('network') == wanted)
+          BackupCandidate(
+            walletId: row.read<String>('id'),
+            exclusive: _isExclusive(
+              views: row.read<int>('views'),
+              extraction: extracted[row.read<String>('id')],
+              owners: owners,
+            ),
+            ambiguousHere: !_isExclusive(
+              views: 1,
+              extraction: extracted[row.read<String>('id')],
+              owners: {
+                for (final entry in owners.entries)
+                  entry.key: entry.value.intersection(visible),
+              },
+            ),
+          ),
+    ]);
+  }, orElse: FetchSecretFailure.new);
+
+  /// Exclusive only with a key to speak for: no extraction, a failed one or a
+  /// key another wallet carries is never a positive verdict.
+  static bool _isExclusive({
+    required int views,
+    required ({Set<String> keys, bool complete})? extraction,
+    required Map<String, Set<String>> owners,
+  }) =>
+      views == 1 &&
+      extraction != null &&
+      extraction.complete &&
+      extraction.keys.isNotEmpty &&
+      extraction.keys.every((key) => owners[key]?.length == 1);
 
   List<QueryRow> _matches(
     List<QueryRow> rows,
@@ -179,29 +289,49 @@ final class InventoryRepository {
     return List.unmodifiable(fingerprints);
   }, orElse: FetchSecretFailure.new);
 
-  /// Seeds held by every locally signing wallet, in every view: a wallet
-  /// outside the current view still keeps its seed. A local row without a
-  /// valid seed reference fails the read rather than authorizing deletion.
-  Future<Result<Set<Fingerprint>, SecretFailure>> custodyFingerprints() =>
-      boundary(() async {
-        final rows = await _database
-            .customSelect(
-              "SELECT secret_fingerprint FROM wallets WHERE signer = 'local'",
-              readsFrom: {_database.wallets},
-            )
-            .get();
-        final fingerprints = <Fingerprint>{};
-        for (final row in rows) {
-          final fingerprint = Fingerprint.tryParse(
-            row.read<String?>('secret_fingerprint') ?? '',
-          );
-          if (fingerprint == null) {
-            throw const FormatException('invalid custody reference');
-          }
-          fingerprints.add(fingerprint);
-        }
-        return Set.unmodifiable(fingerprints);
-      }, orElse: FetchSecretFailure.new);
+  /// Seeds held by every locally signing wallet a view lists, in every view.
+  /// The physical deletion check passes [membershipsBesides] to include local
+  /// wallet rows awaiting native deletion, parent seeds of recorded
+  /// derivations, and seed memberships in the other views. The current view's
+  /// seed membership may be left over from the wallet it removed.
+  /// An invalid custody reference fails the read.
+  Future<Result<Set<Fingerprint>, SecretFailure>> custodyFingerprints({
+    String? membershipsBesides,
+  }) => boundary(() async {
+    final rows = await _database
+        .customSelect(
+          "SELECT secret_fingerprint AS seed FROM wallets w WHERE signer = 'local' "
+          'AND (? IS NOT NULL OR EXISTS (SELECT 1 FROM wallet_members m '
+          'WHERE m.wallet_id = w.id)) '
+          'UNION ALL '
+          'SELECT substr(member, 8) AS seed FROM view_members '
+          "WHERE member LIKE 'secret:%' AND ? IS NOT NULL AND view_id <> ? "
+          'UNION ALL '
+          'SELECT parent_fingerprint AS seed FROM derivations WHERE ? IS NOT NULL',
+          variables: [
+            Variable(membershipsBesides),
+            Variable(membershipsBesides),
+            Variable(membershipsBesides),
+            Variable(membershipsBesides),
+          ],
+          readsFrom: {
+            _database.wallets,
+            _database.walletMembers,
+            _database.viewMembers,
+            _database.derivations,
+          },
+        )
+        .get();
+    final fingerprints = <Fingerprint>{};
+    for (final row in rows) {
+      final fingerprint = Fingerprint.tryParse(row.read<String?>('seed') ?? '');
+      if (fingerprint == null) {
+        throw const FormatException('invalid custody reference');
+      }
+      fingerprints.add(fingerprint);
+    }
+    return Set.unmodifiable(fingerprints);
+  }, orElse: FetchSecretFailure.new);
 
   Future<Result<List<BitcoinRecoveryWallet>, SecretFailure>> recoveryWallets(
     String view,
@@ -276,24 +406,120 @@ final class InventoryRepository {
   }) => _database
       .customSelect(
         '''
-          SELECT w.*
-          FROM wallets w
-          WHERE EXISTS (
-            SELECT 1 FROM view_members m WHERE m.view_id = ?
-              AND m.member = CASE WHEN w.secret_fingerprint IS NULL
-                THEN 'wallet:' || w.id ELSE 'secret:' || w.secret_fingerprint END
-          )
+          SELECT $_memberColumns
+          FROM wallet_members m JOIN wallets w ON w.id = m.wallet_id
+          WHERE m.view_id = ?
           ${networkCode == null ? '' : 'AND w.network = ?'}
-          ${defaultsOnly ? 'AND w.is_default = 1' : ''}
+          ${defaultsOnly ? 'AND m.is_default = 1' : ''}
           ORDER BY w.id
           ''',
         variables: [
           Variable(view),
           if (networkCode != null) Variable(networkCode),
         ],
-        readsFrom: {_database.wallets, _database.viewMembers},
+        readsFrom: {_database.wallets, _database.walletMembers},
       )
       .get();
+
+  Future<Result<List<String>, SecretFailure>> walletIds(
+    String view, {
+    String? walletId,
+  }) => boundary(() async {
+    final rows =
+        await (_database.select(_database.walletMembers)
+              ..where(
+                (row) =>
+                    row.viewId.equals(view) &
+                    (walletId == null
+                        ? const Constant(true)
+                        : row.walletId.equals(walletId)),
+              )
+              ..orderBy([(row) => OrderingTerm.asc(row.walletId)]))
+            .get();
+    return [for (final row in rows) row.walletId];
+  }, orElse: FetchSecretFailure.new);
+
+  Future<Result<Set<String>, SecretFailure>> recoveryWalletIdsForSeed(
+    Fingerprint seed,
+  ) => boundary(() async {
+    final rows = await (_database.select(
+      _database.wallets,
+    )..where((row) => row.secretFingerprint.equals(seed.hex))).get();
+    return {for (final row in rows) row.id};
+  }, orElse: FetchSecretFailure.new);
+
+  Future<Result<Set<NetworkEnv>, SecretFailure>> recoveryNetworksForSeed(
+    Fingerprint seed,
+  ) async {
+    final result = await boundary(
+      () => _database
+          .customSelect(
+            '''
+            SELECT network, 0 AS receipt
+            FROM seed_custody_networks WHERE fingerprint = ?
+            UNION SELECT network, 0 FROM wallets
+            WHERE secret_fingerprint = ? AND signer = 'local'
+            UNION SELECT NULL, 1 FROM seed_custody_networks
+            WHERE fingerprint = '' AND network = ?
+            ''',
+            variables: [
+              Variable(seed.hex),
+              Variable(seed.hex),
+              const Variable(seedCustodyHistoryReceipt),
+            ],
+            readsFrom: {_database.seedCustodyNetworks, _database.wallets},
+          )
+          .get(),
+      orElse: FetchSecretFailure.new,
+    );
+    return result.fold((rows) {
+      final networks = <NetworkEnv>{};
+      var complete = false;
+      for (final row in rows) {
+        if (row.read<int>('receipt') == 1) {
+          complete = true;
+          continue;
+        }
+        final code = row.data['network'];
+        final network = code is String
+            ? tryNetworkFromPersistenceCode(code)
+            : null;
+        if (network == null) return const Err(UnreadableWalletFailure());
+        networks.add(network.env);
+      }
+      // Surviving rows alone cannot exclude networks of wallets removed
+      // before tracking began. An empty scope tells Exchange to check both.
+      return Ok(complete ? networks : const {});
+    }, Err.new);
+  }
+
+  Future<Result<List<String>, SecretFailure>> walletHolderIds(String id) =>
+      boundary(() async {
+        final rows = await (_database.select(
+          _database.walletMembers,
+        )..where((row) => row.walletId.equals(id))).get();
+        return [for (final row in rows) row.viewId];
+      }, orElse: FetchSecretFailure.new);
+
+  Future<Result<WalletRegistration, SecretFailure>> readRecoveryWallet(
+    String id,
+  ) async {
+    final result = await boundary(
+      () => _database
+          .customSelect(
+            'SELECT * FROM wallets WHERE id = ?',
+            variables: [Variable(id)],
+            readsFrom: {_database.wallets},
+          )
+          .getSingleOrNull(),
+      orElse: FetchSecretFailure.new,
+    );
+    return result.fold((row) {
+      if (row == null) return const Err(WalletRegistrationNotFoundFailure());
+      final wallet = decodeWalletRegistration(row.data);
+      return wallet == null ? const Err(UnreadableWalletFailure()) : Ok(wallet);
+    }, Err.new);
+  }
 
   Future<Result<RegisteredWallet?, SecretFailure>> find(
     String view,
@@ -321,40 +547,40 @@ final class InventoryRepository {
   Future<QueryRow?> _findRow(String view, String id) => _database
       .customSelect(
         '''
-      SELECT w.*
-      FROM wallets w
-      WHERE w.id = ? AND EXISTS (
-        SELECT 1 FROM view_members m WHERE m.view_id = ?
-          AND m.member = CASE WHEN w.secret_fingerprint IS NULL
-            THEN 'wallet:' || w.id ELSE 'secret:' || w.secret_fingerprint END
-      )
+      SELECT $_memberColumns
+      FROM wallet_members m JOIN wallets w ON w.id = m.wallet_id
+      WHERE w.id = ? AND m.view_id = ?
       ''',
         variables: [Variable(id), Variable(view)],
-        readsFrom: {_database.wallets, _database.viewMembers},
+        readsFrom: {_database.wallets, _database.walletMembers},
       )
       .getSingleOrNull();
 
   Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>> descriptors({
     String? foregroundView,
+    bool installationWide = false,
   }) => boundary(() async {
     final rows = await _database
         .customSelect(
           '''
       SELECT w.id, w.network, w.external_descriptor, w.internal_descriptor
       FROM wallets w
-      WHERE EXISTS (
-        SELECT 1 FROM view_members m JOIN views v ON v.id = m.view_id
-        WHERE (v.id = ? OR (? IS NULL AND v.background_enabled = 1))
-          AND m.member = CASE WHEN w.secret_fingerprint IS NULL
-            THEN 'wallet:' || w.id ELSE 'secret:' || w.secret_fingerprint END
+      WHERE ? OR EXISTS (
+        SELECT 1 FROM wallet_members m JOIN views v ON v.id = m.view_id
+        WHERE m.wallet_id = w.id
+          AND (v.id = ? OR (? IS NULL AND v.background_enabled = 1))
       )
       ORDER BY w.id
       ''',
-          variables: [Variable(foregroundView), Variable(foregroundView)],
+          variables: [
+            Variable(installationWide),
+            Variable(foregroundView),
+            Variable(foregroundView),
+          ],
           readsFrom: {
             _database.wallets,
             _database.views,
-            _database.viewMembers,
+            _database.walletMembers,
           },
         )
         .get();
@@ -370,19 +596,32 @@ final class InventoryRepository {
     );
   }, orElse: FetchSecretFailure.new);
 
-  /// Publishes a wallet and its membership. A secret no other locally signing
-  /// wallet holds needs a tested backup first (D66, D97): no seed without a
-  /// backup is attached to a protected view, whether or not the view already
-  /// lists its `secret:` membership. A second wallet of a seed another local
-  /// wallet holds adds no seed, so it keeps the legacy path. The decision and
-  /// the insert run under the same write lock as a credential change, so a
-  /// concurrent PIN cannot slip between them.
+  /// Lists a wallet in [view] with the properties the registration carries.
+  ///
+  /// A wallet whose shared row already exists is attached to [view] after its
+  /// whole identity matches: network, signer, fingerprints, public key and
+  /// descriptors, checksums ignored. A wallet [view] already lists, and any
+  /// other wallet under the same identifier wherever it is listed, is
+  /// [WalletAlreadyRegisteredFailure], never an overwrite: the outcome is the
+  /// same whether or not another view lists it.
+  ///
+  /// A seed [view] does not hold yet is taken only with [seedProved], the
+  /// session's proof of the words; without it the seed is not found, whoever
+  /// else holds it. A secret no locally signing wallet of [view] holds needs
+  /// a tested backup first (D66, D97): no seed without a backup is attached
+  /// to a protected view, whether or not the view already lists its `secret:`
+  /// membership or another view holds the seed. A second wallet of a seed a
+  /// local wallet of [view] holds adds no seed, so it keeps the legacy path. The decision and the insert run under
+  /// the same write lock as a credential change, so a concurrent PIN cannot
+  /// slip between them.
   Future<Result<void, SecretFailure>> register(
     RegisteredWallet wallet, {
     required String view,
     required BackupGuard guard,
+    required bool seedProved,
     Future<Result<void, SecretFailure>> Function(bool existingSecretMember)?
     prepareProperties,
+    required bool Function() stillCurrent,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
@@ -394,32 +633,39 @@ final class InventoryRepository {
           throw const _InvalidRegistration();
         }
         await serializeInventoryWrites(_database);
-        final exists = await (_database.select(
+        // The caller's view, decided before it called, is the only one this
+        // write may land in.
+        if (!stillCurrent()) throw const InventorySessionEnded();
+        final shared = await (_database.select(
           _database.wallets,
         )..where((row) => row.id.equals(wallet.id))).getSingleOrNull();
-        if (exists != null) return false;
-        final member = secret == null
-            ? 'wallet:${wallet.id}'
-            : 'secret:$secret';
-        final known =
-            await (_database.select(_database.viewMembers)..where(
-                  (row) => row.viewId.equals(view) & row.member.equals(member),
-                ))
-                .getSingleOrNull();
-        if (secret != null && known == null) {
-          // The fingerprint is public and 32 bits wide: naming it is not a
-          // right to the seed. A seed another view holds stays with that view.
-          final heldByAnother =
-              await (_database.select(_database.viewMembers)..where(
+        if (shared != null) {
+          // An identifier names a wallet, not a proof of it: another wallet
+          // with the same identifier, listed here or in a hidden view, is
+          // the duplicate this view could see anyway, never an overwrite.
+          if (!_sameIdentity(shared, wallet)) return false;
+          final listed =
+              await (_database.select(_database.walletMembers)..where(
                     (row) =>
-                        row.member.equals(member) &
-                        row.viewId.equals(view).not(),
+                        row.viewId.equals(view) &
+                        row.walletId.equals(wallet.id),
                   ))
-                  .get();
-          if (heldByAnother.isNotEmpty) {
-            refused = const SecretOwnedByAnotherViewFailure();
-            return false;
-          }
+                  .getSingleOrNull();
+          if (listed != null) return false;
+        }
+        final member = secret == null ? null : 'secret:$secret';
+        final known = member == null
+            ? null
+            : await (_database.select(_database.viewMembers)..where(
+                    (row) =>
+                        row.viewId.equals(view) & row.member.equals(member),
+                  ))
+                  .getSingleOrNull();
+        if (secret != null && known == null && !seedProved) {
+          // The fingerprint is public and 32 bits wide: naming it is not a
+          // right to the seed, held by another view or by none.
+          refused = secretNotInViewFailure;
+          return false;
         }
         final existingSecretMember = secret != null && known != null;
         if (await _isProtected(view)) {
@@ -433,20 +679,19 @@ final class InventoryRepository {
           // A membership that still exists proves nothing: after the last
           // wallet and its seed are gone the view keeps its `secret:` entry,
           // so importing the same words again must still earn a backup. Only a
-          // seed another locally signing wallet holds is already protected,
-          // and a second wallet of it adds no seed.
-          var heldElsewhere = false;
+          // seed a locally signing wallet of this view already holds is
+          // protected, and a second wallet of it adds no seed. Wallets of
+          // other views never decide it: the proof owed must read the same
+          // whether or not a hidden view holds the seed.
+          var heldHere = false;
           if (newSecret != null && known != null) {
-            switch (await custodyFingerprints()) {
-              case Err(:final failure):
-                // Unreadable references are never an absence.
-                refused = failure;
-                return false;
-              case Ok(:final value):
-                heldElsewhere = value.contains(newSecret);
-            }
+            heldHere = (await _listRows(view)).any(
+              (row) =>
+                  row.read<String>('signer') == 'local' &&
+                  row.read<String?>('secret_fingerprint') == secret,
+            );
           }
-          final addsSeed = newSecret != null && !heldElsewhere;
+          final addsSeed = newSecret != null && !heldHere;
           if (addsSeed || prepareProperties != null) {
             final replacement = wallet.id;
             if (addsSeed) {
@@ -466,32 +711,61 @@ final class InventoryRepository {
             if (refused != null) return false;
           }
         }
-        final inserted = await _database
-            .into(_database.wallets)
-            .insertReturningOrNull(
-              WalletsCompanion.insert(
-                id: wallet.id,
-                secretFingerprint: Value(secret),
-                masterFingerprint: wallet.masterFingerprint,
-                signer: wallet.signer,
-                network: wallet.network,
-                xpub: wallet.xpub,
-                externalDescriptor: wallet.externalDescriptor,
-                internalDescriptor: wallet.internalDescriptor,
+        if (shared == null) {
+          // A claim, never an overwrite: another connection that took the
+          // identifier first makes this one the duplicate.
+          final claimed = await _database
+              .into(_database.wallets)
+              .insertReturningOrNull(
+                WalletsCompanion.insert(
+                  id: wallet.id,
+                  secretFingerprint: Value(secret),
+                  masterFingerprint: wallet.masterFingerprint,
+                  signer: wallet.signer,
+                  network: wallet.network,
+                  xpub: wallet.xpub,
+                  externalDescriptor: wallet.externalDescriptor,
+                  internalDescriptor: wallet.internalDescriptor,
+                  label: Value(wallet.label),
+                  birthday: Value(wallet.birthday),
+                  isDefault: wallet.isDefault,
+                ),
+                onConflict: DoNothing(target: [_database.wallets.id]),
+              );
+          if (claimed == null) return false;
+        }
+        // Backup evidence belongs to the seed, wherever it is held: a seed
+        // the installation already holds, or a wallet row it already has,
+        // keeps its proof, never downgraded by an import from this view.
+        final preserveEvidence =
+            existingSecretMember ||
+            shared != null ||
+            (secret != null &&
+                await DeletionIntentRepository(_database).seedHeld(secret));
+        if (await prepareProperties?.call(preserveEvidence) case Err()) {
+          throw const _InvalidRegistration();
+        }
+        if (member != null) {
+          await _database
+              .into(_database.viewMembers)
+              .insertOnConflictUpdate(
+                ViewMembersCompanion.insert(viewId: view, member: member),
+              );
+        }
+        // A holder is back: nothing it holds is to be deleted any more.
+        final intents = DeletionIntentRepository(_database);
+        await intents.cancelWallet(wallet.id);
+        if (secret != null) await intents.cancelSeed(secret);
+        await _database
+            .into(_database.walletMembers)
+            .insert(
+              WalletMembersCompanion.insert(
+                viewId: view,
+                walletId: wallet.id,
                 label: Value(wallet.label),
                 birthday: Value(wallet.birthday),
                 isDefault: wallet.isDefault,
               ),
-              onConflict: DoNothing(target: [_database.wallets.id]),
-            );
-        if (inserted == null) return false;
-        if (await prepareProperties?.call(existingSecretMember) case Err()) {
-          throw const _InvalidRegistration();
-        }
-        await _database
-            .into(_database.viewMembers)
-            .insertOnConflictUpdate(
-              ViewMembersCompanion.insert(viewId: view, member: member),
             );
         return true;
       }, catalogueChanged: (inserted) => inserted),
@@ -507,6 +781,17 @@ final class InventoryRepository {
     );
   }
 
+  static bool _sameIdentity(Wallet shared, RegisteredWallet wallet) =>
+      shared.secretFingerprint == wallet.secretFingerprint &&
+      shared.masterFingerprint == wallet.masterFingerprint &&
+      shared.signer == wallet.signer &&
+      shared.network == wallet.network &&
+      shared.xpub == wallet.xpub &&
+      canonicalPublicDescriptor(shared.externalDescriptor) ==
+          canonicalPublicDescriptor(wallet.externalDescriptor) &&
+      canonicalPublicDescriptor(shared.internalDescriptor) ==
+          canonicalPublicDescriptor(wallet.internalDescriptor);
+
   Future<bool> _isProtected(String view) async {
     final row = await (_database.select(
       _database.views,
@@ -514,6 +799,8 @@ final class InventoryRepository {
     return row?.credentialId != null;
   }
 
+  /// Writes [view]'s own properties of the wallet; another view listing it
+  /// keeps its own.
   Future<Result<void, SecretFailure>> updateProperties({
     required String view,
     required String id,
@@ -530,10 +817,12 @@ final class InventoryRepository {
           previous.isDefault == isDefault) {
         return false;
       }
-      final update = _database.update(_database.wallets)
-        ..where((wallet) => wallet.id.equals(id));
+      final update = _database.update(_database.walletMembers)
+        ..where(
+          (member) => member.viewId.equals(view) & member.walletId.equals(id),
+        );
       await update.write(
-        WalletsCompanion(
+        WalletMembersCompanion(
           label: Value(label),
           birthday: Value(storedBirthday),
           isDefault: Value(isDefault),
@@ -544,46 +833,94 @@ final class InventoryRepository {
     orElse: StoreSecretFailure.new,
   )).map((_) {});
 
-  /// Deletes the wallet's row, which every view holding its member reads. A
-  /// member another view refers to is not this view's to delete: the call is
-  /// refused and nothing changes.
+  /// Removes the wallet from [view], whoever else lists it: the outcome never
+  /// depends on another view.
+  ///
+  /// The shared row goes with the last view listing it, in the same
+  /// transaction that records the deletion of its native store. A view that
+  /// lists no other local wallet of the seed and no BIP85 child of it lets
+  /// the seed go too once its tested backup is verified; without that proof
+  /// the view keeps the seed's membership, so the words stay where the user
+  /// can see them. A seed nothing holds any more is recorded for deletion.
+  /// Nothing physical is deleted here: the recorded deletions wait for the
+  /// custody coordinator.
   Future<Result<void, SecretFailure>> remove({
     required String view,
     required String id,
+    required BackupGuard guard,
+    required bool Function() stillCurrent,
+    bool checkDependencies = false,
+    ViewWalletDependencies? dependencies,
   }) async {
     SecretFailure? refused;
     final result = await boundary(
       () => guardedTransaction(_database, () async {
+        await serializeInventoryWrites(_database);
+        if (!stillCurrent()) throw const InventorySessionEnded();
         final wallet = await _requireWallet(view, id);
-        final secret = wallet.secretFingerprint;
-        final member = secret == null ? 'wallet:$id' : 'secret:$secret';
-        final others =
-            await (_database.select(_database.viewMembers)..where(
-                  (row) =>
-                      row.member.equals(member) & row.viewId.equals(view).not(),
-                ))
-                .get();
-        if (others.isNotEmpty) {
-          refused = const SharedWithOtherViewFailure();
-          return false;
+        if (checkDependencies) {
+          refused = wallet.isDefault
+              ? secretInUseFailure
+              : await walletDependencyVeto(
+                  dependencies,
+                  {
+                    for (final row in await _listRows(view))
+                      row.read<String>('id'),
+                  },
+                  {id},
+                );
+          if (refused != null) return false;
         }
-        final removeWallet = _database.delete(_database.wallets)
-          ..where((wallet) => wallet.id.equals(id));
-        await removeWallet.go();
-        if (secret == null) {
-          // Public memberships are references to this row alone. Local
-          // memberships also authorize the parent's other usages and
-          // derivations.
-          final removeMembers = _database.delete(_database.viewMembers)
-            ..where((member) => member.member.equals('wallet:$id'));
-          await removeMembers.go();
+        await (_database.delete(_database.walletMembers)..where(
+              (member) =>
+                  member.viewId.equals(view) & member.walletId.equals(id),
+            ))
+            .go();
+        final intents = DeletionIntentRepository(_database);
+        if (!await intents.walletHeld(id)) {
+          await intents.releaseWallet(id, wallet.network);
         }
+        final secret = wallet.signer == 'local'
+            ? Fingerprint.tryParse(wallet.secretFingerprint ?? '')
+            : null;
+        if (secret != null && await _releasable(view, secret, guard)) {
+          await (_database.delete(_database.viewMembers)..where(
+                (member) =>
+                    member.viewId.equals(view) &
+                    member.member.equals('secret:${secret.hex}'),
+              ))
+              .go();
+        }
+        if (secret != null) await intents.releaseSeedIfUnheld(secret.hex);
         return true;
       }, catalogueChanged: (removed) => removed),
       orElse: TrashSecretFailure.new,
     );
     final refusal = refused;
     return refusal == null ? result.map((_) {}) : Err(refusal);
+  }
+
+  /// Whether [view] can let [secret] go with its last wallet: no other local
+  /// wallet of it listed, no BIP85 child of it recorded, and a verified
+  /// backup. An unknown backup keeps it.
+  Future<bool> _releasable(
+    String view,
+    Fingerprint secret,
+    BackupGuard guard,
+  ) async {
+    final others = (await _listRows(view)).any(
+      (row) =>
+          row.read<String>('signer') == 'local' &&
+          row.read<String?>('secret_fingerprint') == secret.hex,
+    );
+    if (others) return false;
+    final children =
+        await (_database.select(_database.derivations)
+              ..where((row) => row.parentFingerprint.equals(secret.hex))
+              ..limit(1))
+            .get();
+    if (children.isNotEmpty) return false;
+    return await guard.requireTested(secret) == null;
   }
 
   Future<RegisteredWallet> _requireWallet(String view, String id) async =>
@@ -607,6 +944,16 @@ final class InventoryRepository {
   );
 }
 
+/// A wallet as [view] lists it: the shared row with the view's own label,
+/// birthday and default flag.
+const _memberColumns = '''
+  w.id AS id, w.secret_fingerprint AS secret_fingerprint,
+  w.master_fingerprint AS master_fingerprint, w.signer AS signer,
+  w.network AS network, w.xpub AS xpub,
+  w.external_descriptor AS external_descriptor,
+  w.internal_descriptor AS internal_descriptor,
+  m.label AS label, m.birthday AS birthday, m.is_default AS is_default''';
+
 final class _InvalidRegistration implements Exception {
   const _InvalidRegistration();
 }
@@ -615,3 +962,40 @@ final class _InvalidRegistration implements Exception {
 /// descriptor are compared in.
 String canonicalPublicDescriptor(String descriptor) =>
     descriptor.trim().split('#').first;
+
+/// The descriptor public keys of a descriptor: the x-only public key of each
+/// extended public key in it, hex. Private keys, literal keys and anything that
+/// does not parse yield none.
+({Set<String> keys, bool complete}) extractRecipientKeys(String descriptor) {
+  final keys = <String>{};
+  var complete = true;
+  for (final match in _extendedPublicKey.allMatches(descriptor)) {
+    try {
+      final key = Bip32Keys.fromBase58(
+        match.group(0) ?? '',
+        bypassVersion: true,
+      );
+      final bytes = key.public;
+      // Compressed point: drop the parity byte.
+      if (key.private == null && bytes.length == 33) {
+        keys.add(hex.encode(bytes.sublist(1)));
+      } else {
+        complete = false;
+      }
+    } on FormatException {
+      complete = false;
+    } on ArgumentError {
+      complete = false;
+    }
+  }
+  return (keys: keys, complete: complete);
+}
+
+/// The descriptor public keys of a descriptor, hex; empty when none could be
+/// extracted.
+Set<String> recipientKeys(String descriptor) =>
+    extractRecipientKeys(descriptor).keys;
+
+final _extendedPublicKey = RegExp(
+  r'[xyztuvXYZTUV]pub[1-9A-HJ-NP-Za-km-z]{100,112}',
+);

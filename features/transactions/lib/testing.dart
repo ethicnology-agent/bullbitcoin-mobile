@@ -2,6 +2,9 @@ import 'package:sync/sync.dart';
 
 import 'src/domain/usecases/wallet_history_events.dart';
 
+export 'src/data/secrets_payjoin_view_scope.dart' show SecretsPayjoinView;
+export 'src/data/secrets_transactions_view_scope.dart'
+    show SecretsTransactionsViewScope;
 export 'transactions.dart';
 export 'src/data/payjoin_blockchain_adapter.dart'
     show AppPayjoinBlockchainAdapter;
@@ -21,6 +24,7 @@ export 'src/domain/repositories/wallet_transaction_repository.dart';
 export 'src/domain/transaction_failure.dart';
 export 'src/domain/transaction_settlement.dart';
 export 'src/domain/transaction_label_policy.dart';
+export 'src/domain/transactions_view_scope.dart';
 export 'src/domain/payjoin_receiver_outcome.dart';
 export 'src/domain/usecases/broadcast_original_transaction_usecase.dart';
 export 'src/domain/usecases/delete_transaction_note_usecase.dart';
@@ -41,6 +45,7 @@ export 'src/domain/usecases/label_exchange_orders_usecase.dart';
 export 'src/domain/usecases/read_transaction_payment_animations_usecase.dart';
 export 'src/domain/usecases/refresh_transaction_labels_usecase.dart';
 export 'src/domain/usecases/retry_payjoin_proposal_usecase.dart';
+export 'src/domain/usecases/retry_transaction_swap_usecase.dart';
 export 'src/domain/usecases/save_transaction_note_usecase.dart';
 export 'src/domain/usecases/save_transactions_csv_usecase.dart';
 export 'src/domain/usecases/watch_payjoin_usecase.dart';

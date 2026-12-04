@@ -5,7 +5,7 @@ import '../test_theme.dart';
 import 'package:access/src/presentation/bloc/app_unlock_bloc.dart';
 import 'package:access/src/ui/pin_code_unlock_screen.dart';
 import 'package:bull_ui/bull_ui.dart'
-    show BullButton, bullUiLocalizationsDelegate;
+    show BullButton, BullPinPad, bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +14,7 @@ import 'package:mocktail/mocktail.dart';
 class _UnlockBloc extends Mock implements AppUnlockBloc {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(const AppUnlockStarted()));
   for (final theme in [Brightness.light, Brightness.dark]) {
     for (final (name, length, busy, cooldown, eligible) in [
       ('empty', 0, false, 0, false),
@@ -28,7 +29,6 @@ void main() {
         when(() => bloc.state).thenReturn(
           AppUnlockState(
             keyboardNumbers: List.generate(10, (i) => i),
-            pinCode: List.filled(length, '0').join(),
             isVerifying: busy,
             timeoutSeconds: cooldown,
           ),
@@ -49,6 +49,11 @@ void main() {
             ),
           ),
         );
+        final pad = tester.widget<BullPinPad>(find.byType(BullPinPad));
+        for (var i = 0; i < length; i++) {
+          pad.onDigit(0);
+        }
+        await tester.pump();
         final button = tester.widget<BullButton>(find.byType(BullButton));
         expect(button.disabled, !eligible);
         final ink = tester.widget<InkWell>(
@@ -60,9 +65,16 @@ void main() {
         expect(ink.onTap == null, !eligible);
         await tester.tap(find.byType(BullButton), warnIfMissed: false);
         if (eligible) {
-          verify(() => bloc.add(const AppUnlockSubmitted())).called(1);
+          final submitted = verify(
+            () => bloc.add(captureAny(that: isA<AppUnlockSubmitted>())),
+          );
+          submitted.called(1);
+          expect(
+            (submitted.captured.single as AppUnlockSubmitted).pin,
+            List.filled(length, '0').join(),
+          );
         } else {
-          verifyNever(() => bloc.add(const AppUnlockSubmitted()));
+          verifyNever(() => bloc.add(any(that: isA<AppUnlockSubmitted>())));
         }
       });
     }

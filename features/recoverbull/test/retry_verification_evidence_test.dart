@@ -1,10 +1,13 @@
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/usecases/complete_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/restore_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 void main() {
   final fingerprint = Fingerprint('73c5da0a');
@@ -21,28 +24,38 @@ void main() {
         final wallets = _Wallets();
         final metadata = _Metadata();
         final complete = CompleteVaultUsecase(
-          TestVaultUsecase(_Vaults(), wallets),
-          RestoreVaultUsecase(_Vaults(), wallets),
+          TestVaultUsecase(
+            _Vaults(),
+            wallets,
+            wholeInstallationViewForTesting(),
+          ),
+          RestoreVaultUsecase(
+            _Vaults(),
+            wallets,
+            wholeInstallationViewForTesting(),
+          ),
           metadata,
           null,
         );
-        final completed = await complete.retryWallets(
-          VaultCompletion(
-            vault: vault,
-            pendingVerificationContext: VaultContext(
-              fingerprint: mismatch == 'fingerprint'
-                  ? Fingerprint('12345678')
-                  : fingerprint,
-              network: mismatch == 'network'
-                  ? BitcoinNetwork.mainnet
-                  : BitcoinNetwork.testnet,
+        final completed = _completed(
+          await complete.retryWallets(
+            VaultCompletion(
+              vault: vault,
+              pendingVerificationContext: VaultContext(
+                fingerprint: mismatch == 'fingerprint'
+                    ? Fingerprint('12345678')
+                    : fingerprint,
+                network: mismatch == 'network'
+                    ? BitcoinNetwork.mainnet
+                    : BitcoinNetwork.testnet,
+              ),
+              recovery: VaultRecoveryNeedsWallets(
+                fingerprint,
+                const VaultStorageFailure(),
+                network: BitcoinNetwork.testnet,
+              ),
+              warning: const RecoverBullJournalFailure(),
             ),
-            recovery: VaultRecoveryNeedsWallets(
-              fingerprint,
-              const VaultStorageFailure(),
-              network: BitcoinNetwork.testnet,
-            ),
-            warning: const RecoverBullJournalFailure(),
           ),
         );
         expect(completed.recovery, isA<VaultRecovered>());
@@ -54,7 +67,10 @@ void main() {
         expect(completed.pendingVerificationContext, isNull);
         expect(completed.warning, isA<RecoverBullJournalFailure>());
         expect(metadata.writes, mismatch == 'none' ? 1 : 0);
-        expect(await complete.retryWallets(completed), same(completed));
+        expect(
+          _completed(await complete.retryWallets(completed)),
+          same(completed),
+        );
         expect(wallets.restores, 1);
       },
     );
@@ -69,6 +85,7 @@ final class _Wallets extends Fake implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext context,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(context);
@@ -87,3 +104,10 @@ final class _Metadata extends Fake implements BackupMetadataRepository {
     return const Err(RecoverBullStorageFullFailure());
   }
 }
+
+VaultCompletion _completed(
+  Result<VaultCompletion, RecoverBullFailure> result,
+) => switch (result) {
+  Ok(:final value) => value,
+  Err(:final failure) => throw StateError('retry failed: $failure'),
+};

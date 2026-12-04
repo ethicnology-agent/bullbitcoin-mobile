@@ -24,7 +24,9 @@
       }
     }
   },
-  "retry": "Retry",
+  "oopsSomethingWentWrong": "مشکلی پیش آمد",
+  "sessionRestartRequired": "برنامه را ببندید و دوباره باز کنید.",
+  "retry": "تلاش مجدد",
   "@retry": {
     "description": "Generic retry button label"
   },

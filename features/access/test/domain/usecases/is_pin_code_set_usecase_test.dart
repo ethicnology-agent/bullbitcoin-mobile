@@ -8,7 +8,7 @@ import '../../support/inventory_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('reads settings from the inventory', () async {
-    final fixture = await InventoryFixture.open(pin: '1234');
+    final fixture = await InventoryFixture.open(pin: '582039');
     addTearDown(fixture.close);
     final usecase = IsPinCodeSetUsecase(
       inventory: AccessInventory(fixture.inventory),

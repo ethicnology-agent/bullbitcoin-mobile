@@ -132,12 +132,14 @@ void main() {
     bool customElectrum = false,
     List<SwapWalletInfo> wallets = const [],
     NewAddressFor? newAddressFor,
+    NewAddressFor? recoveryAddressFor,
   }) => BoltzSwapRepository(
     boltz: boltz,
     environment: NetworkEnv.mainnet,
     electrum: _PassthroughElectrum(custom: customElectrum),
     lockupChain: lockupChain,
     newAddressFor: newAddressFor ?? (walletId) async => Ok('addr-of-$walletId'),
+    recoveryAddressFor: recoveryAddressFor,
     walletTx: (txid, {required walletId}) async => walletTxs[txid],
     walletTxs: (walletId, {bool sync = false}) async =>
         sync && refreshedHistoryUnavailable ? null : walletTxs.values.toList(),
@@ -377,42 +379,6 @@ void main() {
     });
   });
 
-  group('rescue merge', () {
-    test('a rescued swap keeps the claim and status the row recorded', () {
-      final merged = mergeRescuedSwap(
-        chainModel(status: 'completed', receiveTxid: 'claim-txid'),
-        chainModel(status: 'refundable', sendTxid: 'lockup-txid'),
-      ) as ChainSwapModel;
-
-      expect(merged.receiveTxid, 'claim-txid');
-      expect(merged.status, 'completed');
-    });
-
-    test('a rescue fills what the row never recorded', () {
-      final merged = mergeRescuedSwap(
-        chainModel(status: 'pending', sendTxid: null),
-        chainModel(status: 'refundable', sendTxid: 'lockup-txid'),
-      ) as ChainSwapModel;
-
-      expect(merged.sendTxid, 'lockup-txid');
-      expect(merged.status, 'refundable');
-    });
-
-    test('a pending lockup survives the rescue', () {
-      final merged = mergeRescuedSwap(
-        chainModel(
-          status: 'pending',
-          sendTxid: null,
-          pendingLockupTx: 'signed',
-          pendingLockupTxid: 'pend',
-        ),
-        chainModel(status: 'refundable', sendTxid: null),
-      ) as ChainSwapModel;
-
-      expect(merged.pendingLockupTx, 'signed');
-    });
-  });
-
   group('rescue', () {
     final claimToLiquid = RestoredSwap(
       id: 'restored-1',
@@ -430,18 +396,26 @@ void main() {
     ];
 
     test('refuses a wallet on the other side of the swap', () async {
-      final result = await repo(wallets: wallets)
-          .rescue(claimToLiquid, walletId: 'w-btc');
+      final result = await repo(wallets: wallets).rescue(
+        claimToLiquid,
+        walletId: 'w-btc',
+        holds: (_) async => const Ok(true),
+        confirm: (_) async => const Ok(true),
+      );
 
-      expect(result, isA<Err<Swap, SwapsFailure>>());
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));
     });
 
     test('refuses a wallet it does not know', () async {
-      final result = await repo(wallets: wallets)
-          .rescue(claimToLiquid, walletId: 'w-gone');
+      final result = await repo(wallets: wallets).rescue(
+        claimToLiquid,
+        walletId: 'w-gone',
+        holds: (_) async => const Ok(true),
+        confirm: (_) async => const Ok(true),
+      );
 
-      expect(result, isA<Err<Swap, SwapsFailure>>());
+      expect(result, isA<Err<Swap?, SwapsFailure>>());
       verifyNever(() => storage.store(any()));
     });
   });
@@ -686,6 +660,50 @@ void main() {
               ),
             ).captured.single
             as int;
+
+    test('claims into a stored wallet hidden from the active view', () async {
+      const activeViewWallets = {'decoy-btc'};
+      when(
+        () => boltz.getChainClaimTxSize(
+          swapId: any(named: 'swapId'),
+          claimAddress: 'hidden-wallet-address',
+          isCooperative: any(named: 'isCooperative'),
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 200);
+      stubClaimBroadcast();
+
+      final repository = repo(
+        newAddressFor: (id) async => activeViewWallets.contains(id)
+            ? const Ok('decoy-address')
+            : const Err(SwapsUnexpectedFailure('wallet is hidden')),
+        recoveryAddressFor: (id) async => id == 'w-btc'
+            ? const Ok('hidden-wallet-address')
+            : const Err(SwapsUnexpectedFailure('wallet not found')),
+      );
+
+      final result = await repository.claim(chainSwap(status: 'claimable'));
+
+      expect(
+        result,
+        isA<Ok<String, SwapsFailure>>().having(
+          (result) => result.value,
+          'txid',
+          'claim-txid',
+        ),
+      );
+      verify(
+        () => boltz.claimLbtcToBtcChainSwap(
+          swapId: any(named: 'swapId'),
+          claimBitcoinAddress: 'hidden-wallet-address',
+          absoluteFees: any(named: 'absoluteFees'),
+          tryCooperate: any(named: 'tryCooperate'),
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).called(1);
+    });
 
     test('pays the live fee over the stored creation-time quote', () async {
       when(
@@ -978,6 +996,57 @@ void main() {
         );
       },
     );
+
+    test('refunds into a stored wallet hidden from the active view', () async {
+      const recoveryAddress = 'lq1hidden-wallet-refund';
+      when(() => storage.fetchUnique(any(), any()))
+          .thenAnswer((_) async => chainModel(refundAddress: null));
+      when(
+        () => boltz.refundLbtcToBtcChainSwap(
+          swapId: any(named: 'swapId'),
+          refundLiquidAddress: recoveryAddress,
+          absoluteFees: any(named: 'absoluteFees'),
+          tryCooperate: false,
+          counterpartyElectrum: any(named: 'counterpartyElectrum'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'signed-hex');
+      when(
+        () => boltz.broadcastChainSwapRefund(
+          swapId: any(named: 'swapId'),
+          signedTxHex: 'signed-hex',
+          broadcastViaBoltz: any(named: 'broadcastViaBoltz'),
+          electrum: any(named: 'electrum'),
+        ),
+      ).thenAnswer((_) async => 'refund-txid');
+
+      final repository = repo(
+        newAddressFor: (id) async => id == 'decoy-liquid'
+            ? const Ok('lq1decoy-address')
+            : const Err(SwapsUnexpectedFailure('wallet is hidden')),
+        recoveryAddressFor: (id) async => id == 'w-liquid'
+            ? const Ok(recoveryAddress)
+            : const Err(SwapsUnexpectedFailure('wallet not found')),
+      );
+
+      final result = await repository.refund(
+        chainSwap(refundAddress: null),
+        scriptPathOnly: true,
+      );
+
+      expect(
+        result,
+        isA<Ok<String, SwapsFailure>>().having(
+          (result) => result.value,
+          'txid',
+          'refund-txid',
+        ),
+      );
+      expect(
+        stores.whereType<ChainSwapModel>().map((swap) => swap.refundAddress),
+        contains(recoveryAddress),
+      );
+    });
 
     test('broadcasts and settles with fee floored and capped', () async {
       when(

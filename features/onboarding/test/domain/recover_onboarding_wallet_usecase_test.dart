@@ -1,6 +1,8 @@
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
-import 'package:secrets/secrets.dart' show WalletRegistration;
+import 'package:secrets/secrets.dart'
+    show Secrets, SessionToken, WalletRegistration;
 import 'package:onboarding/src/domain/usecases/complete_physical_backup_verification_usecase.dart';
 import 'package:onboarding/onboarding.dart';
 import 'package:onboarding/src/domain/usecases/recover_onboarding_wallet_usecase.dart';
@@ -15,6 +17,7 @@ class _MockCompletePhysicalBackupVerificationUsecase extends Mock
     implements CompletePhysicalBackupVerificationUsecase {}
 
 void main() {
+  late SessionToken session;
   setUpAll(() => registerFallbackValue((DefaultWalletProgress _) {}));
   late _MockCreateDefaultWalletsUsecase createDefaultWalletsUsecase;
   late _MockCompletePhysicalBackupVerificationUsecase
@@ -24,7 +27,15 @@ void main() {
   const mnemonicWords = ['abandon', 'ability'];
 
   setUp(() {
+    final secrets = Secrets(
+      authority: unlockedSessionAuthority(),
+      scratchDirectory: () async => throw StateError('Unexpected signing'),
+    );
+    session =
+        secrets.foregroundSession.capture() ?? fail('Expected an open session');
     createDefaultWalletsUsecase = _MockCreateDefaultWalletsUsecase();
+    when(() => createDefaultWalletsUsecase.foregroundSession)
+        .thenReturn(secrets.foregroundSession);
     completePhysicalBackupVerificationUsecase =
         _MockCompletePhysicalBackupVerificationUsecase();
     usecase = RecoverOnboardingWalletUsecase(
@@ -43,6 +54,7 @@ void main() {
         'without leaking the raw exception', () async {
       when(
         () => createDefaultWalletsUsecase.execute(
+          session: session,
           language: any(named: 'language'),
           mnemonicWords: any(named: 'mnemonicWords'),
           passphrase: '',
@@ -69,6 +81,7 @@ void main() {
       () async {
         when(
           () => createDefaultWalletsUsecase.execute(
+            session: session,
             language: any(named: 'language'),
             mnemonicWords: any(named: 'mnemonicWords'),
             passphrase: '',
@@ -96,6 +109,7 @@ void main() {
       const passphrase = ' Mixed Case ';
       when(
         () => createDefaultWalletsUsecase.execute(
+          session: session,
           language: any(named: 'language'),
           mnemonicWords: mnemonicWords,
           passphrase: passphrase,
@@ -114,6 +128,7 @@ void main() {
       );
       verify(
         () => createDefaultWalletsUsecase.execute(
+          session: session,
           language: any(named: 'language'),
           mnemonicWords: mnemonicWords,
           passphrase: passphrase,
@@ -125,6 +140,7 @@ void main() {
     test('returns Ok on success', () async {
       when(
         () => createDefaultWalletsUsecase.execute(
+          session: session,
           language: any(named: 'language'),
           mnemonicWords: any(named: 'mnemonicWords'),
           observer: any(named: 'observer'),

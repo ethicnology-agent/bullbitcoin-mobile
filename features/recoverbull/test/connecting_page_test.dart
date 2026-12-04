@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/domain/repositories/attempt_monitoring_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
@@ -33,6 +34,8 @@ import 'package:bull_ui/bull_ui.dart' show BullButton;
 import 'package:bull_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 const _filtered = 'Connection appears filtered';
 const _censored =
@@ -54,8 +57,16 @@ void main() {
     final metadata = _Metadata();
     final monitoring = _Monitoring();
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), _Wallets()),
-      RestoreVaultUsecase(_Vaults(), _Wallets()),
+      TestVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
+      RestoreVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
       null,
       null,
     );
@@ -68,17 +79,34 @@ void main() {
         ),
         (
           pick: PickVaultUsecase(_Files()),
-          list: ListDriveVaultsUsecase(_Drive()),
-          select: ReadDriveVaultUsecase(_Drive()),
-          delete: DeleteDriveVaultUsecase(_Drive()),
-          export: ExportDriveVaultUsecase(_Files(), _Drive()),
+          list: ListDriveVaultsUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          select: ReadDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          delete: DeleteDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          export: ExportDriveVaultUsecase(
+            _Files(),
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
         ),
         ManageVaultSessionUsecase(
           metadata,
           OpenKeyServerUsecase(metadata, sessions),
           fetch,
           CreateAndStoreVaultUsecase(
-            CreateVaultUsecase(_Vaults(), _Wallets()),
+            CreateVaultUsecase(
+              _Vaults(),
+              _Wallets(),
+              wholeInstallationViewForTesting(),
+            ),
             SaveVaultUsecase(_Files(), _Drive()),
             metadata,
             monitoring,

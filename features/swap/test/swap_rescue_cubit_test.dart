@@ -4,10 +4,12 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/testing.dart';
 import 'package:swap_feature/src/domain/usecases/get_swap_rescue_wallets_usecase.dart';
+import 'package:swap_feature/src/domain/usecases/rescue_restored_swap_usecase.dart';
 import 'package:swap_feature/src/presentation/swap_rescue_cubit.dart';
+import 'package:swap_feature/src/domain/usecases/get_rescue_lockup_amounts_usecase.dart';
 import 'package:swaps/swaps.dart';
 
-class _Rescue extends Mock implements RescueSwapUsecase {}
+class _Rescue extends Mock implements RescueRestoredSwapUsecase {}
 
 class _Wallets extends Mock implements GetSwapRescueWalletsUsecase {}
 

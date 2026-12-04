@@ -8,10 +8,18 @@ import 'package:onboarding/src/domain/usecases/recover_onboarding_wallet_usecase
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 
 final class _Defaults implements DefaultWalletProvisioning {
   @override
+  final ForegroundSession foregroundSession = Secrets(
+    authority: unlockedSessionAuthority(),
+    scratchDirectory: () async => '/tmp',
+  ).foregroundSession;
+
+  @override
   Future<Result<List<WalletRegistration>, DefaultWalletFailure>> execute({
+    required SessionToken session,
     List<String>? mnemonicWords,
     bip39.Language? language,
     Secret? secret,
@@ -42,7 +50,14 @@ final class _FailingDefaults implements DefaultWalletProvisioning {
   _FailingDefaults(this.cause, this.events);
 
   @override
+  final ForegroundSession foregroundSession = Secrets(
+    authority: unlockedSessionAuthority(),
+    scratchDirectory: () async => '/tmp',
+  ).foregroundSession;
+
+  @override
   Future<Result<List<WalletRegistration>, DefaultWalletFailure>> execute({
+    required SessionToken session,
     List<String>? mnemonicWords,
     bip39.Language? language,
     Secret? secret,

@@ -1,3 +1,5 @@
+import 'package:notifications/testing.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -47,6 +49,20 @@ final class ObservingClient extends FakeArkClient {
 }
 
 final class Gateway implements LocalNotificationPort {
+  final cancelled = <int>[];
+  int cancelledAll = 0;
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    cancelled.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
   @override
   Future<Result<void, NotificationsFailure>> initialize() async =>
       const Ok(null);
@@ -71,6 +87,7 @@ final class Scheduled implements ScheduledNotificationPort {
   final cancelled = <int>[];
   final cancelBeforeShow = <bool>[];
   bool failCancel = false;
+  Future<void> Function()? beforeSchedule;
   Completer<Result<void, NotificationsFailure>>? heldCancel;
   NotificationsFailure? showFailure;
   @override
@@ -80,6 +97,7 @@ final class Scheduled implements ScheduledNotificationPort {
     required DateTime at,
     bool cancelExisting = true,
   }) async {
+    await beforeSchedule?.call();
     final failure = showFailure;
     if (failure != null) return Err(failure);
     cancelBeforeShow.add(cancelExisting);
@@ -104,6 +122,8 @@ void main() {
   late NotificationStoreRepository store;
   late NotificationsFacade allocator;
   late Scheduled scheduled;
+  late FakeNotificationPolicy policy;
+  late Gateway gateway;
   late ArkExitNotifier notifier;
 
   ArkExitNotifier open({required bool foreground}) => ArkExitNotifier.open(
@@ -121,7 +141,13 @@ void main() {
     store = (openForegroundNotificationStore(
       '${directory.path}/outbox.sqlite',
     ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
-    allocator = NotificationsFacade(outbox: store, gateway: Gateway());
+    policy = FakeNotificationPolicy();
+    gateway = Gateway();
+    allocator = NotificationsFacade(
+      outbox: store,
+      gateway: gateway,
+      policy: policy,
+    );
     scheduled = Scheduled();
     notifier = open(foreground: true);
   });
@@ -145,6 +171,61 @@ void main() {
     await notifier.observe(ready);
     expect(scheduled.shown, hasLength(1));
     expect(scheduled.cancelBeforeShow, [false]);
+  });
+
+  group('view policy', () {
+    final ready = pass(
+      exits: [
+        exit('a', ArkExitStatus.claimable),
+        exit('b', ArkExitStatus.claimable),
+      ],
+    );
+
+    test('a refused seed records the notice silently, for good', () async {
+      policy.decide = (_) => const Ok(false);
+
+      await notifier.observe(ready);
+      expect(scheduled.shown, isEmpty);
+      expect(policy.asked, [SeedNotificationOwner(account.parent)]);
+
+      // Allowed again later: the same group never surfaces.
+      policy.decide = (_) => const Ok(true);
+      await notifier.observe(ready);
+      expect(scheduled.shown, isEmpty);
+    });
+
+    test('an unreadable policy refuses like a no', () async {
+      policy.decide = (_) => const Err(NotificationsPolicyUnavailableFailure());
+
+      await notifier.observe(ready);
+
+      expect(scheduled.shown, isEmpty);
+    });
+
+    test('a withdrawal waits for the notice being shown, then removes '
+        'it', () async {
+      final hold = Completer<void>();
+      final scheduling = Completer<void>();
+      scheduled.beforeSchedule = () async {
+        scheduling.complete();
+        await hold.future;
+      };
+      final observing = notifier.observe(ready);
+      await scheduling.future;
+      policy.decide = (_) => const Ok(false);
+      var withdrawn = false;
+      final withdrawal = allocator.withdrawAll().whenComplete(
+        () => withdrawn = true,
+      );
+      await pumpEventQueue();
+      expect(withdrawn, isFalse);
+
+      hold.complete();
+      await observing;
+      expect(await withdrawal, isA<Ok>());
+      expect(gateway.cancelledAll, 1);
+      expect(scheduled.shown, hasLength(1));
+    });
   });
 
   test('an initialized store cannot be silently recreated after loss', () {

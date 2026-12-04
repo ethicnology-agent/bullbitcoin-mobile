@@ -7,6 +7,7 @@ import 'package:secrets/secrets.dart';
 import 'package:transactions/src/domain/entities/wallet_transaction.dart';
 import 'package:transactions/src/domain/usecases/get_wallet_transaction_usecase.dart';
 import 'package:transactions/src/domain/usecases/retry_payjoin_proposal_usecase.dart';
+import 'package:transactions/src/domain/usecases/retry_transaction_swap_usecase.dart';
 import 'package:transactions/src/domain/usecases/watch_wallet_transaction_by_tx_id_usecase.dart';
 import 'package:labels/labels.dart' show Label;
 import 'package:swaps/order_swaps.dart';
@@ -55,7 +56,7 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
     required this._broadcastOriginalTransactionUsecase,
     required this._getPayjoinReceiveMinimumUsecase,
     required this._retryPayjoinProposalUsecase,
-    required this._retrySwapUsecase,
+    required this._retryTransactionSwapUsecase,
   }) : super(const TransactionDetailsState());
 
   final GetTransactionWalletUsecase _getTransactionWalletUsecase;
@@ -79,7 +80,7 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
   _broadcastOriginalTransactionUsecase;
   final GetPayjoinReceiveMinimumUsecase _getPayjoinReceiveMinimumUsecase;
   final RetryPayjoinProposalUsecase _retryPayjoinProposalUsecase;
-  final RetrySwapUsecase _retrySwapUsecase;
+  final RetryTransactionSwapUsecase _retryTransactionSwapUsecase;
 
   /// The load that populated this cubit, so [refresh] can re-run it whichever
   /// init path the screen used. Orders only load once (they have no watcher),
@@ -1268,7 +1269,7 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
   }
 
   Future<void> _retrySwap(Swap swap) async {
-    final result = await _retrySwapUsecase.execute(swap: swap);
+    final result = await _retryTransactionSwapUsecase.execute(swap);
     switch (result) {
       case Ok(:final value):
         if (!isClosed) {
@@ -1279,15 +1280,8 @@ class TransactionDetailsCubit extends Cubit<TransactionDetailsState> {
           );
         }
       case Err(:final failure):
-        log.warning(
-          'Transaction details swap retry failed: ${failure.runtimeType}',
-        );
         if (!isClosed) {
-          emit(
-            state.copyWith(
-              failure: TransactionSwapRetryFailure(failure.logMessage),
-            ),
-          );
+          emit(state.copyWith(failure: failure));
         }
     }
     // Always clear the flag, whichever branch ran, or the bar spins forever.

@@ -78,7 +78,7 @@ void main() {
     () async {
       final preparing = Completer<void>();
       final release = Completer<void>();
-      final registering = inventory.registerWallet(
+      final registering = inventory.registerProvedWalletForTesting(
         wallet(),
         prepareProperties: (_) async {
           preparing.complete();
@@ -108,7 +108,7 @@ void main() {
     () async {
       final preparing = Completer<void>();
       final release = Completer<void>();
-      final registering = inventory.registerWallet(
+      final registering = inventory.registerProvedWalletForTesting(
         wallet(),
         prepareProperties: (_) async {
           preparing.complete();
@@ -135,7 +135,7 @@ void main() {
         onTimeout: () => const Err(UseSecretFailure('resume did not settle')),
       );
       expect(
-        await inventory.unlock('1234'),
+        await inventory.unlock('582039'),
         isA<Err<AccessAttempt, SecretFailure>>(),
       );
       release.complete();
@@ -147,7 +147,7 @@ void main() {
   );
 
   test('work committed before the lock reports its true result', () async {
-    final registered = await inventory.registerWallet(wallet());
+    final registered = await inventory.registerProvedWalletForTesting(wallet());
     expect(registered, isA<Ok<void, SecretFailure>>());
     expect(await inventory.lock(), isTrue);
     _value(await inventory.resumeUnprotected());
@@ -164,7 +164,7 @@ void main() {
       final secret = _value(await secrets.generate());
       final fingerprint = secret.id;
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           RegisteredWallet(
             id: 'bip85-parent',
             secretFingerprint: fingerprint.hex,
@@ -204,7 +204,7 @@ void main() {
       final secret = _value(await secrets.generate());
       final fingerprint = secret.id;
       _value(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           RegisteredWallet(
             id: 'bip85-parent',
             secretFingerprint: fingerprint.hex,

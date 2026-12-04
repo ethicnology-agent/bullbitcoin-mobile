@@ -40,10 +40,6 @@ final class AccessPinSaveFailure extends AccessFailure {
   const AccessPinSaveFailure();
 }
 
-final class AccessPinDeleteFailure extends AccessFailure {
-  const AccessPinDeleteFailure();
-}
-
 final class AccessPinNotSetFailure extends AccessFailure {
   const AccessPinNotSetFailure();
 }
@@ -56,4 +52,22 @@ final class AccessPinSettingsKeychainLockedFailure extends AccessFailure {
 /// the presentation extension returns the shared generic string.
 final class AccessPinSettingsUnexpectedFailure extends AccessFailure {
   const AccessPinSettingsUnexpectedFailure([super.logMessage]);
+}
+
+/// A new PIN needs at least six digits. The PIN in force was kept.
+final class AccessPinTooShortFailure extends AccessFailure {
+  const AccessPinTooShortFailure();
+}
+
+/// Too many failed attempts: a new PIN can be proposed in [seconds].
+final class AccessPinCooldownFailure extends AccessFailure {
+  final int seconds;
+
+  const AccessPinCooldownFailure(this.seconds);
+}
+
+/// The new PIN cannot be set, for a reason never told. The PIN in force was
+/// kept.
+final class AccessPinRejectedFailure extends AccessFailure {
+  const AccessPinRejectedFailure();
 }

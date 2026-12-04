@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:legacy_storage/coordination.dart';
@@ -7,6 +8,7 @@ import 'package:secrets/migration.dart' show readLegacyExchangeCredentials;
 import 'package:secrets/secrets.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
+import '../exchange_api_key_mapper.dart';
 import 'exchange_database.dart';
 import 'exchange_readiness.dart';
 import 'exchange_store.dart';
@@ -146,7 +148,7 @@ final class _PreparedExchange implements PreparedOwner {
         }
         // Admission requires the Settings row the app always wrote.
         if (!rows.any((row) => row.id == 1)) return false;
-        return _insertAndVerify(keys, rows);
+        return _insertAndVerify(keys, rows, imported: true);
       },
     );
   }
@@ -207,14 +209,30 @@ final class _PreparedExchange implements PreparedOwner {
               .getSingleOrNull()) ==
           null;
 
-  Future<bool> _insertAndVerify(_Records keys, List<_BasicAuth> rows) async {
-    await _db.customStatement(
-      '''
-      INSERT INTO exchange_api_credentials (environment, encoded_record)
-      VALUES ('mainnet', ?), ('testnet', ?)
-      ''',
-      [keys.mainnet, keys.testnet],
-    );
+  Future<bool> _insertAndVerify(
+    _Records keys,
+    List<_BasicAuth> rows, {
+    bool imported = false,
+  }) async {
+    for (final (environment, record) in [
+      ('mainnet', keys.mainnet),
+      ('testnet', keys.testnet),
+    ]) {
+      final userId = ExchangeApiKeyMapper.readUserId(record);
+      await _db.customStatement(
+        '''
+        INSERT INTO exchange_api_credentials
+          (environment, encoded_record, account_ids, has_unattributed_history)
+        VALUES (?, ?, ?, ?)
+        ''',
+        [
+          environment,
+          record,
+          jsonEncode([?userId]),
+          imported && userId == null ? 1 : 0,
+        ],
+      );
+    }
     for (final row in rows) {
       await _db.customStatement(
         '''

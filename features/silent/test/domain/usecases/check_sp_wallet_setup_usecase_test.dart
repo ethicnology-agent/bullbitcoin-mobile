@@ -36,6 +36,8 @@ void main() {
 
   setUp(() {
     configRepo = MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepo);
+    when(() => configRepo.setUpGeneration).thenReturn(0);
     accountRepo = MockSpAccountRepository();
     when(() => configRepo.fetch()).thenAnswer(
       (_) async => Ok<SpBackendConfig?, SilentFailure>(
@@ -48,6 +50,7 @@ void main() {
         .thenReturn(null);
     usecase = CheckSpWalletSetupUsecase(
       configRepository: configRepo,
+      instances: resolveSpInstances(configRepo),
       files: accountRepo,
     );
   });
@@ -161,6 +164,7 @@ void main() {
 
       final checkUsecase = CheckSpWalletSetupUsecase(
         configRepository: configRepo,
+        instances: resolveSpInstances(configRepo),
         files: accountRepo,
       );
       // GetSpWalletUsecase establishes the session via EnsureSpSessionUsecase,
@@ -176,7 +180,7 @@ void main() {
         ensureSpSessionUsecase: ensureSpSession,
         getSpFeatureGateUsecase: GetSpFeatureGateUsecase(
           settingsRepository: settingsRepo,
-          configRepository: configRepo,
+          instances: resolveSpInstances(configRepo),
         ),
       );
 

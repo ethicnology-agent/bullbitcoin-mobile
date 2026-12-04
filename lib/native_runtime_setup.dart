@@ -1,4 +1,6 @@
 import 'package:background_tasks/background_tasks.dart';
+import 'package:bb_mobile/view_scope_adapters.dart';
+import 'package:bb_mobile/custody_dependencies_setup.dart';
 import 'package:background_tasks/wallet_jobs.dart' show WalletPaymentObserver;
 import 'package:bull_ark/ark_wallet_setup.dart';
 import 'package:bull_recoverbull/storage.dart'
@@ -63,9 +65,6 @@ void registerNativeRuntime(
       catalog: locator<WalletCatalogPort>(),
       reserved: locator<ReservedAddressPort>(),
       inputReservations: locator<InputReservationPort>(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(
-        locator<SecretsInventory>(),
-      ),
       sync: locator<ElectrumSync>(),
       documentsDirectory: () async =>
           (await getApplicationDocumentsDirectory()).path,
@@ -94,19 +93,7 @@ void registerNativeRuntime(
     ),
   );
   if (backgroundSyncAvailable) {
-    locator.registerLazySingleton<PaymentNotificationStore>(
-      () => PaymentNotificationStore(
-        () async => (await getApplicationDocumentsDirectory()).path,
-        () async {
-          final settings = (await locator<Preferences>().fetch()).fold(
-            (value) => value,
-            (_) => throw Exception('Preferences read failed'),
-          );
-          return PaymentNotifications.gateway(settings.language?.locale);
-        },
-      ),
-      dispose: (store) => store.close(),
-    );
+    registerPaymentNotificationStore(locator);
     locator.registerLazySingleton<WalletPaymentObserver>(
       () => WalletPaymentObserver.foreground(
         locator<PaymentNotificationStore>().open,
@@ -134,7 +121,9 @@ void registerNativeRuntime(
       // The same verifier the inventory opened with: deletion and protection
       // judge one proof, never two.
       backupVerification: locator<RecoverBullBackupVerification>(),
-    );
+      dependencies: custodyDependencies(locator),
+      nativeStores: locator<WalletNativeRuntime>(),
+    )..registerCleanup(locator<SignerDevices>());
     // Ark funding holds keep their source seed referenced.
     if (locator.isRegistered<SqliteArkFundingReservations>()) {
       references.register(locator<SqliteArkFundingReservations>());
@@ -145,4 +134,22 @@ void registerNativeRuntime(
     }
     return references;
   });
+}
+
+/// Shared outbox for wallet payments and Ark notification withdrawal.
+void registerPaymentNotificationStore(GetIt locator) {
+  locator.registerLazySingleton<PaymentNotificationStore>(
+    () => PaymentNotificationStore(
+      () async => (await getApplicationDocumentsDirectory()).path,
+      () async {
+        final settings = (await locator<Preferences>().fetch()).fold(
+          (value) => value,
+          (_) => throw Exception('Preferences read failed'),
+        );
+        return PaymentNotifications.gateway(settings.language?.locale);
+      },
+      viewNotificationPolicy(locator<SecretsInventory>().viewScope),
+    ),
+    dispose: (store) => store.close(),
+  );
 }

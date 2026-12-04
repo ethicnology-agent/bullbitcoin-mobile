@@ -1,3 +1,5 @@
+import 'package:notifications/testing.dart';
+
 import 'dart:io';
 
 import 'package:ark/ark.dart';
@@ -14,6 +16,20 @@ final account = ArkAccountId(
 );
 
 final class Gateway implements LocalNotificationPort {
+  final cancelled = <int>[];
+  int cancelledAll = 0;
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    cancelled.add(platformId);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
   final shown = <LocalNotification>[];
   bool fail = false;
   bool enabled = true;
@@ -104,7 +120,11 @@ void main() {
     store = (openForegroundNotificationStore(
       '${directory.path}/outbox.sqlite',
     ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
-    facade = NotificationsFacade(outbox: store, gateway: gateway);
+    facade = NotificationsFacade(
+      outbox: store,
+      gateway: gateway,
+      policy: FakeNotificationPolicy(),
+    );
   });
 
   tearDown(() async {
@@ -146,7 +166,11 @@ void main() {
       store = (openForegroundNotificationStore(
         '${directory.path}/outbox.sqlite',
       ) as Ok<NotificationStoreRepository, NotificationsFailure>).value;
-      facade = NotificationsFacade(outbox: store, gateway: gateway);
+      facade = NotificationsFacade(
+        outbox: store,
+        gateway: gateway,
+        policy: FakeNotificationPolicy(),
+      );
       await observer(foreground: false)
           .observe(pass([movement('old'), movement('ark'), movement('ln')]));
       expect(gateway.shown, hasLength(1));

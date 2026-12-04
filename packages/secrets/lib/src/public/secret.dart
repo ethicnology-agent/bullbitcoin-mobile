@@ -96,6 +96,11 @@ final class Secret extends SecretEntry {
   @override
   Fingerprint get id => info.id;
 
+  /// The session this handle was issued in. A write a caller decides with
+  /// this handle names it, so it never lands in a view opened since. It
+  /// carries no key material.
+  SessionToken get session => _repository._scope.token;
+
   // ------------------------------------------------------------ derivation
 
   /// Account-level extended **public** key for a Bitcoin or Liquid wallet. The encoding — xpub/zpub, tpub/vpub — follows from script type and network.

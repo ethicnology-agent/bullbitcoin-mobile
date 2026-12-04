@@ -18,10 +18,14 @@ void main() {
   });
 
   group('FetchLabelsUsecase', () {
-    test('maps a repository failure to a sanitized LabelFailure '
-        'without leaking the raw exception', () async {
+    test('a programmer error propagates', () async {
+      when(() => repository.fetchAll()).thenThrow(StateError('bug'));
+      await expectLater(usecase.execute(), throwsA(isA<StateError>()));
+    });
+
+    test('forwards the repository failure, which carries no reason', () async {
       when(() => repository.fetchAll())
-          .thenThrow(Exception('drift: database is locked at /data/secret.db'));
+          .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
       final result = await usecase.execute();
 
@@ -33,7 +37,7 @@ void main() {
     });
 
     test('returns Ok with the mapped labels on success', () async {
-      when(() => repository.fetchAll()).thenAnswer((_) async => []);
+      when(() => repository.fetchAll()).thenAnswer((_) async => const Ok([]));
 
       final result = await usecase.execute();
 
@@ -43,10 +47,9 @@ void main() {
         isEmpty,
       );
     });
-    test('maps a reference lookup failure to a sanitized LabelFailure '
-        'without leaking the raw exception', () async {
+    test('forwards a reference lookup failure', () async {
       when(() => repository.fetchByReference(any()))
-          .thenThrow(Exception('drift failure exposing an on-chain reference'));
+          .thenAnswer((_) async => const Err(LabelUnexpectedFailure()));
 
       final result = await usecase.execute(reference: 'some-address');
 
@@ -61,7 +64,7 @@ void main() {
       'returns Ok with no labels when the reference does not match',
       () async {
         when(() => repository.fetchByReference(any()))
-            .thenAnswer((_) async => []);
+            .thenAnswer((_) async => const Ok([]));
 
         final result = await usecase.execute(reference: 'some-address');
 

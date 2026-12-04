@@ -1,3 +1,4 @@
+import 'package:notifications/testing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:swap_feature/swap_feature.dart';
 import 'package:labels/testing.dart';
@@ -159,6 +160,7 @@ void main() {
         locator,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,
@@ -254,6 +256,7 @@ void main() {
           locator,
           openLabels: (listFreezes, freeze, openWallet) async => Ok(
             createLabelsForTesting(
+              views: LabelViewsForTesting('all'),
               database: database,
               listAttributedFreezes: listFreezes,
               freezeAttributedOutpoints: freeze,
@@ -313,7 +316,13 @@ void main() {
     }
 
     test('PIN protection defers Silent Payments and swap watchers', () async {
-      final pin = DateTime.now().microsecondsSinceEpoch.toString();
+      var pin = (DateTime.now().microsecondsSinceEpoch % 100000000)
+          .toString()
+          .padLeft(8, '0');
+      // A weak PIN is never set; rotate the digits until it is not one.
+      while (PinStrength.isWeak(pin)) {
+        pin = '${pin.substring(1)}${(int.parse(pin[0]) + 3) % 10}';
+      }
       expect(await inventoryFixture.inventory.setCredential(pin), isA<Ok>());
       inventoryFixture.inventory.lock();
       await compose(startWatchers: true);
@@ -357,6 +366,7 @@ void main() {
       await ArkForegroundHost.setup(
         locator,
         inventory: locator<SecretsInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),
@@ -563,6 +573,7 @@ void main() {
         locator,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,
@@ -598,7 +609,7 @@ void main() {
       final spend = locator<Spend>();
       expect(await catalog.find(key), isA<Err>());
       expect(
-        await inventoryFixture.inventory.registerWallet(
+        await inventoryFixture.inventory.registerProvedWalletForTesting(
           const RegisteredWallet(
             id: id,
             secretFingerprint: null,
@@ -616,7 +627,10 @@ void main() {
         isA<Ok>(),
       );
       expect(await catalog.find(key), isA<Ok>());
-      expect(await inventoryFixture.inventory.setCredential('1234'), isA<Ok>());
+      expect(
+        await inventoryFixture.inventory.setCredential('582039'),
+        isA<Ok>(),
+      );
       inventoryFixture.inventory.lock();
       expect(await catalog.list(), isA<Err>());
       expect(
@@ -627,7 +641,7 @@ void main() {
           isA<SpendUnavailableFailure>(),
         ),
       );
-      expect(await inventoryFixture.inventory.unlock('1234'), isA<Ok>());
+      expect(await inventoryFixture.inventory.unlock('582039'), isA<Ok>());
       expect(await catalog.find(key), isA<Ok>());
     },
   );
@@ -670,6 +684,7 @@ void main() {
       locator,
       openLabels: (listFreezes, freeze, openWallet) async => Ok(
         createLabelsForTesting(
+          views: LabelViewsForTesting('all'),
           database: database,
           listAttributedFreezes: listFreezes,
           freezeAttributedOutpoints: freeze,

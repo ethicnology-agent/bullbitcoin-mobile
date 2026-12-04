@@ -5,8 +5,8 @@ import 'package:access/src/domain/access_failure.dart';
 import 'package:access/src/domain/usecases/attempt_unlock_with_pin_code_usecase.dart';
 import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
 import 'package:access/src/domain/usecases/get_latest_unlock_attempt_usecase.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:secrets/storage.dart' show PinLength;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'app_unlock_bloc.freezed.dart';
@@ -18,8 +18,8 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
     required this._checkPinCodeExistsUsecase,
     required this._getLatestUnlockAttemptUsecase,
     required this._attemptUnlockWithPinCodeUsecase,
-    int minPinCodeLength = 4,
-    int maxPinCodeLength = 8,
+    int minPinCodeLength = PinLength.unlockMinimum,
+    int maxPinCodeLength = PinLength.maximum,
   }) : super(
          AppUnlockState(
            keyboardNumbers: List.generate(10, (i) => i)..shuffle(),
@@ -28,11 +28,9 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
          ),
        ) {
     on<AppUnlockStarted>(_onStarted);
-    on<AppUnlockPinCodeNumberAdded>(_onPinCodeNumberAdded);
-    on<AppUnlockPinCodeNumberRemoved>(_onPinCodeNumberRemoved);
+    on<AppUnlockEntryEdited>(_onEntryEdited);
     on<AppUnlockSubmitted>(_onSubmitted);
     on<AppUnlockCountdownTick>(_onCountdownTick);
-    on<AppUnlockPinCodeObscureToggled>(_onPinCodeObscureToggled);
   }
 
   final CheckPinCodeExistsUsecase _checkPinCodeExistsUsecase;
@@ -50,62 +48,25 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
         // No pin code exists, go directly to success state since no pin is required
         emit(state.copyWith(status: AppUnlockStatus.success));
       case Ok():
-        final int failedAttempts;
-        final int timeoutSeconds;
-        switch (await _getLatestUnlockAttemptUsecase.execute()) {
-          case Ok(:final value):
-            failedAttempts = value.failedAttempts;
-            timeoutSeconds = value.timeout;
-          case Err():
-            failedAttempts = 0;
-            timeoutSeconds = 0;
-        }
+        final timeoutSeconds = switch (await _getLatestUnlockAttemptUsecase
+            .execute()) {
+          Ok(:final value) => value.timeout,
+          Err() => 0,
+        };
         emit(
           state.copyWith(
             status: AppUnlockStatus.inProgress,
-            failedAttempts: failedAttempts,
             timeoutSeconds: timeoutSeconds,
           ),
         );
     }
   }
 
-  Future<void> _onPinCodeNumberAdded(
-    AppUnlockPinCodeNumberAdded event,
+  void _onEntryEdited(
+    AppUnlockEntryEdited event,
     Emitter<AppUnlockState> emit,
-  ) async {
-    // During a cooldown the dial pad is disabled in the UI; ignore digits
-    // here too so no PIN accumulates through any other path.
-    if (state.status == AppUnlockStatus.success ||
-        state.timeoutSeconds > 0 ||
-        state.isVerifying) {
-      return;
-    }
-    if (state.pinCode.length >= state.maxPinCodeLength) {
-      return;
-    }
-
-    emit(
-      state.copyWith(
-        pinCode: '${state.pinCode}${event.number}',
-        showError: false,
-      ),
-    );
-  }
-
-  Future<void> _onPinCodeNumberRemoved(
-    AppUnlockPinCodeNumberRemoved event,
-    Emitter<AppUnlockState> emit,
-  ) async {
-    if (state.pinCode.isEmpty || state.isVerifying) {
-      return;
-    }
-
-    emit(
-      state.copyWith(
-        pinCode: state.pinCode.substring(0, state.pinCode.length - 1),
-      ),
-    );
+  ) {
+    if (state.showError) emit(state.copyWith(showError: false));
   }
 
   Future<void> _onSubmitted(
@@ -113,9 +74,9 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
     Emitter<AppUnlockState> emit,
   ) async {
     // The inventory enforces the cooldown independently of the UI gate.
-    if (!state.canSubmit) return;
+    if (!state.canSubmit(event.pin.length)) return;
     emit(state.copyWith(isVerifying: true));
-    switch (await _attemptUnlockWithPinCodeUsecase.execute(state.pinCode)) {
+    switch (await _attemptUnlockWithPinCodeUsecase.execute(event.pin)) {
       case Err(:final failure):
         emit(
           state.copyWith(
@@ -131,9 +92,7 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
                 ? AppUnlockStatus.success
                 : AppUnlockStatus.inProgress,
             isVerifying: false,
-            failedAttempts: value.failedAttempts,
             timeoutSeconds: value.timeout,
-            pinCode: '',
             showError: !value.success,
           ),
         );
@@ -147,12 +106,5 @@ class AppUnlockBloc extends Bloc<AppUnlockEvent, AppUnlockState> {
     if (state.timeoutSeconds > 0) {
       emit(state.copyWith(timeoutSeconds: state.timeoutSeconds - 1));
     }
-  }
-
-  void _onPinCodeObscureToggled(
-    AppUnlockPinCodeObscureToggled event,
-    Emitter<AppUnlockState> emit,
-  ) {
-    emit(state.copyWith(obscurePinCode: !state.obscurePinCode));
   }
 }

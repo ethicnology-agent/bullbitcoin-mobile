@@ -4,6 +4,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_wallet_port.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_view_scope.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 import 'package:bull_recoverbull/src/data/mappers/encrypted_vault_mapper.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/entities/attempt_observation.dart';
@@ -143,7 +147,11 @@ void main() {
       server = _RecordingServer(events);
       files = _RecordingFiles(events);
       store = CreateAndStoreVaultUsecase(
-        CreateVaultUsecase(vaults, _Wallets(context)),
+        CreateVaultUsecase(
+          vaults,
+          _Wallets(context),
+          wholeInstallationViewForTesting(),
+        ),
         SaveVaultUsecase(files, _Drive()),
         metadata,
         monitoring,
@@ -293,6 +301,7 @@ void main() {
               hasPassphrase: true,
             ),
           ),
+          wholeInstallationViewForTesting(),
         ),
         SaveVaultUsecase(files, _Drive()),
         metadata,
@@ -364,7 +373,11 @@ void main() {
       'a missing passkey ceremony is refused without side effects',
       () async {
         final withoutPasskeys = CreateAndStoreVaultUsecase(
-          CreateVaultUsecase(vaults, _Wallets(context)),
+          CreateVaultUsecase(
+            vaults,
+            _Wallets(context),
+            wholeInstallationViewForTesting(),
+          ),
           SaveVaultUsecase(files, _Drive()),
           metadata,
           monitoring,
@@ -399,6 +412,7 @@ void main() {
               hasPassphrase: true,
             ),
           ),
+          wholeInstallationViewForTesting(),
         );
         final passkey = VaultPasskey(rpId: rpId, credentialId: credentialId);
 
@@ -425,7 +439,11 @@ void main() {
     test('a missing wallet is refused before sealing', () async {
       final events = <String>[];
       final vaults = _RecordingVaults(events);
-      final create = CreateVaultUsecase(vaults, _MissingWallet());
+      final create = CreateVaultUsecase(
+        vaults,
+        _MissingWallet(),
+        wholeInstallationViewForTesting(),
+      );
 
       expect(
         await create.executeWithPasskey(
@@ -450,8 +468,16 @@ void main() {
       final server = _RecordingServer(events);
       final files = _RecordingFiles(events);
       final complete = CompleteVaultUsecase(
-        TestVaultUsecase(vaults, _Wallets(context)),
-        RestoreVaultUsecase(vaults, _Wallets(context)),
+        TestVaultUsecase(
+          vaults,
+          _Wallets(context),
+          wholeInstallationViewForTesting(),
+        ),
+        RestoreVaultUsecase(
+          vaults,
+          _Wallets(context),
+          wholeInstallationViewForTesting(),
+        ),
         metadata,
         monitoring,
       );
@@ -460,7 +486,11 @@ void main() {
         OpenKeyServerUsecase(metadata, _Sessions(server)),
         FetchVaultKeyUsecase(monitoring),
         CreateAndStoreVaultUsecase(
-          CreateVaultUsecase(vaults, _Wallets(context)),
+          CreateVaultUsecase(
+            vaults,
+            _Wallets(context),
+            wholeInstallationViewForTesting(),
+          ),
           SaveVaultUsecase(files, _Drive()),
           metadata,
           monitoring,
@@ -474,10 +504,23 @@ void main() {
         ManageBackupSettingsUsecase(metadata, const VaultStorageFailure()),
         (
           pick: PickVaultUsecase(files),
-          list: ListDriveVaultsUsecase(_Drive()),
-          select: ReadDriveVaultUsecase(_Drive()),
-          delete: DeleteDriveVaultUsecase(_Drive()),
-          export: ExportDriveVaultUsecase(files, _Drive()),
+          list: ListDriveVaultsUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          select: ReadDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          delete: DeleteDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          export: ExportDriveVaultUsecase(
+            files,
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
         ),
         session,
         complete,
@@ -550,8 +593,16 @@ VaultFlowCubit _cancelledCubit(BackupSettings settings, VaultContext context) {
   final server = _RecordingServer(events);
   final files = _RecordingFiles(events);
   final complete = CompleteVaultUsecase(
-    TestVaultUsecase(vaults, _Wallets(context)),
-    RestoreVaultUsecase(vaults, _Wallets(context)),
+    TestVaultUsecase(
+      vaults,
+      _Wallets(context),
+      wholeInstallationViewForTesting(),
+    ),
+    RestoreVaultUsecase(
+      vaults,
+      _Wallets(context),
+      wholeInstallationViewForTesting(),
+    ),
     metadata,
     monitoring,
   );
@@ -559,17 +610,31 @@ VaultFlowCubit _cancelledCubit(BackupSettings settings, VaultContext context) {
     ManageBackupSettingsUsecase(metadata, const VaultStorageFailure()),
     (
       pick: PickVaultUsecase(files),
-      list: ListDriveVaultsUsecase(_Drive()),
-      select: ReadDriveVaultUsecase(_Drive()),
-      delete: DeleteDriveVaultUsecase(_Drive()),
-      export: ExportDriveVaultUsecase(files, _Drive()),
+      list: ListDriveVaultsUsecase(_Drive(), wholeInstallationViewForTesting()),
+      select: ReadDriveVaultUsecase(
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
+      delete: DeleteDriveVaultUsecase(
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
+      export: ExportDriveVaultUsecase(
+        files,
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
     ),
     ManageVaultSessionUsecase(
       metadata,
       OpenKeyServerUsecase(metadata, _Sessions(server)),
       FetchVaultKeyUsecase(monitoring),
       CreateAndStoreVaultUsecase(
-        CreateVaultUsecase(vaults, _Wallets(context)),
+        CreateVaultUsecase(
+          vaults,
+          _Wallets(context),
+          wholeInstallationViewForTesting(),
+        ),
         SaveVaultUsecase(files, _Drive()),
         metadata,
         monitoring,
@@ -818,6 +883,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async => Ok(requested);
 }
 
@@ -829,5 +895,6 @@ final class _MissingWallet implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async => Ok(requested);
 }

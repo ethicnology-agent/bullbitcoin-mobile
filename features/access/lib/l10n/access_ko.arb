@@ -30,10 +30,6 @@
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
   },
-  "appUnlockAttemptSingular": "실패 시도",
-  "@appUnlockAttemptSingular": {
-    "description": "Singular form of 'attempt' for failed unlock attempts"
-  },
   "pinCodeCreateDescription": "PIN은 지갑과 설정에 대한 액세스를 보호합니다. 기억해 주세요.",
   "@pinCodeCreateDescription": {
     "description": "Description explaining the purpose of the PIN code"
@@ -41,14 +37,6 @@
   "pinCodeConfirmTitle": "새로운 핀을 확인",
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
-  },
-  "pinCodeRemoveButton": "보안 PIN 제거",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
-  "appUnlockAttemptPlural": "실패한 시도",
-  "@appUnlockAttemptPlural": {
-    "description": "Plural form of 'attempts' for failed unlock attempts"
   },
   "pinCodeMismatchError": "PIN는 일치하지 않습니다",
   "@pinCodeMismatchError": {
@@ -82,18 +70,6 @@
   "@appUnlockScreenTitle": {
     "description": "Title of the app unlock screen"
   },
-  "appUnlockIncorrectPinError": "잘못된 PIN. 다시 시도하십시오. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "description": "Error message shown when user enters incorrect PIN",
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
   "appUnlockEnterPinMessage": "잠금을 해제하는 핀 코드를 입력",
   "@appUnlockEnterPinMessage": {
     "description": "Message prompting user to enter their PIN code to unlock the app"
@@ -111,7 +87,7 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "PIN을 저장할 수 없습니다. 다시 시도해 주세요.",
-  "pinCodeDeleteError": "PIN을 삭제할 수 없습니다. 다시 시도해 주세요.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min}~{max}자리 숫자를 입력하세요"
+  "pinCodeLengthHint": "{min}~{max}자리 숫자를 입력하세요",
+  "appUnlockIncorrectPin": "잘못된 PIN. 다시 시도하십시오."
 }

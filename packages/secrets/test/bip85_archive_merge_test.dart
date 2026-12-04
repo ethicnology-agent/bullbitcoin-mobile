@@ -39,7 +39,11 @@ void main() {
     inventory = opened.inventory;
     admission = opened.admission;
     session = valueOf(await inventory.backupSession());
-    valueOf(await inventory.registerWallet(localWallet('one', _parent.hex)));
+    valueOf(
+      await inventory.registerProvedWalletForTesting(
+        localWallet('one', _parent.hex),
+      ),
+    );
   });
 
   tearDown(() async {

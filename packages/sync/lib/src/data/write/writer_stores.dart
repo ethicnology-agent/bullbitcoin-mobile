@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:bull_logger/bull_logger.dart';
 import 'package:meta/meta.dart';
+import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/ports/freeze_store_port.dart';
@@ -15,6 +16,7 @@ import '../../domain/ports/wallet_revision_reader_port.dart';
 import '../../domain/repositories/wallet_writer_repository.dart';
 import '../../domain/wallet_key.dart';
 import '../../domain/wallet_revision.dart';
+import '../../domain/sync_failure.dart';
 import '../read/persisted_wallet_readiness.dart';
 import '../read/wallet_snapshot_reader.dart';
 import 'bitcoin_spend_gate.dart';
@@ -71,6 +73,19 @@ final class ForegroundStores {
   WalletRevisionReaderPort get revisions => _revisions;
   WalletWriterRepository get writer => _writer;
 
+  /// Uses the same writer admission and revision store for a recovery command.
+  @internal
+  WalletWriterRepository recoveryWriter(
+    WalletCatalogPort catalog,
+    ReservedAddressPort reserved,
+  ) => NativeWalletWriterRepository(
+    documentsDirectory: documentsDirectory,
+    revisions: _store,
+    reader: _revisions,
+    catalog: catalog,
+    reservedAddresses: reserved,
+  );
+
   @internal
   void observePendingWrites(bool Function(WalletKey) discardBlockedFrame) {
     _store.onPendingWrite = (key) {
@@ -112,6 +127,29 @@ final class ForegroundStores {
       record.state.lifecycle == WalletLifecycle.pendingWrite &&
       record.state.initializedSchema == writerSchemaVersion &&
       record.state.stamp == stamp;
+
+  /// Reads the active generation for a stored Payjoin settlement.
+  @internal
+  Result<int, SyncFailure> payjoinRecoveryGeneration(WalletKey key) {
+    if (_closed || _recovering) return const Err(SyncClosedFailure());
+    try {
+      final record = _store.record(key);
+      if (record == null || record.state.lifecycle == WalletLifecycle.deleted) {
+        return const Err(SyncNotFoundFailure());
+      }
+      if (record.intent != null ||
+          record.state.lifecycle != WalletLifecycle.active) {
+        return const Err(SyncBusyFailure());
+      }
+      return Ok(record.state.stamp.generation);
+    } on SqliteException catch (error) {
+      return Err(
+        error.resultCode == 5
+            ? const SyncBusyFailure()
+            : const SyncStorageFailure(),
+      );
+    }
+  }
 
   /// Distinct non-pending revision stamps this isolate commits or reads.
   Stream<WalletRevisionState> get changes => _revisions.revisionChanges;

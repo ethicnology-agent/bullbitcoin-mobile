@@ -4,7 +4,8 @@ library;
 export 'src/foreground_wallet_startup.dart' show ForegroundWalletStartup;
 export 'src/foreground_balance_startup.dart'
     show ForegroundBalanceHandle, ForegroundBalanceStartup;
-export 'src/session_engines.dart' show SessionEngine, SessionEngines;
+export 'src/session_engines.dart'
+    show SessionEngine, SessionEngineRestartRequired, SessionEngines;
 export 'src/ui/screens/app_init_error_screen.dart' show AppInitErrorScreen;
 export 'src/ui/screens/route_error_screen.dart' show RouteErrorScreen;
 export 'src/domain/app_startup_failure.dart'
@@ -14,3 +15,5 @@ export 'src/ui/screens/inventory_unreadable_screen.dart'
 export 'src/inventory_recovery_for.dart' show inventoryRecoveryFor;
 export 'src/inventory_admission.dart' show AdmittedInventory, admitInventory;
 export 'src/setup_progress.dart' show StartupProgressController;
+export 'src/ui/screens/session_retirement_error_screen.dart'
+    show SessionRetirementErrorScreen;

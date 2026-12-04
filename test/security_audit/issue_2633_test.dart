@@ -23,7 +23,7 @@ void main() {
         'Future<Result<void, WalletProvisioningFailure>> _importWatchOnly(',
         'Future<Result<bool, WalletProvisioningFailure>> _hasDefault(',
       );
-      expect(importWatchOnly, contains('await _provision(account);'));
+      expect(importWatchOnly, contains('await _provision(account, session);'));
       expect(importWatchOnly, isNot(contains('_inventory.registerWallet(')));
       // Every account, imported or default, is checked by identifier before
       // anything is created, and a duplicate is a typed failure.
@@ -53,11 +53,12 @@ void main() {
         '  Future<Result<String, WalletProvisioningFailure>> createDefault(\n'
             '    Secret secret,\n'
             '    Network network, {\n'
+            '    required SessionToken session,\n'
             '    DateTime? birthday,\n'
             '  }) async {',
         '  @override\n  Future<Result<void, ParentCustodyFailure>> importMnemonic({',
       );
-      expect(defaults, contains('await _provision(account)'));
+      expect(defaults, contains('await _provision(account, session)'));
       final mapping = File(
         'features/wallet_import/lib/src/domain/watch_only/'
         'import_watch_only_failure_mapping.dart',

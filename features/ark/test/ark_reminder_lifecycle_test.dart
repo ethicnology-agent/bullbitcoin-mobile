@@ -167,6 +167,7 @@ void main() {
       accounts: Registry(),
       initializeNew: false,
       permitsParent: (_) async => true,
+      exclusive: (body) => body(),
     );
     expect(result, isA<Ok<ArkForegroundMaintenance, ArkFailure>>());
     final maintenance =

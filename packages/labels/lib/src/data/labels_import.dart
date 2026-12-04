@@ -1,6 +1,9 @@
+import 'package:secrets/storage.dart' show defaultViewId;
+
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
@@ -14,6 +17,9 @@ import 'labels_store.dart';
 
 const labelsImportReceipt = 'split-v1/labels';
 const labelsFreshReceipt = 'fresh-v1/labels';
+
+/// The view legacy labels belong to: the default view that the custody
+/// inventory creates for every imported or fresh installation.
 
 final class LabelsImport implements LegacyImportParticipant {
   final File file;
@@ -132,6 +138,10 @@ final class _Selection {
       total == imported + excluded + quarantined &&
       preservedConstraints <= imported;
 }
+
+/// Tables whose rows belong to a view; their legacy rows go to
+/// [defaultViewId]. Freezes stay installation-wide.
+const _viewScoped = {'labels'};
 
 final class _PreparedLabels implements PreparedOwner {
   final LabelsStore store;
@@ -315,11 +325,16 @@ final class _PreparedLabels implements PreparedOwner {
     String columns,
     List<List<Object?>> rows,
   ) async {
-    final placeholders = List.filled(columns.split(',').length, '?').join(',');
+    final scoped = _viewScoped.contains(table);
+    final destinationColumns = scoped ? 'view_id,$columns' : columns;
+    final placeholders = List.filled(
+      destinationColumns.split(',').length,
+      '?',
+    ).join(',');
     for (final values in rows) {
       await store.database.customStatement(
-        'INSERT INTO $table ($columns) VALUES ($placeholders)',
-        values,
+        'INSERT INTO $table ($destinationColumns) VALUES ($placeholders)',
+        [if (scoped) defaultViewId, ...values],
       );
     }
   }
@@ -331,6 +346,16 @@ final class _PreparedLabels implements PreparedOwner {
     String columns,
     List<List<Object?>> rows,
   ) async {
+    if (_viewScoped.contains(table) &&
+        (await store.database
+                .customSelect(
+                  'SELECT 1 FROM $table WHERE view_id IS NOT ? LIMIT 1',
+                  variables: [Variable<String>(defaultViewId)],
+                )
+                .get())
+            .isNotEmpty) {
+      return false;
+    }
     final copied = await store.database
         .customSelect('SELECT $columns FROM $table ORDER BY $columns')
         .get();

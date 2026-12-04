@@ -20,6 +20,62 @@ class _References extends Mock implements WalletInventory {}
 class _Defaults extends Mock implements DefaultWalletProvisioning {}
 
 void main() {
+  testWidgets('empty Mainnet with a switcher offers onboarding and import', (
+    tester,
+  ) async {
+    final settings = _Settings();
+    when(settings.readDeveloperEnvironment).thenAnswer(
+      (_) async => const Ok((
+        environment: Environment.mainnet,
+        isSuperuser: false,
+        isDevModeEnabled: false,
+      )),
+    );
+    var opened = 0;
+    var imported = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        theme: AppTheme.themeData(AppThemeType.light),
+        localizationsDelegates: OnboardingLocalizations.localizationsDelegates,
+        supportedLocales: OnboardingLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Text('View switcher'),
+              Expanded(
+                child: OnboardingFeature.emptyNetworkWallets(
+                  provisioning: () => NetworkWalletProvisioning(
+                    settings: settings,
+                    inventory: _References(),
+                    defaults: _Defaults(),
+                  ),
+                  refreshing: const Stream.empty(),
+                  initiallyRefreshing: false,
+                  onMainnet: () => opened++,
+                  redirectMainnet: false,
+                  onImport: () => imported++,
+                  onRecoverEncryptedVault: () {},
+                  onReady: () {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final loc = OnboardingLocalizations.of(
+      tester.element(find.byType(Scaffold)),
+    );
+    expect(find.text('View switcher'), findsOneWidget);
+    expect(opened, 0);
+    await tester.tap(find.text(loc.onboardingCreateWalletButtonLabel));
+    await tester.tap(find.text(loc.importWalletImportMnemonic));
+    expect(opened, 1);
+    expect(imported, 1);
+  });
+
   testWidgets('regtest retries and reuses the chosen fingerprint once', (
     tester,
   ) async {
@@ -57,6 +113,7 @@ void main() {
     var attempts = 0;
     when(
       () => defaults.execute(
+        session: fixture.session,
         expectedNetwork: NetworkEnv.regtest,
         secret: any(named: 'secret'),
       ),
@@ -113,6 +170,7 @@ void main() {
     expect(ready, 1);
     final used = verify(
       () => defaults.execute(
+        session: fixture.session,
         expectedNetwork: NetworkEnv.regtest,
         secret: captureAny(named: 'secret'),
       ),

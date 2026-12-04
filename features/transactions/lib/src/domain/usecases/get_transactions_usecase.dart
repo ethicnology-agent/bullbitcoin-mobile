@@ -79,6 +79,8 @@ class GetTransactionsUsecase {
             : ExchangeEnvironment.mainnet,
       );
 
+      // TODO(mirage): exchange orders follow the exchange's owner view; an
+      // order of another view must not be matched to a visible transaction.
       final List<Order> orders;
       final ExchangeOrdersInHistory exchangeOrdersRead;
       switch (await exchangeOrders.getOrders()) {

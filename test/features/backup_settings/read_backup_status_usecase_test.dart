@@ -32,7 +32,7 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     final fixture = await InventoryFixture.open(directory);
     addTearDown(fixture.close);
-    final registered = await fixture.inventory.registerWallet(
+    final registered = await fixture.inventory.registerProvedWalletForTesting(
       RegisteredWallet(
         id: 'wpkh([deadbeef/84h/1h/0h])',
         secretFingerprint: 'deadbeef',

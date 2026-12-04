@@ -257,12 +257,6 @@ drift-migrations:
 	@(cd features/announcements && fvm dart run drift_dev make-migrations)
 	@(cd packages/swaps && fvm dart run drift_dev make-migrations)
 
-.PHONY: secrets-multiview-test
-# The multiple-view gate is a compile-time constant, so the suites that need it open run in their own invocation.
-secrets-multiview-test:
-	@(cd packages/secrets && fvm flutter test --dart-define=BULL_MULTI_VIEW=true test/view_*_test.dart test/last_view_test.dart test/supported_view_format_test.dart)
-	@(cd packages/sync && fvm flutter test --enable-vmservice --dart-define=BULL_MULTI_VIEW=true test/secrets_wallet_catalog_test.dart)
-
 .PHONY: secrets-drift-migrations
 secrets-drift-migrations:
 	@(cd packages/secrets && fvm dart run drift_dev make-migrations)
@@ -532,8 +526,7 @@ test: unit-test integration-test
 # One run per workspace member that has a test/ directory, each with its own tool, the app included (melos useRootAsPackage). melos iterates the declared `workspace:` list, not a directory glob, so a member added anywhere — features/ included — is tested without editing this target. `melos exec` is called directly through `fvm dart run`: `melos run` would re-invoke a bare `melos` from PATH, which the pinned SDK forbids. Fail-fast and one package at a time, like the loop it replaces.
 # Optionally bound test processes inside each package on shared machines.
 TEST_CONCURRENCY ?=
-# CI's per-member jobs disable this aggregate fixture; a dedicated job runs it.
-TEST_RUN_MULTIVIEW ?= 1
+TEST_TIMEOUT ?=
 # TEST_TOTAL_SHARDS=N TEST_SHARD_INDEX=i runs one of N disjoint shards of every member's test files (tools/unit_test_shard.sh); CI runs the shards in parallel.
 # TEST_PACKAGES=a,b limits a PR run to the live impacted selection. Empty keeps the full suite; the comma-separated value is one Melos scope glob.
 TEST_TOTAL_SHARDS ?= 1
@@ -542,17 +535,8 @@ TEST_PACKAGES ?=
 MELOS_UNIT_TEST_SCOPE = $(if $(TEST_PACKAGES),--scope='$(TEST_PACKAGES)')
 unit-test:
 	@echo "🏃‍ running unit tests of $(if $(TEST_PACKAGES),impacted workspace members: $(TEST_PACKAGES),every workspace member)"
-	@TEST_TOTAL_SHARDS=$(TEST_TOTAL_SHARDS) TEST_SHARD_INDEX=$(TEST_SHARD_INDEX) fvm dart run melos exec --flutter --dir-exists=test $(MELOS_UNIT_TEST_SCOPE) --concurrency 1 --fail-fast -- bash $(CURDIR)/tools/unit_test_shard.sh flutter --enable-vmservice --reporter=compact $(if $(TEST_CONCURRENCY),--concurrency $(TEST_CONCURRENCY))
-	@TEST_TOTAL_SHARDS=$(TEST_TOTAL_SHARDS) TEST_SHARD_INDEX=$(TEST_SHARD_INDEX) fvm dart run melos exec --no-flutter --dir-exists=test $(MELOS_UNIT_TEST_SCOPE) --concurrency 1 --fail-fast -- bash $(CURDIR)/tools/unit_test_shard.sh dart --reporter=compact $(if $(TEST_CONCURRENCY),--concurrency $(TEST_CONCURRENCY))
-	@if [ "$(TEST_RUN_MULTIVIEW)" != 1 ]; then \
-		echo "Skipping multiple-view tests: disabled for this per-member job."; \
-	elif [ "$(TEST_SHARD_INDEX)" != 0 ]; then \
-		echo "Skipping multiple-view tests: they run only in shard 0."; \
-	elif [ -n "$(TEST_PACKAGES)" ] && ! printf ',%s,' "$(TEST_PACKAGES)" | grep -Eq ',(secrets|sync),'; then \
-		echo "Skipping multiple-view tests: neither secrets nor sync is impacted."; \
-	else \
-		$(MAKE) secrets-multiview-test; \
-	fi
+	@TEST_TOTAL_SHARDS=$(TEST_TOTAL_SHARDS) TEST_SHARD_INDEX=$(TEST_SHARD_INDEX) fvm dart run melos exec --flutter --dir-exists=test $(MELOS_UNIT_TEST_SCOPE) --concurrency 1 --fail-fast -- bash $(CURDIR)/tools/unit_test_shard.sh flutter --enable-vmservice --reporter=compact $(if $(TEST_TIMEOUT),--timeout $(TEST_TIMEOUT)) $(if $(TEST_CONCURRENCY),--concurrency $(TEST_CONCURRENCY))
+	@TEST_TOTAL_SHARDS=$(TEST_TOTAL_SHARDS) TEST_SHARD_INDEX=$(TEST_SHARD_INDEX) fvm dart run melos exec --no-flutter --dir-exists=test $(MELOS_UNIT_TEST_SCOPE) --concurrency 1 --fail-fast -- bash $(CURDIR)/tools/unit_test_shard.sh dart --reporter=compact $(if $(TEST_TIMEOUT),--timeout $(TEST_TIMEOUT)) $(if $(TEST_CONCURRENCY),--concurrency $(TEST_CONCURRENCY))
 
 # integration_test/all_test.dart is a single aggregator entrypoint: it runs
 # Bull.init() once, then every test file's main(isInitialized: true). On the

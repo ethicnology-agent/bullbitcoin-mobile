@@ -12,3 +12,5 @@ export 'src/setup/legacy_session.dart'
     show readLegacyExchangeEnvironment, readLegacyExchangeSession;
 export 'src/data/exchange_kyc_configuration_repository.dart'
     show ExchangeKycSetup;
+
+export 'src/setup/exchange_custody_orders.dart' show ExchangeCustodyOrders;

@@ -81,7 +81,10 @@ Future<void> main({bool isInitialized = false}) async {
     }
     parent = secret.id;
     expect(
-      await createDefaultWalletsUsecase.execute(secret: secret),
+      await createDefaultWalletsUsecase.execute(
+        secret: secret,
+        session: secret.session,
+      ),
       isA<Ok>(),
     );
   });

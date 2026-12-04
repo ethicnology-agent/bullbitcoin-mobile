@@ -62,6 +62,17 @@ class SwapDataMigrations extends Table {
   Set<Column> get primaryKey => {name};
 }
 
+/// Amount approved during rescue of an already stored swap. Its original row
+/// and recovery keys remain intact.
+class RescuedClaimAmounts extends Table {
+  TextColumn get network => text()();
+  TextColumn get swapId => text()();
+  IntColumn get amountSat => integer()();
+
+  @override
+  Set<Column> get primaryKey => {network, swapId};
+}
+
 class LegacyImportReceipts extends Table {
   TextColumn get id => text()();
 
@@ -73,7 +84,13 @@ class LegacyImportReceipts extends Table {
 /// location, WAL/busy-timeout pragmas, cross-isolate sharing are the app's
 /// platform concerns); schema and row persistence remain owned by the engine.
 @DriftDatabase(
-  tables: [Swaps, SwapDataMigrations, AutoSwap, LegacyImportReceipts],
+  tables: [
+    Swaps,
+    SwapDataMigrations,
+    AutoSwap,
+    LegacyImportReceipts,
+    RescuedClaimAmounts,
+  ],
 )
 class BoltzSwapsDatabase extends _$BoltzSwapsDatabase {
   static const String name = 'boltz_swaps';

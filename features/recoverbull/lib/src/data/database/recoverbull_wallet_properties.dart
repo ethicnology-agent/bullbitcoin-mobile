@@ -10,8 +10,8 @@ final class RecoverBullWalletProperties implements WalletPropertyStore {
 
   const RecoverBullWalletProperties({required this._backups});
 
-  /// A new seed starts without tested wallet properties. Existing secret
-  /// members keep matching evidence, while a conflicting identity is refused.
+  /// A new wallet starts without tested backup evidence. A matching shared
+  /// record retains its evidence when the custody coordinator requests it.
   @override
   Future<Result<void, Failure>> prepareWallet(
     WalletPropertyDraft wallet,
@@ -24,6 +24,6 @@ final class RecoverBullWalletProperties implements WalletPropertyStore {
       latestEncryptedBackup: null,
       latestPhysicalBackup: null,
     ),
-    preserveVerified: wallet.existingSecretMember,
+    preserveVerified: wallet.preserveVerifiedEvidence,
   )).mapErr((failure) => failure);
 }

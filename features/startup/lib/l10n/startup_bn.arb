@@ -13,6 +13,8 @@
       }
     }
   },
+  "oopsSomethingWentWrong": "ওহ! কিছু ভুল হয়েছে",
+  "sessionRestartRequired": "অ্যাপটি বন্ধ করে আবার খুলুন।",
   "retry": "পুনরায় চেষ্টা করুন",
   "@retry": {
     "description": "Generic retry button label"

@@ -16,6 +16,7 @@
 /// - observe: synchronize Ark and print the VTXOs and balance.
 library;
 
+import 'package:notifications/testing.dart';
 import 'package:address_view/address_view.dart';
 import 'package:labels/testing.dart';
 
@@ -270,6 +271,7 @@ void main() {
         secrets: secrets,
         openLabels: (listFreezes, freeze, openWallet) async => Ok(
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: listFreezes,
             freezeAttributedOutpoints: freeze,
@@ -322,6 +324,7 @@ void main() {
         final parent = _ok(await runtimeSecrets.generate(), 'generate parent');
         _ok(
           await locator<DefaultWalletProvisioning>().execute(
+            session: parent.session,
             secret: parent,
             expectedNetwork: NetworkEnv.regtest,
           ),
@@ -379,6 +382,7 @@ void main() {
       await ArkForegroundHost.setup(
         locator,
         inventory: locator<SecretsInventory>(),
+        notificationPolicy: FakeNotificationPolicy(),
         boardFunding: () => arkBoardFundingBinding(
           authority: locator<SqliteArkFundingReservations>(),
           runtime: locator<WalletNativeRuntime>(),

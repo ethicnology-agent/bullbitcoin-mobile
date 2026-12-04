@@ -49,7 +49,6 @@ void main() {
       reserved: NoReservedAddresses(),
       inputReservations: ordinary,
       fundingReservations: funding,
-      deleteCatalogEntry: (_) async => throw StateError('Unexpected deletion'),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () async => throw StateError('Unexpected sync'),

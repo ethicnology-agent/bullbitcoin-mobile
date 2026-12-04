@@ -39,11 +39,13 @@ void _suite() {
       ),
     );
     authority.grant('all');
-    ok(await inventory.registerWallet(aPublic));
-    ok(await inventory.registerWallet(aLocal));
+    ok(await inventory.registerProvedWalletForTesting(aPublic));
+    // A seed the view already holds, as the import that proved it left it.
+    await inventory.insertWalletInViewForTesting(view: 'all', wallet: aLocal);
     authority.grant('b');
-    ok(await inventory.registerWallet(bPublic));
-    ok(await inventory.registerWallet(bLocal));
+    ok(await inventory.registerProvedWalletForTesting(bPublic));
+    // A seed the view already holds, as the import that proved it left it.
+    await inventory.insertWalletInViewForTesting(view: 'b', wallet: bLocal);
   });
 
   tearDown(() async {
@@ -86,7 +88,13 @@ void _suite() {
       ),
       isA<Err>(),
     );
-    expect(await inventory.removeWallet(aPublic.id), isA<Err>());
+    expect(
+      await inventory.removeWallet(
+        aPublic.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+      isA<Err>(),
+    );
     authority.grant('all');
     final wallet = present(ok(await inventory.findWallet(aPublic.id)));
     expect(wallet.label, 'label-a-public');

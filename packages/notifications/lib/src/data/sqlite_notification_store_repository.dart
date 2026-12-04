@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -6,6 +7,8 @@ import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/local_notification.dart';
+import '../domain/notification_owner.dart';
+import 'notification_owner_mapper.dart';
 import '../domain/notifications_failure.dart';
 import '../domain/observation.dart';
 import '../domain/repositories/notification_store_repository.dart';
@@ -26,9 +29,28 @@ final class SqliteNotificationStoreRepository
 
   final Database _database;
   final Duration claimLease;
+
+  /// How long a write waits for another isolate's section to end.
+  static const busyWait = Duration(seconds: 5);
+
+  /// The store file, shared by every connection of every isolate.
+  final String _file;
   bool _closed = false;
 
-  SqliteNotificationStoreRepository._(this._database, this.claimLease);
+  /// Marks the zone of this connection's exclusive section, so only the
+  /// section's own calls run inside it; concurrent callers wait their turn.
+  late final Object _section = Object();
+
+  /// One queue per store file and isolate: connections of one isolate wait
+  /// for each other here, never inside SQLite's busy handler, which would
+  /// block the isolate that holds the section.
+  static final Map<String, Future<void>> _queues = {};
+
+  SqliteNotificationStoreRepository._(
+    this._database,
+    this.claimLease,
+    String path,
+  ) : _file = File(path).absolute.path;
 
   /// Foreground only: creates the store on first use, or checks its version.
   static Result<SqliteNotificationStoreRepository, NotificationsFailure>
@@ -36,7 +58,8 @@ final class SqliteNotificationStoreRepository
     String path, {
     Duration claimLease = const Duration(minutes: 5),
   }) => _open(path, create: true).map(
-    (database) => SqliteNotificationStoreRepository._(database, claimLease),
+    (database) =>
+        SqliteNotificationStoreRepository._(database, claimLease, path),
   );
 
   /// Background: opens a store the foreground created, never creating or
@@ -46,7 +69,8 @@ final class SqliteNotificationStoreRepository
     String path, {
     Duration claimLease = const Duration(minutes: 5),
   }) => _open(path, create: false).map(
-    (database) => SqliteNotificationStoreRepository._(database, claimLease),
+    (database) =>
+        SqliteNotificationStoreRepository._(database, claimLease, path),
   );
 
   static Result<Database, NotificationsFailure> _open(
@@ -65,7 +89,9 @@ final class SqliteNotificationStoreRepository
       return const Err(NotificationsStoreUnavailableFailure());
     }
     try {
-      database.execute('PRAGMA busy_timeout = 5000');
+      // Opening waits briefly; afterwards SQLite never blocks the isolate:
+      // every write retries asynchronously (see _begin).
+      database.execute('PRAGMA busy_timeout = 100');
       // One transaction: the version read and the creation cannot race
       // another connection opening the same new file.
       database.execute('BEGIN IMMEDIATE');
@@ -80,6 +106,7 @@ final class SqliteNotificationStoreRepository
         return Err(NotificationsStoreVersionFailure(version));
       }
       database.execute('COMMIT');
+      database.execute('PRAGMA busy_timeout = 0');
       return Ok(database);
     } on SqliteException {
       _rollback(database);
@@ -104,11 +131,13 @@ final class SqliteNotificationStoreRepository
       CREATE TABLE outbox (
         event_id TEXT PRIMARY KEY,
         topic_id TEXT NOT NULL,
+        owner TEXT NOT NULL,
         platform_id INTEGER NOT NULL UNIQUE,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        state TEXT NOT NULL CHECK (state IN ('pending', 'delivering')),
+        state TEXT NOT NULL
+          CHECK (state IN ('pending', 'delivering', 'cancel_owed')),
         claim_token TEXT,
         claimed_until INTEGER
       )''');
@@ -148,8 +177,9 @@ final class SqliteNotificationStoreRepository
   @override
   Future<Result<BackgroundObservation, NotificationsFailure>> recordBackground(
     Observation observation,
-    LocalNotification Function(List<String> newEventIds) aggregate,
-  ) async => _transaction(() {
+    LocalNotification Function(List<String> newEventIds)? aggregate, {
+    required NotificationOwner owner,
+  }) async => _transaction(() {
     final initialized = _database.select(
       'SELECT 1 FROM topics WHERE topic_id = ?',
       [observation.topicId],
@@ -158,14 +188,17 @@ final class SqliteNotificationStoreRepository
     if (initialized.isEmpty) return BackgroundObservation.topicNotInitialized;
     final inserted = _insertEvents(observation);
     if (inserted.isEmpty) return BackgroundObservation.nothingNew;
+    if (aggregate == null) return BackgroundObservation.recordedSilently;
     final notification = aggregate(List.unmodifiable(inserted));
     _database.execute(
       '''INSERT INTO outbox
-         (event_id, topic_id, platform_id, title, body, created_at, state)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending')''',
+         (event_id, topic_id, owner, platform_id, title, body, created_at,
+          state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')''',
       [
         notification.eventId,
         observation.topicId,
+        NotificationOwnerMapper.encode(owner),
         _allocatePlatformId(),
         notification.title,
         notification.body,
@@ -218,7 +251,8 @@ final class SqliteNotificationStoreRepository
   }) async => _transaction(() {
     final current = (now ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
     final rows = _database.select(
-      '''SELECT event_id, platform_id, title, body, created_at FROM outbox
+      '''SELECT event_id, owner, platform_id, title, body, created_at
+         FROM outbox
          WHERE state = 'pending'
             OR (state = 'delivering' AND claimed_until <= ?)
          ORDER BY created_at, event_id LIMIT 1''',
@@ -235,6 +269,7 @@ final class SqliteNotificationStoreRepository
     return ClaimedNotification(
       claimToken: token,
       platformId: row['platform_id'] as int,
+      owner: NotificationOwnerMapper.decode(row['owner'] as String),
       notification: LocalNotification(
         eventId: row['event_id'] as String,
         title: row['title'] as String,
@@ -262,27 +297,201 @@ final class SqliteNotificationStoreRepository
       _byClaim('''UPDATE outbox SET state = 'pending', claim_token = NULL,
        claimed_until = NULL WHERE event_id = ? AND claim_token = ?''', claim);
 
+  @override
+  Future<Result<int, NotificationsFailure>> discardPending() async =>
+      _transaction(() {
+        _database.execute("DELETE FROM outbox WHERE state <> 'cancel_owed'");
+        return _database.updatedRows;
+      });
+
+  @override
+  Future<Result<void, NotificationsFailure>> markCancelOwed(
+    ClaimedNotification claim,
+  ) => _byClaim('''UPDATE outbox SET state = 'cancel_owed', claim_token = NULL,
+       claimed_until = NULL WHERE event_id = ? AND claim_token = ?''', claim);
+
+  @override
+  Future<Result<List<({String eventId, int platformId})>, NotificationsFailure>>
+  owedCancels() async => _transaction(
+    () => [
+      for (final row in _database.select(
+        "SELECT event_id, platform_id FROM outbox WHERE state = 'cancel_owed' "
+        'ORDER BY created_at, event_id',
+      ))
+        (
+          eventId: row['event_id'] as String,
+          platformId: row['platform_id'] as int,
+        ),
+    ],
+  );
+
+  @override
+  Future<Result<void, NotificationsFailure>> clearCancelOwed([
+    String? eventId,
+  ]) async => _transaction(() {
+    if (eventId == null) {
+      _database.execute("DELETE FROM outbox WHERE state = 'cancel_owed'");
+    } else {
+      _database.execute(
+        "DELETE FROM outbox WHERE state = 'cancel_owed' AND event_id = ?",
+        [eventId],
+      );
+    }
+  });
+
   /// A claim taken over after its lease expired no longer matches its token.
-  Result<void, NotificationsFailure> _byClaim(
+  Future<Result<void, NotificationsFailure>> _byClaim(
     String sql,
     ClaimedNotification claim,
-  ) {
-    try {
+  ) async {
+    final updated = await _transaction(() {
       _database.execute(sql, [claim.notification.eventId, claim.claimToken]);
-      return _database.updatedRows == 1
-          ? const Ok(null)
-          : const Err(NotificationsClaimLostFailure());
-    } on SqliteException {
-      return const Err(NotificationsStorageFailure());
+      return _database.updatedRows;
+    });
+    return switch (updated) {
+      Err(:final failure) => Err(failure),
+      Ok(value: 1) => const Ok(null),
+      Ok() => const Err(NotificationsClaimLostFailure()),
+    };
+  }
+
+  @override
+  Future<Result<T, NotificationsFailure>> exclusive<T>(
+    Future<T> Function() body, {
+    Duration wait = busyWait,
+  }) async {
+    // Reentrant: the section's own writes run as savepoints inside it.
+    if (_inSection) return Ok(await body());
+    // One deadline for the queue of this isolate and for other isolates.
+    final deadline = DateTime.now().add(wait);
+    try {
+      return await _exclusiveTurn(body, deadline);
+    } on _Refused catch (refused) {
+      return Err(refused.failure);
     }
   }
 
-  Result<T, NotificationsFailure> _transaction<T>(T Function() body) {
+  Future<Result<T, NotificationsFailure>> _exclusiveTurn<T>(
+    Future<T> Function() body,
+    DateTime deadline,
+  ) {
+    return _inTurn(deadline: deadline, () async {
+      if (!await _begin(deadline.difference(DateTime.now()))) {
+        return const Err(NotificationsStorageFailure());
+      }
+      try {
+        final value = await runZoned(body, zoneValues: {_section: true});
+        _database.execute('COMMIT');
+        return Ok(value);
+      } on SqliteException {
+        _rollback(_database);
+        return const Err(NotificationsStorageFailure());
+      } catch (_) {
+        _rollback(_database);
+        rethrow;
+      }
+    });
+  }
+
+  bool get _inSection => Zone.current[_section] == true;
+
+  /// Runs [body] after every earlier turn of this isolate on this store file.
+  /// With a [deadline], gives up waiting then (a storage failure, as for
+  /// another isolate's section); later turns still wait for the earlier one.
+  Future<R> _inTurn<R>(Future<R> Function() body, {DateTime? deadline}) async {
+    final previous = _queues[_file];
+    final turn = Completer<void>();
+    _queues[_file] = turn.future;
+    void release() {
+      turn.complete();
+      if (identical(_queues[_file], turn.future)) _queues.remove(_file);
+    }
+
+    if (previous != null) {
+      final remaining = deadline?.difference(DateTime.now());
+      final entered = remaining == null
+          ? await previous.then((_) => true)
+          : await previous
+                .then((_) => true)
+                .timeout(
+                  remaining.isNegative ? Duration.zero : remaining,
+                  onTimeout: () => false,
+                );
+      if (!entered) {
+        // Keep the order: whoever queued after this turn waits for previous.
+        unawaited(previous.whenComplete(release));
+        throw const _Refused(NotificationsStorageFailure());
+      }
+    }
     try {
-      _database.execute('BEGIN IMMEDIATE');
+      return await body();
+    } finally {
+      release();
+    }
+  }
+
+  Future<Result<T, NotificationsFailure>> _transaction<T>(
+    T Function() body,
+  ) async {
+    if (_inSection) return _savepoint(body);
+    return _inTurn(() => _immediate(body));
+  }
+
+  /// Takes the write lock, waiting while another isolate holds it. The wait
+  /// yields to the event loop: SQLite's own busy handler is not relied on,
+  /// and would block this isolate.
+  Future<bool> _begin([Duration wait = busyWait]) async {
+    final deadline = DateTime.now().add(wait.isNegative ? Duration.zero : wait);
+    while (true) {
+      try {
+        _database.execute('BEGIN IMMEDIATE');
+        return true;
+      } on SqliteException catch (error) {
+        if (error.resultCode != _busy || DateTime.now().isAfter(deadline)) {
+          return false;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  static const _busy = 5;
+
+  Result<T, NotificationsFailure> _savepoint<T>(T Function() body) {
+    try {
+      _database.execute('SAVEPOINT store_write');
     } on SqliteException {
       return const Err(NotificationsStorageFailure());
     }
+    try {
+      final value = body();
+      _database.execute('RELEASE store_write');
+      return Ok(value);
+    } on SqliteException {
+      _rollbackTo();
+      return const Err(NotificationsStorageFailure());
+    } on _Refused catch (refused) {
+      _rollbackTo();
+      return Err(refused.failure);
+    } catch (_) {
+      _rollbackTo();
+      rethrow;
+    }
+  }
+
+  void _rollbackTo() {
+    try {
+      _database.execute('ROLLBACK TO store_write');
+      _database.execute('RELEASE store_write');
+    } on SqliteException {
+      // Nothing is open.
+    }
+  }
+
+  Future<Result<T, NotificationsFailure>> _immediate<T>(
+    T Function() body,
+  ) async {
+    if (!await _begin()) return const Err(NotificationsStorageFailure());
     try {
       final value = body();
       _database.execute('COMMIT');

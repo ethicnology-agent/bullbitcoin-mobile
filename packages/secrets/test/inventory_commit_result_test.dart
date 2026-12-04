@@ -17,11 +17,25 @@ import 'package:secrets/src/data/inventory_session.dart';
 import 'package:secrets/src/data/secrets_database.dart';
 import 'package:secrets/src/data/view_administration_repository.dart';
 import 'package:secrets/src/domain/domain.dart';
+import 'package:secrets/testing.dart' show FakeSecureStoragePlatform;
 
 class _CommitBarrier extends QueryInterceptor {
   final committed = Completer<void>();
   final release = Completer<void>();
   bool armed = false;
+  void Function()? afterWriteAdmission;
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    await super.runCustom(executor, statement, args);
+    if (statement.startsWith('UPDATE access_state SET singleton')) {
+      afterWriteAdmission?.call();
+    }
+  }
 
   @override
   Future<void> commitTransaction(TransactionExecutor inner) async {
@@ -34,8 +48,11 @@ class _CommitBarrier extends QueryInterceptor {
 
 void main() {
   test(
-    'detach signals once when membership is removed, never on no-op or refusal',
+    'detach signals once per membership removed, never on refusal',
     () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // No words are stored: the leftover memberships owe no backup.
+      FakeSecureStoragePlatform().install();
       final database = SecretsDatabase(NativeDatabase.memory());
       addTearDown(database.close);
       await database.customStatement(
@@ -45,25 +62,41 @@ void main() {
         "INSERT INTO view_members (view_id, member) "
         "VALUES ('all', 'secret:01234567'), ('b', 'secret:01234567')",
       );
+      final guard = BackupGuard(null, database);
       final repo = ViewAdministrationRepository(
         database,
-        BackupGuard(null, database),
+        guard,
+        AccessRepository(database, guard),
       );
       final secret = Fingerprint.tryParse('01234567');
       if (secret == null) throw StateError('Fixture fingerprint is invalid');
       var signals = 0;
       Future<Result<void, SecretFailure>> detach(String view) =>
           runInventorySession(
-            () => repo.detach(view: view, secret: secret),
+            () => repo.detach(
+              view: view,
+              secret: secret,
+              dependencies: null,
+              stillCurrent: () => true,
+            ),
             isCurrent: () => true,
             onCatalogueCommit: () => signals++,
           );
       expect(await detach('all'), isA<Ok>());
-      expect(await detach('all'), isA<Ok>());
-      expect(await detach('b'), isA<Err>());
+      expect(await detach('all'), isA<Err>(), reason: 'no longer held there');
       expect(signals, 1);
       expect(await viewSecrets(database, 'all'), isEmpty);
       expect(await viewSecrets(database, 'b'), [secret]);
+      // The last holder lets go like any other: the seed is recorded for a
+      // deletion the coordinator completes.
+      expect(await detach('b'), isA<Ok>());
+      expect(signals, 2);
+      final intents = await database
+          .customSelect('SELECT kind, identity FROM deletion_intents')
+          .get();
+      expect(intents.map((row) => row.data), [
+        {'kind': 'seed', 'identity': '01234567'},
+      ]);
     },
   );
 
@@ -181,7 +214,8 @@ void main() {
       "'x', 'e', 'i', NULL, NULL, 0)",
     );
     await database.customStatement(
-      "INSERT INTO view_members (view_id, member) VALUES ('all', 'wallet:w1')",
+      "INSERT INTO wallet_members (view_id, wallet_id, is_default) "
+      "VALUES ('all', 'w1', 0)",
     );
     return database;
   }
@@ -203,6 +237,33 @@ void main() {
     return result;
   }
 
+  test('revocation at write admission refuses wallet removal', () async {
+    final barrier = _CommitBarrier();
+    final database = await seeded(barrier);
+    addTearDown(database.close);
+    var current = true;
+    barrier.afterWriteAdmission = () => current = false;
+
+    final result = await InventoryRepository(database).remove(
+      view: 'all',
+      id: 'w1',
+      guard: BackupGuard(null, database),
+      stillCurrent: () => current,
+    );
+
+    expect(current, isFalse);
+    expect(result, isA<Err<void, SecretFailure>>());
+    expect((result as Err).failure, inventorySessionChangedFailure);
+    expect(
+      await database.customSelect('SELECT * FROM wallet_members').get(),
+      hasLength(1),
+    );
+    expect(
+      await database.customSelect('SELECT * FROM deletion_intents').get(),
+      isEmpty,
+    );
+  });
+
   test(
     'a committed wallet removal keeps its durable row change and result',
     () async {
@@ -210,16 +271,29 @@ void main() {
       final database = await seeded(barrier);
       final returned = await lockAfterCommit(
         barrier,
-        () => InventoryRepository(database).remove(view: 'all', id: 'w1'),
+        () => InventoryRepository(database).remove(
+          view: 'all',
+          id: 'w1',
+          guard: BackupGuard(null, database),
+          stillCurrent: () => true,
+        ),
       );
       final wallets = await database
           .customSelect('SELECT id FROM wallets')
           .get();
       final members = await database
-          .customSelect('SELECT member FROM view_members')
+          .customSelect('SELECT wallet_id FROM wallet_members')
+          .get();
+      final intents = await database
+          .customSelect('SELECT identity FROM deletion_intents')
           .get();
       await database.close();
-      expect(wallets, isEmpty);
+      expect(
+        wallets,
+        hasLength(1),
+        reason: 'the row waits for its store to be deleted',
+      );
+      expect(intents.map((row) => row.read<String>('identity')), ['w1']);
       expect(members, isEmpty);
       expect(returned, isA<Ok<void, SecretFailure>>());
     },
@@ -267,6 +341,8 @@ void main() {
         ),
         view: 'all',
         guard: BackupGuard(null, database),
+        seedProved: false,
+        stillCurrent: () => true,
       ),
     );
     final ids = await database.customSelect('SELECT id FROM wallets').get();
@@ -291,7 +367,7 @@ void main() {
         ),
       );
       final rows = await database
-          .customSelect('SELECT label, is_default FROM wallets')
+          .customSelect('SELECT label, is_default FROM wallet_members')
           .get();
       await database.close();
       expect(rows.single.read<String>('label'), 'savings');
@@ -353,10 +429,9 @@ void main() {
         marked,
         unorderedEquals([
           'setCredential',
-          'dissociateView',
-          'removeCredential',
           'setBackgroundEnabled',
-          'removeWallet',
+          '_removeWallet',
+          'releaseSeed',
           'registerWallet',
           'setWalletProperties',
           '_updateDerivation',
@@ -364,7 +439,7 @@ void main() {
       );
       expect(
         'preserveCommittedCommand: true'.allMatches(source).length,
-        8,
+        7,
         reason: 'a read, a reveal or a projection must never be preserved',
       );
       // A reservation hands a value back and may be derived next: it stays

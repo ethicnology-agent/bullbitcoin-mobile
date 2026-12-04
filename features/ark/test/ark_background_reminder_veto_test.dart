@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ark/ark.dart';
 import 'package:bull_ark/src/ark_background_setup.dart'
     show openBackgroundReminders;
+import 'package:bull_ark/src/data/ark_notification_permit.dart';
 import 'package:bull_ark/src/data/ark_repository_impl.dart';
 import 'package:bull_ark/src/data/sqlite_ark_reminder_repository.dart';
 import 'package:bull_ark/src/domain/ark_failure.dart';
@@ -13,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:notifications/notifications.dart';
+import 'package:notifications/testing.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
@@ -105,7 +108,7 @@ void main() {
     );
     parent = value(await secrets.generate()).id;
     expect(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: 'wpkh([${parent.hex}/84h/1h/0h]):regtest',
           secretFingerprint: parent.hex,
@@ -165,7 +168,7 @@ void main() {
     gateway.actions.clear();
 
     // The PIN is set; background access stays authorized.
-    expect(await inventory.setCredential('1234'), isA<Ok>());
+    expect(await inventory.setCredential('582039'), isA<Ok>());
     expect(await inventory.lock(), isTrue);
     expect(await access.mayNotify(parent), isFalse);
 
@@ -176,6 +179,8 @@ void main() {
         title: 'Urgent',
         body: 'Open Ark',
         access: access,
+        policy: FakeNotificationPolicy(),
+        exclusive: (body) => body(),
       ),
     );
     addTearDown(reminders.close);
@@ -227,6 +232,8 @@ void main() {
         title: 'Urgent',
         body: 'Open Ark',
         access: null,
+        policy: FakeNotificationPolicy(),
+        exclusive: (body) => body(),
       ),
     );
     addTearDown(reminders.close);
@@ -238,4 +245,145 @@ void main() {
     );
     expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
   });
+
+  group('view policy', () {
+    Future<SqliteArkReminderRepository> background(
+      String path,
+      Gateway gateway,
+      FakeNotificationPolicy policy, {
+      NotificationsFacade? outbox,
+    }) async {
+      value(
+        SqliteArkReminderRepository.open(
+          path: path,
+          notifications: gateway,
+          title: 'Urgent',
+          body: 'Open Ark',
+          foreground: true,
+          initializeNew: true,
+        ),
+      ).close();
+      final reminders = value(
+        openBackgroundReminders(
+          path: path,
+          notifications: gateway,
+          title: 'Urgent',
+          body: 'Open Ark',
+          access: access,
+          policy: policy,
+          exclusive: outbox == null
+              ? (body) => body()
+              : arkReminderExclusion(() async => outbox),
+        ),
+      );
+      addTearDown(reminders.close);
+      return reminders;
+    }
+
+    test('a view the policy refuses gets no alarm, though the inventory '
+        'permits it', () async {
+      expect(await access.mayNotify(parent), isTrue);
+      final gateway = Gateway();
+      final policy = FakeNotificationPolicy((_) => const Ok(false));
+      final reminders = await background(
+        '${directory.path}/refused.sqlite',
+        gateway,
+        policy,
+      );
+
+      expect(
+        await UpdateArkExpiryWarningUsecase(reminders)
+            .execute(observed(owner: owner, vtxos: [vtxo('v', 800)])),
+        isA<Ok>(),
+      );
+
+      expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
+      expect(policy.asked, [SeedNotificationOwner(parent)]);
+    });
+
+    test('a withdrawal waits for the alarm being scheduled, then removes '
+        'it', () async {
+      final store = value(
+        openForegroundNotificationStore('${directory.path}/outbox.sqlite'),
+      );
+      addTearDown(store.close);
+      final platform = _Platform();
+      final policy = FakeNotificationPolicy();
+      final outbox = NotificationsFacade(
+        gateway: platform,
+        outbox: store,
+        policy: policy,
+      );
+      final gateway = Gateway()..hold = Completer<void>();
+      final reminders = await background(
+        '${directory.path}/racing.sqlite',
+        gateway,
+        policy,
+        outbox: outbox,
+      );
+
+      final scheduling = UpdateArkExpiryWarningUsecase(reminders)
+          .execute(observed(owner: owner, vtxos: [vtxo('v', 800)]));
+      await pumpEventQueue();
+      expect(gateway.actions.single, startsWith('schedule:'));
+      policy.decide = (_) => const Ok(false);
+      var withdrawn = false;
+      final withdrawal = outbox.withdrawAll().whenComplete(
+        () => withdrawn = true,
+      );
+      await pumpEventQueue();
+      expect(withdrawn, isFalse, reason: 'the alarm in flight goes first');
+
+      gateway.hold?.complete();
+      expect(await scheduling, isA<Ok>());
+      expect(await withdrawal, isA<Ok>());
+      expect(platform.cancelledAll, 1);
+
+      // Decided after the withdrawal: refused, nothing scheduled.
+      gateway.actions.clear();
+      expect(
+        await UpdateArkExpiryWarningUsecase(
+          reminders,
+        ).execute(observed(owner: owner, revision: 9, vtxos: [vtxo('v', 700)])),
+        isA<Ok>(),
+      );
+      expect(gateway.actions.where((a) => a.startsWith('schedule:')), isEmpty);
+    });
+  });
+}
+
+final class _Platform implements LocalNotificationPort {
+  int cancelledAll = 0;
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    cancelledAll++;
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async =>
+      const Ok(null);
+
+  @override
+  Future<Result<void, NotificationsFailure>> show(
+    LocalNotification notification, {
+    required int platformId,
+  }) async => const Ok(null);
+
+  @override
+  Future<Result<void, NotificationsFailure>> initialize() async =>
+      const Ok(null);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> isEnabled() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<bool, NotificationsFailure>> requestPermission() async =>
+      const Ok(true);
+
+  @override
+  Future<Result<void, NotificationsFailure>> openSystemSettings() async =>
+      const Ok(null);
 }

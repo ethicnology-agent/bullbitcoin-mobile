@@ -3,16 +3,18 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/key_derivators/argon2.dart';
 
 abstract final class AccessVerifier {
   static const scheme = 'argon2id-v19';
-  // RFC 9106, section 4, second recommended option (64 MiB).
-  static const params = 'm=65536,t=3,p=4';
-  static const _memory = 65536;
-  static const _iterations = 3;
-  static const _lanes = 4;
+  // OWASP Password Storage Cheat Sheet minimum for Argon2id: 19 MiB, two
+  // passes, one lane. Every unlock runs several at once, one per isolate.
+  static const params = 'm=19456,t=2,p=1';
+  static const _memory = 19456;
+  static const _iterations = 2;
+  static const _lanes = 1;
   static const _saltLength = 16;
   static const _verifierLength = 32;
 
@@ -23,8 +25,28 @@ abstract final class AccessVerifier {
     );
   }
 
-  static Future<Uint8List> derive(String candidate, Uint8List salt) =>
-      Isolate.run(() => _derive(candidate, salt));
+  /// How many derivations ran, so tests can check that two paths cost the
+  /// same work.
+  @visibleForTesting
+  static int derivations = 0;
+
+  /// Derives [candidate] once per salt, concurrently, each in its own isolate.
+  static Future<List<Uint8List>> deriveAll(
+    String candidate,
+    List<Uint8List> salts,
+  ) => Future.wait([for (final salt in salts) derive(candidate, salt)]);
+
+  /// Every buffer derived while set, so tests can check that each one is
+  /// zeroed once used. Null outside tests.
+  @visibleForTesting
+  static List<Uint8List>? derived;
+
+  static Future<Uint8List> derive(String candidate, Uint8List salt) async {
+    derivations++;
+    final output = await Isolate.run(() => _derive(candidate, salt));
+    derived?.add(output);
+    return output;
+  }
 
   static bool supports({
     required String storedScheme,

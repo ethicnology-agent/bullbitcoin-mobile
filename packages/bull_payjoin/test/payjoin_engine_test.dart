@@ -75,13 +75,12 @@ final class _CaptureLogPort implements PayjoinLogPort {
       events.where((event) => event.code == code);
 }
 
-/// The real local datasource, except that the two writes an engine must
-/// finish before arming a directory poll wait on [storeReceiverGate] and
-/// [updateSenderGate] when they are set, and [updateSenderError] makes the
-/// post-POST sender update fail.
+/// The real local datasource with optional gates for session reads and writes.
+/// [updateSenderError] makes the post-POST sender update fail.
 class _GatedLocalPayjoinDatasource extends LocalPayjoinDatasource {
   Completer<void>? storeReceiverGate;
   Completer<void>? updateSenderGate;
+  Future<void> Function()? beforeSenderAdmission;
   Object? updateSenderError;
   Completer<void>? receiverSnapshotRead;
   Completer<void>? receiverSnapshotGate;
@@ -102,6 +101,12 @@ class _GatedLocalPayjoinDatasource extends LocalPayjoinDatasource {
     receiverSnapshotRead?.complete();
     await receiverSnapshotGate?.future;
     return snapshot;
+  }
+
+  @override
+  Future<bool> admitSenderPublication(PayjoinSenderModel sender) async {
+    await beforeSenderAdmission?.call();
+    return super.admitSenderPublication(sender);
   }
 
   @override
@@ -996,6 +1001,68 @@ void main() {
       );
     });
 
+    test('a policy sweep limited to wallets leaves the others', () async {
+      final visible = receiver(id: 'visible');
+      final hidden = receiver(id: 'hidden').copyWith(walletId: 'wallet-2');
+      await local.storeReceiver(visible);
+      await local.storeReceiver(hidden);
+
+      final disabled = await policy.setActionEnabled(
+        PayjoinAction.receive,
+        enabled: false,
+      );
+      await engine.settleReceiversNotPermittedBy(
+        disabled,
+        walletIds: {'wallet-1'},
+      );
+
+      expect(
+        await local.fetchReceiver(network: visible.network, id: visible.id),
+        isNull,
+      );
+      expect(
+        await local.fetchReceiver(network: hidden.network, id: hidden.id),
+        isNotNull,
+      );
+    });
+
+    test('a refused admission ends the policy sweep', () async {
+      final first = receiver(id: 'first');
+      final second = receiver(id: 'second');
+      await local.storeReceiver(first);
+      await local.storeReceiver(second);
+      final disabled = await policy.setActionEnabled(
+        PayjoinAction.receive,
+        enabled: false,
+      );
+      var asked = 0;
+
+      // The view switches once the first receiver is settled.
+      await engine.settleReceiversNotPermittedBy(
+        disabled,
+        admit: (_) async => ++asked == 1,
+      );
+
+      final remaining = [
+        await local.fetchReceiver(network: first.network, id: first.id),
+        await local.fetchReceiver(network: second.network, id: second.id),
+      ];
+      expect(remaining.whereType<PayjoinReceiverModel>(), hasLength(1));
+      expect(asked, 2);
+    });
+
+    test('a refused admission leaves a cancelled receiver', () async {
+      final kept = receiver(id: 'kept');
+      await local.storeReceiver(kept);
+
+      await engine.cancelReceiver(kept.id, admit: (_) async => false);
+
+      expect(
+        await local.fetchReceiver(network: kept.network, id: kept.id),
+        isNotNull,
+      );
+    });
+
     test('startup resumes a buy receiver while receiving is off', () async {
       final trade = receiver(id: 'trade', isTrade: true);
       await local.storeReceiver(trade);
@@ -1335,6 +1402,81 @@ void main() {
     },
   );
 
+  test('a sender never takes over another wallet\'s session of the same '
+      'request', () async {
+    // Another wallet, possibly in a hidden view, already tried this request
+    // and its session expired retryable on the same network.
+    final other = expiredSender().copyWith(
+      walletId: 'wallet-2',
+      isExpired: true,
+    );
+    await local.storeSender(other);
+    final mine = other.copyWith(walletId: 'wallet-1', isExpired: false);
+    stubCreateSender(mine, mine.copyWith(sender: '["posted"]'));
+
+    await expectLater(
+      engine.createPayjoinSender(
+        walletId: 'wallet-1',
+        network: other.network,
+        bip21: other.id,
+        originalPsbt: other.originalPsbt,
+        amountSat: other.amountSat,
+        networkFeesSatPerVb: 1,
+      ),
+      throwsA(anything),
+    );
+
+    final stored = await local.fetchSender(
+      network: other.network,
+      uri: other.id,
+    );
+    expect(stored?.walletId, 'wallet-2');
+    expect(stored?.isExpired, isTrue);
+    expect(stored?.sender, other.sender);
+  });
+
+  test(
+    'an admitted sender holds its wallet before publication is armed',
+    () async {
+      final gated = await useGatedLocal();
+      final model = sender();
+      final admissionReached = Completer<void>();
+      final allowAdmission = Completer<void>();
+      gated.beforeSenderAdmission = () {
+        admissionReached.complete();
+        return allowAdmission.future;
+      };
+      stubCreateSender(model, model.copyWith(sender: '["posted"]'));
+
+      final start = engine.createPayjoinSender(
+        walletId: model.walletId,
+        network: model.network,
+        bip21: model.id,
+        originalPsbt: model.originalPsbt,
+        amountSat: model.amountSat,
+        networkFeesSatPerVb: 1,
+        admitOriginal: ({required sessionId, required persist}) async {
+          await persist();
+          return const Ok(null);
+        },
+      );
+      try {
+        await Future.any<void>([admissionReached.future, start]);
+        final pending = await local.fetchSender(
+          network: model.network,
+          uri: model.id,
+        );
+        expect(pending?.isAwaitingAdmission, isTrue);
+        expect(pending?.hasNetworkEvidence, isFalse);
+        expect(await engine.needsWallet(model.walletId), isTrue);
+      } finally {
+        allowAdmission.complete();
+        await start;
+      }
+      expect(await engine.needsWallet(model.walletId), isTrue);
+    },
+  );
+
   test(
     'refusal after the write does not arm fallback for an unposted original',
     () async {
@@ -1362,6 +1504,7 @@ void main() {
         ))?.isAborted,
         isTrue,
       );
+      expect(await engine.needsWallet(model.walletId), isFalse);
       verifyNever(() => pdk.startListeningForProposal(model));
     },
   );
@@ -1412,6 +1555,7 @@ void main() {
         ))?.isAborted,
         isFalse,
       );
+      expect(await engine.needsWallet(model.walletId), isTrue);
       await engine.dispose();
       engine = open(local);
       when(
@@ -1425,6 +1569,14 @@ void main() {
 
       await engine.resumePayjoinsOnStartup();
 
+      expect(
+        (await local.fetchSender(
+          network: model.network,
+          uri: model.id,
+        ))?.isExpired,
+        isTrue,
+      );
+      expect(await engine.needsWallet(model.walletId), isFalse);
       verifyNever(
         () => blockchain.broadcastPsbt(
           walletId: any(named: 'walletId'),
@@ -3252,6 +3404,37 @@ void main() {
       );
     });
 
+    test('a network-addressed retry answers despite a same-id session on '
+        'another network', () async {
+      await local.storeSender(model);
+      // The same payment request stored on mainnet for another wallet: an
+      // id-only read of this id is ambiguous.
+      await local.storeSender(
+        model.copyWith(
+          network: BitcoinNetwork.mainnet,
+          walletId: 'wallet-2',
+          proposalPsbt: null,
+          txId: null,
+        ),
+      );
+      blocked = false;
+
+      final result = await engine.retryProposal(
+        model.id,
+        network: model.network,
+      );
+
+      expect(
+        result,
+        isA<Ok<internal.Payjoin, PayjoinFailure>>().having(
+          (ok) => ok.value.network,
+          'network',
+          model.network,
+        ),
+      );
+      expect(broadcasts, 1);
+    });
+
     Future<void> expectReleased() async {
       final row = await local.fetchSender(
         network: model.network,
@@ -4552,6 +4735,41 @@ void main() {
       );
       final resolved = await engine.getPayjoinById('shared');
       expect(resolved?.network, BitcoinNetwork.mainnet);
+    });
+
+    test('a network-addressed lookup resolves a colliding id', () async {
+      await local.storeReceiver(receiverOn(BitcoinNetwork.mainnet));
+      await local.storeReceiver(receiverOn(BitcoinNetwork.regtest));
+
+      final mainnet = await engine.getPayjoinById(
+        'shared',
+        network: BitcoinNetwork.mainnet,
+      );
+      expect(mainnet?.network, BitcoinNetwork.mainnet);
+      expect(
+        await engine.canManuallyBroadcastOriginal(
+          'shared',
+          network: BitcoinNetwork.mainnet,
+        ),
+        isFalse,
+      );
+
+      await engine.cancelReceiver('shared', network: BitcoinNetwork.regtest);
+
+      expect(
+        await local.fetchReceiver(
+          network: BitcoinNetwork.regtest,
+          id: 'shared',
+        ),
+        isNull,
+      );
+      expect(
+        await local.fetchReceiver(
+          network: BitcoinNetwork.mainnet,
+          id: 'shared',
+        ),
+        isNotNull,
+      );
     });
 
     test('a resume acts on each session\'s own network', () async {

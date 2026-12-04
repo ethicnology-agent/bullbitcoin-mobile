@@ -5,11 +5,19 @@ import 'package:labels/labels.dart';
 import 'package:labels/src/public/labels.dart' show LabelsSetup;
 import 'package:labels/src/data/payjoin_labels_adapter.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart' show CustodyLock;
 import 'package:sync/sync.dart';
 
+export 'src/data/session_label_views.dart' show SessionLabelViews;
+export 'src/domain/label_view.dart' show LabelView, LabelViews;
 export 'src/public/labels.dart' show LabelsSetup;
 
-void setupLabels(GetIt services, Labels labels) {
+void setupLabels(
+  GetIt services,
+  Labels labels, {
+  Future<Result<List<String>, Failure>> Function(String)?
+  systemLabelDestinations,
+}) {
   services.registerSingleton<Labels>(
     labels,
     dispose: (value) async {
@@ -22,8 +30,14 @@ void setupLabels(GetIt services, Labels labels) {
   services.registerSingleton<FreezeStorePort>(labels.freezes);
   services.registerSingleton<ReservedAddressPort>(labels.reservedAddresses);
   services.registerLazySingleton<PayjoinLabelsPort>(
-    () => AppPayjoinLabelsAdapter((label) async {
-      await services<Labels>().store(label);
-    }),
+    () => AppPayjoinLabelsAdapter(
+      (walletId, label) => CustodyLock.run(() async {
+        final destinations = await systemLabelDestinations?.call(walletId);
+        if (destinations case Ok(:final value)) {
+          if (await labels.storeSystemLabel(label, value) case Ok()) return;
+        }
+        throw const FormatException('System label storage unavailable');
+      }),
+    ),
   );
 }

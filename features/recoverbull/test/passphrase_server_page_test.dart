@@ -1,4 +1,5 @@
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/data/attempt_monitoring_repository_impl.dart';
 import 'package:bull_recoverbull/src/data/backup_metadata_repository_impl.dart';
@@ -37,6 +38,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_privacy/screen_privacy.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -107,8 +110,16 @@ void main() {
           final files = _Files();
           final drive = _Drive();
           final complete = CompleteVaultUsecase(
-            TestVaultUsecase(vaults, wallets),
-            RestoreVaultUsecase(vaults, wallets),
+            TestVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
+            RestoreVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
             metadata,
             monitoring,
           );
@@ -119,7 +130,11 @@ void main() {
             OpenKeyServerUsecase(metadata, _Sessions(server)),
             fetch,
             CreateAndStoreVaultUsecase(
-              CreateVaultUsecase(vaults, wallets),
+              CreateVaultUsecase(
+                vaults,
+                wallets,
+                wholeInstallationViewForTesting(),
+              ),
               SaveVaultUsecase(files, drive),
               metadata,
               monitoring,
@@ -135,10 +150,23 @@ void main() {
               ),
               (
                 pick: PickVaultUsecase(files),
-                list: ListDriveVaultsUsecase(drive),
-                select: ReadDriveVaultUsecase(drive),
-                delete: DeleteDriveVaultUsecase(drive),
-                export: ExportDriveVaultUsecase(files, drive),
+                list: ListDriveVaultsUsecase(
+                  drive,
+                  wholeInstallationViewForTesting(),
+                ),
+                select: ReadDriveVaultUsecase(
+                  drive,
+                  wholeInstallationViewForTesting(),
+                ),
+                delete: DeleteDriveVaultUsecase(
+                  drive,
+                  wholeInstallationViewForTesting(),
+                ),
+                export: ExportDriveVaultUsecase(
+                  files,
+                  drive,
+                  wholeInstallationViewForTesting(),
+                ),
               ),
               session,
               complete,
@@ -279,6 +307,7 @@ final class _Wallets extends Fake implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);

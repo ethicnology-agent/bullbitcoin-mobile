@@ -43,7 +43,9 @@ void main() {
       );
       expect(valueOf(await inventory.listDerivations()), isEmpty);
       valueOf(
-        await inventory.registerWallet(localWallet('one', secret.id.hex)),
+        await inventory.registerProvedWalletForTesting(
+          localWallet('one', secret.id.hex),
+        ),
       );
       final backups = (await Future.wait([
         inventory.createRecoverbullBackup(secret: secret),

@@ -14,8 +14,11 @@ class CreateOnboardingWalletUsecase {
   Future<Result<void, OnboardingFailure>> execute({
     DefaultWalletObserver? observer,
   }) async {
+    final session = _defaultWallets.foregroundSession.capture();
+    if (session == null) return const Err(OnboardingWalletSetupFailure());
     final tracker = OnboardingSetupFailureTracker();
     return switch (await _defaultWallets.execute(
+      session: session,
       observer: (event) {
         tracker.observe(event);
         observer?.call(event);

@@ -1,6 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
@@ -8,9 +9,16 @@ import 'package:secrets/secrets.dart' show DatabaseKeys;
 
 import '../../domain/exchange_basic_auth.dart';
 import '../../domain/exchange_failure.dart';
+import '../exchange_api_key_mapper.dart';
 import 'exchange_database.dart';
 import 'exchange_readiness.dart';
 import 'exchange_store.dart';
+
+typedef ExchangeCustodyCredential = ({
+  String? record,
+  Set<String> accountIds,
+  bool hasUnattributedHistory,
+});
 
 /// Runtime access to the encrypted Exchange store. It exists only after the
 /// cutover admitted the owner; it is never created or repaired here, so a
@@ -45,6 +53,11 @@ abstract interface class ExchangeCredentialStorage {
   /// The stored record exactly as written, or null when none is stored.
   Future<String?> readApiKeyRecord({required bool isTestnet});
 
+  /// Reads the credential and its installation history in one snapshot.
+  Future<ExchangeCustodyCredential> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  });
+
   /// Replaces the record, or removes it when [record] is null.
   Future<void> writeApiKeyRecord(String? record, {required bool isTestnet});
 
@@ -64,10 +77,8 @@ Future<Result<ExchangeCredentialStorage, ExchangeFailure>> _admit(
   }
   final store = (opened as Ok<ExchangeStore, LegacyImportFailure>).value;
   final readiness = await readExchangeReadiness(store.database);
-  final ready =
-      readiness is Ok<OwnerReadiness, LegacyImportFailure> &&
-      readiness.value != OwnerReadiness.pending;
-  if (!ready) {
+  if (readiness is! Ok<OwnerReadiness, LegacyImportFailure> ||
+      readiness.value == OwnerReadiness.pending) {
     try {
       await store.handle.close();
     } on Exception {
@@ -88,32 +99,60 @@ final class _StoredCredentialStorage implements ExchangeCredentialStorage {
 
   @override
   Future<String?> readApiKeyRecord({required bool isTestnet}) async {
+    final row = await _readCredentialRow(isTestnet);
+    return row.readNullable<String>('encoded_record');
+  }
+
+  @override
+  Future<ExchangeCustodyCredential> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  }) async {
+    final row = await _readCredentialRow(isTestnet);
+    final ids = jsonDecode(row.read<String>('account_ids'));
+    if (ids is! List<Object?> ||
+        ids.any((id) => id is! String || id.trim().isEmpty)) {
+      throw const ExchangeStoreInvariantException();
+    }
+    return (
+      record: row.readNullable<String>('encoded_record'),
+      accountIds: ids.cast<String>().toSet(),
+      hasUnattributedHistory: row.read<bool>('has_unattributed_history'),
+    );
+  }
+
+  Future<QueryRow> _readCredentialRow(bool isTestnet) async {
     final row = await _db
         .customSelect(
-          'SELECT encoded_record FROM exchange_api_credentials '
-          'WHERE environment = ?',
+          'SELECT encoded_record, account_ids, has_unattributed_history '
+          'FROM exchange_api_credentials WHERE environment = ?',
           variables: [Variable<String>(_environment(isTestnet))],
         )
         .getSingleOrNull();
     if (row == null) throw const ExchangeStoreInvariantException();
-    return row.readNullable<String>('encoded_record');
+    return row;
   }
 
   @override
   Future<void> writeApiKeyRecord(
     String? record, {
     required bool isTestnet,
-  }) async {
+  }) => _db.transaction(() async {
+    final history = await readCustodyApiKeyRecord(isTestnet: isTestnet);
+    final userId = ExchangeApiKeyMapper.readUserId(record);
     final changed = await _db.customUpdate(
-      'UPDATE exchange_api_credentials SET encoded_record = ? '
-      'WHERE environment = ?',
+      'UPDATE exchange_api_credentials SET encoded_record = ?, '
+      'account_ids = ?, has_unattributed_history = ? WHERE environment = ?',
       variables: [
         Variable<String>(record),
+        Variable<String>(jsonEncode({...history.accountIds, ?userId}.toList())),
+        Variable<bool>(
+          history.hasUnattributedHistory || (record != null && userId == null),
+        ),
         Variable<String>(_environment(isTestnet)),
       ],
     );
     if (changed != 1) throw const ExchangeStoreInvariantException();
-  }
+  });
 
   @override
   Future<ExchangeBasicAuthValues> readBasicAuth() async {

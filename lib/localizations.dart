@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mnemonic_entry/mnemonic_entry.dart';
 import 'package:onboarding/onboarding.dart';
 import 'package:scanning/scanning.dart';
+import 'package:views/views.dart' show ViewsLocalizations;
 import 'package:settings/settings.dart' show SettingsLocalizations;
 
 export 'package:bb_mobile/generated/l10n/localization.dart'
@@ -30,6 +31,7 @@ const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   AppLocalizations.delegate,
   TransactionsLocalizations.delegate,
   AccessLocalizations.delegate,
+  ViewsLocalizations.delegate,
   ImportLocalizations.delegate,
   AddressViewLocalizations.delegate,
   SendLocalizations.delegate,

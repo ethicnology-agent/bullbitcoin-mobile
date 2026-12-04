@@ -23,30 +23,28 @@ final class OpenedViews {
 
   const OpenedViews._(this._inventory, this._epoch);
 
-  /// Administration of the views this session opened, bound to the session
-  /// generation it is taken in: after a lock or a switch of view, take it
-  /// again.
-  ///
-  /// A parent kept across a lock gives an administration that refuses every
-  /// command: only the session generation of this opening is accepted.
-  ViewAdministration get administration => ViewAdministration._(
-    _inventory,
-    this,
-    _inventory._epoch == _epoch ? _inventory._authority.current : null,
-  );
+  /// Administration tied to the session the caller used for its decision.
+  /// A lock or view switch invalidates the capability.
+  ViewAdministration administration(SessionToken session) =>
+      ViewAdministration._(_inventory, this, session);
 
   /// The views opened so far, by name. Empty once the session is over.
   List<ViewSummary> get views =>
       _inventory._epoch == _epoch ? _inventory._openedViews : const [];
 
   /// Puts [id] in use. The previous view's handles and pending reads stop
-  /// working at once: this opens a new session generation.
+  /// working at once: this opens a new session generation. The caller must
+  /// supply the session it used to choose [id].
   @useResult
-  Future<Result<ViewSummary, SecretFailure>> activate(ViewId id) async {
+  Future<Result<ViewSummary, SecretFailure>> activate(
+    ViewId id, {
+    required SessionToken session,
+  }) async {
     if (_inventory._pendingDrain != null) {
       return const Err(inventoryLockedFailure);
     }
-    if (_inventory._epoch != _epoch) {
+    if (_inventory._epoch != _epoch ||
+        !_inventory._authority.isCurrent(session)) {
       return const Err(inventorySessionChangedFailure);
     }
     for (final view in _inventory._openedViews) {
@@ -67,43 +65,68 @@ final class OpenedViews {
 final class ViewAdministration {
   final SecretsInventory _inventory;
   final OpenedViews _views;
-  final SessionToken? _token;
+  final SessionToken _token;
 
   const ViewAdministration._(this._inventory, this._views, this._token);
 
   /// A command needs the live token it was taken with, in the epoch of the
   /// opening that produced it.
-  bool get _stale {
-    final token = _token;
-    return token == null ||
-        _views._inventory._epoch != _views._epoch ||
-        !_inventory._authority.isCurrent(token);
-  }
+  bool get _stale => _inventory._epoch != _views._epoch || !_stillCurrent();
 
   bool _opened(ViewId id) => _views.views.any((view) => view.id == id);
 
-  /// Makes a view with no PIN and puts it among the opened views. [secrets]
-  /// and [publicWallets] must belong to the view in use.
+  bool _stillCurrent() => _inventory._authority.isCurrent(_token);
+
+  /// Makes a view and puts it among the opened views. [secrets] and
+  /// [publicWallets] must belong to the view in use.
+  ///
+  /// By default the view takes the PIN of the view in use, or none when the
+  /// installation has no PIN. [ViewProtection.pin] gives it a PIN of its own:
+  /// refused with [FirstPinRequiredFailure] before the first PIN, otherwise a
+  /// proposal that waits for the cooldown ([PinCooldownFailure]), spends one
+  /// attempt and shares the row of a credential with the same PIN without
+  /// opening that credential's views. A protected new view needs a tested
+  /// backup of the seeds it receives. Two protected views turn Mirage on.
   @useResult
   Future<Result<ViewSummary, SecretFailure>> create({
     required String name,
     Set<Fingerprint> secrets = const {},
     Set<String> publicWallets = const {},
+    ViewProtection protection = const ViewProtection.inherit(),
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
-    final result = await _inventory._inSession(
-      (_, view) async => (await _inventory._administration.create(
-        source: view,
-        name: name,
-        secrets: secrets,
-        publicWallets: publicWallets,
-      )).map((summary) => summary),
-      preserveCommittedCommand: true,
-      expect: _token,
+    final result = await CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) async => (await _inventory._administration.create(
+          source: view,
+          name: name,
+          secrets: secrets,
+          publicWallets: publicWallets,
+          protection: protection,
+          stillCurrent: _stillCurrent,
+        )).map((summary) => summary),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
     if (result case Ok(:final value) when !_stale) {
       _inventory._mergeOpened([value]);
+      if (protection is FirstViewPin) await _inventory._refreshOpened();
     }
+    return result;
+  }
+
+  /// Sets the PIN of one opened view. First protection covers every view.
+  @useResult
+  Future<Result<void, SecretFailure>> setPin(ViewId id, String pin) async {
+    if (_stale) return const Err(inventorySessionChangedFailure);
+    if (!_opened(id)) return const Err(viewNotOpenFailure);
+    final result = await _inventory._inSession(
+      (_, _) => _inventory._access.replaceCredential(pin, id.value),
+      preserveCommittedCommand: true,
+      expect: _token,
+    );
+    if (result is Ok && !_stale) await _inventory._refreshOpened();
     return result;
   }
 
@@ -139,10 +162,16 @@ final class ViewAdministration {
     if (!_opened(id)) return const Err(viewNotOpenFailure);
     final inUse = _inventory._authority.current?.activeView;
     if (inUse == id.value) return const Err(viewInUseFailure);
-    final result = await _inventory._inSession(
-      (_, _) => _inventory._administration.delete(id.value),
-      preserveCommittedCommand: true,
-      expect: _token,
+    final result = await CustodyLock.run(
+      () => _inventory._inSession(
+        (_, _) => _inventory._administration.delete(
+          id.value,
+          dependencies: _inventory._viewWalletDependencies,
+          stillCurrent: _stillCurrent,
+        ),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
     if (result is Ok && !_stale) {
       _inventory._openedViews = List.unmodifiable([
@@ -161,26 +190,36 @@ final class ViewAdministration {
   }) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
     if (!_opened(to)) return const Err(viewNotOpenFailure);
-    return _inventory._inSession(
-      (_, view) => _inventory._administration.attach(
-        source: view,
-        target: to.value,
-        secret: secret,
+    return CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) => _inventory._administration.attach(
+          source: view,
+          target: to.value,
+          secret: secret,
+          stillCurrent: _stillCurrent,
+        ),
+        preserveCommittedCommand: true,
+        expect: _token,
       ),
-      preserveCommittedCommand: true,
-      expect: _token,
     );
   }
 
-  /// Removes a seed from the view in use when another view still holds it.
+  /// Removes a seed and its wallets from the view in use, once its tested
+  /// backup is verified and its wallets have no removal veto in this view.
   @useResult
   Future<Result<void, SecretFailure>> detach(Fingerprint secret) async {
     if (_stale) return const Err(inventorySessionChangedFailure);
-    return _inventory._inSession(
-      (_, view) =>
-          _inventory._administration.detach(view: view, secret: secret),
-      preserveCommittedCommand: true,
-      expect: _token,
+    return CustodyLock.run(
+      () => _inventory._inSession(
+        (_, view) => _inventory._administration.detach(
+          view: view,
+          secret: secret,
+          dependencies: _inventory._viewWalletDependencies,
+          stillCurrent: _stillCurrent,
+        ),
+        preserveCommittedCommand: true,
+        expect: _token,
+      ),
     );
   }
 }

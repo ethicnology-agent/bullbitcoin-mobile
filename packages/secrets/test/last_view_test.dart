@@ -43,7 +43,12 @@ void _suite() {
       'again', () async {
     expect(await active(), 'all');
     final views = present(ok(await inventory.authenticate('')).views);
-    ok(await views.activate(const ViewId('c')));
+    ok(
+      await views.activate(
+        const ViewId('c'),
+        session: present(authority.current),
+      ),
+    );
     await inventory.lock();
     expect(await inventory.resumeUnprotected(), isA<Ok>());
     expect(await active(), 'c');
@@ -57,18 +62,21 @@ void _suite() {
   });
 
   test('a PIN starts on the remembered view only when it opened it', () async {
-    authority.grant('b');
-    ok(await inventory.setCredential('1111'));
-    authority.grant('c');
-    ok(await inventory.setCredential('2222'));
+    await fixture.protect('b', '417263');
+    await fixture.protect('c', '630859');
     await inventory.lock();
-    final first = present(ok(await inventory.authenticate('2222')).views);
-    ok(await first.activate(const ViewId('c')));
+    final first = present(ok(await inventory.authenticate('630859')).views);
+    ok(
+      await first.activate(
+        const ViewId('c'),
+        session: present(authority.current),
+      ),
+    );
     await inventory.lock();
-    ok(await inventory.authenticate('2222'));
+    ok(await inventory.authenticate('630859'));
     expect(await active(), 'c', reason: 'its own PIN opens where it left off');
     await inventory.lock();
-    final other = present(ok(await inventory.authenticate('1111')).views);
+    final other = present(ok(await inventory.authenticate('417263')).views);
     expect(other.views.map((v) => v.name), isNot(contains('Charlie')));
     expect(await active(), isNot('c'), reason: 'a memory is not a right');
     expect(await active(), isNotNull);
@@ -76,9 +84,23 @@ void _suite() {
 
   test('deleting the remembered view forgets it', () async {
     final views = present(ok(await inventory.authenticate('')).views);
-    ok(await views.activate(const ViewId('b')));
-    ok(await views.activate(const ViewId('all')));
-    ok(await views.administration.delete(const ViewId('b')));
+    ok(
+      await views.activate(
+        const ViewId('b'),
+        session: present(authority.current),
+      ),
+    );
+    ok(
+      await views.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
+    ok(
+      await views
+          .administration(present(inventory.foregroundSession.capture()))
+          .delete(const ViewId('b')),
+    );
     final remembered = await fixture.lastView(inventory);
     expect(remembered, 'all');
   });

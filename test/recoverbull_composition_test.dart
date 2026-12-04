@@ -13,6 +13,7 @@ import 'package:bb_mobile/locator.dart';
 import 'package:bb_mobile/native_runtime_setup.dart';
 import 'package:overview/setup.dart' show OverviewSynchronization;
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/migration.dart'
     show readLegacyRecoverBullPermission;
 import 'package:bull_recoverbull/testing.dart';
@@ -167,6 +168,7 @@ void main() {
         setupLabels(
           services,
           createLabelsForTesting(
+            views: LabelViewsForTesting('all'),
             database: database,
             listAttributedFreezes: () =>
                 services<WalletNativeRuntime>().listAttributedFreezes(),

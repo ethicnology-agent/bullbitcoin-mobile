@@ -36,10 +36,6 @@
   "@pinCodeCreateButton": {
     "description": "Button label to create a new PIN"
   },
-  "pinCodeRemoveButton": "Security PIN hatao",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeContinue": "Aage Badho",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -76,26 +72,6 @@
   "@appUnlockEnterPinMessage": {
     "description": "Message prompting user to enter their PIN code to unlock the app"
   },
-  "appUnlockIncorrectPinError": "PIN galat hai. Phir try karo. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "description": "Error message shown when user enters incorrect PIN",
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
-  "appUnlockAttemptSingular": "galat koshish",
-  "@appUnlockAttemptSingular": {
-    "description": "Singular form of 'attempt' for failed unlock attempts"
-  },
-  "appUnlockAttemptPlural": "galat koshishein",
-  "@appUnlockAttemptPlural": {
-    "description": "Plural form of 'attempts' for failed unlock attempts"
-  },
   "appUnlockButton": "Unlock Karo",
   "appUnlockPinCheckError": "Security settings load nahi ho sake. Kripaya app restart karein.",
   "appUnlockPinVerifyError": "Aapka PIN verify nahi ho saka. Kripaya dobara try karein.",
@@ -111,7 +87,7 @@
     "description": "Warning shown when user tries to set a PIN without having tested their wallet backup"
   },
   "pinCodeSaveError": "Aapka PIN save nahi ho saka. Kripya dobara koshish karein.",
-  "pinCodeDeleteError": "Aapka PIN delete nahi ho saka. Kripya dobara koshish karein.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "{min} se {max} ank daalein"
+  "pinCodeLengthHint": "{min} se {max} ank daalein",
+  "appUnlockIncorrectPin": "PIN galat hai. Phir try karo."
 }

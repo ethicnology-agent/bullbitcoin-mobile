@@ -131,6 +131,29 @@ class _FakeFfiDatasource extends BwkSpAccountDatasource {
   }
 }
 
+/// Signs a pinned simulation and counts what is broadcast.
+class _SigningDatasource extends _FakeFfiDatasource {
+  void Function()? whileSigning;
+  int broadcasts = 0;
+
+  @override
+  TxSimulation? pinnedSimulation(String id) => TxSimulation(
+    inputs: const [],
+    outputs: const [],
+    feeSat: BigInt.zero,
+    changeSat: BigInt.zero,
+  );
+
+  @override
+  Future<String> finalizeAndSignToHex(TxSimulation simulation) async {
+    whileSigning?.call();
+    return '00';
+  }
+
+  @override
+  Future<void> broadcast({required String txHex}) async => broadcasts++;
+}
+
 class _OpeningDatasource extends _FakeFfiDatasource {
   _OpeningDatasource({super.notifications}) : super(session: false);
 
@@ -541,6 +564,53 @@ void main() {
         isPaused: false,
       ));
     });
+
+    test(
+      'a request from a view no longer active writes nothing, starts nothing',
+      () async {
+        final files = _PendingScanFiles();
+        final (repo, ffi) = await open(files);
+        var writes = 0;
+        files.afterWrite = (_) => writes++;
+
+        final result = await repo.scanOnce(
+          startHeight: 975000,
+          stillCurrent: () => false,
+        );
+
+        expect(result, isA<Err<void, SilentFailure>>());
+        expect(writes, 0, reason: 'no start height is ever written');
+        expect(ffi.scanStarts, isEmpty);
+        expect(await files.readPendingScan(tempDir.path), isNull);
+      },
+    );
+
+    test(
+      'a view change while the marker is written restores it, starts nothing',
+      () async {
+        final files = _PendingScanFiles();
+        accountDirOf().createSync(recursive: true);
+        await files.writePendingScan(tempDir.path, (
+          startHeight: 900000,
+          isPaused: true,
+        ));
+        final (repo, ffi) = await open(files);
+        var current = true;
+        files.afterWrite = (_) => current = false;
+
+        final result = await repo.scanOnce(
+          startHeight: 975000,
+          stillCurrent: () => current,
+        );
+
+        expect(result, isA<Err<void, SilentFailure>>());
+        expect(ffi.scanStarts, isEmpty);
+        expect(await files.readPendingScan(tempDir.path), (
+          startHeight: 900000,
+          isPaused: true,
+        ));
+      },
+    );
 
     test('a fresh open adopts the marker the last run left', () async {
       final files = _PendingScanFiles();
@@ -1052,5 +1122,25 @@ void main() {
         isA<SilentUnexpected>(),
       );
     });
+  });
+
+  test('a payment withdrawn while signing is never broadcast', () async {
+    var current = true;
+    final ffi = _SigningDatasource()..whileSigning = () => current = false;
+    final repo = makeRepo(ffi: ffi);
+
+    final result = await repo.finalizeSignBroadcast(
+      draft: SilentTxDraft(
+        id: '0',
+        inputs: const [],
+        outputs: const [],
+        feeSat: Sats.zero,
+        changeSat: Sats.zero,
+      ),
+      mayBroadcast: () => current,
+    );
+
+    expect((result as Err).failure, isA<SilentUnexpected>());
+    expect(ffi.broadcasts, 0);
   });
 }

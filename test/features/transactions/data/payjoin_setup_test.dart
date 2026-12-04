@@ -94,6 +94,11 @@ void main() {
         expect(locator<PayjoinSessions>(), same(payjoin.sessions));
         expect(locator<PayjoinPolicyAccess>(), same(payjoin.policy));
         expect(locator<PayjoinDiagnostics>(), same(payjoin.diagnostics));
+        // Callers get the view-scoped roles, never the engine's own.
+        expect(
+          payjoin.sessions,
+          isNot(same(locator<PayjoinLifecycle>().payjoin.sessions)),
+        );
         await Future<void>.delayed(Duration.zero);
         expect(openAttempts, startRecovery ? 1 : 0);
         await locator<PayjoinLifecycle>().dispose();

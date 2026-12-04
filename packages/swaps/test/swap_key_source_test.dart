@@ -1,4 +1,6 @@
+import 'package:swaps/src/data/swap_storage.dart' as swaps;
 import 'package:rust_bindings/rust_bindings.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart' as swaps;
 import 'package:swaps/swaps.dart' as swaps;
 import 'package:swaps/src/data/swap_integrations.dart';
 import 'package:flutter_test/flutter_test.dart';

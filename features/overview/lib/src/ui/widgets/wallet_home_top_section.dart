@@ -1,6 +1,7 @@
 import 'package:bull_ui/app_theme.dart';
 import 'package:bitcoin_price/bitcoin_price.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show BoxParentData, RenderShiftedBox;
 import 'package:bull_ui/bull_ui.dart'
     show
         BullAmount,
@@ -24,6 +25,7 @@ class WalletHomeTopSection extends StatelessWidget {
     required this.chart,
     required this.onCloseChart,
     required this.closeChartLabel,
+    this.title,
   });
 
   final Widget actions;
@@ -40,6 +42,13 @@ class WalletHomeTopSection extends StatelessWidget {
   final Widget chart;
   final VoidCallback onCloseChart;
   final String closeChartLabel;
+
+  /// Optional row under the app bar, above the balance, such as the switcher
+  /// of the view in use. Its text and icons default to the `onPrimary` token,
+  /// the colour of the balance on this background. Without it the layout is
+  /// the historical one; a title that draws nothing leaves the balance where
+  /// it was.
+  final Widget? title;
 
   /// Minimum height of the dark area behind the balance.
   static const double _balanceAreaHeight = 208;
@@ -140,7 +149,10 @@ class WalletHomeTopSection extends StatelessWidget {
       key: const ValueKey('amounts'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Gap(_balanceTopSpacing),
+        if (title case final title?)
+          _TitleRow(minHeight: _balanceTopSpacing, child: title)
+        else
+          const Gap(_balanceTopSpacing),
         if (isLoading || hideAmounts == null)
           const BullShimmerBox(
             width: 200,
@@ -175,5 +187,90 @@ class WalletHomeTopSection extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// Places [child] right under the app bar and keeps the balance at least
+/// [minHeight] from the top, lower only when [child] needs the room. A child
+/// that draws nothing takes exactly [minHeight], the historical gap.
+class _TitleRow extends StatelessWidget {
+  const _TitleRow({required this.minHeight, required this.child});
+
+  final double minHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = context.appColors.onPrimary;
+    return _TitleRowLayout(
+      minHeight: minHeight,
+      top: MediaQuery.paddingOf(context).top + kToolbarHeight,
+      child: IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: foreground),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _TitleRowLayout extends SingleChildRenderObjectWidget {
+  final double minHeight;
+  final double top;
+
+  const _TitleRowLayout({
+    required this.minHeight,
+    required this.top,
+    required super.child,
+  });
+
+  @override
+  _RenderTitleRow createRenderObject(BuildContext context) =>
+      _RenderTitleRow(minHeight: minHeight, top: top);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTitleRow renderObject) {
+    renderObject
+      ..minHeight = minHeight
+      ..top = top;
+  }
+}
+
+class _RenderTitleRow extends RenderShiftedBox {
+  double _minHeight;
+  double _top;
+
+  _RenderTitleRow({required this._minHeight, required this._top}) : super(null);
+
+  set minHeight(double value) {
+    if (value == _minHeight) return;
+    _minHeight = value;
+    markNeedsLayout();
+  }
+
+  set top(double value) {
+    if (value == _top) return;
+    _top = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.constrain(Size(constraints.maxWidth, _minHeight));
+      return;
+    }
+    child.layout(constraints.loosen(), parentUsesSize: true);
+    final childHeight = child.size.height;
+    final height = childHeight <= 0
+        ? _minHeight
+        : (_top + childHeight).clamp(_minHeight, double.infinity);
+    size = constraints.constrain(Size(constraints.maxWidth, height));
+    if (child.parentData case final BoxParentData data) {
+      data.offset = Offset((size.width - child.size.width) / 2, _top);
+    }
   }
 }

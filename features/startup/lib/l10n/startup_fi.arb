@@ -13,6 +13,8 @@
   "appStartupErrorMessage": "Sovelluksen käynnistys epäonnistui. Yritä sulkea sovellus kokonaan ja käynnistää se uudelleen. Jos ongelma jatkuu, ota yhteyttä tukeen ja jaa lokisi.",
   "appStartupContactSupportButton": "Ota yhteyttä tukeen",
   "coreScreensPageNotFound": "Sivua ei löytynyt",
+  "oopsSomethingWentWrong": "Hups! Jotain meni pieleen",
+  "sessionRestartRequired": "Sulje sovellus ja avaa se uudelleen.",
   "retry": "Yritä uudelleen",
   "@retry": {
     "description": "Generic retry button label"

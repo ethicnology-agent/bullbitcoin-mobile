@@ -31,10 +31,6 @@
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
   },
-  "appUnlockAttemptSingular": "неуспешен опит",
-  "@appUnlockAttemptSingular": {
-    "description": "Singular form of 'attempt' for failed unlock attempts"
-  },
   "pinCodeCreateDescription": "Вашият PIN защитава достъпа до вашия портфейл и настройките. Дръжте го лесно запомнящ се",
   "@pinCodeCreateDescription": {
     "description": "Description explaining the purpose of the PIN code"
@@ -42,14 +38,6 @@
   "pinCodeConfirmTitle": "Потвърдете нов PIN",
   "@pinCodeConfirmTitle": {
     "description": "Title for confirming the new PIN code"
-  },
-  "pinCodeRemoveButton": "Премахване на PIN за сигурност",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
-  "appUnlockAttemptPlural": "неуспешни опити",
-  "@appUnlockAttemptPlural": {
-    "description": "Plural form of 'attempts' for failed unlock attempts"
   },
   "pinCodeMismatchError": "PIN-овете не съвпадат",
   "@pinCodeMismatchError": {
@@ -79,18 +67,6 @@
   "@appUnlockScreenTitle": {
     "description": "Title of the app unlock screen"
   },
-  "appUnlockIncorrectPinError": "Грешен PIN. Моля, опитайте отново. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "description": "Error message shown when user enters incorrect PIN",
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
-  },
   "appUnlockEnterPinMessage": "==WEBLATE_PART==\nВъведете вашия PIN код за отключване",
   "@appUnlockEnterPinMessage": {
     "description": "Message prompting user to enter their PIN code to unlock the app"
@@ -108,7 +84,7 @@
     "description": "Status screen title while loading PIN settings"
   },
   "pinCodeSaveError": "Неуспешно запазване на вашия ПИН. Моля, опитайте отново.",
-  "pinCodeDeleteError": "Неуспешно изтриване на вашия ПИН. Моля, опитайте отново.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Въведете от {min} до {max} цифри"
+  "pinCodeLengthHint": "Въведете от {min} до {max} цифри",
+  "appUnlockIncorrectPin": "Грешен PIN. Моля, опитайте отново."
 }

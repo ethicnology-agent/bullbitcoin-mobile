@@ -246,7 +246,7 @@ class _BackupBoundaryVisitor extends RecursiveAstVisitor<void> {
       if (path != 'packages/provisioning/lib/src/wallet_provisioning.dart' ||
           !inCallback ||
           cursor is! MethodDeclaration ||
-          cursor.name.lexeme != '_provision') {
+          cursor.name.lexeme != '_provisionAlone') {
         violations.add(
           '$path: provisioning property preparation outside inventory callback',
         );

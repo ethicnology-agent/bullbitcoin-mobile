@@ -1,19 +1,25 @@
 import 'package:primitives/primitives.dart';
 import 'package:preferences/preferences.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
-import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 
 /// Admits SP only for the active network and the exact captured configuration.
-/// Missing configuration permits setup, never a live snapshot on its own.
+/// Missing configuration permits setup, never a live snapshot on its own. An
+/// instance the active view does not own counts as missing.
 class GetSpFeatureGateUsecase {
   final Preferences _settingsRepository;
-  final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
 
   GetSpFeatureGateUsecase({
     required this._settingsRepository,
-    required this._configRepository,
+    required this._instances,
   });
+
+  /// The current view generation, for a command that must act only for the
+  /// view that issued it.
+  int get viewGeneration => _instances.viewGeneration;
 
   Future<bool> execute({
     BitcoinNetwork? network,
@@ -51,10 +57,11 @@ class GetSpFeatureGateUsecase {
       return const Ok(false);
     }
     final bool admitted;
-    switch (await _configRepository.fetchOrNull()) {
+    switch (await _instances.execute()) {
       case Err(:final failure):
         return Err(failure);
-      case Ok(:final value):
+      case Ok(value: SpInstance(:final visibleConfig)):
+        final value = visibleConfig;
         admitted =
             (value == null ? allowUnconfigured : value.network == active) &&
             (config == null || value == config);

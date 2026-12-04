@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/domain/entities/drive_file_metadata.dart';
 import 'package:bull_recoverbull/src/domain/repositories/google_drive_repository.dart';
@@ -24,6 +25,8 @@ import 'package:file_system/file_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 void main() {
   for (final flow in [
@@ -52,15 +55,36 @@ void main() {
           ),
           (
             pick: PickVaultUsecase(files),
-            list: ListDriveVaultsUsecase(drive),
-            select: ReadDriveVaultUsecase(drive),
-            delete: DeleteDriveVaultUsecase(drive),
-            export: ExportDriveVaultUsecase(files, drive),
+            list: ListDriveVaultsUsecase(
+              drive,
+              wholeInstallationViewForTesting(),
+            ),
+            select: ReadDriveVaultUsecase(
+              drive,
+              wholeInstallationViewForTesting(),
+            ),
+            delete: DeleteDriveVaultUsecase(
+              drive,
+              wholeInstallationViewForTesting(),
+            ),
+            export: ExportDriveVaultUsecase(
+              files,
+              drive,
+              wholeInstallationViewForTesting(),
+            ),
           ),
           null,
           CompleteVaultUsecase(
-            TestVaultUsecase(vaults, wallets),
-            RestoreVaultUsecase(vaults, wallets),
+            TestVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
+            RestoreVaultUsecase(
+              vaults,
+              wallets,
+              wholeInstallationViewForTesting(),
+            ),
             null,
             null,
           ),

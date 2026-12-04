@@ -52,7 +52,9 @@ class _Account extends FakeSpAccountRepository {
   }
 
   @override
-  Future<Result<bool, SilentFailure>> backupAccountDir() async {
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  }) async {
     backups++;
     return const Ok(true);
   }
@@ -105,7 +107,7 @@ void main() {
     try {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
         #settingsRepository: settings,
-        #configRepository: config,
+        #instances: resolveSpInstances(config),
       });
     } on NoSuchMethodError {
       gate = Function.apply(GetSpFeatureGateUsecase.new, const [], {
@@ -133,7 +135,7 @@ void main() {
     getSpFeatureGateUsecase: gate,
     repository: account,
     files: account,
-    configRepository: config,
+    instances: resolveSpInstances(config),
     getSpSecretUsecase: secret,
   );
 
@@ -175,6 +177,7 @@ void main() {
           repository: account,
           files: account,
           configRepository: config,
+          instances: resolveSpInstances(config),
           ensureSpSessionUsecase: ensure(account),
           guard: SpSessionGuard(),
         );
@@ -323,6 +326,7 @@ void main() {
           .thenAnswer((_) async => Ok(handle));
       final account =
           _Account(networkValue: BitcoinNetwork.mainnet, hasSessionValue: false)
+            ..accountDir = false
             ..onCreated = () {
               active = Environment.testnet;
             };
@@ -333,10 +337,12 @@ void main() {
         repository: account,
         files: account,
         configRepository: config,
+        instances: resolveSpInstances(config),
         scanSpWalletUsecase: ScanSpWalletUsecase(
           getSpFeatureGateUsecase: gate,
           repository: account,
         ),
+        guard: SpSessionGuard(),
       );
       final result = await create.execute(
         network: BitcoinNetwork.mainnet,
@@ -380,6 +386,7 @@ void main() {
         repository: account,
         files: account,
         configRepository: config,
+        instances: resolveSpInstances(config),
         ensureSpSessionUsecase: ensure(account),
         guard: SpSessionGuard(),
       );

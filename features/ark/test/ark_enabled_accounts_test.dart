@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'fake_ark_board_funding.dart';
 
 import 'package:ark/ark.dart';
@@ -45,6 +47,7 @@ void main() {
         ),
       ]);
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       boardFunding: FakeArkBoardFunding(),
       client: client,
       preferences: preferences,
@@ -78,6 +81,7 @@ void main() {
       final registry = Registry()
         ..inventory = const Err(ArkFeatureStorageFailure());
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),
@@ -101,6 +105,7 @@ void main() {
       final registry = Registry();
       final client = FakeArkClient();
       final facade = createArkFacade(
+        viewScope: FakeArkViewScope(),
         boardFunding: FakeArkBoardFunding(),
         client: client,
         preferences: Preferences(),
@@ -121,6 +126,7 @@ void main() {
   test('missing configured inventory capability fails closed', () async {
     final client = FakeArkClient();
     final facade = createArkFacade(
+      viewScope: FakeArkViewScope(),
       boardFunding: FakeArkBoardFunding(),
       client: client,
       preferences: Preferences(),

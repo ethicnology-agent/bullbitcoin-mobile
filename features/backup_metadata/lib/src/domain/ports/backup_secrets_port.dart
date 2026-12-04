@@ -45,6 +45,8 @@ abstract interface class BackupSessionRef {
   bool get isCurrent;
 }
 
+/// Secrets' verdicts on one wallet; see [BackupSecretsPort.exclusivity].
+typedef WalletExclusivity = ({bool exclusive, bool ambiguous});
 typedef OpenedBackup = ({Uint8List plaintext, String parent});
 
 /// The Secrets owner's side of a metadata backup: the BIP85 registry, the
@@ -53,6 +55,16 @@ abstract interface class BackupSecretsPort {
   /// The live session; an error while the inventory is locked.
   @useResult
   Future<Result<BackupSessionRef, BackupMetadataFailure>> session();
+
+  /// The Bitcoin wallets of [network] visible in the session's view, each with
+  /// Secrets' two verdicts: `exclusive`, the installation-wide safety decision
+  /// (its descriptor public keys are its own in every view), and `ambiguous`,
+  /// what this view may be told (a key carried by another wallet of this
+  /// view). A wallet absent from the answer is not trusted. Nothing of
+  /// another view is returned.
+  @useResult
+  Future<Result<Map<String, WalletExclusivity>, BackupMetadataFailure>>
+  exclusivity(BackupSessionRef session, BitcoinNetwork network);
 
   /// Reserves the `backup_data` path the next envelope of [group] is sealed
   /// under.

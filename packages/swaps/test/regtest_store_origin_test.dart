@@ -1,3 +1,10 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;
@@ -62,7 +69,9 @@ void main() {
         BitcoinNetwork.regtest,
       );
       expect(
-        (await regtest.watch('public-id001').first).network,
+        ((await regtest.watch('public-id001').first) as Ok<Swap, SwapsFailure>)
+            .value
+            .network,
         BitcoinNetwork.regtest,
       );
       expect(
@@ -137,7 +146,13 @@ void main() {
     );
     await expectLater(
       store.watch('samechain001'),
-      emitsError(isA<Exception>()),
+      emits(
+        isA<Err<Swap, SwapsFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<SwapsStorageFailure>(),
+        ),
+      ),
     );
   });
 

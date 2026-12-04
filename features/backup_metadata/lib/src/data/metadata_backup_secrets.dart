@@ -58,6 +58,23 @@ final class MetadataBackupSecrets implements BackupSecretsPort {
       };
 
   @override
+  Future<Result<Map<String, WalletExclusivity>, BackupMetadataFailure>>
+  exclusivity(BackupSessionRef session, BitcoinNetwork network) async {
+    final handle = _handle(session);
+    if (handle == null) return const Err(BackupMetadataScopeChangedFailure());
+    return switch (await _inventory.backupCandidates(handle, network)) {
+      Ok(:final value) => Ok({
+        for (final candidate in value)
+          candidate.walletId: (
+            exclusive: candidate.exclusive,
+            ambiguous: candidate.ambiguousHere,
+          ),
+      }),
+      Err() => const Err(BackupMetadataUnexpectedFailure()),
+    };
+  }
+
+  @override
   Future<Result<BackupDerivation, BackupMetadataFailure>> reserveMetadataPath(
     BackupSessionRef session,
     BackupGroup group,

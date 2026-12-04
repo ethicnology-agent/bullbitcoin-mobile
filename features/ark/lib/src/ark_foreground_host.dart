@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:background_tasks/background_tasks.dart';
-import 'package:ark/ark.dart' show ArkSnapshot;
+import 'package:ark/ark.dart' show ArkAccountId, ArkSnapshot;
 
 import 'ark_app_services.dart';
 import 'ark_foreground_runtime.dart';
+import 'data/secrets_ark_view_scope.dart';
 import 'ui/ark_payment_scanner.dart';
 
 import 'package:secrets/secrets.dart';
-import 'package:bull_ark/ark_setup.dart' show ArkPreferencesRepository;
+import 'package:secrets/storage.dart' show SecretsInventory;
+import 'package:bull_ark/ark_setup.dart'
+    show ArkPreferencesRepository, ArkViewScope;
 import 'package:bull_ark/ark_ui_setup.dart';
 import 'package:bull_ark/bull_ark.dart'
     show
@@ -21,6 +24,7 @@ import 'package:bull_ui/bull_ui.dart' show BullFadingLinearProgress;
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:primitives/primitives.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -57,6 +61,8 @@ final class ArkForegroundHost {
   final BackgroundTaskDispatcher? dispatcher;
   final ArkBoardFundingBinding Function() _boardFunding;
   final WalletInventory _inventory;
+  final NotificationPolicyPort _notificationPolicy;
+  final ArkViewScope _viewScope;
   ArkForegroundRuntime? _runtime;
   Future<Result<ArkForegroundRuntime, ArkFailure>>? _pending;
   int _pendingGeneration = 0;
@@ -93,6 +99,8 @@ final class ArkForegroundHost {
     required bool initializeNew,
     required this._boardFunding,
     required this._inventory,
+    required this._notificationPolicy,
+    required this._viewScope,
     this._preferences,
     this._scanner,
     this.dispatcher,
@@ -111,8 +119,9 @@ final class ArkForegroundHost {
     required Uri arkUrl,
     required Uri primaryEsploraUrl,
     required bool initializeNew,
-    required WalletInventory inventory,
+    required SecretsInventory inventory,
     required ArkBoardFundingBinding Function() boardFunding,
+    required NotificationPolicyPort notificationPolicy,
     ArkPreferencesRepository? preferences,
     BackgroundTaskDispatcher? dispatcher,
     ArkScanner? scanner,
@@ -128,6 +137,8 @@ final class ArkForegroundHost {
       services: services,
       boardFunding: boardFunding,
       inventory: inventory,
+      notificationPolicy: notificationPolicy,
+      viewScope: SecretsArkViewScope(inventory.viewScope),
       dispatcher: dispatcher,
     );
     locator.registerSingleton<ArkForegroundHost>(
@@ -146,11 +157,24 @@ final class ArkForegroundHost {
       ArkAccountsFacade((network) async {
         return switch (await host.current()) {
           Err(:final failure) => Err(failure),
-          Ok(:final value) => value.feature.facade.listEnabledAccounts(network),
+          Ok(:final value) => _listCurrent(value, network),
         };
       }),
     );
     await host.prepare();
+  }
+
+  /// The accounts of a runtime that is still current once they are listed:
+  /// a list from a runtime retired meanwhile is never returned.
+  static Future<Result<List<ArkAccountId>, ArkFailure>> _listCurrent(
+    ArkForegroundRuntime runtime,
+    BitcoinNetwork network,
+  ) async {
+    final listed = await runtime.feature.facade.listEnabledAccounts(network);
+    if (!await runtime.isCurrent()) {
+      return const Err(ArkServiceUnavailableFailure());
+    }
+    return listed;
   }
 
   /// Installs the fail-closed custody reference owner.
@@ -325,6 +349,8 @@ final class ArkForegroundHost {
       initializeNew: _initialize,
       boardFunding: _boardFunding(),
       inventory: _inventory,
+      notificationPolicy: _notificationPolicy,
+      viewScope: _viewScope,
       preferences: _preferences,
       dispatcher: dispatcher,
       scanner: _scanner,

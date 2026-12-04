@@ -1,3 +1,4 @@
+import '../data/exchange_api_key_mapper.dart';
 import '../data/storage/exchange_credential_storage.dart';
 import '../domain/exchange_basic_auth.dart';
 
@@ -5,6 +6,8 @@ import '../domain/exchange_basic_auth.dart';
 class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
   /// Stored records by environment name, `mainnet` or `testnet`.
   final entries = <String, String>{};
+  final _accountHistory = <String, Set<String>>{};
+  final _unattributedHistory = <String>{};
 
   /// Outcomes served by [readApiKeyRecord], in order, before [entries]: a
   /// `String?` is returned as is and an [Exception] is thrown.
@@ -33,6 +36,22 @@ class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
   }
 
   @override
+  Future<ExchangeCustodyCredential> readCustodyApiKeyRecord({
+    required bool isTestnet,
+  }) async {
+    final environment = _name(isTestnet);
+    final record = await readApiKeyRecord(isTestnet: isTestnet);
+    final userId = ExchangeApiKeyMapper.readUserId(record);
+    return (
+      record: record,
+      accountIds: {...?_accountHistory[environment], ?userId},
+      hasUnattributedHistory:
+          _unattributedHistory.contains(environment) ||
+          (record != null && userId == null),
+    );
+  }
+
+  @override
   Future<void> writeApiKeyRecord(
     String? record, {
     required bool isTestnet,
@@ -42,6 +61,14 @@ class InMemoryExchangeCredentialStorage implements ExchangeCredentialStorage {
       if (next is Exception) throw next;
     }
     final key = _name(isTestnet);
+    for (final stored in [entries[key], record].nonNulls) {
+      final userId = ExchangeApiKeyMapper.readUserId(stored);
+      if (userId == null) {
+        _unattributedHistory.add(key);
+      } else {
+        (_accountHistory[key] ??= {}).add(userId);
+      }
+    }
     if (record == null) {
       entries.remove(key);
     } else {

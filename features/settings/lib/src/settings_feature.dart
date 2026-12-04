@@ -10,9 +10,6 @@ import 'package:secrets/custody.dart' show SeedReferences;
 import 'package:secrets/secrets.dart' show Secrets;
 import 'package:secrets/storage.dart' show SecretsInventory;
 import 'package:signers/storage.dart' show SignerDevices;
-import 'package:swaps/order_swaps.dart' show OrderSwaps;
-import 'package:swaps/swaps.dart' show SwapStore;
-import 'package:sync/write.dart' show WalletNativeLifecycle;
 
 import 'domain/watch_settings_service_health_usecase.dart';
 import 'settings.dart';
@@ -38,9 +35,6 @@ final class SettingsFeature {
   static GoRoute walletDetails({
     required SecretsInventory inventory,
     required SignerDevices devices,
-    required WalletNativeLifecycle native,
-    required SwapStore swaps,
-    required OrderSwaps orders,
     required SeedReferences references,
     required Secrets secrets,
     required Future<Result<void, Failure>> Function(String walletId) discover,
@@ -48,9 +42,6 @@ final class SettingsFeature {
   }) => walletDetailsRoute(
     inventory: inventory,
     devices: devices,
-    native: native,
-    swaps: swaps,
-    orders: orders,
     references: references,
     secrets: secrets,
     discover: discover,

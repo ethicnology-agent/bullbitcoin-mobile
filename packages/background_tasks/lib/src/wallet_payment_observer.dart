@@ -9,8 +9,9 @@ import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart';
 
 /// The wallet's payments as notification events: what a visible sync saw is
-/// recorded silently, what a background sync found is announced. Snapshot
-/// readers never use this owner.
+/// recorded silently, what a background sync found is announced when the
+/// notification policy lets its wallet surface, and recorded silently
+/// otherwise. Snapshot readers never use this owner.
 final class WalletPaymentObserver implements PaymentAnnouncementPort {
   final Future<NotificationsFacade> Function() _notifications;
   final bool Function() _isForeground;
@@ -66,8 +67,10 @@ final class WalletPaymentObserver implements PaymentAnnouncementPort {
     if (incoming == null) return const Ok(null);
     try {
       final notifications = await _notifications();
+      final key = outcome.revision.key;
       final recorded = await notifications.recordBackground(
-        _observation(outcome.revision.key, incoming),
+        _observation(key, incoming),
+        owner: WalletNotificationOwner(key.id),
         (newEventIds) {
           final copy = _copy(newEventIds.length);
           return LocalNotification(

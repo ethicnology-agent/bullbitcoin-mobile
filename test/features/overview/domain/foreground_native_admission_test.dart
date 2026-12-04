@@ -149,7 +149,7 @@ void main() {
         ];
         for (final id in ids) {
           valueOf(
-            await inventory.registerWallet(
+            await inventory.registerProvedWalletForTesting(
               watchOnlyWallet(
                 id,
                 network: 'bitcoinRegtest',
@@ -170,7 +170,6 @@ void main() {
           catalog: SecretsWalletCatalog.foreground(inventory),
           reserved: const NoReservedAddresses(),
           inputReservations: NoInputReservations(),
-          deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
           sync: sync,
           documentsDirectory: () async => '${temp.path}/native',
           freezes: MemoryFreezeStore(),

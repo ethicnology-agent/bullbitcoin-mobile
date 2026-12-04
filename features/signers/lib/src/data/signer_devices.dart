@@ -6,6 +6,7 @@ import 'package:legacy_storage/legacy_storage.dart';
 import 'package:legacy_storage/wallet_column_projection.dart';
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart' show ReleasedWalletCleanup;
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart'
     show WalletPropertyDraft, WalletPropertyStore;
@@ -73,7 +74,8 @@ WalletColumnProjection<SignerDevicesDatabase> _projection(
       ),
 );
 
-final class SignerDevices implements WalletPropertyStore {
+final class SignerDevices
+    implements WalletPropertyStore, ReleasedWalletCleanup {
   final SignerDevicesDatabase _database;
 
   const SignerDevices._(this._database);
@@ -157,6 +159,12 @@ final class SignerDevices implements WalletPropertyStore {
       return const Err(SignerDeviceUnavailable());
     }
   }
+
+  /// The association goes with the wallet's native store, once no view lists
+  /// the wallet any more.
+  @override
+  Future<Result<void, Failure>> walletReleased(String walletId) =>
+      remove(walletId);
 }
 
 sealed class SignerDeviceFailure extends Failure {

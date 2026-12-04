@@ -13,6 +13,8 @@
   "appStartupErrorMessage": "L'application n'a pas pu démarrer. Essayez de la fermer complètement puis de la relancer. Si l'erreur persiste, contactez le support et partagez vos journaux.",
   "appStartupContactSupportButton": "Contacter le support",
   "coreScreensPageNotFound": "Page non trouvée",
+  "oopsSomethingWentWrong": "Oups ! Une erreur s'est produite",
+  "sessionRestartRequired": "Fermez et rouvrez l’application.",
   "retry": "Réessayer",
   "@retry": {
     "description": "Generic retry button label"

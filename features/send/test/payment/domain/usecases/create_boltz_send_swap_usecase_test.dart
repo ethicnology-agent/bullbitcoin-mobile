@@ -14,8 +14,6 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockBoltzSwaps extends Mock implements boltz.BoltzSwaps {}
 
-class _MockSwapWatcher extends Mock implements boltz.SwapWatcher {}
-
 class _MockSwapRouting extends Mock implements SwapRouting {}
 
 class _MockLnSendSwap extends Mock implements boltz.LnSendSwap {}
@@ -41,7 +39,6 @@ const _invoice = PaymentRequest.bolt11(
 void main() {
   test('creates the swap on the pair of the wallet chain', () async {
     final boltzSwaps = _MockBoltzSwaps();
-    final watcher = _MockSwapWatcher();
     final swap = _MockLnSendSwap();
     when(
       () => boltzSwaps.createLiquidToLightningSwap(
@@ -50,10 +47,8 @@ void main() {
       ),
     ).thenAnswer((_) async => Ok(swap));
 
-    final result = await CreateBoltzSendSwapUsecase(
-      boltzSwaps,
-      watcher,
-    ).execute(wallet: _liquidWallet(), invoice: _invoice);
+    final result = await CreateBoltzSendSwapUsecase(boltzSwaps)
+        .execute(wallet: _liquidWallet(), invoice: _invoice);
 
     expect((result as Ok).value, same(swap));
     verifyNever(
@@ -62,7 +57,6 @@ void main() {
         invoice: any(named: 'invoice'),
       ),
     );
-    verify(() => watcher.ensureRunning()).called(1);
   });
 
   test('reads the swap route from the swap feature', () async {

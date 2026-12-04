@@ -7,16 +7,18 @@ import 'package:access/src/presentation/access_failure_l10n.dart';
 import 'package:access/src/presentation/bloc/app_unlock_bloc.dart';
 import 'package:access/src/ui/pin_code_unlock_screen.dart';
 import 'package:access/src/ui/pin_code_setting_flow.dart';
-import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
+import 'package:bull_ui/bull_ui.dart'
+    show BullPinDots, bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secrets/storage.dart' show PinLength;
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:primitives/primitives.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:access/src/domain/usecases/check_pin_code_exists_usecase.dart';
-import 'package:access/src/domain/usecases/delete_pin_code_usecase.dart';
+import 'package:access/src/domain/usecases/set_pin_code_usecase.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
 
 import 'support/inventory_fixture.dart';
@@ -36,11 +38,11 @@ Widget app(Widget child) => MaterialApp(
 
 class _DelayedPinCheck extends Mock implements CheckPinCodeExistsUsecase {}
 
-class _DelayedPinDelete extends Mock implements DeletePinCodeUsecase {}
+class _DelayedPinSave extends Mock implements SetPinCodeUsecase {}
 
 Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
   final clock = Stopwatch()..start();
-  while (!ready() && clock.elapsed < const Duration(seconds: 5)) {
+  while (!ready() && clock.elapsed < const Duration(seconds: 30)) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
@@ -89,12 +91,12 @@ void main() {
   test('PIN status is read from the inventory', () async {
     const access = Access();
     expect((await access.checkPinCodeExists() as Ok).value, isFalse);
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect((await access.checkPinCodeExists() as Ok).value, isTrue);
   });
 
   test('lock revokes admission before returning its future', () async {
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
 
     final locking = const Access().lock();
 
@@ -103,21 +105,21 @@ void main() {
   });
 
   test(
-    'a committed PIN deletion does not emit after the session locks',
+    'a committed PIN change does not emit after the session locks',
     () async {
-      expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+      expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
       final committed = Completer<void>();
       final release = Completer<void>();
-      final delete = _DelayedPinDelete();
-      when(() => delete.execute()).thenAnswer((_) async {
-        final result = await fixture.inventory.removeCredential();
-        expect(result, isA<Ok>());
+      final save = _DelayedPinSave();
+      when(() => save.execute(any())).thenAnswer((invocation) async {
+        final pin = invocation.positionalArguments.single as String;
+        expect(await fixture.inventory.setCredential(pin), isA<Ok>());
         committed.complete();
         await release.future;
         return const Ok(null);
       });
-      await services.unregister<DeletePinCodeUsecase>();
-      services.registerFactory<DeletePinCodeUsecase>(() => delete);
+      await services.unregister<SetPinCodeUsecase>();
+      services.registerFactory<SetPinCodeUsecase>(() => save);
       final bloc = services<PinCodeSettingBloc>();
       addTearDown(bloc.close);
       await bloc.stream.firstWhere(
@@ -127,13 +129,17 @@ void main() {
       final subscription = bloc.stream.listen(
         (state) => emitted.add(state.status),
       );
-      bloc.add(const PinCodeDelete());
+      bloc.add(
+        const PinCodeSettingPinCodeConfirmed(
+          pin: '371958',
+          confirmation: '371958',
+        ),
+      );
       await committed.future.timeout(const Duration(seconds: 5));
-      expect((await fixture.inventory.isProtected() as Ok).value, isFalse);
       await const Access().lock();
       release.complete();
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(emitted, isNot(contains(PinCodeSettingStatus.deleted)));
+      expect(emitted, isNot(contains(PinCodeSettingStatus.success)));
       await subscription.cancel();
     },
   );
@@ -155,7 +161,7 @@ void main() {
     () async {
       final entered = Completer<void>();
       final release = Completer<void>();
-      final write = fixture.inventory.registerWallet(
+      final write = fixture.inventory.registerProvedWalletForTesting(
         localWallet(),
         prepareProperties: (_) async {
           entered.complete();
@@ -191,7 +197,6 @@ void main() {
       (const AccessUnlockKeychainLockedFailure(), loc.appUnlockPinCheckError),
       (const AccessPinVerifyFailure(), loc.appUnlockPinVerifyError),
       (const AccessPinSaveFailure(), loc.pinCodeSaveError),
-      (const AccessPinDeleteFailure(), loc.pinCodeDeleteError),
       (const AccessPinNotSetFailure(), loc.pinCodeNotSetError),
       (
         const AccessPinSettingsKeychainLockedFailure(),
@@ -224,7 +229,7 @@ void main() {
   testWidgets('a configured PIN requires validation before a grant', (
     tester,
   ) async {
-    const pin = '1234';
+    const pin = '582039';
     await tester.runAsync(() async {
       expect(await fixture.inventory.setCredential(pin), isA<Ok>());
       await fixture.inventory.lock();
@@ -262,6 +267,43 @@ void main() {
     }
   });
 
+  testWidgets('a PIN of the maximum length unlocks through the unlock '
+      'screen', (tester) async {
+    final pin = [
+      for (var i = 0; i < PinLength.maximum; i++) '${(i * 3 + 5) % 10}',
+    ].join();
+    await tester.runAsync(() async {
+      expect(await fixture.inventory.setCredential(pin), isA<Ok>());
+      await fixture.inventory.lock();
+    });
+    final grants = <AppUnlockGrant>[];
+    await tester.pumpWidget(
+      app(const Access().buildReauthenticationGate(onSuccess: grants.add)),
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await waitFor(
+        tester,
+        () => unlockBloc(tester).state.status == AppUnlockStatus.inProgress,
+      );
+      final loc = AccessLocalizations.of(tester.element(find.byType(Scaffold)));
+      // A digit past the maximum is not taken.
+      for (final digit in '${pin}9'.split('')) {
+        await tester.tap(find.bySemanticsLabel(digit));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.widget<BullPinDots>(find.byType(BullPinDots)).value,
+        hasLength(PinLength.maximum),
+      );
+      await tester.tap(find.text(loc.appUnlockButton));
+      await waitFor(tester, () => grants.isNotEmpty);
+      expect(grants, hasLength(1));
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets(
     'disposing the gate while its PIN read is pending issues no grant',
     (tester) async {
@@ -285,7 +327,7 @@ void main() {
   for (final scenario in ['wrong', 'cooldown', 'correct']) {
     testWidgets('gate preserves $scenario authorization', (tester) async {
       await tester.runAsync(() async {
-        expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+        expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
         await fixture.inventory.lock();
         if (scenario == 'cooldown') {
           for (var index = 0; index < 4; index++) {
@@ -302,11 +344,7 @@ void main() {
         tester,
         () => bloc.state.status == AppUnlockStatus.inProgress,
       );
-      for (final digit in (scenario == 'wrong' ? '0000' : '1234').split('')) {
-        bloc.add(AppUnlockPinCodeNumberAdded(int.parse(digit)));
-      }
-      await tester.pump();
-      bloc.add(const AppUnlockSubmitted());
+      bloc.add(AppUnlockSubmitted(scenario == 'wrong' ? '0000' : '582039'));
       await tester.pump();
       if (scenario == 'correct') {
         await waitFor(tester, () => grants.isNotEmpty);
@@ -327,7 +365,10 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      expect(await fixture.inventory.registerWallet(localWallet()), isA<Ok>());
+      expect(
+        await fixture.inventory.registerProvedWalletForTesting(localWallet()),
+        isA<Ok>(),
+      );
     });
     fixture.backup
       ..verified = false

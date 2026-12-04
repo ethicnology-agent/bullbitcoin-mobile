@@ -168,14 +168,8 @@ SendCubit createPaymentCubit({
     validateCoinControlPaymentRequestUsecase:
         ValidateCoinControlPaymentRequestUsecase(),
     getSendSwapRouteUsecase: GetSendSwapRouteUsecase(d.swaps),
-    createBoltzSendSwapUsecase: CreateBoltzSendSwapUsecase(
-      d.swaps.boltz,
-      d.swaps.watcher,
-    ),
-    recordSwapLockupUsecase: RecordSwapLockupUsecase(
-      d.swaps.resolver,
-      d.swaps.watcher,
-    ),
+    createBoltzSendSwapUsecase: CreateBoltzSendSwapUsecase(d.swaps.boltz),
+    recordSwapLockupUsecase: RecordSwapLockupUsecase(d.swaps.resolver),
     recordPendingSwapLockupUsecase: RecordPendingSwapLockupUsecase(
       d.swaps.resolver,
     ),
@@ -185,11 +179,9 @@ SendCubit createPaymentCubit({
     getSwapLimitsAndFeesUsecase: GetSwapLimitsAndFeesUsecase(d.swaps.boltz),
     createBitcoinToLiquidSwapUsecase: CreateBitcoinToLiquidSwapUsecase(
       d.swaps.boltz,
-      d.swaps.watcher,
     ),
     createLiquidToBitcoinSwapUsecase: CreateLiquidToBitcoinSwapUsecase(
       d.swaps.boltz,
-      d.swaps.watcher,
     ),
     watchSwapUsecase: WatchSwapUsecase(d.swaps.store),
   );

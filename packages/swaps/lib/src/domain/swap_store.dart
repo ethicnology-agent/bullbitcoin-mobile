@@ -8,8 +8,10 @@ import 'package:swaps/src/domain/entities/swap_failure.dart';
 abstract interface class SwapStore {
   Future<Result<Swap, SwapsFailure>> get(String swapId);
 
-  /// The stored swap now and after every change.
-  Stream<Swap> watch(String swapId);
+  /// The stored swap now and after every change. A failure to read it is a
+  /// modeled [Err], after which the watch emits nothing more for it; only a
+  /// programmer error travels as a stream error.
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId);
 
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId});
 

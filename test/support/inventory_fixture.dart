@@ -10,6 +10,7 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/testing.dart';
+import 'package:secrets/custody.dart';
 import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
@@ -39,7 +40,7 @@ final class InventoryFixture {
   }) async {
     final liquid = network.startsWith('liquid');
     expect(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: id,
           network: network,
@@ -63,6 +64,9 @@ final class InventoryFixture {
   static Future<InventoryFixture> open(
     Directory directory, {
     bool withSignerDevices = false,
+    InventoryBackupVerification backupVerification = const VerifiedBackups(),
+    SessionAuthority? authority,
+    ViewWalletDependencies? viewWalletDependencies,
   }) async {
     final file = File('${directory.path}/test-secrets.sqlite');
     final gate = NativeFileGate(File('${directory.path}/test-secrets.gate'));
@@ -109,10 +113,11 @@ final class InventoryFixture {
     SecretsInventory? inventory;
     try {
       final opened = await SecretsInventory.open(
-        authority: SessionAuthority(),
+        authority: authority ?? SessionAuthority(),
         file: file,
         admission: admission,
-        backupVerification: const VerifiedBackups(),
+        backupVerification: backupVerification,
+        viewWalletDependencies: viewWalletDependencies,
       );
       if (opened case Err()) throw StateError('Inventory open failed');
       inventory = (opened as Ok<SecretsInventory, DatabaseOpenFailure>).value;
@@ -245,7 +250,7 @@ final class InventoryFixture {
         };
         descriptors = (external: descriptor, internal: descriptor);
     }
-    final registered = await inventory.registerWallet(
+    final registered = await inventory.registerProvedWalletForTesting(
       RegisteredWallet(
         id: unresolvedNetwork == null
             ? walletIdForTesting(
@@ -288,13 +293,14 @@ final class VerifiedBackups implements InventoryBackupVerification {
   }) async => const Ok(BackupProof.verified);
 }
 
-/// Lets the database isolate and the widget test's fake clock advance together.
+/// Advances widget time while the database and credential derivation isolates
+/// finish their real work.
 Future<void> pumpUntilInventoryReady(
   WidgetTester tester,
   bool Function() ready,
 ) async {
   final clock = Stopwatch()..start();
-  while (!ready() && clock.elapsed < const Duration(seconds: 5)) {
+  while (!ready() && clock.elapsed < const Duration(seconds: 30)) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );

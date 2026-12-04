@@ -26,10 +26,15 @@ import 'package:legacy_storage/coordination.dart'
 
 import 'package:sync/write.dart' show WalletNativeRuntime;
 import 'package:material_ui/material_ui.dart' show WidgetsBinding;
+import 'package:notifications/payment_store.dart'
+    show PaymentNotificationStore, PaymentNotifications;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 
 import 'ark_app_services.dart';
 import 'data/ark_board_funding.dart';
 import 'data/ark_exit_notification_setup.dart';
+import 'data/ark_notification_permit.dart';
+import 'domain/ark_view_scope.dart';
 
 /// Constructs the wallet-owned Board actor over the runtime's single client.
 typedef ArkBoardFundingFactory = ArkBoardFundingPort Function(
@@ -56,6 +61,7 @@ final class ArkForegroundRuntime {
   final _ForegroundPolicy _policy;
   final ArkForegroundMaintenance _maintenance;
   final _WalletArkSelection _selection;
+  final ArkViewScope _scope;
   final ArkAccountConfig _config;
   final OwnedArkExitNotifier? _exitNotifier;
 
@@ -74,6 +80,7 @@ final class ArkForegroundRuntime {
     this._policy,
     this._maintenance,
     this._selection,
+    this._scope,
     this._config,
     this._board,
     this._exitNotifier,
@@ -98,9 +105,13 @@ final class ArkForegroundRuntime {
   }
 
   /// Whether this runtime is open and still matches the current wallet
-  /// selection. A stale runtime must be invalidated and closed by its owner.
+  /// selection in a view holding its seed. A stale runtime must be
+  /// invalidated and closed by its owner: a hidden account is never kept, nor
+  /// replaced by another view's account.
   Future<bool> isCurrent() async {
     if (!_policy.active) return false;
+    final admitted = await admitArkAccount(_scope, _config.id);
+    if (admitted is Err) return false;
     return switch (await _selection.selectedAccount()) {
           Ok(:final value) =>
             value.id == _config.id &&
@@ -247,6 +258,8 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
   required bool initializeNew,
   required ArkBoardFundingBinding boardFunding,
   required WalletInventory inventory,
+  required NotificationPolicyPort notificationPolicy,
+  required ArkViewScope viewScope,
   ArkPreferencesRepository? preferences,
   BackgroundTaskDispatcher? dispatcher,
   ArkScanner? scanner,
@@ -307,6 +320,7 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
           directory: directory.path,
           locale: locale,
           admission: locator<RuntimeAdmission>(),
+          policy: notificationPolicy,
         );
       } on Exception {
         log.warning('Ark payment notification store unavailable');
@@ -317,6 +331,12 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         Error.throwWithStackTrace(failure, stack);
       }
     }
+    // The outbox whose exclusive section reminders share with withdrawals.
+    final reminderOutbox = PaymentNotificationStore(
+      () async => documents.path,
+      () async => PaymentNotifications.gateway(locale),
+      notificationPolicy,
+    );
     final policy = _ForegroundPolicy(config.id);
     late final Secrets secrets;
     ArkClient? createdClient;
@@ -367,7 +387,11 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         client: client,
         accounts: registry,
         initializeNew: initializeNew,
-        permitsParent: inventory.mayNotifyArk,
+        permitsParent: arkReminderPermit(
+          inventory.mayNotifyArk,
+          notificationPolicy,
+        ),
+        exclusive: arkReminderExclusion(reminderOutbox.open),
         // An exit's fees come from Secure Bitcoin when it needs them. Built
         // on first use: opening Ark never needs the send stack.
         exitTopUp: exitTopUp,
@@ -418,12 +442,15 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         ),
         registry: managedRegistry,
         boardFunding: board,
+        viewScope: viewScope,
         displayData: displayData,
         exitFunding: exitFunding,
         savedExitDestination: switch (board) {
-          WalletArkBoardFunding actor => (
-            ids,
-          ) => actor.readInitialExitDestination(config.id, ids),
+          WalletArkBoardFunding actor => (ids) async {
+            final admitted = await admitArkAccount(viewScope, config.id);
+            if (admitted case Err(:final failure)) return Err(failure);
+            return actor.readInitialExitDestination(config.id, ids);
+          },
           _ => null,
         },
         fundInitialExit: switch (board) {
@@ -431,6 +458,8 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
             if (!policy.active || quote.account != config.id) {
               return const Err(ArkServiceUnavailableFailure());
             }
+            final admitted = await admitArkAccount(viewScope, config.id);
+            if (admitted case Err(:final failure)) return Err(failure);
             return actor.fundInitialExit(
               quote,
               address,
@@ -458,10 +487,12 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
         () async {
           await _closeArkDisplayAndBoard(displayData, boardFunding.close);
           await exitFunding.close();
+          await reminderOutbox.close();
         },
         policy,
         maintenance,
         selection,
+        viewScope,
         config,
         board,
         exitNotifier,
@@ -479,6 +510,9 @@ Future<Result<ArkForegroundRuntime, ArkFailure>> openArkForeground(
       policy.active = false;
       try {
         await maintenance?.close();
+      } catch (_) {}
+      try {
+        await reminderOutbox.close();
       } catch (_) {}
       try {
         await _closeArkDisplayAndBoard(displayData, boardFunding.close);

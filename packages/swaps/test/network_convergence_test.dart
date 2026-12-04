@@ -1,3 +1,10 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:preferences/testing.dart';
 import 'package:primitives/primitives.dart' show NetworkEnv, Ok;
 
@@ -8,6 +15,7 @@ import 'package:swaps/src/switchable_swap_engine.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 
 import 'support/real_swap_backends.dart';
@@ -56,6 +64,7 @@ void main() {
         final watcher = SwapWatcher(
           store: engine,
           resolvers: {SwapProvider.boltz: engine},
+          providerUpdates: [engine.providerUpdates],
         );
         final buildEntered = Completer<void>();
         final buildRelease = Completer<void>();

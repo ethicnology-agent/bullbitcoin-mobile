@@ -83,7 +83,6 @@ void main() {
       catalog: catalog,
       reserved: const NoReservedAddresses(),
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(opened.inventory),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () async => throw StateError('Unexpected sync'),
@@ -113,7 +112,7 @@ void main() {
       await File('test/fixtures/retained_liquid_deposit.json').readAsString(),
     ) as Map<String, dynamic>;
     valueOf(
-      await opened.inventory.registerWallet(
+      await opened.inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           bitcoin.key.id,
           network: 'bitcoinRegtest',
@@ -123,7 +122,7 @@ void main() {
       ),
     );
     valueOf(
-      await opened.inventory.registerWallet(
+      await opened.inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',
@@ -222,6 +221,14 @@ void main() {
     expect(heldRecord?.state.stamp, stamp);
     expect(stores.admitSyncFrame(stamp), isTrue);
     expect(
+      stores.payjoinRecoveryGeneration(key),
+      isA<Err<int, SyncFailure>>().having(
+        (error) => error.failure,
+        'failure',
+        isA<SyncBusyFailure>(),
+      ),
+    );
+    expect(
       await WriterLock.acquireWriter(directory, key, diagnostics: _lease()),
       isA<Err<WriterLock, SyncFailure>>().having(
         (error) => error.failure,
@@ -280,6 +287,7 @@ void main() {
     expect(settledRecord?.state.lifecycle, WalletLifecycle.active);
     expect(settledRecord?.state.stamp, stamp);
     expect(settledRecord?.state.syncFailed, isFalse);
+    expect(valueOf(stores.payjoinRecoveryGeneration(key)), stamp.generation);
     valueOf(
       await WriterLock.acquireWriter(directory, key, diagnostics: _lease()),
     ).release();
@@ -429,7 +437,6 @@ void main() {
         catalog: catalog,
         reserved: const NoReservedAddresses(),
         inputReservations: NoInputReservations(),
-        deleteCatalogEntry: SecretsWalletCatalog.removal(opened.inventory),
         sync: ElectrumSync(
           connections: connections,
           documentsDirectory: () async => throw StateError('Unexpected sync'),

@@ -36,10 +36,8 @@ void _suite() {
     await fixture.close();
   });
 
-  Future<void> protect(String view, String pin) async {
-    authority.grant(view);
-    ok(await inventory.setCredential(pin));
-  }
+  // Several credentials, as views made with different PINs leave them.
+  Future<void> protect(String view, String pin) => fixture.protect(view, pin);
 
   Future<int> failedAttempts() async =>
       ok(await inventory.accessStatus()).failedAttempts;
@@ -73,14 +71,14 @@ void _suite() {
 
   group('with two credentials', () {
     setUp(() async {
-      await protect('b', '1111');
-      await protect('c', '2222');
+      await protect('b', '417263');
+      await protect('c', '630859');
       await inventory.lock();
     });
 
     test('a PIN opens its own views and the views without a PIN, never '
         'another credential\'s', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('417263');
       expect(views.views.map((v) => v.name), ['All', 'Bravo']);
       expect(views.views.every((v) => v.name != 'Charlie'), isTrue);
       expect(
@@ -90,9 +88,12 @@ void _suite() {
     });
 
     test('an id this session did not open is not a right to it', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('417263');
       for (final id in [const ViewId('c'), const ViewId('unknown')]) {
-        final result = await views.activate(id);
+        final result = await views.activate(
+          id,
+          session: present(authority.current),
+        );
         expect(
           (result as Err).failure,
           isA<ViewNotOpenFailure>(),
@@ -116,26 +117,52 @@ void _suite() {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
       expect(await failedAttempts(), 2);
-      await authenticate('1111');
+      await authenticate('417263');
       expect(await failedAttempts(), 2);
     });
 
     test('activating another view revokes the first one\'s session', () async {
-      final views = await authenticate('1111');
+      final views = await authenticate('417263');
       final first = present(authority.current);
-      ok(await views.activate(const ViewId('b')));
+      ok(
+        await views.activate(
+          const ViewId('b'),
+          session: present(authority.current),
+        ),
+      );
       expect(authority.isCurrent(first), isFalse);
       expect(authority.current?.activeView, 'b');
+      final refused = await views.activate(const ViewId('all'), session: first);
+      expect((refused as Err).failure, isA<UseSecretFailure>());
+      expect(authority.current?.activeView, 'b');
+    });
+
+    test('activation requires the caller session', () async {
+      final views = await authenticate('417263');
+      final session = present(authority.current);
+      // Exercise the API boundary even when static argument checks are absent.
+      await expectLater(
+        () => Function.apply(views.activate, [const ViewId('b')]),
+        throwsNoSuchMethodError,
+      );
+      expect(authority.isCurrent(session), isTrue);
     });
 
     test('views opened before a lock cannot be used after the next '
         'unlock', () async {
-      final stale = await authenticate('1111');
+      final stale = await authenticate('417263');
+      final beforeLock = present(authority.current);
       await inventory.lock();
-      expect(await stale.activate(const ViewId('b')), isA<Err>());
+      expect(
+        await stale.activate(const ViewId('b'), session: beforeLock),
+        isA<Err>(),
+      );
       expect(stale.views, isEmpty);
-      await authenticate('1111');
-      final result = await stale.activate(const ViewId('b'));
+      await authenticate('417263');
+      final result = await stale.activate(
+        const ViewId('b'),
+        session: present(authority.current),
+      );
       expect(
         (result as Err).failure,
         isA<UseSecretFailure>(),
@@ -144,93 +171,19 @@ void _suite() {
     });
 
     test('a session on a view without a PIN setting one keeps the attempts '
-        'of the protected views', () async {
+        'of the protected views, and spends one', () async {
       ok(await inventory.authenticate('9999'));
       ok(await inventory.authenticate('9999'));
-      final views = await authenticate('1111');
-      ok(await views.activate(const ViewId('all')));
-      expect(await failedAttempts(), 2);
-      ok(await inventory.setCredential('3333'));
-      expect(await failedAttempts(), 2);
-    });
-  });
-
-  group('a credential shared by two views', () {
-    setUp(() async {
-      await protect('b', '1111');
-      await fixture.sqlWhileOpen(inventory, [
-        "UPDATE views SET credential_id = "
-            "(SELECT credential_id FROM views WHERE id = 'b') WHERE id = 'c'",
-      ]);
-    });
-
-    test('removing it from one view leaves the other protected', () async {
-      authority.grant('b');
-      ok(await inventory.removeCredential());
-      await inventory.lock();
-      // The sibling still requires its PIN, and the shared row survived.
-      expect(ok(await inventory.authenticate('0000')).views, isNull);
-      final views = await authenticate('1111');
-      expect(
-        views.views.singleWhere((v) => v.name == 'Charlie').isProtected,
-        isTrue,
+      final views = await authenticate('417263');
+      ok(
+        await views.activate(
+          const ViewId('all'),
+          session: present(authority.current),
+        ),
       );
-      expect(
-        views.views.singleWhere((v) => v.name == 'Bravo').isProtected,
-        isFalse,
-      );
-    });
-
-    test('removing and setting a PIN again never rewrites the row a sibling '
-        'still uses', () async {
-      authority.grant('b');
-      ok(await inventory.removeCredential());
-      ok(await inventory.setCredential('2222'));
-      await inventory.lock();
-      expect((await authenticate('1111')).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ], reason: 'Charlie keeps the PIN it had');
-      await inventory.lock();
-      expect((await authenticate('2222')).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-    });
-
-    test('dissociating gives the view a new row, and a later rotation of '
-        'either leaves the other', () async {
-      authority.grant('b');
-      ok(await inventory.dissociateView());
-      ok(await inventory.setCredential('3333'));
-      await inventory.lock();
-      expect((await authenticate('1111')).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ]);
-      await inventory.lock();
-      expect((await authenticate('3333')).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-    });
-
-    test('rotating it moves every view that shares it, a dissociated view '
-        'keeps its own PIN', () async {
-      authority.grant('c');
-      ok(await inventory.dissociateView());
-      authority.grant('b');
-      ok(await inventory.setCredential('5555'));
-      await inventory.lock();
-      expect((await authenticate("5555")).views.map((v) => v.name), [
-        'All',
-        'Bravo',
-      ]);
-      await inventory.lock();
-      expect((await authenticate("1111")).views.map((v) => v.name), [
-        'All',
-        'Charlie',
-      ]);
+      expect(await failedAttempts(), 2);
+      ok(await inventory.setCredential('794126'));
+      expect(await failedAttempts(), 3);
     });
   });
 }

@@ -1,3 +1,5 @@
+import '../../../domain/ports/wallet_catalog_port.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -895,7 +897,10 @@ final class SpendWriter implements WalletSpender {
   }
 
   @override
-  Future<Result<SpendReceipt, SyncFailure>> broadcast(SignedSpend spend) async {
+  Future<Result<SpendReceipt, SyncFailure>> broadcast(
+    SignedSpend spend, {
+    WalletCatalogPort? recoveryCatalog,
+  }) async {
     if (_closed()) return const Err(SyncClosedFailure());
     final key = spend.key;
     switch ((key.network, spend.transaction)) {
@@ -911,6 +916,7 @@ final class SpendWriter implements WalletSpender {
           network,
           decoded.inputs,
           SignedBitcoinTransaction(decoded.bytes),
+          recoveryCatalog,
         );
       case (
         final BitcoinNetwork network,
@@ -922,7 +928,13 @@ final class SpendWriter implements WalletSpender {
         } on FormatException {
           return const Err(SyncInvalidTransactionFailure());
         }
-        return _broadcastBitcoin(spend, network, decoded.inputs, transaction);
+        return _broadcastBitcoin(
+          spend,
+          network,
+          decoded.inputs,
+          transaction,
+          recoveryCatalog,
+        );
       case (final LiquidNetwork network, final SignedPset transaction):
         return _broadcastLiquid(spend, network, transaction);
       case _:
@@ -937,9 +949,14 @@ final class SpendWriter implements WalletSpender {
     BitcoinNetwork network,
     List<Outpoint> inputs,
     SignedBitcoinTransaction transaction,
+    WalletCatalogPort? recoveryCatalog,
   ) async {
     final key = spend.key;
-    final admission = await _gate.acquire(key, replacing: spend.replacing);
+    final admission = await _gate.acquire(
+      key,
+      replacing: spend.replacing,
+      recoveryCatalog: recoveryCatalog,
+    );
     if (admission case BitcoinSpendRefused(:final status)) {
       _publish(key, status);
       return Err(

@@ -278,7 +278,8 @@ final class OverviewHomeHarness {
       if (automaticBackupStart) controller.startBackupChecks();
     };
     registerFallbackValue(SyncTrigger.automatic);
-    when(() => swapActivity.retryOngoingSwaps()).thenAnswer((_) async {});
+    when(() => swapActivity.retryOngoingSwaps())
+        .thenAnswer((_) async => const Ok(null));
   }
 
   void emitElectrum(

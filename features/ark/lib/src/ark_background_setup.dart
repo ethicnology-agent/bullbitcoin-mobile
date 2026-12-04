@@ -1,6 +1,7 @@
 import 'package:legacy_storage/coordination.dart';
 import 'package:notifications/notifications.dart'
-    show ScheduledNotificationPort;
+    show NotificationsFacade, ScheduledNotificationPort;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:preferences/preferences.dart'
     show Preferences, PreferencesFailure;
 
@@ -26,6 +27,7 @@ import 'package:notifications/payment_store.dart';
 
 import 'data/ark_exit_notification_setup.dart';
 import 'data/ark_exit_notifier.dart';
+import 'data/ark_notification_permit.dart';
 import 'data/ark_payment_observer.dart';
 
 /// Only existing stores are opened. Every resource remains alive until the
@@ -34,6 +36,7 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
   BackgroundTaskResources resources,
   Directory documents, {
   required File preferencesFile,
+  required NotificationPolicyPort notificationPolicy,
   @visibleForTesting
   Future<Result<Preferences, PreferencesFailure>> Function(
     File,
@@ -101,12 +104,23 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
     Err() => null,
   };
   if (backgroundAccess != null) resources.onClose(backgroundAccess.close);
+  NotificationsFacade? reminderOutbox;
   final opened = openBackgroundReminders(
     path: '$directory/reminders.sqlite',
     notifications: notification,
     title: copy.title,
     body: copy.body,
     access: backgroundAccess,
+    policy: notificationPolicy,
+    exclusive: arkReminderExclusion(
+      () async =>
+          reminderOutbox ??= await PaymentNotifications.initializeBackground(
+            documents.path,
+            locale,
+            resources.onClose,
+            policy: notificationPolicy,
+          ),
+    ),
   );
   ArkReminderRepository reminders = const _UnavailableReminders();
   var reminderFailure = initialized is Err;
@@ -123,6 +137,7 @@ Future<BackgroundTaskHandler> setupArkBackgroundTask(
     locale: locale,
     notifications: notification,
     budget: budget,
+    policy: notificationPolicy,
   );
   resources.onClose(exitNotifier.close);
   // The ledger was built with the owner's notify permission, so reapplying
@@ -180,6 +195,7 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
   final Locale locale;
   final ScheduledNotificationPort notifications;
   final native.ArkStageBudget budget;
+  final NotificationPolicyPort policy;
   final List<Future<void> Function()> _cleanup = [];
   Future<native.ArkExitObserverPort>? _opening;
   bool failed = false;
@@ -190,6 +206,7 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
     required this.locale,
     required this.notifications,
     required this.budget,
+    required this.policy,
   });
 
   Future<native.ArkExitObserverPort> _open() => _opening ??= () async {
@@ -197,6 +214,7 @@ final class _BackgroundExitObserver implements native.ArkExitObserverPort {
       documents,
       locale,
       _cleanup.add,
+      policy: policy,
     );
     if (allocator == null) {
       throw const FormatException('Notification store unavailable');
@@ -315,8 +333,8 @@ final class _UnavailableReminders implements ArkReminderRepository {
 }
 
 /// The reminders ledger of the headless task, built with the owner's notify
-/// permission (see [ArkBackgroundAccess.mayNotify]) as part of its
-/// construction: every alarm it schedules or reapplies, a refresh's included,
+/// permission (see [ArkBackgroundAccess.mayNotify]) and the view [policy] as
+/// part of its construction: every alarm it schedules or reapplies, a refresh's included,
 /// is decided by it. Without an inventory nothing can be proved, so nothing is
 /// scheduled.
 @visibleForTesting
@@ -326,11 +344,16 @@ Result<SqliteArkReminderRepository, ArkFailure> openBackgroundReminders({
   required String title,
   required String body,
   required ArkBackgroundAccess? access,
+  required NotificationPolicyPort policy,
+  required ArkReminderExclusion exclusive,
 }) => SqliteArkReminderRepository.open(
   path: path,
   notifications: notifications,
   title: title,
   body: body,
   foreground: false,
-  permitsParent: access == null ? (_) async => false : access.mayNotify,
+  permitsParent: access == null
+      ? (_) async => false
+      : arkReminderPermit(access.mayNotify, policy),
+  exclusive: exclusive,
 );

@@ -1,10 +1,6 @@
 {
-  "viewsTitle": "Vues",
-  "viewsAdd": "Ajouter une vue",
   "viewsNameLabel": "Nom",
-  "viewsCreate": "Créer",
   "viewsCancel": "Annuler",
-  "viewProtected": "Protégée",
   "viewUnprotected": "Sans PIN",
   "viewActive": "En cours",
   "viewSwitchTitle": "Changer de vue",
@@ -12,13 +8,12 @@
   "viewRename": "Renommer",
   "viewRenameTitle": "Renommer la vue",
   "viewDelete": "Supprimer",
-  "viewDeleteConfirm": "Supprimer « {name} » ? Les wallets que seule cette vue contient sont retirés de l’app.",
   "viewLastCannotDelete": "La dernière vue ne peut pas être supprimée.",
   "viewInUseCannotDelete": "Passez à une autre vue avant de supprimer celle-ci.",
-  "viewHoldsSecretsCannotDelete": "Cette vue contient une seed qu’aucune autre vue ne contient. Déplacez-la d’abord vers une autre vue.",
+  "viewSeedBackupRequired": "Testez d’abord la sauvegarde de chaque seed de cette vue.",
   "viewNameInvalid": "Saisissez un nom de 64 caractères au plus.",
   "viewBackgroundTitle": "Synchroniser en arrière-plan",
-  "viewBackgroundBody": "Permet à cette vue de synchroniser ses données publiques et de notifier quand l’app est verrouillée. Les seeds ne sont jamais lues.",
   "viewsUnavailable": "Les vues ne sont pas disponibles pour l’instant. Déverrouillez l’app et réessayez.",
-  "viewsSomethingWentWrong": "Une erreur est survenue."
+  "viewsSomethingWentWrong": "Une erreur est survenue.",
+  "viewsDeleteConfirm": "Supprimer « {name} » ? Les wallets de cette vue qu’aucune autre vue ne contient sont retirés de ce téléphone. Vérifiez que leurs sauvegardes sont testées."
 }

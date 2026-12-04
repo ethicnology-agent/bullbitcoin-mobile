@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:bull_recoverbull/migration.dart'
     show RecoverBullCutover, RecoverBullFailure;
 import 'package:bull_recoverbull/storage.dart';
@@ -9,6 +10,9 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
 import 'package:signers/storage.dart';
+import 'package:secrets/custody.dart';
+import 'package:swaps/order_swaps.dart';
+import 'package:swaps/swaps.dart';
 
 /// Mounts the authorized catalog and the wallet properties of other owners.
 /// The caller owns [admission] and closes it if composition fails.
@@ -47,6 +51,28 @@ Future<Result<SecretsInventory, Failure>> openWalletInventory(
     admission: admission,
     authority: authority,
     backupVerification: backupVerification,
+    viewWalletDependencies: (visible, departing) async {
+      if (!services.isRegistered<PayjoinSessions>()) {
+        return CustodyHold.unknown;
+      }
+      switch (await services<PayjoinSessions>().walletDeletionHold(departing)) {
+        case PayjoinWalletHold.held:
+          return CustodyHold.held;
+        case PayjoinWalletHold.unknown:
+          return CustodyHold.unknown;
+        case PayjoinWalletHold.none:
+          break;
+      }
+      if (!services.isRegistered<Swaps>() ||
+          !services.isRegistered<OrderSwaps>()) {
+        return CustodyHold.unknown;
+      }
+      return services<Swaps>().viewDeletionHold(
+        services<OrderSwaps>(),
+        visible,
+        departing,
+      );
+    },
   );
   if (openedInventory case Err(:final failure)) return Err(failure);
   final inventory =

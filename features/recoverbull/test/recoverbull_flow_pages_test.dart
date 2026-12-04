@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/domain/repositories/google_drive_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
@@ -40,6 +41,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_privacy/screen_privacy.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 const _channel = MethodChannel('com.flutterplaza.no_screenshot_methods');
 
@@ -92,15 +95,33 @@ VaultFlowPresentation flow({
     const ManageBackupSettingsUsecase(null, RecoverBullStorageFullFailure()),
     (
       pick: PickVaultUsecase(_Files()),
-      list: ListDriveVaultsUsecase(_Drive()),
-      select: ReadDriveVaultUsecase(_Drive()),
-      delete: DeleteDriveVaultUsecase(_Drive()),
-      export: ExportDriveVaultUsecase(_Files(), _Drive()),
+      list: ListDriveVaultsUsecase(_Drive(), wholeInstallationViewForTesting()),
+      select: ReadDriveVaultUsecase(
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
+      delete: DeleteDriveVaultUsecase(
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
+      export: ExportDriveVaultUsecase(
+        _Files(),
+        _Drive(),
+        wholeInstallationViewForTesting(),
+      ),
     ),
     session,
     CompleteVaultUsecase(
-      TestVaultUsecase(vaults ?? _Vaults(), wallets ?? _Wallets()),
-      RestoreVaultUsecase(vaults ?? _Vaults(), wallets ?? _Wallets()),
+      TestVaultUsecase(
+        vaults ?? _Vaults(),
+        wallets ?? _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
+      RestoreVaultUsecase(
+        vaults ?? _Vaults(),
+        wallets ?? _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
       metadata,
       monitoring,
     ),
@@ -134,8 +155,16 @@ void main() {
     final monitoring = _FetchMonitoring();
     final fetch = FetchVaultKeyUsecase(monitoring);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(_Vaults(), _Wallets()),
-      RestoreVaultUsecase(_Vaults(), _Wallets()),
+      TestVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
+      RestoreVaultUsecase(
+        _Vaults(),
+        _Wallets(),
+        wholeInstallationViewForTesting(),
+      ),
       null,
       null,
     );
@@ -144,7 +173,11 @@ void main() {
       OpenKeyServerUsecase(metadata, _KeySessions()),
       fetch,
       CreateAndStoreVaultUsecase(
-        CreateVaultUsecase(_Vaults(), _Wallets()),
+        CreateVaultUsecase(
+          _Vaults(),
+          _Wallets(),
+          wholeInstallationViewForTesting(),
+        ),
         SaveVaultUsecase(_Files(), _Drive()),
         metadata,
         monitoring,
@@ -521,6 +554,7 @@ final class _RecoveryWallets extends Fake implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);

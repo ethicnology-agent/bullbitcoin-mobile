@@ -135,7 +135,7 @@ void main() {
           await directory.delete(recursive: true);
         };
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             RegisteredWallet(
               id: id,
               secretFingerprint: signer == 'local' ? '01234567' : null,

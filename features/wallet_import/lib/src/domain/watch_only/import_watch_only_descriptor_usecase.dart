@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
+import 'package:secrets/storage.dart' show ForegroundSession;
 import 'package:satoshifier/satoshifier.dart' show WatchOnlyDescriptorExtension;
 import 'package:wallet_import/src/domain/import_failure.dart';
 import 'package:wallet_import/src/domain/watch_only/import_watch_only_failure_mapping.dart';
@@ -9,13 +10,18 @@ import 'package:wallet_import/src/domain/watch_only_input.dart';
 
 class ImportWatchOnlyDescriptorUsecase {
   final WalletProvisioning _accounts;
+  final ForegroundSession _session;
 
-  const ImportWatchOnlyDescriptorUsecase(this._accounts);
+  const ImportWatchOnlyDescriptorUsecase(this._accounts, this._session);
 
   @useResult
   Future<Result<void, ImportWatchOnlyFailure>> execute({
     required WatchOnlyDescriptorEntity watchOnlyDescriptor,
   }) async {
+    // The view this import is decided in: a switch before the write leaves
+    // it unwritten.
+    final session = _session.capture();
+    if (session == null) return const Err(ImportFailedFailure());
     if (!watchOnlyDescriptor.descriptor.network.isBitcoin) {
       return const Err(InvalidFormatFailure());
     }
@@ -40,6 +46,7 @@ class ImportWatchOnlyDescriptorUsecase {
             signerDevice: input.signerDevice?.name,
             label: watchOnlyDescriptor.label,
           ),
+          session: session,
         )).mapErr(importWatchOnlyFailure);
       case Err(:final failure):
         return Err(failure);

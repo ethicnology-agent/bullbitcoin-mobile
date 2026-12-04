@@ -16,13 +16,21 @@ Future<ExchangeApiRecords?> readExchangeApiRecords(
 ) async {
   final rows = await database
       .customSelect(
-        'SELECT environment, encoded_record '
+        'SELECT environment, encoded_record, account_ids, has_unattributed_history '
         'FROM exchange_api_credentials ORDER BY environment',
       )
       .get();
   if (rows.length != 2 ||
       rows[0].data['environment'] != 'mainnet' ||
       rows[1].data['environment'] != 'testnet') {
+    return null;
+  }
+  if (rows.any(
+    (row) =>
+        row.data['account_ids'] is! String ||
+        (row.data['has_unattributed_history'] != 0 &&
+            row.data['has_unattributed_history'] != 1),
+  )) {
     return null;
   }
   final mainnet = rows[0].data['encoded_record'];

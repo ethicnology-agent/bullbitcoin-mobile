@@ -32,10 +32,6 @@
   "@pinCodeCreateButton": {
     "description": "Button label to create a new PIN"
   },
-  "pinCodeRemoveButton": "Odebrat bezpečnostní PIN",
-  "@pinCodeRemoveButton": {
-    "description": "Button label to remove the security PIN"
-  },
   "pinCodeContinue": "Pokračovat",
   "@pinCodeContinue": {
     "description": "Button label to continue with PIN entry"
@@ -74,29 +70,9 @@
   "@pinCodeManageTitle": {
     "description": "Header title for PIN management section"
   },
-  "appUnlockAttemptSingular": "neúspěšný pokus",
-  "@appUnlockAttemptSingular": {
-    "description": "Singular form of 'attempt' for failed unlock attempts"
-  },
-  "appUnlockAttemptPlural": "neúspěšné pokusy",
-  "@appUnlockAttemptPlural": {
-    "description": "Plural form of 'attempts' for failed unlock attempts"
-  },
   "oopsSomethingWentWrong": "Oops! Něco šlo špatně",
   "@oopsSomethingWentWrong": {
     "description": "Error title when something goes wrong"
-  },
-  "appUnlockIncorrectPinError": "Nesprávné PIN. Prosím, zkuste to znovu. ({failedAttempts} {attemptsWord})",
-  "@appUnlockIncorrectPinError": {
-    "description": "Error message shown when user enters incorrect PIN",
-    "placeholders": {
-      "failedAttempts": {
-        "type": "int"
-      },
-      "attemptsWord": {
-        "type": "String"
-      }
-    }
   },
   "appUnlockEnterPinMessage": "Zadejte kód pinu odemknout",
   "@appUnlockEnterPinMessage": {
@@ -111,7 +87,7 @@
     "description": "Title of the app unlock screen"
   },
   "pinCodeSaveError": "PIN nelze uložit. Zkuste to prosím znovu.",
-  "pinCodeDeleteError": "PIN nelze smazat. Zkuste to prosím znovu.",
   "pinCodeNotSetError": "No PIN code has been set.",
-  "pinCodeLengthHint": "Zadejte {min} až {max} číslic"
+  "pinCodeLengthHint": "Zadejte {min} až {max} číslic",
+  "appUnlockIncorrectPin": "Nesprávné PIN. Prosím, zkuste to znovu."
 }

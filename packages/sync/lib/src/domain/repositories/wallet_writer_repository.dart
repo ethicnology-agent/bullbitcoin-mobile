@@ -10,10 +10,13 @@ import '../wallet_revision.dart';
 /// Sync, spend admission and native handles are outside this contract.
 abstract interface class WalletWriterRepository {
   /// Reserves the next generation of a deleted wallet before re-import.
+  /// With [listed], the catalog already lists the wallet again: a view holds
+  /// it, so the deleted store is recreated, never deleted again.
   @useResult
   Future<Result<WriterOutcome, SyncFailure>> prepareReimport(
     WalletKey key, {
     required int expectedGeneration,
+    bool listed = false,
   });
 
   /// Creates the store, or adopts an existing one with [existingOnly].
@@ -32,10 +35,14 @@ abstract interface class WalletWriterRepository {
     bool advance = false,
   });
 
+  /// Deletes the store. [stillReleased] is asked under the writer lock, after
+  /// any reconciliation: a false answer keeps the store and refuses with
+  /// [SyncBusyFailure].
   @useResult
   Future<Result<WriterOutcome, SyncFailure>> delete(
     WalletKey key, {
     required int expectedGeneration,
+    Future<bool> Function()? stillReleased,
   });
 
   /// Rebuilds a Liquid store after the precise LWK status conflict.

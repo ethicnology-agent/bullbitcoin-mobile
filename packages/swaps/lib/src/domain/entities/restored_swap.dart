@@ -1,4 +1,5 @@
-import 'package:primitives/primitives.dart' show NetworkEnv;
+import 'package:primitives/primitives.dart'
+    show BitcoinNetwork, LiquidNetwork, Network, NetworkEnv;
 import 'package:swaps/src/domain/entities/swap.dart';
 
 enum RestoredSwapKind { lightningSend, lightningReceive, crossChain }
@@ -49,6 +50,22 @@ class RestoredSwap {
     RestoredSwapKind.crossChain =>
       isRefundAction ? fromAsset == 'L-BTC' : toAsset == 'L-BTC',
   };
+
+  /// The network a stored row of this swap is keyed by: a chain swap by the
+  /// chain it locks from, a Lightning swap by its on-chain leg. Null when the
+  /// environment is unknown.
+  Network? get storedNetwork {
+    final env = environment;
+    if (env == null) return null;
+    final liquid = switch (kind) {
+      RestoredSwapKind.crossChain => fromAsset != 'BTC',
+      RestoredSwapKind.lightningSend || RestoredSwapKind.lightningReceive =>
+        !(fromAsset == 'BTC' && toAsset == 'BTC'),
+    };
+    return liquid
+        ? LiquidNetwork.tryFromName(env.name)
+        : BitcoinNetwork.tryFromName(env.name);
+  }
 
   /// A swap whose funds come back to us (refund) vs are claimed forward.
   ///

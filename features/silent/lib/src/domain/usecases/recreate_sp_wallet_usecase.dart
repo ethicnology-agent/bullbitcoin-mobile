@@ -7,6 +7,8 @@ import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/domain/usecases/ensure_sp_session_usecase.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:silent/src/domain/sp_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/sp_session_guard.dart';
@@ -19,6 +21,7 @@ class RecreateSpWalletUsecase {
   final SpAccountRepository _repository;
   final SpAccountFilesPort _files;
   final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
   final EnsureSpSessionUsecase _ensureSpSessionUsecase;
   final SpSessionGuard _guard;
 
@@ -28,6 +31,7 @@ class RecreateSpWalletUsecase {
     required this._repository,
     required this._files,
     required this._configRepository,
+    required this._instances,
     required this._ensureSpSessionUsecase,
     required this._guard,
   });
@@ -41,137 +45,173 @@ class RecreateSpWalletUsecase {
     required String electrumUrl,
     int fetchConcurrencyFactor = SpConfig.defaultFetchConcurrencyFactor,
     int matchConcurrencyFactor = SpConfig.defaultMatchConcurrencyFactor,
-  }) => _guard.exclusive(() async {
-    // Outer boundary: any Exception from the secret/dispose/backup/discardBackup
-    // work becomes an Err so execute() is total.
-    try {
-      if (!await _getSpFeatureGateUsecase.execute(network: network)) {
-        return const Err(SilentUnsupportedNetwork());
+  }) {
+    // The view that asked, captured before waiting for the guard and checked
+    // again before the teardown: a view change refuses with nothing touched.
+    final generation = _configRepository.setUpGeneration;
+    bool stale() => _configRepository.setUpGeneration != generation;
+    return _guard.exclusive(() async {
+      if (stale()) {
+        return const Err(SilentUnexpected('SP wallet recreate failed'));
       }
-      if (!NetworkCapabilities.supports(
-        network,
-        NetworkCapability.silentPayments,
-      )) {
-        return const Err(SilentUnsupportedNetwork());
-      }
-      // Read before the teardown bracket, so a failed read aborts with nothing
-      // to unwind. It must not read as "no previous config": the rollback would
-      // then delete the stored one instead of restoring it.
-      final SpBackendConfig? previousConfig;
-      switch (await _configRepository.fetchOrNull()) {
-        case Err(:final failure):
-          return Err(failure);
-        case Ok(:final value):
-          previousConfig = value;
-      }
-
-      if (previousConfig != null && previousConfig.network != network) {
-        return const Err(SilentUnsupportedNetwork());
-      }
-
-      // Validated before the teardown bracket too, for the same reason: a bad
-      // config must abort while the session is still up and the account dir is
-      // still in place. `parse` reports it as Err, where the constructor would
-      // throw an ArgumentError past the `on Exception` boundary below.
-      final SpBackendConfig config;
-      switch (SpBackendConfig.parse(
-        network: network,
-        blindbitUrl: blindbitUrl,
-        electrumUrl: electrumUrl,
-        fetchConcurrencyFactor: fetchConcurrencyFactor,
-        matchConcurrencyFactor: matchConcurrencyFactor,
-      )) {
-        case Err(:final failure):
-          return Err(failure);
-        case Ok(:final value):
-          config = value;
-      }
-
-      final Secret secret;
-      switch (await _getSpSecretUsecase.execute(network)) {
-        case Ok(:final value):
-          secret = value;
-        case Err(:final failure):
-          return Err(failure);
-      }
-
-      if (!await _hasConfig(previousConfig) ||
-          !await _getSpFeatureGateUsecase.execute(
-            network: network,
-            config: previousConfig,
-          )) {
-        return const Err(SilentUnsupportedNetwork());
-      }
-
-      // Suppress the cubit self-heal for the whole dispose+create window so it
-      // cannot re-establish (and double-create) the session mid-teardown.
-      _repository.beginTeardown();
+      // Outer boundary: any Exception from the secret/dispose/backup/discardBackup
+      // work becomes an Err so execute() is total.
       try {
-        if (await _repository.dispose() case Err(:final failure)) {
-          return Err(failure);
+        if (!await _getSpFeatureGateUsecase.execute(network: network)) {
+          return const Err(SilentUnsupportedNetwork());
         }
-
-        // Move the current account dir aside so a failed create can roll back.
-        if (await _files.backupAccountDir() case Err(:final failure)) {
-          return Err(failure);
-        }
-
-        // Persist the config BEFORE the FFI create so a successful create
-        // always implies a matching saved config. A save failure happens with
-        // no live session yet, so there is nothing to roll back.
-        final saved = await _configRepository.save(config);
-        if (saved case Err(:final failure)) return Err(failure);
-        final created = await _repository.createFromSecret(
-          network: config.network,
-          secret: secret,
-          blindbitUrl: config.blindbitUrl,
-          electrumUrl: config.electrumUrl,
-          fetchConcurrencyFactor: config.fetchConcurrencyFactor,
-          matchConcurrencyFactor: config.matchConcurrencyFactor,
-        );
-        if (created case Err(:final failure)) {
-          await _rollback(previousConfig);
-          // Forwarded as-is: no SP failure text is derived from the secret.
-          return Err(failure);
-        }
-
-        // Now reachable: the datasource reports a failed delete instead of
-        // swallowing it. Not fatal, the recreated wallet is already live and
-        // the leftover dir is swept on the next revoke.
-        if (await _files.discardBackup() case Err(:final failure)) {
-          log.warning(
-            'RecreateSpWalletUsecase: discard backup failed: '
-            '${failure.logMessage}',
-          );
-        }
-        if (!await _getSpFeatureGateUsecase.execute(
-          network: network,
-          config: config,
+        if (!NetworkCapabilities.supports(
+          network,
+          NetworkCapability.silentPayments,
         )) {
           return const Err(SilentUnsupportedNetwork());
         }
-        return const Ok(null);
-      } finally {
-        _repository.endTeardown();
-      }
-    } on Exception catch (_) {
-      // Fixed text: this block opens the account from the secret, so the
-      // caught exception never reaches a log.
-      return const Err(SilentUnexpected('SP wallet recreate failed'));
-    }
-  });
+        // Read before the teardown bracket, so a failed read aborts with nothing
+        // to unwind. It must not read as "no previous config": the rollback would
+        // then delete the stored one instead of restoring it.
+        // The rebuilt account belongs to the same seed: the persisted owner,
+        // never the view's current default. Only the owner view may rebuild.
+        final SpInstance previous;
+        switch (await _instances.execute()) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: SpInstanceHidden() || SpInstanceOwned(revoked: true)):
+            return const Err(SilentUnexpected('SP wallet recreate failed'));
+          case Ok(:final value):
+            previous = value;
+        }
+        final previousConfig = previous.visibleConfig;
 
-  Future<bool> _hasConfig(SpBackendConfig? captured) async =>
-      switch (await _configRepository.fetchOrNull()) {
-        Ok(:final value) => value == captured,
-        Err() => false,
+        if (previousConfig != null && previousConfig.network != network) {
+          return const Err(SilentUnsupportedNetwork());
+        }
+
+        // Validated before the teardown bracket too, for the same reason: a bad
+        // config must abort while the session is still up and the account dir is
+        // still in place. `parse` reports it as Err, where the constructor would
+        // throw an ArgumentError past the `on Exception` boundary below.
+        final SpBackendConfig config;
+        switch (SpBackendConfig.parse(
+          network: network,
+          blindbitUrl: blindbitUrl,
+          electrumUrl: electrumUrl,
+          fetchConcurrencyFactor: fetchConcurrencyFactor,
+          matchConcurrencyFactor: matchConcurrencyFactor,
+        )) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(:final value):
+            config = value;
+        }
+
+        final Fingerprint owner;
+        switch (previous) {
+          case SpInstanceOwned(owner: final stored):
+            owner = stored;
+          case SpInstanceAbsent() || SpInstanceHidden():
+            switch (await _getSpSecretUsecase.defaultOwner(network)) {
+              case Ok(:final value):
+                owner = value;
+              case Err(:final failure):
+                return Err(failure);
+            }
+        }
+        final Secret secret;
+        switch (await _getSpSecretUsecase.forOwner(owner, network)) {
+          case Ok(:final value):
+            secret = value;
+          case Err(:final failure):
+            return Err(failure);
+        }
+
+        if (!await _unchanged(previous) ||
+            !await _getSpFeatureGateUsecase.execute(
+              network: network,
+              config: previousConfig,
+            )) {
+          return const Err(SilentUnsupportedNetwork());
+        }
+
+        if (stale()) {
+          return const Err(SilentUnexpected('SP wallet recreate failed'));
+        }
+        // Suppress the cubit self-heal for the whole dispose+create window so it
+        // cannot re-establish (and double-create) the session mid-teardown.
+        _repository.beginTeardown();
+        try {
+          if (await _repository.dispose() case Err(:final failure)) {
+            return Err(failure);
+          }
+
+          // Move the current account dir aside so a failed create can roll back.
+          if (await _files.backupAccountDir(owner: owner) case Err(
+            :final failure,
+          )) {
+            return Err(failure);
+          }
+
+          // Persist the config BEFORE the FFI create so a successful create
+          // always implies a matching saved config. A save failure happens with
+          // no live session yet, so there is nothing to roll back.
+          final saved = await _configRepository.saveOwned(config, owner);
+          if (saved case Err(:final failure)) return Err(failure);
+          final created = await _repository.createFromSecret(
+            network: config.network,
+            secret: secret,
+            blindbitUrl: config.blindbitUrl,
+            electrumUrl: config.electrumUrl,
+            fetchConcurrencyFactor: config.fetchConcurrencyFactor,
+            matchConcurrencyFactor: config.matchConcurrencyFactor,
+          );
+          if (created case Err(:final failure)) {
+            await _rollback(previous);
+            // Forwarded as-is: no SP failure text is derived from the secret.
+            return Err(failure);
+          }
+
+          // Now reachable: the datasource reports a failed delete instead of
+          // swallowing it. Not fatal, the recreated wallet is already live and
+          // the leftover dir is swept on the next revoke.
+          if (await _files.discardBackup() case Err(:final failure)) {
+            log.warning(
+              'RecreateSpWalletUsecase: discard backup failed: '
+              '${failure.logMessage}',
+            );
+          }
+          if (!await _getSpFeatureGateUsecase.execute(
+            network: network,
+            config: config,
+          )) {
+            return const Err(SilentUnsupportedNetwork());
+          }
+          return const Ok(null);
+        } finally {
+          _repository.endTeardown();
+        }
+      } on Exception catch (_) {
+        // Fixed text: this block opens the account from the secret, so the
+        // caught exception never reaches a log.
+        return const Err(SilentUnexpected('SP wallet recreate failed'));
+      }
+    });
+  }
+
+  Future<bool> _unchanged(SpInstance captured) async =>
+      switch ((captured, await _instances.execute())) {
+        (SpInstanceAbsent(), Ok(value: SpInstanceAbsent())) => true,
+        (
+          SpInstanceOwned(:final config, :final owner),
+          Ok(value: SpInstanceOwned(config: final now, owner: final nowOwner)),
+        ) =>
+          now == config && nowOwner == owner,
+        _ => false,
       };
 
   /// Undo a failed recreate: drop the half-built session, restore the backed-up
   /// account dir, revert the persisted config, and re-establish the previous
   /// session when its dir came back. Best effort throughout; the create failure
   /// is what the caller reports.
-  Future<void> _rollback(SpBackendConfig? previousConfig) async {
+  Future<void> _rollback(SpInstance previous) async {
     if (await _repository.dispose() case Err(:final failure)) {
       log.warning(
         'RecreateSpWalletUsecase: rollback dispose failed: '
@@ -191,9 +231,11 @@ class RecreateSpWalletUsecase {
     // Always revert the config so a failed recreate never leaves the new
     // (unusable) config persisted: re-save the previous one if there was one,
     // else delete so the wallet reverts to not-set-up.
-    final reverted = previousConfig != null
-        ? await _configRepository.save(previousConfig)
-        : await _configRepository.delete();
+    final reverted = switch (previous) {
+      SpInstanceOwned(:final config, :final owner) =>
+        await _configRepository.saveOwned(config, owner),
+      _ => await _configRepository.delete(),
+    };
     if (reverted case Err(:final failure)) {
       log.warning(
         'RecreateSpWalletUsecase: rollback config revert failed: '

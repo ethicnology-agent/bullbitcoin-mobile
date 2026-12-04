@@ -17,4 +17,13 @@ abstract interface class LocalNotificationPort
     LocalNotification notification, {
     required int platformId,
   });
+
+  /// Removes the notification [platformId], shown or scheduled.
+  @useResult
+  Future<Result<void, NotificationsFailure>> cancel(int platformId);
+
+  /// Removes every notification of the app, shown or scheduled, on every
+  /// channel.
+  @useResult
+  Future<Result<void, NotificationsFailure>> cancelAll();
 }

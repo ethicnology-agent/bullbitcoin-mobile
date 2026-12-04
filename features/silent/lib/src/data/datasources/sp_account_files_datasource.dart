@@ -16,9 +16,15 @@ class SpAccountFilesDatasource {
   /// makes it unique and orders backups.
   static const String _backupSuffix = '.backup-';
 
+  /// Name suffix of a backup being deleted, followed by its owner's
+  /// fingerprint and a timestamp. A backup is renamed to it before the
+  /// recursive delete, so its owner stays readable from the name until the
+  /// last byte is gone, even if the process dies mid-delete.
+  static const String _tombstoneSuffix = '.deleting-';
+
   /// Backup dir a recreate moved the account aside to, so a failed create can
   /// be rolled back. Set by [backupAccountDir], cleared by restore/discard.
-  Directory? _recreateBackupDir;
+  ({Directory dir, String owner})? _recreateBackup;
 
   Future<String> dataDir() async {
     final appDocsDir = await getApplicationDocumentsDirectory();
@@ -99,19 +105,22 @@ class SpAccountFilesDatasource {
     }
   }
 
-  /// Move the account dir aside to a fresh backup. Returns whether one was
+  /// Move the account dir aside to a fresh backup, recording [owner] inside it
+  /// first so the record travels with the files. Returns whether one was
   /// taken; false when there is no account dir.
-  Future<bool> backupAccountDir() async {
+  Future<bool> backupAccountDir({required String owner}) async {
     final accountDir = await _accountDir();
     if (!await accountDir.exists()) {
-      _recreateBackupDir = null;
+      _recreateBackup = null;
       return false;
     }
+    await File('${accountDir.path}/${SpStorageNames.ownerFile}')
+        .writeAsString(owner, flush: true);
     final backupDir = Directory(
       '${accountDir.path}$_backupSuffix${DateTime.now().microsecondsSinceEpoch}',
     );
     await accountDir.rename(backupDir.path);
-    _recreateBackupDir = backupDir;
+    _recreateBackup = (dir: backupDir, owner: owner);
     return true;
   }
 
@@ -122,21 +131,22 @@ class SpAccountFilesDatasource {
     if (await accountDir.exists()) {
       await accountDir.delete(recursive: true);
     }
-    final backupDir = _recreateBackupDir;
+    final backupDir = _recreateBackup?.dir;
     if (backupDir == null || !await backupDir.exists()) return false;
     await backupDir.rename(accountDir.path);
-    _recreateBackupDir = null;
+    _recreateBackup = null;
     return true;
   }
 
   /// Drop the backup after a recreate succeeded. Returns whether the backup is
   /// gone; false when the delete failed, so the caller can report it.
   Future<bool> discardBackup() async {
-    final backupDir = _recreateBackupDir;
-    _recreateBackupDir = null;
-    if (backupDir == null || !await backupDir.exists()) return true;
+    final backup = _recreateBackup;
+    _recreateBackup = null;
+    if (backup == null || !await backup.dir.exists()) return true;
     try {
-      await backupDir.delete(recursive: true);
+      if (!await _hasOwner(backup.dir, utf8.encode(backup.owner))) return false;
+      await _deleteBackup(backup.dir, owner: backup.owner);
       return true;
     } on FileSystemException catch (e) {
       log.warning('SpAccountFiles: backup discard failed: $e');
@@ -162,28 +172,93 @@ class SpAccountFilesDatasource {
     return [for (final (_, dir) in found) dir];
   }
 
+  /// Only an exact, readable marker proves ownership of [backup].
+  Future<bool> _hasOwner(Directory backup, List<int> expectedOwner) async {
+    final record = File('${backup.path}/${SpStorageNames.ownerFile}');
+    try {
+      final bytes = await record.readAsBytes();
+      if (bytes.length != expectedOwner.length) return false;
+      for (var i = 0; i < bytes.length; i++) {
+        if (bytes[i] != expectedOwner[i]) return false;
+      }
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Backups with a readable marker for [owner], newest first.
+  Future<List<Directory>> _backupsOf(String owner) async {
+    final expectedOwner = utf8.encode(owner);
+    return [
+      for (final backup in await findOrphanBackups())
+        if (await _hasOwner(backup, expectedOwner)) backup,
+    ];
+  }
+
   /// Self-heal a recreate that died between the backup and the create: with no
-  /// account dir but a backup on disk, move the newest one back into place and
-  /// delete the rest. Returns whether one was adopted.
-  Future<bool> adoptNewestBackup() async {
+  /// account dir, move the newest backup recorded for [owner] back into place
+  /// and delete that owner's older ones. Returns whether one was adopted.
+  /// All other backups are left untouched.
+  Future<bool> adoptNewestBackup({required String owner}) async {
     final accountDir = await _accountDir();
     if (await accountDir.exists()) return false;
-    final backups = await findOrphanBackups();
+    final backups = await _backupsOf(owner);
     if (backups.isEmpty) return false;
     await backups.first.rename(accountDir.path);
-    _recreateBackupDir = null;
+    _recreateBackup = null;
     for (final stale in backups.skip(1)) {
-      await stale.delete(recursive: true);
+      await _deleteBackup(stale, owner: owner);
     }
     return true;
   }
 
-  /// Delete every leftover backup dir.
-  Future<void> deleteOrphanBackups() async {
-    _recreateBackupDir = null;
-    for (final backup in await findOrphanBackups()) {
-      await backup.delete(recursive: true);
+  /// Backups whose delete was interrupted, with the owner from their name.
+  Future<List<(String, Directory)>> _tombstones() async {
+    final root = Directory(await dataDir());
+    if (!await root.exists()) return const [];
+    final prefix = '${SpStorageNames.accountName}$_tombstoneSuffix';
+    return [
+      await for (final entry in root.list(followLinks: false))
+        if (entry is Directory)
+          if (entry.path.split(Platform.pathSeparator).last case final name
+              when name.startsWith(prefix))
+            (name.substring(prefix.length).split('-').first, entry),
+    ];
+  }
+
+  /// Whether a backup a revoke of [owner] would remove is on disk, an
+  /// interrupted delete of one included; any backup at all when [owner] is
+  /// null.
+  Future<bool> hasBackups({String? owner}) async {
+    if (owner == null) {
+      return (await findOrphanBackups()).isNotEmpty ||
+          (await _tombstones()).isNotEmpty;
     }
+    return (await _backupsOf(owner)).isNotEmpty ||
+        (await _tombstones()).any((t) => t.$1 == owner);
+  }
+
+  /// Delete the backups a revoke of [owner] may remove, finishing any of its
+  /// interrupted deletes. Each is first renamed to a tombstone naming [owner],
+  /// so a delete cut short still says whose files remain. Backups without a
+  /// matching owner record stay.
+  Future<void> deleteOrphanBackups({required String owner}) async {
+    _recreateBackup = null;
+    for (final backup in await _backupsOf(owner)) {
+      await _deleteBackup(backup, owner: owner);
+    }
+    for (final (recorded, tombstone) in await _tombstones()) {
+      if (recorded == owner) await tombstone.delete(recursive: true);
+    }
+  }
+
+  Future<void> _deleteBackup(Directory backup, {required String owner}) async {
+    final tombstone = await backup.rename(
+      '${backup.parent.path}/${SpStorageNames.accountName}$_tombstoneSuffix$owner-'
+      '${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await tombstone.delete(recursive: true);
   }
 
   /// Delete every advisory lock left in the account dir. A lock that cannot be

@@ -9,9 +9,8 @@ import 'package:meta/meta.dart';
 /// mapping it for display.
 class CreateBoltzReceiveSwapUsecase {
   final BoltzSwaps _boltz;
-  final SwapWatcher _swapWatcher;
 
-  const CreateBoltzReceiveSwapUsecase(this._boltz, this._swapWatcher);
+  const CreateBoltzReceiveSwapUsecase(this._boltz);
 
   @useResult
   Future<Result<LnReceiveSwap, SwapsFailure>> execute({
@@ -20,18 +19,16 @@ class CreateBoltzReceiveSwapUsecase {
     String? note,
   }) async {
     final description = note == null || note.isEmpty ? null : note;
-    final created = wallet.isLiquid
-        ? await _boltz.createLightningToLiquidSwap(
+    return wallet.isLiquid
+        ? _boltz.createLightningToLiquidSwap(
             walletId: wallet.id,
             amountSat: amountSat,
             description: description,
           )
-        : await _boltz.createLightningToBitcoinSwap(
+        : _boltz.createLightningToBitcoinSwap(
             walletId: wallet.id,
             amountSat: amountSat,
             description: description,
           );
-    if (created case Ok()) _swapWatcher.ensureRunning();
-    return created;
   }
 }

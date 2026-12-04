@@ -1,3 +1,5 @@
+import 'package:bull_ark/testing.dart';
+
 import 'dart:async';
 
 import 'package:ark/ark.dart';
@@ -27,6 +29,7 @@ class Fixture {
   final preferences = Preferences();
   final boardFunding = BoardFunding();
   late final ArkFacade facade = createArkFacade(
+    viewScope: FakeArkViewScope(),
     client: client,
     boardFunding: boardFunding,
     preferences: preferences,

@@ -7,6 +7,8 @@ import 'package:legacy_storage/owner_database.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, ResultSet;
 
+import '../auto_swap_settings_repository_impl.dart'
+    show seedFreshInstallAutoSwap;
 import 'boltz_swaps_database.dart';
 import '../models/swap_network.dart';
 import '../../domain/entities/swap.dart' show SwapType;
@@ -256,22 +258,7 @@ Future<bool> _complete(
   }
   if (root == null) {
     if (seedAutoSwap) {
-      for (final (id, network) in [
-        (1, LiquidNetwork.mainnet),
-        (2, LiquidNetwork.testnet),
-      ]) {
-        await destination
-            .into(destination.autoSwap)
-            .insert(
-              AutoSwapCompanion.insert(
-                id: Value(id),
-                network: network.persistenceCode,
-                balanceThresholdSats: 250000,
-                triggerBalanceSats: 500000,
-                feeThresholdPercent: 1,
-              ),
-            );
-      }
+      await seedFreshInstallAutoSwap(destination);
     }
     return ledger.verify(destination);
   }

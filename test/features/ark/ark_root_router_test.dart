@@ -69,6 +69,7 @@ import 'package:bull_ark/bull_ark.dart' show ArkFacade, ArkAccountId;
 import 'package:bull_quick_actions/bull_quick_actions.dart';
 import 'package:bull_quick_actions/setup.dart';
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_ui/bull_ui.dart'
     show BullTopBar, bullUiLocalizationsDelegate;
 import 'package:bull_ui/testing.dart';
@@ -216,11 +217,13 @@ class _UnusedAccounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) => throw StateError('Unexpected default provisioning');
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -231,11 +234,13 @@ class _UnusedAccounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => throw StateError('Unexpected descriptor provisioning');
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) => throw StateError('Unexpected descriptor provisioning');
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,
@@ -315,7 +320,8 @@ void main() {
       locator.registerSingleton<ViewsFeature>(
         ViewsFeature.mount(
           inventory: inventoryFixture.inventory,
-          enabled: false,
+          developerMode: () async => false,
+          fallback: '/',
         ),
       );
       final signerServices = GetIt.asNewInstance();
@@ -349,6 +355,9 @@ void main() {
             scratchDirectory: () async => directory.path,
           ),
           readDefaultFingerprint: (_) async => const Ok(null),
+          viewScope: SecretsSilentViewScope(
+            inventoryFixture.inventory.viewScope,
+          ),
           readRouteAccess: (_) =>
               (environment: null, isSuperuser: false, isDevModeEnabled: false),
           walletHomePath: '/wallet-home',
@@ -421,7 +430,6 @@ void main() {
         catalog: _EmptyWalletCatalog(),
         reserved: _UnusedReserved(),
         inputReservations: _UnusedInputReservations(),
-        deleteCatalogEntry: (_) async => const Ok(null),
         sync: electrumSync,
         documentsDirectory: () async => directory.path,
         freezes: MemoryFreezeStore(),
@@ -474,6 +482,7 @@ void main() {
         TransactionsFeature.mount(
           transactionServices,
           inventory: inventoryFixture.inventory,
+          captureView: inventoryFixture.inventory.viewScope.capture,
           loadWallet: (_) =>
               throw StateError('Unexpected transaction history read'),
           findDescriptor: (_) => throw StateError('Unexpected descriptor read'),

@@ -12,7 +12,9 @@ import 'package:sqlite3/sqlite3.dart';
 import '../domain/claimable_exit_groups.dart';
 
 /// Persists notification identities, but never replays a show without a fresh
-/// observation. Ark's account writer serializes both callbacks.
+/// observation. Ark's account writer serializes both callbacks. A notice the
+/// view policy of [NotificationsFacade.surface] refuses is settled unshown,
+/// so it never surfaces later.
 final class ArkExitNotifier implements ArkExitObserverPort {
   final Database _db;
   final NotificationsFacade _allocator;
@@ -194,29 +196,35 @@ final class ArkExitNotifier implements ArkExitObserverPort {
       if (platformId is! int) {
         throw const FormatException('Invalid exit notification identity');
       }
-      final result = await _notifications.schedule(
-        LocalNotification(
-          eventId: group,
-          title: _title,
-          body: _body,
-          createdAt: DateTime.now().toUtc(),
+      // Decided and shown within the outbox's exclusive section, so that no
+      // withdrawal runs in between, in any isolate. A refusal is recorded
+      // silently: a later pass never shows it.
+      final result = await _allocator.surface(
+        SeedNotificationOwner(account.parent),
+        () => _notifications.schedule(
+          LocalNotification(
+            eventId: group,
+            title: _title,
+            body: _body,
+            createdAt: DateTime.now().toUtc(),
+          ),
+          platformId: platformId,
+          at: DateTime.now().subtract(const Duration(seconds: 1)),
+          cancelExisting: false,
         ),
-        platformId: platformId,
-        at: DateTime.now().subtract(const Duration(seconds: 1)),
-        cancelExisting: false,
+        remove: () => _notifications.cancelScheduled(platformId),
       );
       final settled = switch (result) {
         Ok() || Err(failure: NotificationsPermissionDeniedFailure()) => true,
         Err() => false,
       };
-      if (settled) {
-        _db.execute(
-          "UPDATE exit_notices SET state='shown' WHERE account=? AND group_id=?",
-          [account.canonical, group],
-        );
-      } else {
+      if (!settled) {
         throw const FormatException('Exit notification unavailable');
       }
+      _db.execute(
+        "UPDATE exit_notices SET state='shown' WHERE account=? AND group_id=?",
+        [account.canonical, group],
+      );
     }
   }
 

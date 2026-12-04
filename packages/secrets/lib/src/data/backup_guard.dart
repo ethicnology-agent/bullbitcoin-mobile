@@ -162,6 +162,25 @@ final class BackupGuard {
     return const Ok([]);
   }
 
+  /// The tested backup of [secret] alone, whatever holds it. Without a
+  /// verifier the state is unknown.
+  Future<Result<BackupProof, SecretFailure>> verify(Fingerprint secret) async {
+    final verifier = _verifier;
+    if (verifier == null) return const Err(BackupVerifierUnboundFailure());
+    return verifier.verify(secret);
+  }
+
+  /// Refuses unless [secret] has a tested backup: [BackupRequiredFailure]
+  /// when it has none, [BackupStateUnavailableFailure] when that is unknown.
+  Future<SecretFailure?> requireTested(Fingerprint secret) async =>
+      switch (await verify(secret)) {
+        Ok(value: BackupProof.verified) => null,
+        Ok() => BackupRequiredFailure([secret]),
+        Err(failure: BackupVerifierUnboundFailure()) =>
+          const BackupVerifierUnboundFailure(),
+        Err() => const BackupStateUnavailableFailure(),
+      };
+
   /// Refuses with [BackupRequiredFailure] unless every secret is verified.
   Future<SecretFailure?> require(
     Iterable<Fingerprint> secrets, {

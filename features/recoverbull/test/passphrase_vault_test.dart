@@ -7,6 +7,7 @@ import 'package:bull_recoverbull/src/domain/entities/vault_backup.dart';
 import 'package:bull_recoverbull/src/domain/entities/vault_context.dart';
 import 'package:bull_recoverbull/src/domain/entities/vault_recovery.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_failure.dart';
+import 'package:bull_recoverbull/src/domain/recoverbull_view_scope.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_wallet_port.dart';
 import 'package:bull_recoverbull/src/domain/repositories/attempt_monitoring_repository.dart';
 import 'package:bull_recoverbull/src/domain/repositories/backup_metadata_repository.dart';
@@ -22,6 +23,8 @@ import 'package:convert/convert.dart' as convert;
 import 'package:recoverbull/recoverbull.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -38,6 +41,7 @@ class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);
@@ -260,7 +264,11 @@ void main() {
   test('creation requires explicit acknowledgement before sealing', () async {
     final wallets = _Wallets(context);
     final vaults = _Vaults(backup);
-    final create = CreateVaultUsecase(vaults, wallets);
+    final create = CreateVaultUsecase(
+      vaults,
+      wallets,
+      wholeInstallationViewForTesting(),
+    );
     final result = await create.execute();
     expect(
       (result as Err).failure,
@@ -279,9 +287,17 @@ void main() {
   test('facade forwards passphrase to inspection and restoration', () async {
     final wallets = _Wallets(context);
     final facade = RecoverBullFacade(
-      CreateVaultUsecase(repository, wallets),
-      TestVaultUsecase(repository, wallets),
-      RestoreVaultUsecase(repository, wallets),
+      CreateVaultUsecase(
+        repository,
+        wallets,
+        wholeInstallationViewForTesting(),
+      ),
+      TestVaultUsecase(repository, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(
+        repository,
+        wallets,
+        wholeInstallationViewForTesting(),
+      ),
     );
     expect(
       (await facade.test(vault: backup.vault, key: backup.key) as Err).failure,
@@ -323,8 +339,12 @@ void main() {
     );
     final metadata = _Metadata(settings);
     final complete = CompleteVaultUsecase(
-      TestVaultUsecase(repository, wallets),
-      RestoreVaultUsecase(repository, wallets),
+      TestVaultUsecase(repository, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(
+        repository,
+        wallets,
+        wholeInstallationViewForTesting(),
+      ),
       metadata,
       monitoring,
     );

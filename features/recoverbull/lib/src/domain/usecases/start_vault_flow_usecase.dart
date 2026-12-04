@@ -4,6 +4,7 @@ import '../entities/recoverbull_flow.dart';
 import '../entities/vault_context.dart';
 import '../recoverbull_environment_port.dart';
 import '../recoverbull_failure.dart';
+import '../recoverbull_view_scope.dart';
 import '../recoverbull_wallet_port.dart';
 
 final class VaultFlowContext {
@@ -42,5 +43,6 @@ final class CapturedRecoverBullWalletPort implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
-  ) => _wallets.restoreDefaults(requested);
+    RecoverBullView view,
+  ) => _wallets.restoreDefaults(requested, view);
 }

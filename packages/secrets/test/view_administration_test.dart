@@ -39,11 +39,11 @@ void _suite() {
     opened = present(ok(await inventory.authenticate('')).views);
     seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );
-    ok(await inventory.registerWallet(viewWallet('watch')));
+    ok(await inventory.registerProvedWalletForTesting(viewWallet('watch')));
   });
 
   tearDown(() async {
@@ -53,19 +53,26 @@ void _suite() {
 
   test('a new view holds only what the view in use already holds', () async {
     final created = ok(
-      await opened.administration.create(name: '  Work ', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: '  Work ', secrets: {seed}),
     );
     expect(created.name, 'Work');
     expect(await names(), ['All', 'Work']);
     final foreign = present(Fingerprint.tryParse('deadbeef'));
-    final refused = await opened.administration.create(
-      name: 'Other',
-      secrets: {foreign},
-    );
+    final refused = await opened
+        .administration(present(inventory.foregroundSession.capture()))
+        .create(name: 'Other', secrets: {foreign});
     expect((refused as Err).failure, isA<SecretNotFoundFailure>());
     expect(await names(), ['All', 'Work']);
     expect(
-      (await opened.administration.create(name: '   ') as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .create(name: '   ')
+              as Err)
+          .failure,
       isA<InvalidViewNameFailure>(),
     );
   });
@@ -73,79 +80,163 @@ void _suite() {
   test('only opened views can be named, renamed or deleted', () async {
     const ghost = ViewId('ghost');
     expect(
-      (await opened.administration.rename(ghost, 'x') as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .rename(ghost, 'x')
+              as Err)
+          .failure,
       isA<ViewNotOpenFailure>(),
     );
     expect(
-      (await opened.administration.delete(ghost) as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .delete(ghost)
+              as Err)
+          .failure,
       isA<ViewNotOpenFailure>(),
     );
     expect(
-      (await opened.administration.attach(seed, to: ghost) as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .attach(seed, to: ghost)
+              as Err)
+          .failure,
       isA<ViewNotOpenFailure>(),
     );
   });
 
-  test('the last view and the view in use stay; a view with a seed only it '
-      'holds stays too', () async {
+  test('the last view and the view in use stay; a view whose seed has no '
+      'tested backup stays too, whoever else holds the seed', () async {
     expect(
-      (await opened.administration.delete(const ViewId('all')) as Err).failure,
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .delete(const ViewId('all'))
+              as Err)
+          .failure,
       isA<ViewInUseFailure>(),
     );
-    final work = ok(await opened.administration.create(name: 'Work'));
-    ok(await opened.activate(work.id));
-    expect(
-      (await opened.administration.delete(const ViewId('all')) as Err).failure,
-      isA<ViewHoldsSecretsFailure>(),
+    final work = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work'),
     );
-    ok(await opened.activate(const ViewId('all')));
-    ok(await opened.administration.delete(work.id));
+    ok(await opened.activate(work.id, session: present(authority.current)));
+    expect(
+      (await opened
+                  .administration(
+                    present(inventory.foregroundSession.capture()),
+                  )
+                  .delete(const ViewId('all'))
+              as Err)
+          .failure,
+      isA<BackupVerifierUnboundFailure>(),
+      reason: 'no verifier is bound here, so no backup can be proved',
+    );
+    ok(
+      await opened.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .delete(work.id),
+    );
     expect(await names(), ['All']);
     // With one view left the installation keeps it.
     await inventory.lock();
     final again = present(ok(await inventory.authenticate('')).views);
-    ok(await again.activate(const ViewId('all')));
+    ok(
+      await again.activate(
+        const ViewId('all'),
+        session: present(authority.current),
+      ),
+    );
   });
 
-  test('a wallet whose member another view holds cannot be deleted from '
-      'one of them', () async {
+  test('a wallet another view lists leaves only the view it is removed '
+      'from', () async {
     final work = ok(
-      await opened.administration.create(name: 'Work', secrets: {seed}),
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work', secrets: {seed}),
     );
     final local = viewWallet('mine', signer: 'local', fingerprint: seed.hex);
-    expect(
-      (await inventory.removeWallet(local.id) as Err).failure,
-      isA<SharedWithOtherViewFailure>(),
+    ok(
+      await inventory.removeWallet(
+        local.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
     );
-    ok(await opened.activate(work.id));
-    expect(ok(await inventory.findWallet(local.id)), isNotNull);
-    ok(await opened.activate(const ViewId('all')));
-    ok(await opened.administration.detach(seed));
     expect(ok(await inventory.findWallet(local.id)), isNull);
-    ok(await opened.activate(work.id));
-    ok(await inventory.removeWallet(local.id));
+    ok(await opened.activate(work.id, session: present(authority.current)));
+    expect(ok(await inventory.findWallet(local.id)), isNotNull);
+    ok(
+      await inventory.removeWallet(
+        local.id,
+        session: present(inventory.foregroundSession.capture()),
+      ),
+    );
+    expect(ok(await inventory.findWallet(local.id)), isNull);
   });
 
-  test('detaching the only holder of a seed is refused', () async {
-    expect(
-      (await opened.administration.detach(seed) as Err).failure,
-      isA<ViewHoldsSecretsFailure>(),
-    );
+  test('detaching a seed needs its tested backup, whoever else holds '
+      'it', () async {
+    for (final shared in [false, true]) {
+      if (shared) {
+        ok(
+          await opened
+              .administration(present(inventory.foregroundSession.capture()))
+              .create(name: 'Work', secrets: {seed}),
+        );
+      }
+      expect(
+        (await opened
+                    .administration(
+                      present(inventory.foregroundSession.capture()),
+                    )
+                    .detach(seed)
+                as Err)
+            .failure,
+        isA<BackupVerifierUnboundFailure>(),
+      );
+    }
   });
 
   test('attaching to a protected view needs the backup the guard asks '
       'for', () async {
-    final work = ok(await opened.administration.create(name: 'Work'));
-    ok(await opened.activate(work.id));
-    ok(await inventory.setCredential('1234'));
-    ok(await opened.activate(const ViewId('all')));
-    final refused = await opened.administration.attach(seed, to: work.id);
+    final work = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work'),
+    );
+    await fixture.protect(work.id.value, '582039');
+    final refused = await opened
+        .administration(present(inventory.foregroundSession.capture()))
+        .attach(seed, to: work.id);
     expect((refused as Err).failure, isA<BackupVerifierUnboundFailure>());
   });
 
   test('renaming moves the name and never the id', () async {
-    final work = ok(await opened.administration.create(name: 'Work'));
-    ok(await opened.administration.rename(work.id, 'Play'));
+    final work = ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .create(name: 'Work'),
+    );
+    ok(
+      await opened
+          .administration(present(inventory.foregroundSession.capture()))
+          .rename(work.id, 'Play'),
+    );
     expect(opened.views.singleWhere((view) => view.id == work.id).name, 'Play');
   });
 }
@@ -182,11 +273,12 @@ void generationTests() {
       'unlock', () async {
     final seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );
-    final kept = present(inventory.openedViews).administration;
+    final kept = present(inventory.openedViews)
+        .administration(present(inventory.foregroundSession.capture()));
     await inventory.lock();
     ok(await inventory.authenticate(''));
     expect(await kept.create(name: 'Late'), isA<Err>());
@@ -200,16 +292,22 @@ void generationTests() {
       'next unlock', () async {
     final seed = ok(await secrets.generate()).id;
     ok(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         viewWallet('mine', signer: 'local', fingerprint: seed.hex),
       ),
     );
     final parent = present(inventory.openedViews);
+    final beforeLock = present(inventory.foregroundSession.capture());
     await inventory.lock();
-    expect(await parent.administration.create(name: 'Locked'), isA<Err>());
+    expect(
+      await parent.administration(beforeLock).create(name: 'Locked'),
+      isA<Err>(),
+    );
     ok(await inventory.authenticate(''));
     // The new session's generation is live; the parent belongs to the old.
-    final fromParent = parent.administration;
+    final fromParent = parent.administration(
+      present(inventory.foregroundSession.capture()),
+    );
     expect(await fromParent.create(name: 'Late'), isA<Err>());
     expect(await fromParent.detach(seed), isA<Err>());
     expect(await fromParent.rename(const ViewId('all'), 'Late'), isA<Err>());
@@ -218,7 +316,9 @@ void generationTests() {
     ], reason: 'nothing was written through the old parent');
     expect(
       ok(
-        await present(inventory.openedViews).administration.create(name: 'Now'),
+        await present(inventory.openedViews)
+            .administration(present(inventory.foregroundSession.capture()))
+            .create(name: 'Now'),
       ).name,
       'Now',
     );
@@ -228,12 +328,18 @@ void generationTests() {
     'an administration kept before a view switch is refused after it',
     () async {
       final opened = present(inventory.openedViews);
-      final kept = opened.administration;
+      final kept = opened.administration(
+        present(inventory.foregroundSession.capture()),
+      );
       final other = ok(await kept.create(name: 'Other'));
-      ok(await opened.activate(other.id));
+      ok(await opened.activate(other.id, session: present(authority.current)));
       expect(await kept.create(name: 'Late'), isA<Err>());
       expect(
-        ok(await opened.administration.create(name: 'Fresh')).name,
+        ok(
+          await opened
+              .administration(present(inventory.foregroundSession.capture()))
+              .create(name: 'Fresh'),
+        ).name,
         'Fresh',
       );
     },

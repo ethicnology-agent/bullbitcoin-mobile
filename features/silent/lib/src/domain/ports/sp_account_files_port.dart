@@ -28,9 +28,12 @@ abstract interface class SpAccountFilesPort {
   Future<Result<void, SilentFailure>> deleteAccountDir();
 
   /// Move the account dir aside to a fresh backup so a failed recreate can roll
-  /// back. No-op when the dir is absent. Returns whether a backup was taken.
+  /// back, recording [owner] with it. No-op when the dir is absent. Returns
+  /// whether a backup was taken.
   @useResult
-  Future<Result<bool, SilentFailure>> backupAccountDir();
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  });
 
   /// Roll back a recreate: delete the (partial) account dir, then restore the
   /// backup taken by [backupAccountDir] in its place. Returns whether a backup
@@ -47,13 +50,26 @@ abstract interface class SpAccountFilesPort {
   /// Self-heal a crashed recreate: when the account dir is gone but a backup
   /// taken by [backupAccountDir] is still on disk, move the newest one back
   /// into place and drop the rest. Returns whether one was adopted.
+  ///
+  /// Only backups recorded for [owner] are adopted or dropped: one recorded for
+  /// another seed, or without a recorded owner, always stays where it is.
   @useResult
-  Future<Result<bool, SilentFailure>> adoptNewestBackup();
+  Future<Result<bool, SilentFailure>> adoptNewestBackup({
+    required Fingerprint owner,
+  });
 
-  /// Delete every leftover backup dir. Called on revoke so a wallet the user
-  /// destroyed leaves no copy behind.
+  /// True when a backup a revoke of [owner] would remove is on disk (see
+  /// [deleteOrphanBackups]), including its tombstone, or any backup or
+  /// tombstone at all when [owner] is null.
   @useResult
-  Future<Result<void, SilentFailure>> deleteOrphanBackups();
+  Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner});
+
+  /// Complete a revoke of [owner] by deleting its recorded backups and
+  /// tombstones. Backups without a matching owner record stay intact.
+  @useResult
+  Future<Result<void, SilentFailure>> deleteOrphanBackups({
+    required Fingerprint owner,
+  });
 
   /// True when a `.revoked` sentinel sits in the account dir (a prior revoke
   /// deleted or tried to delete the wallet). Callers treat this as not set up.

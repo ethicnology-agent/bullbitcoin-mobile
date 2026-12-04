@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/testing.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/public/recoverbull_runtime.dart';
@@ -52,6 +53,7 @@ void main() {
         secrets: secrets,
         inventory: inventory.inventory,
         wallets: owners,
+        view: wholeInstallationViewForTesting(),
         environment: owners,
         permission: owners,
         routes: routes,
@@ -115,6 +117,7 @@ final class _Owners
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restored = requested;
     return Ok(requested);

@@ -379,7 +379,15 @@ void main() {
           } else {
             final views = inventory.openedViews;
             if (views == null) throw StateError('Expected an opened view');
-            expect(await views.activate(views.views.single.id), isA<Ok>());
+            expect(
+              await views.activate(
+                views.views.single.id,
+                session:
+                    inventory.foregroundSession.capture() ??
+                    fail('Expected an open session'),
+              ),
+              isA<Ok>(),
+            );
           }
         } finally {
           scoped.source.release(key);

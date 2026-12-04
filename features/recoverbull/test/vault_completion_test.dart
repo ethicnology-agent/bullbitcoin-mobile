@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/generated/l10n/recoverbull_localizations.dart';
 import 'package:bull_recoverbull/src/data/attempt_monitoring_repository_impl.dart';
 import 'package:bull_recoverbull/src/data/backup_metadata_repository_impl.dart';
@@ -42,6 +43,8 @@ import 'package:primitives/primitives.dart' show Failure;
 import 'package:screen_privacy/screen_privacy.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -88,15 +91,15 @@ void main() {
     ok(await metadata.acceptServer(settings.server));
     settings = ok(await metadata.settings());
     create = CreateAndStoreVaultUsecase(
-      CreateVaultUsecase(vaults, wallets),
+      CreateVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       SaveVaultUsecase(files, _Drive()),
       metadata,
       monitoring,
       FetchVaultKeyUsecase(monitoring),
     );
     complete = CompleteVaultUsecase(
-      TestVaultUsecase(vaults, wallets),
-      RestoreVaultUsecase(vaults, wallets),
+      TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+      RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
       metadata,
       monitoring,
     );
@@ -214,10 +217,23 @@ void main() {
         ManageBackupSettingsUsecase(metadata, const VaultStorageFailure()),
         (
           pick: PickVaultUsecase(files),
-          list: ListDriveVaultsUsecase(_Drive()),
-          select: ReadDriveVaultUsecase(_Drive()),
-          delete: DeleteDriveVaultUsecase(_Drive()),
-          export: ExportDriveVaultUsecase(files, _Drive()),
+          list: ListDriveVaultsUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          select: ReadDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          delete: DeleteDriveVaultUsecase(
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
+          export: ExportDriveVaultUsecase(
+            files,
+            _Drive(),
+            wholeInstallationViewForTesting(),
+          ),
         ),
         session,
         complete,
@@ -376,8 +392,8 @@ void main() {
     () async {
       final backup = ok(await vaults.create(context));
       final manual = CompleteVaultUsecase(
-        TestVaultUsecase(vaults, wallets),
-        RestoreVaultUsecase(vaults, wallets),
+        TestVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
+        RestoreVaultUsecase(vaults, wallets, wholeInstallationViewForTesting()),
         null,
         null,
         unavailableFailure: const VaultStorageFailure(),
@@ -465,6 +481,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async {
     restores++;
     return Ok(requested);

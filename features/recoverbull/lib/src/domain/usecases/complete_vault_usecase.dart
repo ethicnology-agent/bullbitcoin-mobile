@@ -30,10 +30,18 @@ final class CompleteVaultUsecase {
   });
 
   /// Retries the wallet creation of an import that committed without them.
-  Future<VaultCompletion> retryWallets(VaultCompletion completion) async {
+  Future<Result<VaultCompletion, RecoverBullFailure>> retryWallets(
+    VaultCompletion completion,
+  ) async {
     final recovery = completion.recovery;
-    if (recovery is! VaultRecoveryNeedsWallets) return completion;
-    final retried = await _restore.retryWallets(recovery);
+    if (recovery is! VaultRecoveryNeedsWallets) return Ok(completion);
+    final VaultRecovery retried;
+    switch (await _restore.retryWallets(recovery)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        retried = value;
+    }
     final pending = completion.pendingVerificationContext;
     VaultContext? verifiedContext;
     RecoverBullFailure? warning = completion.warning;
@@ -49,14 +57,16 @@ final class CompleteVaultUsecase {
         warning ??= failure;
       }
     }
-    return VaultCompletion(
-      vault: completion.vault,
-      verifiedContext: verifiedContext,
-      pendingVerificationContext: retried is VaultRecoveryNeedsWallets
-          ? pending
-          : null,
-      recovery: retried,
-      warning: warning,
+    return Ok(
+      VaultCompletion(
+        vault: completion.vault,
+        verifiedContext: verifiedContext,
+        pendingVerificationContext: retried is VaultRecoveryNeedsWallets
+            ? pending
+            : null,
+        recovery: retried,
+        warning: warning,
+      ),
     );
   }
 

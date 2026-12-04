@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:access/setup.dart';
 import 'package:access/testing.dart';
-import 'package:bb_mobile/app.dart';
+import 'package:access/access.dart' show AppUnlockRouteData;
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -188,7 +188,6 @@ void main() {
       catalog: SecretsWalletCatalog.foreground(inventory),
       reserved: const NoReservedAddresses(),
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: (_) => throw StateError('Unexpected delete'),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () => throw StateError('Unexpected sync'),
@@ -256,7 +255,7 @@ void main() {
             .readAsString(),
       ) as Map<String, dynamic>;
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             key.id,
             network: 'bitcoinRegtest',
@@ -266,7 +265,7 @@ void main() {
         ),
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             liquidKey.id,
             network: 'liquidRegtest',
@@ -701,7 +700,11 @@ void main() {
     await entered.future;
     final initial = selections.single;
     try {
-      valueOf(await inventory.registerWallet(watchOnlyWallet('unrelated')));
+      valueOf(
+        await inventory.registerProvedWalletForTesting(
+          watchOnlyWallet('unrelated'),
+        ),
+      );
       changing = true;
       transitions.add(true);
       network = NetworkEnv.testnet;
@@ -790,18 +793,21 @@ void main() {
     }
   });
 
-  testWidgets('real PIN gate then warm unlock returns to a non-Home URI', (
+  testWidgets('real PIN gate then warm unlock starts a new home session', (
     tester,
   ) async {
     final services = GetIt.asNewInstance();
     late AccessFeature feature;
     await tester.runAsync(() async {
-      valueOf(await inventory.setCredential('4315'));
+      valueOf(await inventory.setCredential('431596'));
       expect(await inventory.lock(), isTrue);
       feature = AccessFeature.mount(
         services: services,
         inventory: inventory,
-        onUnlocked: (_) => fail('Warm override must bypass default route'),
+        onUnlocked: (context) {
+          startup.confirmUnlock();
+          context.go('/');
+        },
         onBackUp: (_) async {},
       );
     });
@@ -840,11 +846,11 @@ void main() {
           .element(find.byType(PinCodeUnlockInputScreen))
           .read<AppUnlockBloc>();
       await untilReady(() => bloc.state.status == AppUnlockStatus.inProgress);
-      for (final digit in digits.split('')) {
-        bloc.add(AppUnlockPinCodeNumberAdded(int.parse(digit)));
-      }
-      await untilReady(() => bloc.state.pinCode.length == digits.length);
-      bloc.add(const AppUnlockSubmitted());
+      // Typing clears the previous error, as the pad does.
+      bloc
+        ..add(const AppUnlockEntryEdited())
+        ..add(AppUnlockSubmitted(digits));
+      await untilReady(() => !bloc.state.showError);
       await untilReady(
         () =>
             bloc.state.status == AppUnlockStatus.success ||
@@ -873,20 +879,20 @@ void main() {
     expect(initializations, 0);
     expect(loads, isEmpty);
     initializing.complete(const Ok(null));
-    await pin('4315');
+    await pin('431596');
     expect(initializations, 1);
     expect(loads.map((value) => value.key), [btc, liquid]);
 
     await tester.runAsync(() async {
       expect(await inventory.lock(), isTrue);
     });
-    final uri = Uri.parse('/settings?tab=network');
+    final uri = Uri(path: '/');
     final router = GoRouter(
-      initialLocation: uri.toString(),
+      initialLocation: AppUnlockRouteData.path,
       routes: [
         GoRoute(
-          path: '/settings',
-          builder: (_, _) => const Scaffold(body: Text('Settings detail')),
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Wallet home')),
         ),
         ...feature.routes.root,
       ],
@@ -899,10 +905,9 @@ void main() {
         localizationsDelegates: localizations,
       ),
     );
-    returnAfterWalletUnlock(router, uri, startup).go(router);
     await tester.pumpAndSettle();
-    await pin('4315');
-    expect(find.text('Settings detail'), findsOneWidget);
+    await pin('431596');
+    expect(find.text('Wallet home'), findsOneWidget);
     expect(router.routerDelegate.currentConfiguration.uri, uri);
     expect(initializations, 1);
     expect(loads.skip(2).map((value) => value.key), [btc, liquid]);

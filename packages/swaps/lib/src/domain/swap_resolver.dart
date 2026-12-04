@@ -1,3 +1,5 @@
+import 'view_scoped_swap_store.dart';
+
 import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
@@ -5,7 +7,7 @@ import 'package:swaps/src/domain/entities/swap_failure.dart';
 
 /// Drives one provider's swaps to resolution. Every provider implements
 /// it; the [SwapWatcher] needs nothing else.
-abstract interface class SwapResolver {
+abstract interface class SwapResolver implements SwapLockupRecorder {
   NetworkEnv get environment;
   bool get isTestnet;
 
@@ -15,17 +17,17 @@ abstract interface class SwapResolver {
   /// Only the drained, current lifecycle owner may resume effects.
   void resumeEffects();
 
-  /// Swaps the provider changed, as it reports them.
-  Stream<Swap> get updates;
-
   /// Settles a lockup whose broadcast is being confirmed, then performs
   /// [Swap.nextAction]: claim, refund or the cooperative signature. Returns
   /// the swap as stored afterwards.
-  Future<Result<Swap, SwapsFailure>> resolve(Swap swap);
+  Future<Result<Swap, SwapsFailure>> resolve(Swap swap, {SwapViewFilter? view});
 
   /// [resolve] on the script path only, without the provider: the way out
   /// when the provider is unreachable or will not cooperate.
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap);
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(
+    Swap swap, {
+    SwapViewFilter? view,
+  });
 
   /// Subscribes [swapIds] to live provider events.
   void listen(List<String> swapIds);
@@ -34,9 +36,20 @@ abstract interface class SwapResolver {
   /// as live events: recovery never depends on event replay.
   Future<Result<void, SwapsFailure>> reconcile(List<String> swapIds);
 
-  /// Reopens swaps recorded as resolved without proof on chain.
-  Future<Result<void, SwapsFailure>> verifyCompletions();
+  /// Reopens swaps recorded as resolved without proof on chain: every stored
+  /// swap, or only the one of [swapId] (on [network] when given). [funds] is
+  /// the provider's restore verdict for that swap: when it still holds funds
+  /// a terminal row cannot account for, the row is reopened (status only,
+  /// wallets kept) so its claim or refund starts.
+  Future<Result<void, SwapsFailure>> verifyCompletions({
+    String? swapId,
+    Network? network,
+    RestoredSwap? funds,
+  });
+}
 
+/// Records the foreground sender's lockup for a swap in the open wallet view.
+abstract interface class SwapLockupRecorder {
   /// Stores our signed lockup before it is broadcast. Refuses a swap that
   /// already records a lockup or holds a different one being confirmed.
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
@@ -52,21 +65,5 @@ abstract interface class SwapResolver {
     required String swapId,
     required String txid,
     int? lockupFeeSat,
-  });
-
-  /// Swaps recoverable from the provider with our rescue key.
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore();
-
-  /// Lockup amounts of [restored] seen on the user's own chain servers.
-  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
-    RestoredSwap restored,
-  );
-
-  /// Stores a restored swap so it is driven again; funds land in
-  /// [walletId] on the swap's acting chain.
-  Future<Result<Swap, SwapsFailure>> rescue(
-    RestoredSwap restored, {
-    required String walletId,
-    int? confirmedLockupSat,
   });
 }

@@ -24,12 +24,7 @@ import 'package:receive/src/domain/usecases/watch_receive_payjoin_min_amount_use
 import 'package:receive/src/domain/usecases/watch_receive_payjoin_enabled_usecase.dart';
 import 'package:receive/src/presentation/bloc/receive_bloc.dart';
 import 'package:swaps/swaps.dart'
-    show
-        BoltzSwaps,
-        GetSwapLimitsAndFeesUsecase,
-        SwapRouting,
-        SwapWatcher,
-        WatchSwapUsecase;
+    show BoltzSwaps, GetSwapLimitsAndFeesUsecase, SwapRouting, WatchSwapUsecase;
 import 'package:bull_payjoin/bull_payjoin.dart';
 import 'package:bull_pricer/bull_pricer.dart';
 import 'package:get_it/get_it.dart';
@@ -82,10 +77,7 @@ final class ReceiveFeature {
       () => GetReceiveSwapRouteUsecase(locator<SwapRouting>()),
     );
     locator.registerFactory<CreateBoltzReceiveSwapUsecase>(
-      () => CreateBoltzReceiveSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateBoltzReceiveSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<SetReceivePayjoinEnabledUsecase>(
       () => SetReceivePayjoinEnabledUsecase(setPayjoinEnabled),

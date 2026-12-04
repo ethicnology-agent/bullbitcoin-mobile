@@ -12,7 +12,9 @@
   "appStartupErrorTitle": "Erro de inicialização",
   "appStartupContactSupportButton": "Suporte de contato",
   "coreScreensPageNotFound": "Página não encontrada",
-  "retry": "Repito",
+  "oopsSomethingWentWrong": "Oops! Algo correu mal",
+  "sessionRestartRequired": "Feche e volte a abrir a aplicação.",
+  "retry": "Tentar novamente",
   "@retry": {
     "description": "Generic retry button label"
   },

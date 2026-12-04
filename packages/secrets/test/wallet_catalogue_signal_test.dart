@@ -42,7 +42,7 @@ void main() {
     final before = capture();
     final prepared = Completer<void>();
     final release = Completer<void>();
-    final registering = inventory.registerWallet(
+    final registering = inventory.registerProvedWalletForTesting(
       watchOnlyWallet('b-bitcoin'),
       prepareProperties: (_) async {
         prepared.complete();
@@ -68,7 +68,14 @@ void main() {
       return rows;
     });
     await pumpEventQueue();
-    valueOf(await inventory.removeWallet('b-bitcoin'));
+    valueOf(
+      await inventory.removeWallet(
+        'b-bitcoin',
+        session:
+            inventory.foregroundSession.capture() ??
+            (throw StateError('Expected an unlocked test session')),
+      ),
+    );
     expect(signal.isCurrent(registered), isFalse);
     waiting.complete();
     expect(valueOf(await reading).single.id, 'b-bitcoin');
@@ -83,7 +90,7 @@ void main() {
       final before = capture();
       final wallet = watchOnlyWallet('w');
       expect(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           wallet,
           prepareProperties: (_) async =>
               const Err(StoreSecretFailure('test refusal')),
@@ -92,10 +99,21 @@ void main() {
       );
       expect(valueOf(await inventory.listWallets()), isEmpty);
       expect(signal.isCurrent(before), isTrue);
-      valueOf(await inventory.registerWallet(wallet));
+      valueOf(await inventory.registerProvedWalletForTesting(wallet));
       final registered = capture();
-      expect(await inventory.registerWallet(wallet), isA<Err>());
-      expect(await inventory.removeWallet('missing'), isA<Err>());
+      expect(
+        await inventory.registerProvedWalletForTesting(wallet),
+        isA<Err>(),
+      );
+      expect(
+        await inventory.removeWallet(
+          'missing',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+        isA<Err>(),
+      );
       valueOf(
         await inventory.setWalletProperties(
           id: wallet.id,
@@ -125,7 +143,7 @@ void main() {
       final before = capture();
       final entered = Completer<void>();
       final release = Completer<void>();
-      final pending = inventory.registerWallet(
+      final pending = inventory.registerProvedWalletForTesting(
         watchOnlyWallet('w'),
         prepareProperties: (_) async {
           entered.complete();
@@ -147,7 +165,9 @@ void main() {
       expect(valueOf(await inventory.listWallets()), isEmpty);
       final views = inventory.openedViews;
       if (views == null) throw StateError('Expected the default opened view');
-      final activating = views.activate(const ViewId('all'));
+      final session = inventory.foregroundSession.capture();
+      if (session == null) throw StateError('Expected an open session');
+      final activating = views.activate(const ViewId('all'), session: session);
       expect(signal.isCurrent(reentered), isFalse);
       valueOf(await activating);
       expect(capture().generation, before.generation);
@@ -159,13 +179,13 @@ void main() {
     const bitcoinId = 'wpkh([01234567/84h/1h/0h])';
     final btc = watchOnlyWallet(bitcoinId);
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('a-liquid', network: 'liquidTestnet'),
       ),
     );
-    valueOf(await inventory.registerWallet(btc));
+    valueOf(await inventory.registerProvedWalletForTesting(btc));
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet('z-liquid', network: 'liquidTestnet'),
       ),
     );

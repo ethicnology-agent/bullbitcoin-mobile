@@ -31,11 +31,11 @@ void main() {
     });
   });
 
-  Future<void> register(Secret secret) async {
-    if (registered.add(secret.id.hex)) {
+  Future<void> register(String fingerprint) async {
+    if (registered.add(fingerprint)) {
       valueOf(
-        await inventory.registerWallet(
-          localWallet(secret.id.hex, secret.id.hex),
+        await inventory.registerProvedWalletForTesting(
+          localWallet(fingerprint, fingerprint),
         ),
       );
     }
@@ -81,15 +81,19 @@ void main() {
     return Secrets(authority: authority, scratchDirectory: () async => '.');
   }
 
-  Future<Secret> secretIn(Secrets secrets) async =>
-      ok(await secrets.fetch(Fingerprint(plainFingerprint)));
+  Future<Secret> secretIn(Secrets secrets) async {
+    await register(plainFingerprint);
+    return ok(await secrets.fetch(Fingerprint(plainFingerprint)));
+  }
 
-  Future<Secret> protectedSecretIn(Secrets secrets) async =>
-      ok(await secrets.fetch(Fingerprint(passphraseFingerprint)));
+  Future<Secret> protectedSecretIn(Secrets secrets) async {
+    await register(passphraseFingerprint);
+    return ok(await secrets.fetch(Fingerprint(passphraseFingerprint)));
+  }
 
   Future<Result<({EncryptedVault vault, VaultKey key}), SecretFailure>>
   sealPasskey(Secret secret, {Map<String, dynamic> metadata = const {}}) async {
-    await register(secret);
+    await register(secret.id.hex);
     return inventory.createRecoverbullPasskeyBackup(
       secret: secret,
       backupId: backupId,
@@ -237,7 +241,7 @@ void main() {
           ),
         );
         final secret = await protectedSecretIn(source);
-        await register(secret);
+        await register(secret.id.hex);
         final vault = ok(
           await inventory.createRecoverbullBackup(secret: secret),
         );

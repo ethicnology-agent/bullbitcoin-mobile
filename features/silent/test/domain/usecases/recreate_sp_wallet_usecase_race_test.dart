@@ -56,6 +56,7 @@ void main() {
     registerFallbackValue(await spSecret());
     TestWidgetsFlutterBinding.ensureInitialized();
     registerFallbackValue(BitcoinNetwork.testnet);
+    registerFallbackValue(testSpOwner);
     registerFallbackValue(spBackendConfig());
   });
 
@@ -63,6 +64,9 @@ void main() {
     secret = await spSecret();
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepository);
+    when(configRepository.markRevoked).thenAnswer((_) async => const Ok(true));
+    when(() => configRepository.setUpGeneration).thenReturn(0);
     getSpSecretUsecase = MockGetSpSecretUsecase();
     // One guard, as the locator registers it: it is what keeps a recreate and
     // a revoke off the same session.
@@ -96,7 +100,7 @@ void main() {
     });
     // No account dir on disk in this race harness, so backup/restore/discard
     // are no-ops; the session orchestration is what this test exercises.
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(false));
     when(() => repository.restoreAccountDir())
         .thenAnswer((_) async => const Ok(false));
@@ -110,7 +114,7 @@ void main() {
         skipIfPresent: any(named: 'skipIfPresent'),
       ),
     ).thenAnswer((_) async => const Ok(null));
-    when(() => repository.deleteOrphanBackups())
+    when(() => repository.deleteOrphanBackups(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(null));
     when(() => repository.deleteAccountDir())
         .thenAnswer((_) async => const Ok(null));
@@ -154,14 +158,14 @@ void main() {
         spBackendConfig(network: BitcoinNetwork.testnet),
       ),
     );
-    when(() => configRepository.save(any()))
+    when(() => configRepository.saveOwned(any(), any()))
         .thenAnswer((_) async => const Ok(null));
 
     ensureSpSessionUsecase = EnsureSpSessionUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: repository,
       files: repository,
-      configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       getSpSecretUsecase: getSpSecretUsecase,
     );
     loadSpWalletDataUsecase = LoadSpWalletDataUsecase(
@@ -174,6 +178,7 @@ void main() {
       repository: repository,
       files: repository,
       configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       ensureSpSessionUsecase: ensureSpSessionUsecase,
       guard: guard,
     );
@@ -181,6 +186,7 @@ void main() {
       repository: repository,
       files: repository,
       configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       guard: guard,
     );
 

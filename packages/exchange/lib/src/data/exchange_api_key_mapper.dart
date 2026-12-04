@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:primitives/primitives.dart';
 
 import '../domain/entities/exchange_api_key.dart';
@@ -5,6 +7,22 @@ import '../domain/exchange_failure.dart';
 import 'api_key_model.dart';
 
 abstract final class ExchangeApiKeyMapper {
+  /// Reads the account identity from a credential without requiring display
+  /// metadata. Opaque or invalid legacy records leave history unattributed.
+  static String? readUserId(String? record) {
+    if (record == null) return null;
+    try {
+      return switch (jsonDecode(record)) {
+        {'key': final String key, 'userId': final String id}
+            when ExchangeApiKey.isValidKey(key) && id.trim().isNotEmpty =>
+          id,
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
   static Result<ExchangeApiKey, ExchangeFailure> toDomain(
     ExchangeApiKeyModel model,
   ) => ExchangeApiKey.create(

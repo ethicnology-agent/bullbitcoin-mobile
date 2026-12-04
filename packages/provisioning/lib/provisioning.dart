@@ -25,8 +25,12 @@ final class DefaultWalletRepair {
     List<WalletRegistration> defaults, {
     required BitcoinNetwork bitcoin,
     required LiquidNetwork liquid,
+    required SessionToken session,
   }) async {
     if (defaults.isEmpty) return const Ok(false);
+    if (!_secrets.foregroundSession.isCurrent(session)) {
+      return const Err(DefaultWalletRepairFailure());
+    }
     final bitcoinDefaults = defaults
         .where((wallet) => wallet.network == bitcoin)
         .toList();
@@ -62,7 +66,11 @@ final class DefaultWalletRepair {
     }
     switch (await _secrets.fetch(fingerprint)) {
       case Ok(:final value):
-        switch (await _accounts.createDefault(value, missing)) {
+        switch (await _accounts.createDefault(
+          value,
+          missing,
+          session: session,
+        )) {
           case Ok():
             return const Ok(true);
           case Err(:final failure):

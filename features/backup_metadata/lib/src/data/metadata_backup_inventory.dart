@@ -47,28 +47,45 @@ final class MetadataBackupInventory implements BackupInventoryPort {
       }
       final groups =
           <(Fingerprint, NetworkEnv), List<secrets.MetadataBackupWallet>>{};
-      // Detect duplicate public account pairs only among visible wallets.
-      // A membership in any other view must not affect this view's status.
-      final pairCounts = <(NetworkEnv, String, String), int>{};
-      (NetworkEnv, String, String) pair(
-        NetworkEnv network,
-        secrets.MetadataBackupWallet wallet,
-      ) => (
-        network,
-        canonicalDescriptor(wallet.bitcoinPublicDescriptors.first),
-        canonicalDescriptor(wallet.bitcoinPublicDescriptors.last),
-      );
+      // Secrets decides, from memberships and descriptor public keys,
+      // which wallets are their only holders across all views. A
+      // group with a wallet that is not, or that Secrets did not name, is
+      // reported and never backed up.
+      final exclusive = <BitcoinNetwork, Map<String, WalletExclusivity>>{};
       for (final wallet in result.value) {
         final network = wallet.network;
-        if (network is BitcoinNetwork &&
-            wallet.bitcoinPublicDescriptors.length == 2) {
-          pairCounts.update(
-            pair(network.env, wallet),
-            (n) => n + 1,
-            ifAbsent: () => 1,
+        if (network is! BitcoinNetwork || exclusive.containsKey(network)) {
+          continue;
+        }
+        final found = await _secrets.exclusivity(session, network);
+        if (found
+            is! Ok<Map<String, WalletExclusivity>, BackupMetadataFailure>) {
+          return Err(
+            (found
+                    as Err<
+                      Map<String, WalletExclusivity>,
+                      BackupMetadataFailure
+                    >)
+                .failure,
           );
         }
+        exclusive[network] = found.value;
       }
+      // What this view may be told: a key shared with another wallet it lists,
+      // or a wallet Secrets did not name.
+      bool ambiguous(
+        BitcoinNetwork network,
+        Iterable<secrets.MetadataBackupWallet> wallets,
+      ) => wallets.any(
+        (wallet) => exclusive[network]?[wallet.id]?.ambiguous ?? true,
+      );
+      // The installation-wide safety decision, never shown as a reason.
+      bool excluded(
+        BitcoinNetwork network,
+        Iterable<secrets.MetadataBackupWallet> wallets,
+      ) => wallets.any(
+        (wallet) => exclusive[network]?[wallet.id]?.exclusive != true,
+      );
       for (final wallet in result.value) {
         final network = wallet.network;
         final reference = wallet.secret;
@@ -146,9 +163,8 @@ final class MetadataBackupInventory implements BackupInventoryPort {
             seedBackupVerified: await _backupVerified(reference, network),
             wallets: [for (final wallet in bitcoin) _account(wallet)],
             secretReference: reference.hex,
-            ambiguous: bitcoin.any(
-              (wallet) => pairCounts[pair(network.env, wallet)] != 1,
-            ),
+            ambiguous: ambiguous(network, bitcoin),
+            excluded: excluded(network, bitcoin),
           ),
         );
       }

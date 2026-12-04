@@ -34,6 +34,7 @@ final class _RecordingAccounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     primitives.Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async {
     created.add((secret: secret, network: network));
@@ -42,6 +43,7 @@ final class _RecordingAccounts implements WalletProvisioning {
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -52,11 +54,13 @@ final class _RecordingAccounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => throw StateError('Unexpected descriptor provisioning');
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) => throw StateError('Unexpected descriptor provisioning');
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,
@@ -73,11 +77,13 @@ final class _FailingAccounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     primitives.Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async => fail('complete default pair');
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -88,11 +94,13 @@ final class _FailingAccounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) => throw StateError('Unexpected descriptor provisioning');
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) => throw StateError('Unexpected descriptor provisioning');
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,

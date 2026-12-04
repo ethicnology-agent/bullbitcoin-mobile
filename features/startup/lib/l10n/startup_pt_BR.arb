@@ -3,7 +3,9 @@
   "@appStartupErrorMessage": {
     "description": "Error message shown when app startup fails"
   },
-  "retry": "Repito",
+  "oopsSomethingWentWrong": "Ops! Algo deu errado",
+  "sessionRestartRequired": "Feche e abra o aplicativo novamente.",
+  "retry": "Tentar novamente",
   "@retry": {
     "description": "Generic retry button label"
   },

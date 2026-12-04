@@ -5,13 +5,16 @@ import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/migration.dart';
+import 'package:secrets/secrets.dart' show SecretFailure;
 import 'package:secrets/storage.dart'
     show
+        BackupProof,
+        InventoryBackupVerification,
         RegisteredWallet,
         SecretsInventory,
         SessionAuthority,
-        SessionToken,
-        multiViewSupported;
+        SessionToken;
+import 'package:secrets/src/crypto/access_verifier.dart';
 import 'package:secrets/src/data/inventory_store.dart';
 import 'package:secrets/testing.dart';
 
@@ -83,6 +86,90 @@ final class ViewFixture {
     }
   }
 
+  /// Protects [view] with [pin] in a credential row of its own, written
+  /// straight into the file: a layout of several credentials, as views made
+  /// with different PINs leave it, without going through any operation.
+  /// [credential] names the row, so two views can share one.
+  Future<void> protect(String view, String pin, {String? credential}) async {
+    final id = credential ?? 'credential-$view';
+    final salt = AccessVerifier.newSalt();
+    final verifier = await AccessVerifier.derive(pin, salt);
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      await store.database.customStatement(
+        'INSERT OR IGNORE INTO credentials (id, scheme, salt, params, verifier) '
+        'VALUES (?, ?, ?, ?, ?)',
+        [id, AccessVerifier.scheme, salt, AccessVerifier.params, verifier],
+      );
+      await store.database.customStatement(
+        'UPDATE views SET credential_id = ? WHERE id = ?',
+        [id, view],
+      );
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// The Mirage flag, read straight from the file.
+  Future<bool> mirageActive() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      final row = await store.database
+          .customSelect('SELECT mirage_active AS m FROM access_state')
+          .getSingle();
+      return row.read<int>('m') == 1;
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// The ids of the shared wallet rows, listed by a view or not.
+  Future<List<String>> walletRowIds() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      return [
+        for (final row
+            in await store.database
+                .customSelect('SELECT id FROM wallets ORDER BY id')
+                .get())
+          row.read<String>('id'),
+      ];
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// The persisted lock deadline, in milliseconds since the epoch.
+  Future<int?> lockedUntil() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      final row = await store.database
+          .customSelect('SELECT locked_until AS u FROM access_state')
+          .getSingle();
+      return row.read<int?>('u');
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// How many credential rows the file holds.
+  Future<int> credentialRows() async {
+    final opened = await InventoryStore.open(file, admission, existing: true);
+    final store = (opened as Ok<InventoryStore, Failure>).value;
+    try {
+      final row = await store.database
+          .customSelect('SELECT COUNT(*) AS n FROM credentials')
+          .getSingle();
+      return row.read<int>('n');
+    } finally {
+      await store.close();
+    }
+  }
+
   /// Whether the file still has the shape written before `last_view_id`,
   /// read without adapting it.
   Future<bool> hasLastViewColumn() async {
@@ -109,6 +196,20 @@ final class ViewFixture {
     }
     await directory.delete(recursive: true);
   }
+}
+
+/// A backup verifier whose answer the test sets per secret; verified unless
+/// listed in [missing].
+final class ViewProofs implements InventoryBackupVerification {
+  final Set<String> missing = {};
+
+  @override
+  Future<Result<BackupProof, SecretFailure>> verify(
+    Fingerprint secret, {
+    String? replacingWallet,
+  }) async => Ok(
+    missing.contains(secret.hex) ? BackupProof.missing : BackupProof.verified,
+  );
 }
 
 /// A wallet row named [name]; its id carries the origin the decoder needs.
@@ -138,17 +239,9 @@ T ok<T, F extends Failure>(Result<T, F> result) {
   return (result as Ok<T, F>).value;
 }
 
-/// Suites that need a build supporting more than one view. The gate is a
-/// compile-time constant, so they run in their own invocation, with
-/// `--dart-define=BULL_MULTI_VIEW=true` (`make secrets-multiview-test`), and
-/// are skipped in the ordinary one. Nothing at run time can open the gate.
-void multiViewSuite(void Function() body) => group(
-  'with the multiple-view build',
-  body,
-  skip: multiViewSupported
-      ? false
-      : 'run with --dart-define=BULL_MULTI_VIEW=true',
-);
+/// Suites about installations holding several views, which every build
+/// supports.
+void multiViewSuite(void Function() body) => group('with several views', body);
 
 /// The value, or a failed expectation: the tests' replacement for `!`.
 T present<T extends Object>(T? value) {

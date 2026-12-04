@@ -25,3 +25,8 @@ Every exchange call runs on one client with the 30 s connect, send and receive t
 - `bbx_api` supplies the authenticated transport for account, KYC, statistics, chat, notifications, funding, virtual IBANs, orders and default payouts.
 - `legacy_storage` supplies the encrypted credential import contract; `secrets` supplies the scoped database key and legacy credential lifecycle.
 - `preferences` supplies environment selection for legacy consumers.
+
+
+Physical custody checks query the Exchange backend for each network attributed to the wallet or seed. A seed with no recorded wallet network still requires evidence from both backends. The encrypted Exchange database records every signed-in user ID per environment, including the identity in a readable imported credential. Signing out preserves that history. An environment can clear custody only when every recorded account can be queried and has no pending orders. With one stored credential per environment, signing back in to the sole recorded account can clear custody, while a missing credential or multiple recorded accounts keep custody. A legacy import with an absent or unreadable credential leaves unattributed history that a later sign-in cannot resolve. Recovery words covered by unresolved history remain encrypted on the device.
+
+On iOS, a fresh install with no app data ignores any Exchange credential left in the keychain by a previous install. If the user restores and then deletes a seed while an old order can still pay to it, recovery depends on the user's seed backup.

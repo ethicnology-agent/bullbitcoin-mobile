@@ -136,5 +136,9 @@
   "labelsErrorFileInvalidEntry": "Some entries in that file could not be read. Check the file and try again.",
   "@labelsErrorFileInvalidEntry": {
     "description": "Shown when an imported labels file is structurally valid BIP-329 but an entry carries an invalid reference (txid, outpoint or xpub)."
+  },
+  "labelsErrorFreezesNotApplied": "Labels were imported, but frozen coins could not be applied.",
+  "@labelsErrorFreezesNotApplied": {
+    "description": "Shown when a labels import stored the labels but could not apply the coin freezes it carried. Coins are not frozen; the user must not believe they are."
   }
 }

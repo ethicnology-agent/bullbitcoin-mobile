@@ -9,7 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('reads the PIN independently of the legacy key', () async {
-    final fixture = await InventoryFixture.open(pin: '1234');
+    final fixture = await InventoryFixture.open(pin: '582039');
     addTearDown(fixture.close);
     final usecase = CheckPinCodeExistsUsecase(
       inventory: AccessInventory(fixture.inventory),

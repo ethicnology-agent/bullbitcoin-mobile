@@ -10,6 +10,8 @@ export 'database_key.dart' show DatabaseKey;
 export 'database_open_failure.dart';
 export 'encrypted_vault.dart' show EncryptedVault, VaultKey;
 export 'failures.dart';
+export 'pin_length.dart';
+export 'pin_strength.dart';
 export 'revealed_mnemonic.dart' show RevealedMnemonic, RevealReason;
 export 'secret_info.dart' show SecretInfo, SecretKind;
 export 'session_authority.dart';

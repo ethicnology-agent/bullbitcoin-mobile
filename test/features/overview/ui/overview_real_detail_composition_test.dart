@@ -95,7 +95,7 @@ void main() {
               .readAsString(),
         ) as Map<String, dynamic>;
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             scenario == 'bitcoin-local'
                 ? RegisteredWallet(
                     id: key.id,
@@ -129,7 +129,6 @@ void main() {
           catalog: SecretsWalletCatalog.foreground(inventory),
           reserved: const NoReservedAddresses(),
           inputReservations: NoInputReservations(),
-          deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
           sync: ElectrumSync(
             connections: connections,
             documentsDirectory: () => throw StateError('Unexpected sync'),

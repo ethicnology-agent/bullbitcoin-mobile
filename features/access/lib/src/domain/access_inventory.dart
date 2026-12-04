@@ -48,15 +48,17 @@ final class AccessInventory {
     BackupRequiredFailure(:final missing) => AccessBackupRequiredFailure(
       missing.length,
     ),
+    PinTooShortFailure() => const AccessPinTooShortFailure(),
+    PinRejectedFailure() => const AccessPinRejectedFailure(),
+    // The PIN screens stop at PinLength.maximum; a longer PIN is a caller bug.
+    PinTooLongFailure() => const AccessPinSaveFailure(),
+    PinCooldownFailure(:final remaining) => AccessPinCooldownFailure(
+      _seconds(remaining),
+    ),
     BackupStateUnavailableFailure() ||
     BackupVerifierUnboundFailure() => const AccessBackupUnavailableFailure(),
     _ => const AccessPinSaveFailure(),
   };
-
-  Future<Result<void, AccessFailure>> removeCredential() async =>
-      (await _inventory.removeCredential()).mapErr(
-        (_) => const AccessPinDeleteFailure(),
-      );
 
   Future<Result<UnlockAttempt, AccessFailure>> status() async =>
       (await _inventory.accessStatus())
@@ -68,12 +70,13 @@ final class AccessInventory {
           .map(_convert)
           .mapErr((_) => const AccessPinVerifyFailure());
 
-  UnlockAttempt _convert(AccessAttempt attempt) {
-    final milliseconds = attempt.remaining.inMilliseconds;
-    return UnlockAttempt(
-      success: attempt.accepted,
-      failedAttempts: attempt.failedAttempts,
-      timeout: (milliseconds + 999) ~/ 1000,
-    );
-  }
+  UnlockAttempt _convert(AccessAttempt attempt) => UnlockAttempt(
+    success: attempt.accepted,
+    failedAttempts: attempt.failedAttempts,
+    timeout: _seconds(attempt.remaining),
+  );
+
+  /// Whole seconds, rounded up so a wait is never shown as over too early.
+  static int _seconds(Duration remaining) =>
+      (remaining.inMilliseconds + 999) ~/ 1000;
 }

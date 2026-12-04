@@ -13,6 +13,24 @@ const searchSettings = searchRegistry;
 
 void main() {
   group('settings search', () {
+    test('Mirage appears and is searchable only in developer mode', () {
+      for (final developer in [false, true]) {
+        final items = buildSettingsItems(
+          environment: NetworkEnv.mainnet,
+          localization: SettingsLocalizationsFr(),
+          isDevModeEnabled: developer,
+        );
+        final entry = items.where((item) => item.id == SettingsItemId.mirage);
+        expect(entry, hasLength(developer ? 1 : 0));
+        if (developer) expect(entry.single.section, SettingsItemSection.wallet);
+        final results = searchSettings(items, 'leurre');
+        expect(
+          results.map((item) => item.id),
+          developer ? [SettingsItemId.mirage] : isEmpty,
+        );
+      }
+    });
+
     test('matches an English localized title', () {
       final items = _englishItems();
 

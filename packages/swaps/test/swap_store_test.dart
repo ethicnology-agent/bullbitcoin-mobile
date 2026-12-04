@@ -50,6 +50,8 @@ void main() {
 
   setUp(() {
     storage = _MockSwapStorage();
+    when(() => storage.rescuedClaimAmount(any(), any()))
+        .thenAnswer((_) async => null);
     store = SwapStoreImpl(storage: storage, environment: NetworkEnv.mainnet);
   });
 

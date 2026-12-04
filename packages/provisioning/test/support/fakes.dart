@@ -13,8 +13,6 @@ final class FakeNativeLifecycle implements WalletNativeLifecycle {
 
   final List<WalletKey> prepared = [];
   final List<WalletKey> created = [];
-  final List<WalletKey> deleted = [];
-  final List<WalletKey> catalogDeletes = [];
   int receiveCalls = 0;
   int issuedReceiveCalls = 0;
 
@@ -28,18 +26,6 @@ final class FakeNativeLifecycle implements WalletNativeLifecycle {
   Future<Result<void, SyncFailure>> create(WalletKey key) {
     created.add(key);
     return onCreate?.call(key) ?? Future.value(const Ok(null));
-  }
-
-  @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) {
-    deleted.add(key);
-    return Future.value(const Ok(null));
-  }
-
-  @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) {
-    catalogDeletes.add(key);
-    return Future.value(const Ok(null));
   }
 
   @override

@@ -8,5 +8,6 @@ typedef ProvisionMnemonicWallet =
       required ParentCustodyAdmissionPort admission,
       required BitcoinNetwork network,
       required ScriptType scriptType,
+      required SessionToken session,
       String? label,
     });

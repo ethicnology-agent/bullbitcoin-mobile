@@ -55,7 +55,7 @@ void main() {
     );
     // A real wallet row without membership; the application gate stays off.
     await fixture.sql([
-      "DELETE FROM view_members WHERE member = 'wallet:${hiddenWallet.id}'",
+      "DELETE FROM wallet_members WHERE wallet_id = '${hiddenWallet.id}'",
     ]);
   });
 

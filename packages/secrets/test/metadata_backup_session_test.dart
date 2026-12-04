@@ -59,7 +59,9 @@ void main() {
         // The same secret, held by a view member, so the reservation below is
         // genuine: the refusal must come from the missing membership.
         valueOf(
-          await inventory.registerWallet(localWallet('other', other.id.hex)),
+          await inventory.registerProvedWalletForTesting(
+            localWallet('other', other.id.hex),
+          ),
         );
         final otherReservation = valueOf(
           await inventory.reserveBackupDerivation(
@@ -80,7 +82,9 @@ void main() {
           reason: 'stored secrets outside this view are not eligible',
         );
         valueOf(
-          await inventory.registerWallet(localWallet('first', first.id.hex)),
+          await inventory.registerProvedWalletForTesting(
+            localWallet('first', first.id.hex),
+          ),
         );
         final reservation = valueOf(
           await inventory.reserveBackupDerivation(
@@ -138,7 +142,7 @@ void main() {
           },
         ).install();
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             localWallet('raw', rawFingerprint.hex),
           ),
         );
@@ -273,7 +277,9 @@ void main() {
         await secrets.import(words: words, language: Language.english),
       );
       valueOf(
-        await inventory.registerWallet(localWallet('first', secret.id.hex)),
+        await inventory.registerProvedWalletForTesting(
+          localWallet('first', secret.id.hex),
+        ),
       );
       final session = valueOf(await inventory.backupSession());
       final plaintext = Uint8List.fromList(utf8.encode('hello'));

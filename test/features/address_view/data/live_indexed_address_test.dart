@@ -31,7 +31,7 @@ void main() {
     const id = 'wpkh([01234567/84h/1h/0h]):regtest';
     const address = 'indexed-receive-address';
     expect(
-      await fixture.inventory.registerWallet(
+      await fixture.inventory.registerProvedWalletForTesting(
         const RegisteredWallet(
           id: id,
           secretFingerprint: null,

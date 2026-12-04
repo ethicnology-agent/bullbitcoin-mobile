@@ -1,13 +1,17 @@
 import 'dart:io';
 
-import 'package:preferences/preferences.dart';
+import 'package:preferences/preferences.dart' hide Language;
 import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/bull_recoverbull.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provisioning/provisioning.dart' show DefaultWalletProvisioning;
-import 'package:secrets/secrets.dart' show Secrets, WalletInventory;
+import 'package:secrets/secrets.dart' show Language, Secrets, WalletInventory;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
+
+import 'support/inventory.dart';
 
 class _Settings extends Mock implements DeveloperEnvironmentReader {}
 
@@ -49,6 +53,7 @@ void main() {
           fingerprint: Fingerprint('73c5da0a'),
           network: BitcoinNetwork.regtest,
         ),
+        wholeInstallationViewForTesting(),
       );
       expect(result, isA<Err<VaultContext, RecoverBullFailure>>());
       expect(
@@ -133,7 +138,10 @@ void main() {
           );
           selected = target;
           expect(
-            await adapter.restoreDefaults(captured),
+            await adapter.restoreDefaults(
+              captured,
+              wholeInstallationViewForTesting(),
+            ),
             isA<Err<VaultContext, RecoverBullFailure>>().having(
               (result) => result.failure,
               'failure',
@@ -177,6 +185,7 @@ void main() {
           fingerprint: Fingerprint('73c5da0a'),
           network: BitcoinNetwork.regtest,
         ),
+        wholeInstallationViewForTesting(),
       );
       expect(result, isA<Err<VaultContext, RecoverBullFailure>>());
       if (enabled) {
@@ -195,4 +204,76 @@ void main() {
       verifyZeroInteractions(provisioning);
     });
   }
+
+  test('a view switch before provisioning creates no wallet', () async {
+    final scratch = await Directory.systemTemp.createTemp('recoverbull-view-');
+    addTearDown(() => scratch.delete(recursive: true));
+    FakeSecureStoragePlatform().install();
+    final fixture = await VaultInventoryFixture.open(parent: scratch);
+    final secrets = Secrets(
+      authority: fixture.authority,
+      scratchDirectory: () async => scratch.path,
+    );
+    expect(
+      await secrets.import(
+        words: '${'abandon ' * 11}about'.split(' '),
+        language: Language.english,
+      ),
+      isA<Ok>(),
+    );
+    await fixture.add(Fingerprint('73c5da0a'));
+    final view = _ClosingView();
+    final settings = _Settings();
+    when(settings.readDeveloperEnvironment).thenAnswer((_) async {
+      // The session moves to another view while preferences are read.
+      view.open = false;
+      return Ok((
+        environment: Environment.mainnet,
+        isSuperuser: null,
+        isDevModeEnabled: null,
+      ));
+    });
+    final provisioning = _Provisioning();
+    final adapter = RecoverBullWalletAdapter(
+      _Wallets(),
+      settings,
+      secrets,
+      provisioning,
+    );
+
+    final result = await adapter.restoreDefaults(
+      VaultContext(
+        fingerprint: Fingerprint('73c5da0a'),
+        network: BitcoinNetwork.mainnet,
+      ),
+      view,
+    );
+
+    expect(
+      result,
+      isA<Err<VaultContext, RecoverBullFailure>>().having(
+        (result) => result.failure,
+        'failure',
+        isA<VaultContextChangedFailure>(),
+      ),
+    );
+    verifyZeroInteractions(provisioning);
+  });
+}
+
+/// A captured view the session leaves when [open] turns false.
+final class _ClosingView implements RecoverBullView {
+  var open = true;
+
+  @override
+  bool get isCurrent => open;
+
+  @override
+  Future<Result<bool, RecoverBullFailure>> holdsSeed(
+    Fingerprint fingerprint,
+  ) async => const Ok(true);
+
+  @override
+  Future<Result<bool, RecoverBullFailure>> holdsWholeInstallation() async =>
+      const Ok(true);
 }

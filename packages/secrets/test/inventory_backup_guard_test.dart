@@ -107,7 +107,7 @@ void main() {
   });
 
   Future<void> add(SecretsInventory target, String id, String seed) async =>
-      _value(await target.registerWallet(_local(id, seed)));
+      _value(await target.registerProvedWalletForTesting(_local(id, seed)));
 
   group('protecting a view', () {
     test('refuses an unbacked secret and changes nothing', () async {
@@ -115,7 +115,7 @@ void main() {
       await add(inventory, 'wallet-b', _b);
       proofs.proofs[_a] = BackupProof.verified;
 
-      final refusal = _failure(await inventory.setCredential('1234'));
+      final refusal = _failure(await inventory.setCredential('582039'));
       expect(
         refusal,
         isA<BackupRequiredFailure>().having(
@@ -133,7 +133,7 @@ void main() {
 
       proofs.proofs[_b] = BackupProof.verified;
       expect(_value(await inventory.unbackedSecrets()), isEmpty);
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       expect(_value(await inventory.isProtected()), isTrue);
     });
 
@@ -142,7 +142,7 @@ void main() {
       await add(inventory, 'wallet-b', _b);
       proofs.unreadable.add(_a);
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('582039')),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((fingerprint) => fingerprint.hex),
           'missing',
@@ -152,16 +152,20 @@ void main() {
 
       proofs.proofs[_b] = BackupProof.verified;
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('582039')),
         isA<BackupStateUnavailableFailure>(),
       );
       expect(_value(await inventory.isProtected()), isFalse);
     });
 
     test('a view with only watch-only wallets needs no seed proof', () async {
-      _value(await inventory.registerWallet(_watchOnly('watch-only')));
+      _value(
+        await inventory.registerProvedWalletForTesting(
+          _watchOnly('watch-only'),
+        ),
+      );
       expect(_value(await inventory.unbackedSecrets()), isEmpty);
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       expect(_value(await inventory.isProtected()), isTrue);
     });
 
@@ -174,7 +178,7 @@ void main() {
         ),
       );
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('582039')),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((fingerprint) => fingerprint.hex),
           'missing',
@@ -182,7 +186,7 @@ void main() {
         ),
       );
       proofs.proofs[_a] = BackupProof.verified;
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
     });
 
     test(
@@ -191,7 +195,7 @@ void main() {
         final unbound = await open();
         await add(unbound, 'wallet-a', _a);
         expect(
-          _failure(await unbound.setCredential('1234')),
+          _failure(await unbound.setCredential('582039')),
           isA<BackupVerifierUnboundFailure>(),
         );
         expect(_value(await unbound.isProtected()), isFalse);
@@ -205,7 +209,14 @@ void main() {
         // keystore that cannot be read is the only answer, and it is unknown.
         final unbound = await open();
         await add(unbound, 'wallet-a', _a);
-        _value(await unbound.removeWallet('wallet-a'));
+        _value(
+          await unbound.removeWallet(
+            'wallet-a',
+            session:
+                unbound.foregroundSession.capture() ??
+                (throw StateError('Expected an unlocked test session')),
+          ),
+        );
         final secrets = Secrets(
           authority: unlockedSessionAuthority(),
           scratchDirectory: () async => directory.path,
@@ -262,7 +273,14 @@ void main() {
     /// its `secret:` membership, so this is the state that used to block a PIN.
     Future<Fingerprint> retire() async {
       final fingerprint = await publish();
-      _value(await inventory.removeWallet('wallet-a'));
+      _value(
+        await inventory.removeWallet(
+          'wallet-a',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       _value(await secrets.trash(fingerprint));
       return fingerprint;
     }
@@ -271,20 +289,27 @@ void main() {
       await retire();
 
       expect(_value(await inventory.unbackedSecrets()), isEmpty);
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       expect(_value(await inventory.isProtected()), isTrue);
     });
 
     test('a stored seed with no wallet still needs one', () async {
       final fingerprint = await publish();
-      _value(await inventory.removeWallet('wallet-a'));
+      _value(
+        await inventory.removeWallet(
+          'wallet-a',
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
 
       expect(
         _value(await inventory.unbackedSecrets()).map((value) => value.hex),
         [fingerprint.hex],
       );
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('582039')),
         isA<BackupRequiredFailure>(),
       );
       expect(_value(await inventory.isProtected()), isFalse);
@@ -299,7 +324,7 @@ void main() {
         isA<BackupStateUnavailableFailure>(),
       );
       expect(
-        _failure(await inventory.setCredential('1234')),
+        _failure(await inventory.setCredential('582039')),
         isA<BackupStateUnavailableFailure>(),
       );
       storage.locked = false;
@@ -313,7 +338,7 @@ void main() {
       storage.entries['seed_00000000'] = 'not a stored secret';
 
       expect(_value(await inventory.unbackedSecrets()), isEmpty);
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       expect(_value(await inventory.isProtected()), isTrue);
     });
 
@@ -321,11 +346,15 @@ void main() {
       // A view protected while it held only a leftover membership: adding a
       // seed now is judged on the seed, never on the membership it inherits.
       await retire();
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       expect(_value(await inventory.unbackedSecrets()), isEmpty);
 
       expect(
-        _failure(await inventory.registerWallet(_local('wallet-c', _c))),
+        _failure(
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-c', _c),
+          ),
+        ),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((value) => value.hex),
           'missing',
@@ -341,7 +370,7 @@ void main() {
       // those words exist nowhere but the keystore. Importing them again must
       // prove a backup before a wallet publishes them into the view.
       final fingerprint = await retire();
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       final restored = _value(
         await secrets.import(words: words, language: Language.english),
       );
@@ -349,7 +378,9 @@ void main() {
 
       expect(
         _failure(
-          await inventory.registerWallet(_local('wallet-b', fingerprint.hex)),
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-b', fingerprint.hex),
+          ),
         ),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((value) => value.hex),
@@ -361,7 +392,9 @@ void main() {
 
       proofs.proofs[fingerprint.hex] = BackupProof.verified;
       _value(
-        await inventory.registerWallet(_local('wallet-b', fingerprint.hex)),
+        await inventory.registerProvedWalletForTesting(
+          _local('wallet-b', fingerprint.hex),
+        ),
       );
       expect(_value(await inventory.findWallet('wallet-b')), isNotNull);
     });
@@ -370,11 +403,13 @@ void main() {
       // Same shape with an empty keystore: the membership outlives the words,
       // and a wallet of a seed nobody holds is unproven either way.
       final fingerprint = await retire();
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
 
       expect(
         _failure(
-          await inventory.registerWallet(_local('wallet-b', fingerprint.hex)),
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-b', fingerprint.hex),
+          ),
         ),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((value) => value.hex),
@@ -389,10 +424,10 @@ void main() {
       // Provisioning passes its callback: the proof is judged first, so the
       // properties are never prepared for a wallet that is not published.
       final fingerprint = await retire();
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       var prepared = false;
 
-      final result = await inventory.registerWallet(
+      final result = await inventory.registerProvedWalletForTesting(
         _local('wallet-b', fingerprint.hex),
         prepareProperties: (_) async {
           prepared = true;
@@ -417,7 +452,7 @@ void main() {
     Future<void> protectThenLoseProof() async {
       await add(inventory, 'wallet-a', _a);
       proofs.proofs[_a] = BackupProof.verified;
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
       // The view predates the rule, as a migrated one does: its seed has no
       // tested backup now.
       proofs.proofs.clear();
@@ -425,10 +460,10 @@ void main() {
 
     test('without a new secret needs no proof', () async {
       await protectThenLoseProof();
-      _value(await inventory.setCredential('5678'));
+      _value(await inventory.setCredential('567890'));
       await inventory.lock();
-      expect(_value(await inventory.unlock('1234')).accepted, isFalse);
-      expect(_value(await inventory.unlock('5678')).accepted, isTrue);
+      expect(_value(await inventory.unlock('582039')).accepted, isFalse);
+      expect(_value(await inventory.unlock('567890')).accepted, isTrue);
     });
 
     test('that fails keeps the old verifier, counter and protection', () async {
@@ -436,26 +471,24 @@ void main() {
       await inventory.lock();
       expect(_value(await inventory.unlock('0000')).accepted, isFalse);
       expect(_value(await inventory.unlock('0001')).accepted, isFalse);
-      expect(_value(await inventory.unlock('1234')).accepted, isTrue);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 0);
-      expect(_value(await inventory.unlock('0000')).accepted, isFalse);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 1);
+      expect(_value(await inventory.unlock('582039')).accepted, isTrue);
+      expect(_value(await inventory.accessStatus()).failedAttempts, 2);
 
       final store = _value(
         await InventoryStore.open(file, admission, existing: true),
       );
       addTearDown(store.close);
       await store.database.customStatement(
-        "CREATE TRIGGER fail_rotation BEFORE UPDATE ON credentials "
+        "CREATE TRIGGER fail_rotation BEFORE UPDATE ON views "
         "BEGIN SELECT RAISE(ABORT, 'rotation failed'); END",
       );
 
-      expect(await inventory.setCredential('5678'), isA<Err>());
+      expect(await inventory.setCredential('567890'), isA<Err>());
       expect(_value(await inventory.isProtected()), isTrue);
-      expect(_value(await inventory.accessStatus()).failedAttempts, 1);
+      expect(_value(await inventory.accessStatus()).failedAttempts, 2);
       await inventory.lock();
-      expect(_value(await inventory.unlock('5678')).accepted, isFalse);
-      expect(_value(await inventory.unlock('1234')).accepted, isTrue);
+      expect(_value(await inventory.unlock('567890')).accepted, isFalse);
+      expect(_value(await inventory.unlock('582039')).accepted, isTrue);
     });
   });
 
@@ -463,13 +496,17 @@ void main() {
     Future<void> protect() async {
       await add(inventory, 'wallet-a', _a);
       proofs.proofs[_a] = BackupProof.verified;
-      _value(await inventory.setCredential('1234'));
+      _value(await inventory.setCredential('582039'));
     }
 
     test('refuses a secret without a backup and publishes nothing', () async {
       await protect();
       expect(
-        _failure(await inventory.registerWallet(_local('wallet-c', _c))),
+        _failure(
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-c', _c),
+          ),
+        ),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((fingerprint) => fingerprint.hex),
           'missing',
@@ -496,7 +533,11 @@ void main() {
       proofs.proofs.remove(_a);
       proofs.proofs[_c] = BackupProof.verified;
       expect(
-        _failure(await inventory.registerWallet(_local('wallet-c', _c))),
+        _failure(
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-c', _c),
+          ),
+        ),
         isA<BackupRequiredFailure>().having(
           (failure) => failure.missing.map((value) => value.hex),
           'missing',
@@ -516,7 +557,11 @@ void main() {
     test('accepts a watch-only wallet, which adds no seed', () async {
       await protect();
       proofs.proofs.clear();
-      _value(await inventory.registerWallet(_watchOnly('watch-only')));
+      _value(
+        await inventory.registerProvedWalletForTesting(
+          _watchOnly('watch-only'),
+        ),
+      );
       expect(_value(await inventory.findWallet('watch-only')), isNotNull);
     });
 
@@ -528,7 +573,11 @@ void main() {
     test('reports an existing wallet as registered, not as unbacked', () async {
       await protect();
       expect(
-        _failure(await inventory.registerWallet(_local('wallet-a', _a))),
+        _failure(
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-a', _a),
+          ),
+        ),
         isA<WalletAlreadyRegisteredFailure>(),
       );
     });
@@ -537,7 +586,11 @@ void main() {
       await protect();
       proofs.unreadable.add(_c);
       expect(
-        _failure(await inventory.registerWallet(_local('wallet-c', _c))),
+        _failure(
+          await inventory.registerProvedWalletForTesting(
+            _local('wallet-c', _c),
+          ),
+        ),
         isA<BackupStateUnavailableFailure>(),
       );
       expect(_value(await inventory.findWallet('wallet-c')), isNull);
@@ -553,11 +606,12 @@ void main() {
         final paused = _PausedProof(proofs);
         final protecting = await open(verifier: paused);
         addTearDown(protecting.close);
-        final pin = protecting.setCredential('1234');
+        final pin = protecting.setCredential('582039');
         await paused.entered.future;
         var memberSettled = false;
-        final member = inventory.registerWallet(_local('wallet-b', _b))
-          ..then((_) => memberSettled = true);
+        final member = inventory.registerProvedWalletForTesting(
+          _local('wallet-b', _b),
+        )..then((_) => memberSettled = true);
         await Future<void>.delayed(Duration.zero);
         expect(memberSettled, isFalse);
         paused.release.complete();
@@ -576,8 +630,10 @@ void main() {
         final seed = (0x10000000 + round).toRadixString(16);
         final walletId = 'wallet-$round';
         final protectIndex = round.isOdd ? 0 : 1;
-        final register = other.registerWallet(_local(walletId, seed));
-        final protect = inventory.setCredential('1234');
+        final register = other.registerProvedWalletForTesting(
+          _local(walletId, seed),
+        );
+        final protect = inventory.setCredential('582039');
         final List<Result<void, SecretFailure>> results;
         if (round.isOdd) {
           results = await Future.wait([protect, register]);
@@ -590,8 +646,10 @@ void main() {
           for (final (index, result) in results.indexed)
             if (result case Err(failure: StoreSecretFailure()))
               await (index == protectIndex
-                  ? inventory.setCredential('1234')
-                  : other.registerWallet(_local(walletId, seed)))
+                  ? inventory.setCredential('582039')
+                  : other.registerProvedWalletForTesting(
+                      _local(walletId, seed),
+                    ))
             else
               result,
         ];
@@ -611,7 +669,9 @@ void main() {
         );
         // The next round starts from the same state, with this seed backed.
         proofs.proofs[seed] = BackupProof.verified;
-        if (protected) _value(await inventory.removeCredential());
+        if (protected) {
+          await dropProtection(file: file, admission: admission);
+        }
         await other.close();
       }
     });

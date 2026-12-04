@@ -49,7 +49,7 @@ void main() {
     if (!restore) return result;
     final restored = await tester.runAsync(() async {
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           localWallet(result.id.hex, result.id.hex),
         ),
       );

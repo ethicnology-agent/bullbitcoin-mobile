@@ -43,7 +43,6 @@ void main() {
     store = _MockSwapStore();
     resolver = _MockSwapResolver();
     updates = StreamController<Swap>.broadcast();
-    when(() => resolver.updates).thenAnswer((_) => updates.stream);
     when(() => store.ongoing()).thenAnswer((_) async => const Ok([]));
     when(() => resolver.verifyCompletions())
         .thenAnswer((_) async => const Ok(null));
@@ -55,6 +54,7 @@ void main() {
     watcher = SwapWatcher(
       store: store,
       resolvers: {SwapProvider.boltz: resolver},
+      providerUpdates: [updates.stream],
     );
   });
 
@@ -74,7 +74,11 @@ void main() {
           return release.future;
         },
       );
-      when(() => resolver.updates).thenAnswer((_) => heldUpdates.stream);
+      watcher = SwapWatcher(
+        store: store,
+        resolvers: {SwapProvider.boltz: resolver},
+        providerUpdates: [heldUpdates.stream],
+      );
       watcher.ensureRunning();
       final stopping = watcher.stop();
       await cancelled.future;

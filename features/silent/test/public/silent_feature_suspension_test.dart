@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:get_it/get_it.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
@@ -8,6 +9,8 @@ import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/silent_feature.dart';
 import 'package:silent/src/watchers/sp_electrum_reconnect_watcher.dart';
 import 'package:silent/src/watchers/sp_tip_watcher.dart';
+
+import '../sp_fakes.dart';
 
 class _Account extends Fake implements BwkSpAccountRepository {
   var depth = 0;
@@ -69,7 +72,10 @@ void main() {
     final services = GetIt.asNewInstance()
       ..registerSingleton<BwkSpAccountRepository>(account)
       ..registerSingleton<SpTipWatcher>(tip)
-      ..registerSingleton<SpElectrumReconnectWatcher>(reconnect);
+      ..registerSingleton<SpElectrumReconnectWatcher>(reconnect)
+      ..registerSingleton<ResolveSpInstanceUsecase>(
+        resolveSpInstances(FakeSpBackendConfigRepository()),
+      );
     feature = SilentFeature.forTesting(services)..startForegroundWatchers();
   });
 

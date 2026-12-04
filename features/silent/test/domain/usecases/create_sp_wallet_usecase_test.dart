@@ -5,6 +5,7 @@ import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/entities/sp_backend_config.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/create_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,10 +38,12 @@ void main() {
     repository: accountRepo,
     files: accountRepo,
     configRepository: configRepo,
+    instances: resolveSpInstances(configRepo),
     scanSpWalletUsecase: ScanSpWalletUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: accountRepo,
     ),
+    guard: SpSessionGuard(),
   );
 
   Future<Result<void, SilentFailure>> run({bool scanFromNow = false}) =>
@@ -58,7 +61,10 @@ void main() {
     final secret = await spSecret();
     settingsRepo = _MockSettingsRepository();
     // hasSessionValue false so create actually reaches createFromSecret.
-    accountRepo = FakeSpAccountRepository(hasSessionValue: false);
+    accountRepo = FakeSpAccountRepository(
+      hasSessionValue: false,
+      accountDir: false,
+    );
     configRepo = FakeSpBackendConfigRepository();
 
     when(() => settingsRepo.fetch()).thenAnswer((_) async => Ok(_settings()));
@@ -220,19 +226,28 @@ void main() {
     });
 
     test(
-      'a corrupt stored config does not block setup (counts as absent)',
+      'a corrupt stored config is not replaced: its owner is unprovable',
       () async {
         configRepo.failFetch = true;
 
         final result = await run();
 
-        expect(result, isA<Ok<void, SilentFailure>>());
-        expect(accountRepo.createCount, 1);
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(configRepo.deleteCount, 0);
       },
     );
   });
 
   group('CreateSpWalletUsecase stale-sentinel cleanup', () {
+    // A revoke whose config delete failed: the config and its owner remain.
+    setUp(
+      () => configRepo.saveOwned(
+        spBackendConfig(network: BitcoinNetwork.testnet),
+        testSpOwner,
+      ),
+    );
+
     test(
       'wipes the stale account dir, then creates and persists the config',
       () async {
@@ -410,6 +425,146 @@ void main() {
       expect(result, isA<Ok<void, SilentFailure>>());
       expect(accountRepo.createCount, 1);
       expect(accountRepo.scanOnceCount, 0);
+    });
+  });
+
+  group('CreateSpWalletUsecase ownership', () {
+    test('records the default seed as the owner of the new instance', () async {
+      final result = await run();
+
+      expect(result, isA<Ok<void, SilentFailure>>());
+      expect(configRepo.owner, testSpOwner);
+    });
+
+    test(
+      'a view without the owner seed is refused and leaves the instance intact',
+      () async {
+        final stored = spBackendConfig(network: BitcoinNetwork.testnet);
+        final owner = Fingerprint('0badc0de');
+        await configRepo.saveOwned(stored, owner);
+        // Even a revoked leftover of another seed is not cleaned from here.
+        accountRepo
+          ..sentinel = true
+          ..accountDir = true;
+        usecase = CreateSpWalletUsecase(
+          getSpSecretUsecase: secretUsecase,
+          settingsRepository: settingsRepo,
+          repository: accountRepo,
+          files: accountRepo,
+          configRepository: configRepo,
+          instances: resolveSpInstances(
+            configRepo,
+            view: FakeSilentViewScope(seeds: {testSpOwner}, legacy: false),
+          ),
+          scanSpWalletUsecase: ScanSpWalletUsecase(
+            getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+            repository: accountRepo,
+          ),
+          guard: SpSessionGuard(),
+        );
+
+        final result = await run();
+
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(accountRepo.sentinel, isTrue);
+        expect(accountRepo.accountDir, isTrue);
+        expect(configRepo.owner, owner);
+        expect((await configRepo.fetch() as Ok).value, stored);
+        expect(configRepo.deleteCount, 0);
+        verifyNever(() => secretUsecase.execute(any()));
+      },
+    );
+  });
+
+  group('CreateSpWalletUsecase exclusion', () {
+    test('two concurrent setups create one instance', () async {
+      final guard = SpSessionGuard();
+      CreateSpWalletUsecase shared() => CreateSpWalletUsecase(
+        getSpSecretUsecase: secretUsecase,
+        settingsRepository: settingsRepo,
+        repository: accountRepo,
+        files: accountRepo,
+        configRepository: configRepo,
+        instances: resolveSpInstances(configRepo),
+        scanSpWalletUsecase: ScanSpWalletUsecase(
+          getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+          repository: accountRepo,
+        ),
+        guard: guard,
+      );
+      Future<Result<void, SilentFailure>> start() => shared().execute(
+        network: BitcoinNetwork.testnet,
+        blindbitUrl: 'http://blindbit.example',
+        electrumUrl: 'tcp://electrum.example:50001',
+        scanFromNow: false,
+      );
+
+      final results = await Future.wait([start(), start()]);
+
+      expect(accountRepo.createCount, 1);
+      expect(results.whereType<Ok<void, SilentFailure>>(), hasLength(1));
+      expect(
+        results.whereType<Err<void, SilentFailure>>().single.failure,
+        isA<SilentAlreadySetUp>(),
+      );
+      expect(configRepo.owner, testSpOwner);
+    });
+
+    test(
+      'a view change during setup refuses it and keeps the cache closed',
+      () async {
+        when(() => secretUsecase.execute(any())).thenAnswer((_) async {
+          configRepo.invalidateSetUpNow();
+          return Ok(await spSecret());
+        });
+
+        final result = await run();
+
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(accountRepo.createCount, 0);
+        expect(configRepo.owner, isNull);
+        expect(configRepo.isSetUpNow, isFalse);
+      },
+    );
+
+    test('a stale sentinel without a readable owner is not cleared', () async {
+      accountRepo
+        ..sentinel = true
+        ..accountDir = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.sentinel, isTrue);
+      expect(accountRepo.accountDir, isTrue);
+      expect(accountRepo.createCount, 0);
+    });
+  });
+
+  group('CreateSpWalletUsecase residue without a config', () {
+    test('an account dir left without a config is not reused', () async {
+      accountRepo.accountDir = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.createCount, 0);
+      expect(accountRepo.accountDir, isTrue);
+      expect(configRepo.owner, isNull);
+      expect((await configRepo.fetch() as Ok).value, isNull);
+    });
+
+    test('a backup left without a config is not reused', () async {
+      accountRepo.hasBackupDirs = true;
+
+      final result = await run();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(accountRepo.createCount, 0);
+      expect(accountRepo.hasBackupDirs, isTrue);
+      expect(accountRepo.orphanBackupDeletes, 0);
+      expect(configRepo.owner, isNull);
     });
   });
 }

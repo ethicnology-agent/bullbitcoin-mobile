@@ -117,7 +117,7 @@ void main() {
     final descriptor = regtestDescriptor();
     final id = '${descriptor.origin}:testnet';
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: id,
           secretFingerprint: '73c5da0a',
@@ -138,7 +138,6 @@ void main() {
       catalog: SecretsWalletCatalog.foreground(inventory),
       reserved: const NoReservedAddresses(),
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () => throw StateError('Unexpected sync'),

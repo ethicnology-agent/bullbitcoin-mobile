@@ -1,3 +1,6 @@
+import 'package:bull_ark/testing.dart';
+import 'package:notifications/testing.dart';
+
 import 'dart:async';
 
 import 'package:bb_mobile/localizations.dart';
@@ -52,6 +55,8 @@ void main() {
           initializeNew: false,
           boardFunding: () => throw StateError('Home must not open funding'),
           inventory: _Inventory(),
+          notificationPolicy: FakeNotificationPolicy(),
+          viewScope: FakeArkViewScope(),
         );
         addTearDown(() async {
           await host.close();

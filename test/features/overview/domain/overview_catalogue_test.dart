@@ -105,7 +105,6 @@ void main() {
       catalog: SecretsWalletCatalog.foreground(inventory),
       reserved: reserved,
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () => throw StateError('Unexpected sync'),
@@ -175,7 +174,7 @@ void main() {
 
   Future<void> registerBoth() async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: bitcoin.key.id,
           secretFingerprint: '73c5da0a',
@@ -192,7 +191,7 @@ void main() {
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',
@@ -251,7 +250,7 @@ void main() {
       ),
     ]) {
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             id,
             network: network,
@@ -284,7 +283,7 @@ void main() {
         (bitcoinImport, false, false),
       ]) {
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             watchOnlyWallet(
               id,
               network: isLiquid ? 'liquidRegtest' : 'bitcoinRegtest',
@@ -443,7 +442,14 @@ void main() {
       );
       addTearDown(controller.dispose);
       final first = controller.value;
-      valueOf(await inventory.removeWallet(liquid.id));
+      valueOf(
+        await inventory.removeWallet(
+          liquid.id,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       expect(first?.isCurrent, isFalse);
       await until(
         () => overview.snapshot.rows.length == 1 && controller.value != null,
@@ -452,7 +458,7 @@ void main() {
       expect(second?.key, bitcoin.key);
       expect(first?.isCurrent, isFalse);
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             liquid.id,
             network: 'liquidRegtest',
@@ -467,13 +473,20 @@ void main() {
       );
       expect(second?.isCurrent, isFalse);
       final third = controller.value;
-      valueOf(await inventory.removeWallet(bitcoin.key.id));
+      valueOf(
+        await inventory.removeWallet(
+          bitcoin.key.id,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+      );
       await until(
         () => overview.snapshot.rows.length == 1 && controller.value == null,
       );
       expect(third?.isCurrent, isFalse);
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           RegisteredWallet(
             id: bitcoin.key.id,
             secretFingerprint: '73c5da0a',
@@ -598,7 +611,7 @@ void main() {
         network: BitcoinNetwork.regtest,
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             key.id,
             network: 'bitcoinRegtest',
@@ -785,7 +798,7 @@ void main() {
       );
       await tester.runAsync(() async {
         valueOf(
-          await inventory.registerWallet(
+          await inventory.registerProvedWalletForTesting(
             watchOnlyWallet(
               key.id,
               network: 'bitcoinRegtest',
@@ -1210,7 +1223,7 @@ void main() {
       final id = '${isLiquid ? "el" : ""}$prefix([73c5da0a/84h/1h/0h]):regtest';
       ids.add(id);
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             id,
             network: isLiquid ? 'liquidRegtest' : 'bitcoinRegtest',
@@ -1242,7 +1255,7 @@ void main() {
         () => overview.snapshot.status == OverviewCatalogueStatus.empty,
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet('bad:regtest', network: 'bitcoinRegtest'),
         ),
       );
@@ -1251,7 +1264,7 @@ void main() {
       );
       expect(overview.snapshot.rows, isEmpty);
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet('el-bad:regtest', network: 'liquidRegtest'),
         ),
       );

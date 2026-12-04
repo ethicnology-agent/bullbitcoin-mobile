@@ -484,6 +484,17 @@ sealed class Swap with _$Swap {
     ChainSwap(:final sendWalletId) => sendWalletId,
   };
 
+  /// Every wallet this swap moves funds from or to. A chain swap paying an
+  /// external address has no receiving wallet.
+  Set<String> get walletIds => switch (this) {
+    LnReceiveSwap(:final receiveWalletId) => {receiveWalletId},
+    LnSendSwap(:final sendWalletId) => {sendWalletId},
+    ChainSwap(:final sendWalletId, :final receiveWalletId) => {
+      sendWalletId,
+      ?receiveWalletId,
+    },
+  };
+
   bool get swapInProgress =>
       status == SwapStatus.paid ||
       status == SwapStatus.canCoop ||

@@ -44,11 +44,14 @@ void main() {
   setUp(() async {
     FakeSecureStoragePlatform().install();
     directory = await Directory.systemTemp.createTemp('wallet-identity-');
+    // One authority, as the app has: the seed a test imports is proved to
+    // the inventory it registers into.
+    final authority = SessionAuthority();
+    fixture = await InventoryFixture.open(directory, authority: authority);
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
-    fixture = await InventoryFixture.open(directory);
     accounts = WalletProvisioning.open(
       inventory: fixture.inventory,
       native: FakeNativeLifecycle(),
@@ -71,7 +74,7 @@ void main() {
   Future<RegisteredWallet> createDefault(Network network) async {
     final secret = await importSecret();
     expect(
-      await accounts.createDefault(secret, network),
+      await accounts.createDefault(secret, network, session: secret.session),
       isA<Ok<String, WalletProvisioningFailure>>(),
     );
     return switch (await fixture.inventory.listWallets()) {
@@ -109,7 +112,11 @@ void main() {
     () async {
       final secret = await importSecret();
       expect(
-        await accounts.createDefault(secret, BitcoinNetwork.regtest),
+        await accounts.createDefault(
+          secret,
+          BitcoinNetwork.regtest,
+          session: secret.session,
+        ),
         isA<Ok<String, WalletProvisioningFailure>>(),
       );
       final row = switch (await fixture.inventory.listWallets()) {

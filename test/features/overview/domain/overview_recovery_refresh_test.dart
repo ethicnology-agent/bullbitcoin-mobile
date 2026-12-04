@@ -87,7 +87,6 @@ void main() {
       catalog: SecretsWalletCatalog.foreground(inventory),
       reserved: const NoReservedAddresses(),
       inputReservations: NoInputReservations(),
-      deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
       sync: ElectrumSync(
         connections: connections,
         documentsDirectory: () => throw StateError('Unexpected sync'),
@@ -145,7 +144,7 @@ void main() {
 
   Future<void> registerBoth() async {
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: bitcoin.key.id,
           secretFingerprint: '73c5da0a',
@@ -162,7 +161,7 @@ void main() {
       ),
     );
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           liquid.id,
           network: 'liquidRegtest',
@@ -471,7 +470,7 @@ void main() {
     await until(() => home.current.status == OverviewCatalogueStatus.revoked);
     const freshId = 'fresh[01234567/84h/1h/0h]:regtest';
     valueOf(
-      await inventory.registerWallet(
+      await inventory.registerProvedWalletForTesting(
         watchOnlyWallet(
           freshId,
           network: 'bitcoinRegtest',

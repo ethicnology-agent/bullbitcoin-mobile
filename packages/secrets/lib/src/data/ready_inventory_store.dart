@@ -39,11 +39,11 @@ Future<Result<InventoryStore, DatabaseOpenFailure>> openReadyInventoryStore(
     case Err():
       return result;
     case Ok(:final value):
-      // A file written before `last_view_id` is adapted by the foreground app
+      // A file of an earlier v1 shape is adapted by the foreground app
       // alone; a worker that finds it so waits for the app.
       if (!foreground) {
         try {
-          if (!await hasLastViewColumn(value.database)) {
+          if (!await hasCurrentV1Shape(value.database)) {
             await value.close();
             return const Err(DatabaseNotReady());
           }

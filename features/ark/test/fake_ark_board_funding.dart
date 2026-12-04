@@ -18,6 +18,9 @@ final class FakeArkBoardFunding implements ArkBoardFundingPort {
   final calls = <String>[];
   final arguments = <Object>[];
 
+  /// Each confirmation's answer at its signing admission.
+  final signing = <String>[];
+
   /// When set, prepare and confirm wait for it, to observe the busy screen.
   Completer<void>? gate;
 
@@ -46,11 +49,18 @@ final class FakeArkBoardFunding implements ArkBoardFundingPort {
   Future<Result<ArkOperation, ArkFailure>> confirm(
     ArkAccountId account,
     String operationId,
-    String reviewBinding,
-  ) async {
+    String reviewBinding, {
+    Future<bool> Function()? stillAdmitted,
+  }) async {
     calls.add('confirm');
     arguments.add((account, operationId, reviewBinding));
     await gate?.future;
+    // Where the real actor asks, right before its signing admission.
+    if (stillAdmitted != null && !await stillAdmitted()) {
+      signing.add('refused');
+      return const Err(ArkServiceUnavailableFailure());
+    }
+    signing.add('admitted');
     return confirmed;
   }
 }

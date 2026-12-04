@@ -56,7 +56,7 @@ void main() {
     keystore = FakeSecureStoragePlatform()..install();
     fixture = await InventoryFixture.open(directory);
     expect(
-      await fixture.inventory.registerWallet(
+      await fixture.inventory.registerProvedWalletForTesting(
         const RegisteredWallet(
           id: 'wpkh([c258d2e4/84h/1h/0h])',
           network: 'bitcoinTestnet',
@@ -77,7 +77,7 @@ void main() {
       await fixture.inventory.setBackgroundEnabled(backgroundAccess),
       isA<Ok>(),
     );
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect(await fixture.inventory.lock(), isTrue);
     background = switch (await BackgroundWalletDescriptors.open(
       file: File('${directory.path}/test-secrets.sqlite'),

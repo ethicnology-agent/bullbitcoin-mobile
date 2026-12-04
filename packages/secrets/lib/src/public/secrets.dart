@@ -74,6 +74,9 @@ final class Secrets {
   SilentPaymentKeychain get silentPaymentKeychain => SilentPaymentKeychain();
   SwapKeychain get swapKeychain => SwapKeychain();
 
+  /// The grant that scopes foreground custody operations.
+  ForegroundSession get foregroundSession => _authority.foreground;
+
   // ---------------------------------------------------------------- creation
 
   /// Generates a fresh mnemonic, stores it, returns its handle.
@@ -116,8 +119,12 @@ final class Secrets {
   @useResult
   Future<Result<Secret, SecretFailure>> fetch(Fingerprint id) =>
       _read((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) {
-          return const Err(secretNotInViewFailure);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Err(secretNotInViewFailure);
+          case Ok():
         }
         return (await _repository.describe(id))
             .map((info) => _handle(info, scope));
@@ -129,8 +136,12 @@ final class Secrets {
     Uint8List plaintext,
     String path,
   ) => _read((scope) async {
-    if (!await _authority.mayUse(scope.token, id)) {
-      return const Err(secretNotInViewFailure);
+    switch (await _authority.mayUse(scope.token, id)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return const Err(secretNotInViewFailure);
+      case Ok():
     }
     return _repository.useId(
       id,
@@ -144,8 +155,12 @@ final class Secrets {
     Fingerprint id,
     List<MetadataEnvelope?> envelopes,
   ) => _read((scope) async {
-    if (!await _authority.mayUse(scope.token, id)) {
-      return const Err(secretNotInViewFailure);
+    switch (await _authority.mayUse(scope.token, id)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return const Err(secretNotInViewFailure);
+      case Ok():
     }
     return _repository.useId(
       id,
@@ -162,7 +177,13 @@ final class Secrets {
   @useResult
   Future<Result<List<SecretEntry>, SecretFailure>> list() =>
       _read((scope) async {
-        final visible = await _authority.visibleTo(scope.token);
+        final Set<String>? visible;
+        switch (await _authority.visibleTo(scope.token)) {
+          case Ok(:final value):
+            visible = value;
+          case Err(:final failure):
+            return Err(failure);
+        }
         return (await _repository.describeAll()).map(
           (listing) => List<SecretEntry>.unmodifiable([
             for (final info in listing.secrets)
@@ -185,11 +206,33 @@ final class Secrets {
   @useResult
   Future<Result<void, SecretFailure>> trash(Fingerprint id) =>
       _write((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) {
-          return const Err(secretNotInViewFailure);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Err(secretNotInViewFailure);
+          case Ok():
         }
         return _repository.trash(id);
       });
+
+  /// Whether a seed is stored under [id], whatever view holds it: for the
+  /// custody coordinator completing a recorded deletion, never for a view.
+  /// Absence is false only when proven; an unreadable entry is an error.
+  @internal
+  Future<Result<bool, SecretFailure>> custodyPresent(Fingerprint id) => _read(
+    (_) async => switch (await _repository.describe(id)) {
+      Ok() => const Ok(true),
+      Err(failure: SecretNotFoundFailure()) => const Ok(false),
+      Err(:final failure) => Err(failure),
+    },
+  );
+
+  /// Deletes the seed under [id], whatever view held it: for the custody
+  /// coordinator completing a recorded deletion alone.
+  @internal
+  Future<Result<void, SecretFailure>> custodyTrash(Fingerprint id) =>
+      _write((_) => _repository.trash(id));
 
   /// Whether a secret is already stored under [id].
   ///
@@ -198,7 +241,13 @@ final class Secrets {
   @useResult
   Future<Result<bool, SecretFailure>> exists(Fingerprint id) =>
       _read((scope) async {
-        if (!await _authority.mayUse(scope.token, id)) return const Ok(false);
+        switch (await _authority.mayUse(scope.token, id)) {
+          case Err(:final failure):
+            return Err(failure);
+          case Ok(value: false):
+            return const Ok(false);
+          case Ok():
+        }
         return _repository.exists(id);
       });
 

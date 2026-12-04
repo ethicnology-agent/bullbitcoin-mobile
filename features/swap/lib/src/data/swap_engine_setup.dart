@@ -1,23 +1,33 @@
 import 'package:address_view/address_view.dart';
-import 'package:transactions/transactions.dart';
 import 'package:electrum/setup.dart';
 import 'package:fees/fees.dart';
 import 'package:get_it/get_it.dart';
 import 'package:preferences/preferences.dart' as settings;
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart'
+    show SecretsInventory, ActiveView, ActiveViewScope;
+import 'package:swaps/setup.dart'
+    show BoltzSwapsDatabase, SwapSettlement, SwapsView, SwapsViewScope;
 import 'package:swaps/swaps.dart';
-import 'package:sync/sync.dart' show WalletConnectionPort;
+import 'package:sync/inventory.dart';
+import 'package:sync/sync.dart';
+import 'package:sync/write.dart' show WalletNativeRuntime;
 
 /// Opens the Boltz engine over the authorized inventory and registers the
 /// engine capabilities still resolved through the service locator.
 class SwapEngineSetup {
   static Future<Result<void, SwapsFailure>> open(
     GetIt locator, {
-    required WalletInventory inventory,
+    required SecretsInventory inventory,
   }) async {
+    final recovery = _SwapRecoveryWallets(
+      SecretsWalletCatalog.recovery(inventory),
+      () => locator<WalletNativeRuntime>(),
+    );
     final opened = await Swaps.open(
       database: locator<BoltzSwapsDatabase>(),
+      views: SecretsSwapsViewScope(inventory.viewScope),
       secrets: locator<Secrets>(),
       preferences: locator<settings.Preferences>(),
       electrum: locator<ElectrumServersPort>(),
@@ -48,31 +58,9 @@ class SwapEngineSetup {
           SwapsUnexpectedFailure('Receive address unavailable'),
         ),
       },
-      walletTx: (txid, {required walletId}) async {
-        final result = await locator<Transactions>().getWalletTransaction(
-          txid,
-          walletId: walletId,
-        );
-        return switch (result) {
-          Ok(value: final tx?) => _swapTransaction(tx),
-          Ok(value: null) => null,
-          Err(:final failure) => throw SwapsException(
-            'wallet transaction read failed: ${failure.runtimeType}',
-          ),
-        };
-      },
-      walletTxs: (walletId, {bool sync = false}) async {
-        final result = await locator<Transactions>().getWalletTransactions(
-          walletId: walletId,
-          sync: sync,
-        );
-        return switch (result) {
-          Ok(:final value) => value.map(_swapTransaction).toList(),
-          Err(:final failure) => throw SwapsException(
-            'wallet transactions read failed: ${failure.runtimeType}',
-          ),
-        };
-      },
+      recoveryAddressFor: recovery.newAddress,
+      walletTx: recovery.transaction,
+      walletTxs: recovery.history,
     );
     switch (opened) {
       case Err(:final failure):
@@ -83,9 +71,9 @@ class SwapEngineSetup {
         locator.registerSingleton<SwapRouting>(engine);
         locator.registerSingleton<AutoSwapSettings>(engine);
         locator.registerSingleton<SwapStore>(engine.store);
-        locator.registerSingleton<SwapResolver>(engine.resolver);
+        locator.registerSingleton<SwapLockupRecorder>(engine.resolver);
         locator.registerSingleton<BoltzSwaps>(engine.boltz);
-        locator.registerSingleton<SwapWatcher>(engine.watcher);
+        locator.registerSingleton<SwapStartup>(engine.startup);
         _registerUsecases(locator);
         return const Ok(null);
     }
@@ -112,14 +100,10 @@ class SwapEngineSetup {
     return wallets;
   }
 
-  static void followEnvironment(GetIt locator) =>
-      locator<Swaps>().followEnvironment();
-
-  static SwapWalletTx _swapTransaction(WalletTransaction tx) => SwapWalletTx(
-    txId: tx.txId,
-    isIncoming: tx.isIncoming,
-    spendsTxIds: [for (final input in tx.inputs) input.previousTxId],
-  );
+  /// The installation owns settlement, even before a foreground unlock.
+  static void startSettlement(GetIt locator) {
+    locator<Swaps>().startSettlement();
+  }
 
   static void _registerUsecases(GetIt locator) {
     locator.registerFactory<GetSwapUsecase>(
@@ -131,69 +115,138 @@ class SwapEngineSetup {
     locator.registerFactory<WatchSwapUsecase>(
       () => WatchSwapUsecase(locator<SwapStore>()),
     );
-    locator.registerFactory<RetrySwapUsecase>(
-      () => RetrySwapUsecase(locator<SwapWatcher>()),
-    );
-    locator.registerFactory<RetryOngoingSwapsUsecase>(
-      () => RetryOngoingSwapsUsecase(locator<SwapWatcher>()),
-    );
     locator.registerFactory<CreateBitcoinToLightningSwapUsecase>(
-      () => CreateBitcoinToLightningSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateBitcoinToLightningSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLiquidToLightningSwapUsecase>(
-      () => CreateLiquidToLightningSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLiquidToLightningSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLightningToBitcoinSwapUsecase>(
-      () => CreateLightningToBitcoinSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLightningToBitcoinSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLightningToLiquidSwapUsecase>(
-      () => CreateLightningToLiquidSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLightningToLiquidSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateBitcoinToLiquidSwapUsecase>(
-      () => CreateBitcoinToLiquidSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateBitcoinToLiquidSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<CreateLiquidToBitcoinSwapUsecase>(
-      () => CreateLiquidToBitcoinSwapUsecase(
-        locator<BoltzSwaps>(),
-        locator<SwapWatcher>(),
-      ),
+      () => CreateLiquidToBitcoinSwapUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<GetSwapLimitsAndFeesUsecase>(
       () => GetSwapLimitsAndFeesUsecase(locator<BoltzSwaps>()),
     );
     locator.registerFactory<RecordSwapLockupUsecase>(
-      () => RecordSwapLockupUsecase(
-        locator<SwapResolver>(),
-        locator<SwapWatcher>(),
-      ),
+      () => RecordSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<RecordPendingSwapLockupUsecase>(
-      () => RecordPendingSwapLockupUsecase(locator<SwapResolver>()),
+      () => RecordPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
     locator.registerFactory<DropPendingSwapLockupUsecase>(
-      () => DropPendingSwapLockupUsecase(locator<SwapResolver>()),
-    );
-    locator.registerFactory<SwapStartup>(
-      () =>
-          SwapStartup(locator<LogSwapCensusUsecase>(), locator<SwapWatcher>()),
-    );
-    locator.registerFactory<LogSwapCensusUsecase>(
-      () => LogSwapCensusUsecase(locator<SwapStore>()),
+      () => DropPendingSwapLockupUsecase(locator<SwapLockupRecorder>()),
     );
   }
+}
+
+final class SecretsSwapsViewScope implements SwapsViewScope {
+  final ActiveViewScope _scope;
+
+  const SecretsSwapsViewScope(this._scope);
+
+  @override
+  Future<Result<SwapsView, SwapsFailure>> current() async {
+    final view = _scope.capture();
+    return view == null
+        ? const Err(_viewUnavailable)
+        : Ok(_ForegroundSwapsView(view));
+  }
+}
+
+const _viewUnavailable = SwapsStorageFailure('Wallet view unavailable');
+
+final class _ForegroundSwapsView implements SwapsView {
+  final ActiveView _view;
+
+  const _ForegroundSwapsView(this._view);
+
+  @override
+  String get id => _view.id.value;
+
+  @override
+  bool get isCurrent => _view.isCurrent;
+
+  @override
+  Future<Result<bool, SwapsFailure>> holdsWallet(String walletId) async =>
+      (await _view.holdsWallet(walletId)).mapErr((_) => _viewUnavailable);
+}
+
+/// The engine settles a stored swap against its exact wallet identities.
+final class _SwapRecoveryWallets {
+  final WalletCatalogPort _catalog;
+  final WalletNativeRuntime Function() _runtime;
+
+  const _SwapRecoveryWallets(this._catalog, this._runtime);
+
+  Future<WalletKey?> _key(String walletId) async =>
+      switch (await _catalog.list()) {
+        Ok(:final value) =>
+          value
+              .where((descriptor) => descriptor.key.id == walletId)
+              .firstOrNull
+              ?.key,
+        Err(:final failure) => throw SwapsException(
+          'Recovery catalog unavailable: ${failure.logCode}',
+        ),
+      };
+
+  Future<Result<String, SwapsFailure>> newAddress(String walletId) async {
+    final key = await _key(walletId);
+    if (key == null) {
+      return const Err(SwapsUnexpectedFailure('Recovery wallet unavailable'));
+    }
+    return switch (await _runtime().issueRecoveryAddress(key, _catalog)) {
+      Ok(:final value) => Ok(value),
+      Err(failure: SyncBusyFailure()) => const Err(SwapsBusyFailure()),
+      Err() => const Err(
+        SwapsUnexpectedFailure('Recovery address unavailable'),
+      ),
+    };
+  }
+
+  Future<SwapWalletTx?> transaction(
+    String txid, {
+    required String walletId,
+  }) async =>
+      (await history(walletId)).where((tx) => tx.txId == txid).firstOrNull;
+
+  Future<List<SwapWalletTx>> history(
+    String walletId, {
+    bool sync = false,
+  }) async {
+    final key = await _key(walletId);
+    if (key == null) return const [];
+    return switch (await _runtime().recoveryHistory(
+      key,
+      _catalog,
+      sync: sync,
+    )) {
+      Ok(:final value) => value.map(_swapTransaction).toList(),
+      Err(:final failure) => throw SwapsException(
+        'Recovery history unavailable: ${failure.logCode}',
+      ),
+    };
+  }
+
+  static SwapWalletTx _swapTransaction(ChainTransaction tx) => switch (tx) {
+    BitcoinTransaction() => SwapWalletTx(
+      txId: tx.txid,
+      isIncoming: tx.receivedSat > tx.sentSat,
+      spendsTxIds: [for (final input in tx.inputs) input.previousOutput.txId],
+    ),
+    LiquidTransaction() => SwapWalletTx(
+      txId: tx.txid,
+      isIncoming: tx.kind == 'incoming',
+      spendsTxIds: [for (final input in tx.inputs) input.outpoint.txId],
+    ),
+  };
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart';
 import 'package:secrets/migration.dart';
 import 'package:secrets/secrets.dart';
 import 'package:secrets/storage.dart';
@@ -31,7 +32,10 @@ final class InventoryFixture {
 
   /// A [FakeSecureStoragePlatform] must be installed before opening: the
   /// signer-device module derives its database key from the keystore.
-  static Future<InventoryFixture> open() async {
+  static Future<InventoryFixture> open({
+    InventoryBackupVerification? backupVerification,
+    ViewWalletDependencies? viewWalletDependencies,
+  }) async {
     final directory = await Directory.systemTemp.createTemp('wallet-details-');
     final secretsFile = File('${directory.path}/secrets.sqlite');
     final signersFile = File('${directory.path}/signers.sqlite');
@@ -78,6 +82,8 @@ final class InventoryFixture {
             authority: SessionAuthority(),
             file: secretsFile,
             admission: admission,
+            backupVerification: backupVerification,
+            viewWalletDependencies: viewWalletDependencies,
           )).fold(
             (value) => value,
             (_) => throw StateError('Inventory open failed'),
@@ -101,7 +107,7 @@ final class InventoryFixture {
   /// Registers [wallet], and records [device] for it when given. Registration
   /// failures are test bugs, not conditions under test.
   Future<void> register(RegisteredWallet wallet, {SignerDevice? device}) async {
-    final registered = await inventory.registerWallet(wallet);
+    final registered = await inventory.registerProvedWalletForTesting(wallet);
     if (registered case Err(:final failure)) {
       throw StateError('Wallet registration failed: ${failure.runtimeType}');
     }

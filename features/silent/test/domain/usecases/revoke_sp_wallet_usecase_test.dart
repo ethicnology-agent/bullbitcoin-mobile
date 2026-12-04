@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:primitives/primitives.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/domain/silent_failure.dart';
@@ -17,6 +19,8 @@ class MockSpBackendConfigRepository extends Mock
 // account dir, and a sentinel put back when the delete only half succeeded.
 // Each individual file operation is covered by SpAccountFilesRepository's test.
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   late MockSpAccountRepository accountRepo;
   late MockSpBackendConfigRepository configRepo;
   late RevokeSpWalletUsecase usecase;
@@ -36,16 +40,23 @@ void main() {
         skipIfPresent: any(named: 'skipIfPresent'),
       ),
     ).thenAnswer((_) async => const Ok(null));
-    when(() => accountRepo.deleteOrphanBackups())
+    when(() => accountRepo.deleteOrphanBackups(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(null));
     when(() => accountRepo.deleteAccountDir())
         .thenAnswer((_) async => const Ok(null));
     when(() => configRepo.setIsSetUpNow(isSetUp: false)).thenReturn(null);
     when(() => configRepo.delete()).thenAnswer((_) async => const Ok(null));
+    when(configRepo.markRevoked).thenAnswer((_) async => const Ok(true));
+    when(() => configRepo.setUpGeneration).thenReturn(0);
+    when(configRepo.fetchStored).thenAnswer(
+      (_) async =>
+          Ok((config: spBackendConfig(), owner: testSpOwner, revoked: false)),
+    );
     usecase = RevokeSpWalletUsecase(
       repository: accountRepo,
       files: accountRepo,
       configRepository: configRepo,
+      instances: resolveSpInstances(configRepo),
       guard: SpSessionGuard(),
     );
   });
@@ -67,7 +78,7 @@ void main() {
       await usecase.execute();
 
       verifyInOrder([
-        () => accountRepo.deleteOrphanBackups(),
+        () => accountRepo.deleteOrphanBackups(owner: any(named: 'owner')),
         () => accountRepo.deleteAccountDir(),
       ]);
     });
@@ -176,6 +187,168 @@ void main() {
         expect(result, isA<Err<void, SilentFailure>>());
         verifyNever(() => configRepo.delete());
         verify(() => accountRepo.endTeardown()).called(1);
+      },
+    );
+  });
+
+  group('RevokeSpWalletUsecase ownership', () {
+    test(
+      'a view without the owner seed succeeds and destroys nothing',
+      () async {
+        final account = FakeSpAccountRepository(accountDir: true);
+        final configs = FakeSpBackendConfigRepository();
+        await configs.saveOwned(spBackendConfig(), testSpOwner);
+        final revoke = RevokeSpWalletUsecase(
+          repository: account,
+          files: account,
+          configRepository: configs,
+          instances: resolveSpInstances(
+            configs,
+            view: FakeSilentViewScope(seeds: {}, legacy: false),
+          ),
+          guard: SpSessionGuard(),
+        );
+
+        final result = await revoke.execute();
+
+        expect(result, isA<Ok<void, SilentFailure>>());
+        expect(account.sentinel, isFalse);
+        expect(account.accountDir, isTrue);
+        expect(account.hasSession, isTrue);
+        expect(configs.deleteCount, 0);
+        expect(configs.owner, testSpOwner);
+      },
+    );
+
+    test('a legacy instance seen from another view is kept', () async {
+      final account = FakeSpAccountRepository(accountDir: true);
+      final configs = FakeSpBackendConfigRepository();
+      await configs.save(spBackendConfig());
+      final revoke = RevokeSpWalletUsecase(
+        repository: account,
+        files: account,
+        configRepository: configs,
+        instances: resolveSpInstances(
+          configs,
+          view: FakeSilentViewScope(legacy: false),
+        ),
+        guard: SpSessionGuard(),
+      );
+
+      expect(await revoke.execute(), isA<Ok<void, SilentFailure>>());
+      expect(account.accountDir, isTrue);
+      expect(configs.deleteCount, 0);
+      expect(configs.owner, isNull);
+    });
+
+    test('an unreadable view refuses the revoke', () async {
+      final account = FakeSpAccountRepository(accountDir: true);
+      final configs = FakeSpBackendConfigRepository();
+      await configs.saveOwned(spBackendConfig(), testSpOwner);
+      final revoke = RevokeSpWalletUsecase(
+        repository: account,
+        files: account,
+        configRepository: configs,
+        instances: resolveSpInstances(
+          configs,
+          view: FakeSilentViewScope()..failReads = true,
+        ),
+        guard: SpSessionGuard(),
+      );
+
+      expect((await revoke.execute() as Err).failure, isA<SilentUnexpected>());
+      expect(account.accountDir, isTrue);
+      expect(configs.deleteCount, 0);
+    });
+  });
+
+  group('RevokeSpWalletUsecase residue without a readable owner', () {
+    RevokeSpWalletUsecase build(
+      FakeSpAccountRepository account,
+      FakeSpBackendConfigRepository configs,
+      FakeSilentViewScope view,
+    ) => RevokeSpWalletUsecase(
+      repository: account,
+      files: account,
+      configRepository: configs,
+      instances: resolveSpInstances(configs, view: view),
+      guard: SpSessionGuard(),
+    );
+
+    test('an unreadable config in the legacy view keeps every file', () async {
+      final account = FakeSpAccountRepository(accountDir: true);
+      final configs = FakeSpBackendConfigRepository()..failFetch = true;
+
+      final result = await build(
+        account,
+        configs,
+        FakeSilentViewScope(),
+      ).execute();
+
+      expect(result, isA<Ok<void, SilentFailure>>());
+      expect(account.accountDir, isTrue);
+      expect(account.sentinel, isFalse);
+      expect(account.orphanBackupDeletes, 0);
+      expect(configs.deleteCount, 0);
+    });
+
+    for (final legacy in [true, false]) {
+      test(
+        'a missing config with files left keeps them (legacy: $legacy)',
+        () async {
+          final account = FakeSpAccountRepository(accountDir: true);
+          final configs = FakeSpBackendConfigRepository();
+
+          final result = await build(
+            account,
+            configs,
+            FakeSilentViewScope(legacy: legacy),
+          ).execute();
+
+          expect(result, isA<Ok<void, SilentFailure>>());
+          expect(account.accountDir, isTrue);
+          expect(account.sentinel, isFalse);
+          expect(account.orphanBackupDeletes, 0);
+          expect(configs.deleteCount, 0);
+        },
+      );
+    }
+  });
+
+  group('RevokeSpWalletUsecase view change while waiting', () {
+    test(
+      'a revoke asked by a non-owner view never runs with the next view rights',
+      () async {
+        final account = FakeSpAccountRepository(accountDir: true);
+        final configs = FakeSpBackendConfigRepository();
+        await configs.saveOwned(spBackendConfig(), testSpOwner);
+        final view = FakeSilentViewScope(seeds: {}, legacy: false);
+        final guard = SpSessionGuard();
+        final revoke = RevokeSpWalletUsecase(
+          repository: account,
+          files: account,
+          configRepository: configs,
+          instances: resolveSpInstances(configs, view: view),
+          guard: guard,
+        );
+        final held = Completer<void>();
+        final holding = guard.exclusive(() => held.future);
+
+        final pending = revoke.execute();
+        // The owner view becomes active while the revoke waits for the guard.
+        view.seeds = {testSpOwner};
+        configs.invalidateSetUpNow();
+        held.complete();
+        await holding;
+        final result = await pending;
+
+        expect((result as Err).failure, isA<SilentUnexpected>());
+        expect(account.accountDir, isTrue);
+        expect(account.sentinel, isFalse);
+        expect(account.orphanBackupDeletes, 0);
+        expect(account.hasSession, isTrue);
+        expect(configs.deleteCount, 0);
+        expect(configs.owner, testSpOwner);
       },
     );
   });

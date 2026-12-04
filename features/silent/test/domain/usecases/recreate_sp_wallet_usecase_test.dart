@@ -41,6 +41,7 @@ void main() {
   setUpAll(() async {
     registerFallbackValue(await spSecret());
     registerFallbackValue(BitcoinNetwork.testnet);
+    registerFallbackValue(testSpOwner);
     registerFallbackValue(
       SpBackendConfig(
         network: BitcoinNetwork.mainnet,
@@ -55,6 +56,8 @@ void main() {
     getSpSecretUsecase = MockGetSpSecretUsecase();
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepository);
+    when(() => configRepository.setUpGeneration).thenReturn(0);
     ensureSpSessionUsecase = _MockEnsureSpSessionUsecase();
     usecase = RecreateSpWalletUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
@@ -62,6 +65,7 @@ void main() {
       repository: repository,
       files: repository,
       configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       ensureSpSessionUsecase: ensureSpSessionUsecase,
       guard: SpSessionGuard(),
     );
@@ -71,7 +75,7 @@ void main() {
     when(() => repository.beginTeardown()).thenReturn(null);
     when(() => repository.endTeardown()).thenReturn(null);
     when(() => repository.dispose()).thenAnswer((_) async => const Ok(null));
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(true));
     when(() => repository.restoreAccountDir())
         .thenAnswer((_) async => const Ok(true));
@@ -80,7 +84,7 @@ void main() {
     when(() => configRepository.fetch()).thenAnswer(
       (_) async => Ok<SpBackendConfig?, SilentFailure>(_previousConfig()),
     );
-    when(() => configRepository.save(any()))
+    when(() => configRepository.saveOwned(any(), any()))
         .thenAnswer((_) async => const Ok(null));
     when(
       () => ensureSpSessionUsecase.execute(
@@ -110,8 +114,8 @@ void main() {
       verifyInOrder([
         () => repository.beginTeardown(),
         () => repository.dispose(),
-        () => repository.backupAccountDir(),
-        () => configRepository.save(
+        () => repository.backupAccountDir(owner: any(named: 'owner')),
+        () => configRepository.saveOwned(
           any(
             that: isA<SpBackendConfig>()
                 .having((c) => c.network, 'network', BitcoinNetwork.mainnet)
@@ -126,6 +130,7 @@ void main() {
                   'ssl://electrum.example:50002',
                 ),
           ),
+          testSpOwner,
         ),
         () => repository.createFromSecret(
           network: BitcoinNetwork.mainnet,
@@ -166,7 +171,7 @@ void main() {
       // break ordering.)
       verifyInOrder([
         () => repository.restoreAccountDir(),
-        () => configRepository.save(_previousConfig()),
+        () => configRepository.saveOwned(_previousConfig(), testSpOwner),
         () => ensureSpSessionUsecase.execute(allowDuringTeardown: true),
         () => repository.endTeardown(),
       ]);
@@ -200,7 +205,8 @@ void main() {
       verify(() => repository.restoreAccountDir()).called(1);
       // Config is always reverted so the failed new config never lingers, but with
       // no restored dir the session is not re-established.
-      verify(() => configRepository.save(_previousConfig())).called(1);
+      verify(() => configRepository.saveOwned(_previousConfig(), testSpOwner))
+          .called(1);
       verifyNever(() => ensureSpSessionUsecase.execute());
     },
   );
@@ -277,7 +283,7 @@ void main() {
   );
 
   test('a backup throw returns Err (execute is total)', () async {
-    when(() => repository.backupAccountDir())
+    when(() => repository.backupAccountDir(owner: any(named: 'owner')))
         .thenThrow(Exception('backup boom'));
 
     final result = await usecase.execute(
@@ -310,7 +316,7 @@ void main() {
     expect((result as Err).failure, isA<SilentConfigInvalid>());
     verifyNever(() => repository.beginTeardown());
     verifyNever(() => repository.dispose());
-    verifyNever(() => repository.backupAccountDir());
-    verifyNever(() => configRepository.save(any()));
+    verifyNever(() => repository.backupAccountDir(owner: any(named: 'owner')));
+    verifyNever(() => configRepository.saveOwned(any(), any()));
   });
 }

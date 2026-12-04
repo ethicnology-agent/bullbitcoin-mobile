@@ -48,7 +48,7 @@ void main() {
     usecase = GetSpWalletUsecase(
       ensureSpSessionUsecase: ensureSpSessionUsecase,
       getSpFeatureGateUsecase: GetSpFeatureGateUsecase(
-        configRepository: config,
+        instances: resolveSpInstances(config),
         settingsRepository: settingsRepo,
       ),
     );

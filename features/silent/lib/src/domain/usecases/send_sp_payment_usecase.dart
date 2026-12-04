@@ -24,9 +24,17 @@ class SendSpPaymentUsecase {
   Future<Result<String, SilentFailure>> execute({
     required SilentTxDraft draft,
   }) async {
+    final generation = _getSpFeatureGateUsecase.viewGeneration;
     if (!await _getSpFeatureGateUsecase.execute()) {
       return const Err(SilentUnsupportedNetwork());
     }
-    return _repository.finalizeSignBroadcast(draft: draft);
+    // Signed only for the view that confirmed it.
+    if (_getSpFeatureGateUsecase.viewGeneration != generation) {
+      return const Err(SilentUnexpected('SP view changed before sending'));
+    }
+    return _repository.finalizeSignBroadcast(
+      draft: draft,
+      mayBroadcast: () => _getSpFeatureGateUsecase.viewGeneration == generation,
+    );
   }
 }

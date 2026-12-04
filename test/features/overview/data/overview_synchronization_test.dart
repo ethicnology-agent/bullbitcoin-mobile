@@ -9,8 +9,7 @@ import 'package:overview/setup.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
-import 'package:secrets/storage.dart'
-    show multiViewSupported, SecretsInventory, ViewId;
+import 'package:secrets/storage.dart' show SecretsInventory, ViewId;
 import 'package:secrets/testing.dart';
 import 'package:silent/silent.dart';
 import 'package:swap_feature/swap_feature.dart';
@@ -217,7 +216,11 @@ void main() {
     sessionInventory = live;
     final views = live.openedViews ?? fail('Expected an open inventory');
     const firstView = ViewId('all');
-    final other = await views.administration.create(name: 'Other');
+    final other = await views
+        .administration(
+          live.foregroundSession.capture() ?? fail('Expected an open session'),
+        )
+        .create(name: 'Other');
     final otherId = switch (other) {
       Ok(:final value) => value.id,
       Err(:final failure) => fail('Creating second view failed: $failure'),
@@ -248,9 +251,25 @@ void main() {
     await reachedLiquid.future;
     try {
       expect(bitcoinReads, 2);
-      expect(await views.activate(otherId), isA<Ok>());
+      expect(
+        await views.activate(
+          otherId,
+          session:
+              live.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+        isA<Ok>(),
+      );
       expect(await live.readWallet(id), isA<Err>());
-      expect(await views.activate(firstView), isA<Ok>());
+      expect(
+        await views.activate(
+          firstView,
+          session:
+              live.foregroundSession.capture() ??
+              fail('Expected an open session'),
+        ),
+        isA<Ok>(),
+      );
       expect(await live.readWallet(id), isA<Ok>());
     } finally {
       resumeLiquid.complete();
@@ -268,7 +287,7 @@ void main() {
 
     expect(await foreground.coordinator.discoverWallet(id), isA<Ok>());
     expect(syncedIds(), [id]);
-  }, skip: multiViewSupported ? false : 'Requires BULL_MULTI_VIEW=true');
+  });
 
   test('the queued pass resolves the descriptor when it starts', () async {
     const id = 'btc-1';

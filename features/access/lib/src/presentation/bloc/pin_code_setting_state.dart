@@ -9,30 +9,30 @@ enum PinCodeSettingStatus {
   confirm,
   success,
   failure,
-  deleted,
 }
 
+/// What the PIN setting screens show. The PIN and its confirmation being
+/// typed are not part of it: the screens keep them and hand them over only in
+/// [PinCodeSettingPinCodeConfirmed].
 @freezed
 sealed class PinCodeSettingState with _$PinCodeSettingState {
   const factory PinCodeSettingState({
     @Default(PinCodeSettingStatus.initializing) PinCodeSettingStatus status,
-    @Default(4) int minPinCodeLength,
-    @Default(8) int maxPinCodeLength,
+    @Default(PinLength.newMinimum) int minPinCodeLength,
+    @Default(PinLength.maximum) int maxPinCodeLength,
     required List<int> choosePinKeyboardNumbers,
     required List<int> confirmPinKeyboardNumbers,
-    @Default('') String pinCode,
-    @Default('') String pinCodeConfirmation,
     @Default(false) bool isConfirming,
-    @Default(true) bool obscurePinCode,
     @Default(false) bool isPinCodeSet,
     @Default(false) bool showConfirmationError,
     AccessFailure? failure,
   }) = _PinCodeSettingState;
   const PinCodeSettingState._();
 
-  bool get isValidPinCode =>
-      pinCode.length >= minPinCodeLength && pinCode.length <= maxPinCodeLength;
+  /// Whether a new PIN of [length] digits may be chosen.
+  bool isValidPinLength(int length) =>
+      length >= minPinCodeLength && length <= maxPinCodeLength;
 
-  bool get canConfirm =>
-      pinCodeConfirmation.length >= minPinCodeLength && !isConfirming;
+  /// Whether a confirmation of [length] digits may be submitted now.
+  bool canConfirm(int length) => length >= minPinCodeLength && !isConfirming;
 }

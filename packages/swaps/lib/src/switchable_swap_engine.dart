@@ -10,8 +10,11 @@ import 'domain/entities/restored_swap.dart';
 import 'domain/entities/swap.dart';
 import 'domain/entities/swap_failure.dart';
 import 'domain/entities/swap_master_key_info.dart';
+import 'domain/swap_rescuer.dart';
 import 'domain/swap_resolver.dart';
+import 'domain/swap_candidates.dart';
 import 'domain/swap_store.dart';
+import 'domain/view_scoped_swap_store.dart';
 
 /// One network's engine: its store and its Boltz provider.
 typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
@@ -19,7 +22,8 @@ typedef SwapEngineParts = ({SwapStore store, BoltzSwapRepository boltz});
 /// The swap engine everything in the app holds. It forwards to the engine
 /// for the current network and can [replace] it, so a network or server
 /// switch reaches every holder without re-registering them.
-class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
+class SwitchableSwapEngine
+    implements SwapStore, SwapCandidates, SwapResolver, BoltzSwaps {
   SwapEngineParts _parts;
   final StreamController<Swap> _updates = StreamController<Swap>.broadcast();
   StreamSubscription<Swap>? _forwarding;
@@ -128,7 +132,8 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   Future<Result<Swap, SwapsFailure>> get(String swapId) => _store.get(swapId);
 
   @override
-  Stream<Swap> watch(String swapId) => _store.watch(swapId);
+  Stream<Result<Swap, SwapsFailure>> watch(String swapId) =>
+      _store.watch(swapId);
 
   @override
   Future<Result<List<Swap>, SwapsFailure>> all({String? walletId}) =>
@@ -141,6 +146,28 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   @override
   Future<Result<List<Swap>, SwapsFailure>> ongoing({String? walletId}) =>
       _store.ongoing(walletId: walletId);
+
+  // SwapCandidates
+
+  SwapCandidates get _candidates => switch (_store) {
+    final SwapCandidates candidates => candidates,
+    _ => throw StateError('the swap store lists no candidates'),
+  };
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesById(String swapId) =>
+      _candidates.candidatesById(swapId);
+
+  @override
+  Future<Result<List<Swap>, SwapsFailure>> candidatesByTxId(String txId) =>
+      _candidates.candidatesByTxId(txId);
+
+  @override
+  Future<Result<Set<(String, String)>, SwapsFailure>> storedIdentities() =>
+      _candidates.storedIdentities();
+
+  @override
+  Stream<void> changes(String swapId) => _candidates.changes(swapId);
 
   // SwapResolver
 
@@ -163,15 +190,16 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   }
 
   @override
-  Stream<Swap> get updates => _updates.stream;
+  Future<Result<Swap, SwapsFailure>> resolve(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) => _effect(() => _boltz.resolve(swap, view: view));
 
   @override
-  Future<Result<Swap, SwapsFailure>> resolve(Swap swap) =>
-      _effect(() => _boltz.resolve(swap));
-
-  @override
-  Future<Result<Swap, SwapsFailure>> resolveScriptPath(Swap swap) =>
-      _effect(() => _boltz.resolveScriptPath(swap));
+  Future<Result<Swap, SwapsFailure>> resolveScriptPath(
+    Swap swap, {
+    SwapViewFilter? view,
+  }) => _effect(() => _boltz.resolveScriptPath(swap, view: view));
 
   @override
   void listen(List<String> swapIds) => _boltz.listen(swapIds);
@@ -181,50 +209,41 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
       _boltz.reconcile(swapIds);
 
   @override
-  Future<Result<void, SwapsFailure>> verifyCompletions() =>
-      _boltz.verifyCompletions();
+  Future<Result<void, SwapsFailure>> verifyCompletions({
+    String? swapId,
+    Network? network,
+    RestoredSwap? funds,
+  }) =>
+      _boltz.verifyCompletions(swapId: swapId, network: network, funds: funds);
 
   @override
   Future<Result<Swap, SwapsFailure>> recordPendingLockup({
     required String swapId,
     required String signedTx,
-  }) => _boltz.recordPendingLockup(swapId: swapId, signedTx: signedTx);
+    SwapViewFilter? view,
+  }) => _boltz.recordPendingLockup(
+    swapId: swapId,
+    signedTx: signedTx,
+    view: view,
+  );
 
   @override
-  Future<Result<void, SwapsFailure>> dropPendingLockup(String swapId) =>
-      _boltz.dropPendingLockup(swapId);
+  Future<Result<void, SwapsFailure>> dropPendingLockup(
+    String swapId, {
+    SwapViewFilter? view,
+  }) => _boltz.dropPendingLockup(swapId, view: view);
 
   @override
   Future<Result<Swap, SwapsFailure>> recordLockup({
     required String swapId,
     required String txid,
     int? lockupFeeSat,
+    SwapViewFilter? view,
   }) => _boltz.recordLockup(
     swapId: swapId,
     txid: txid,
     lockupFeeSat: lockupFeeSat,
-  );
-
-  @override
-  Future<Result<List<RestoredSwap>, SwapsFailure>> restore() =>
-      _boltz.restore();
-
-  @override
-  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
-    RestoredSwap restored,
-  ) => _boltz.rescueLockupAmounts(restored);
-
-  @override
-  Future<Result<Swap, SwapsFailure>> rescue(
-    RestoredSwap restored, {
-    required String walletId,
-    int? confirmedLockupSat,
-  }) => _effect(
-    () => _boltz.rescue(
-      restored,
-      walletId: walletId,
-      confirmedLockupSat: confirmedLockupSat,
-    ),
+    view: view,
   );
 
   // BoltzSwaps
@@ -241,10 +260,12 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createBitcoinToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createBitcoinToLightningSwap(
       walletId: walletId,
       invoice: invoice,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -252,10 +273,12 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   Future<Result<LnSendSwap, SwapsFailure>> createLiquidToLightningSwap({
     required String walletId,
     required String invoice,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLiquidToLightningSwap(
       walletId: walletId,
       invoice: invoice,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -264,11 +287,13 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLightningToBitcoinSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -277,11 +302,13 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
     required String walletId,
     required int amountSat,
     String? description,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLightningToLiquidSwap(
       walletId: walletId,
       amountSat: amountSat,
       description: description,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -290,11 +317,13 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createBitcoinToLiquidSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -303,11 +332,13 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
     required String sendWalletId,
     required int amountSat,
     required ChainSwapDestination destination,
+    bool Function()? isCurrent,
   }) => _create(
     (provider) => provider.createLiquidToBitcoinSwap(
       sendWalletId: sendWalletId,
       amountSat: amountSat,
       destination: destination,
+      isCurrent: isCurrent,
     ),
   );
 
@@ -325,4 +356,48 @@ class SwitchableSwapEngine implements SwapStore, SwapResolver, BoltzSwaps {
   @override
   Future<Result<void, SwapsFailure>> deleteMasterKey(SwapMasterKeyInfo key) =>
       _boltz.deleteMasterKey(key);
+}
+
+/// Live provider updates used by the package's watcher.
+extension SwitchableSwapUpdates on SwitchableSwapEngine {
+  Stream<Swap> get providerUpdates => _updates.stream;
+}
+
+/// Recovery is supplied only to the package's view-scoped commands.
+extension SwitchableSwapRecovery on SwitchableSwapEngine {
+  SwapRescuer get recovery => _EngineSwapRecovery(this);
+}
+
+final class _EngineSwapRecovery implements SwapRescuer {
+  final SwitchableSwapEngine _engine;
+
+  const _EngineSwapRecovery(this._engine);
+
+  @override
+  Future<Result<List<RestoredSwap>, SwapsFailure>> restore({
+    SwapViewFilter? view,
+  }) => _engine._boltz.restore(view: view);
+
+  @override
+  Future<Result<RescueLockupAmounts, SwapsFailure>> rescueLockupAmounts(
+    RestoredSwap restored, {
+    required SwapViewFilter view,
+  }) => _engine._boltz.rescueLockupAmounts(restored, view: view);
+
+  @override
+  Future<Result<Swap?, SwapsFailure>> rescue(
+    RestoredSwap restored, {
+    required String walletId,
+    required WalletHolding holds,
+    required RescueConfirmation confirm,
+    int? confirmedLockupSat,
+  }) => _engine._effect(
+    () => _engine._boltz.rescue(
+      restored,
+      walletId: walletId,
+      holds: holds,
+      confirm: confirm,
+      confirmedLockupSat: confirmedLockupSat,
+    ),
+  );
 }

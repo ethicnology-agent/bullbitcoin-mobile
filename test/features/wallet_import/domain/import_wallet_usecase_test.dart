@@ -38,14 +38,6 @@ final class _Native extends Fake implements WalletNativeLifecycle {
   }
 
   @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) async =>
-      const Ok(null);
-
-  @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) async =>
-      const Ok(null);
-
-  @override
   Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key) async =>
       const Ok(null);
 
@@ -136,11 +128,14 @@ void main() {
     storage = FakeSecureStoragePlatform()..install();
     final directory = await Directory.systemTemp.createTemp('import-wallet-');
     addTearDown(() => directory.delete(recursive: true));
+    // One authority, as the app shares between the keystore and the
+    // inventory: words a test imports prove their seed to it.
+    final authority = SessionAuthority();
     secrets = Secrets(
-      authority: unlockedSessionAuthority(),
+      authority: authority,
       scratchDirectory: () async => directory.path,
     );
-    fixture = await InventoryFixture.open(directory);
+    fixture = await InventoryFixture.open(directory, authority: authority);
     addTearDown(fixture.close);
     native = _Native();
     accounts = WalletProvisioning.open(

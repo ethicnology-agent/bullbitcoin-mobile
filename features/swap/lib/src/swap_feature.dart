@@ -18,6 +18,7 @@ import 'package:secrets/secrets.dart';
 import 'package:signers/storage.dart';
 import 'package:spend/spend.dart';
 import 'package:swaps/order_swaps.dart';
+import 'package:swap_feature/src/domain/usecases/get_rescue_lockup_amounts_usecase.dart';
 import 'package:swaps/swaps.dart';
 import 'package:sync/sync.dart' show SyncFailure, WalletKey;
 import 'package:sync/write.dart';
@@ -38,12 +39,15 @@ import 'domain/usecases/get_swap_amount_quotes_usecase.dart';
 import 'domain/usecases/get_swap_exchange_rate_usecase.dart';
 import 'domain/usecases/get_swap_route_usecase.dart';
 import 'domain/usecases/load_internal_ark_transfer_usecase.dart';
+import 'domain/usecases/load_restorable_swaps_usecase.dart';
+import 'domain/usecases/rescue_restored_swap_usecase.dart';
 import 'domain/usecases/load_swap_wallets_usecase.dart';
 import 'domain/usecases/load_transfer_network_fees_usecase.dart';
 import 'domain/usecases/load_transfer_preferences_usecase.dart';
 import 'domain/usecases/read_transfer_payment_animations_usecase.dart';
 import 'domain/usecases/read_swap_coins_usecase.dart';
 import 'domain/usecases/refresh_order_swaps_usecase.dart';
+import 'domain/usecases/retry_ongoing_swaps_usecase.dart';
 import 'domain/usecases/review_internal_ark_transfer_usecase.dart';
 import 'domain/usecases/schedule_order_swap_refresh_usecase.dart';
 import 'domain/usecases/verify_transfer_lockup_usecase.dart';
@@ -78,7 +82,7 @@ const _rescueRoute = 'swapRescue';
 
 /// The two swap refresh entry points used by foreground wallet sync.
 abstract interface class SwapActivity {
-  Future<void> retryOngoingSwaps();
+  Future<Result<void, SwapFailure>> retryOngoingSwaps();
   Future<Result<OrderSwapRefreshBatch, SwapFailure>> refreshOrdersWithOutcome();
 }
 
@@ -107,6 +111,7 @@ abstract interface class SwapFeature implements SwapActivity {
     required Swaps swaps,
     required OrderSwaps orders,
     required WalletInventory inventory,
+    required ForegroundSession session,
     required WalletNativeRuntime sync,
     required Future<Result<void, SyncFailure>> Function(WalletKey) synchronize,
     required Stream<WalletKey> finished,
@@ -123,15 +128,9 @@ abstract interface class SwapFeature implements SwapActivity {
   }) {
     final wallets = LoadSwapWalletsUsecase(inventory, sync, signerDevices);
     final limits = GetSwapLimitsAndFeesUsecase(swaps.boltz);
-    final liquidToBitcoin = CreateLiquidToBitcoinSwapUsecase(
-      swaps.boltz,
-      swaps.watcher,
-    );
-    final bitcoinToLiquid = CreateBitcoinToLiquidSwapUsecase(
-      swaps.boltz,
-      swaps.watcher,
-    );
-    final recordLockup = RecordSwapLockupUsecase(swaps.resolver, swaps.watcher);
+    final liquidToBitcoin = CreateLiquidToBitcoinSwapUsecase(swaps.boltz);
+    final bitcoinToLiquid = CreateBitcoinToLiquidSwapUsecase(swaps.boltz);
+    final recordLockup = RecordSwapLockupUsecase(swaps.resolver);
     final recordPending = RecordPendingSwapLockupUsecase(swaps.resolver);
     final dropPending = DropPendingSwapLockupUsecase(swaps.resolver);
     final boltzAutoswap = BoltzAutoswapProvider(
@@ -153,6 +152,20 @@ abstract interface class SwapFeature implements SwapActivity {
       labels,
     );
     final autoswap = Autoswap.open(
+      captureSession: () {
+        final token = session.capture();
+        return token == null ? null : () => session.isCurrent(token);
+      },
+      readSourceWallet: (network) async =>
+          switch (await inventory.walletsForNetwork(network)) {
+            Ok(value: WalletSelection(defaultWallet: final wallet?)) => Ok(
+              wallet.id,
+            ),
+            Ok() => const Err(AutoswapNoWalletFailure()),
+            Err(:final failure) => Err(
+              AutoswapProviderFailure('wallets: ${failure.runtimeType}'),
+            ),
+          },
       readSettings: (network) async =>
           (await swaps.readAutoSwap(network: network)).mapErr(
             (failure) => switch (failure) {
@@ -215,21 +228,15 @@ abstract interface class SwapFeature implements SwapActivity {
       List.unmodifiable(routes),
       swapRecoveryRoutes(
         createRestore: () => SwapRestoreCubit(
-          restoreSwapsUsecase: RestoreSwapsUsecase(swaps.resolver, swaps.store),
+          restoreSwapsUsecase: LoadRestorableSwapsUsecase(swaps),
         )..restore(),
         createRescue: (restorable) => SwapRescueCubit(
-          rescueSwapUsecase: RescueSwapUsecase(
-            swaps.resolver,
-            swaps.store,
-            swaps.watcher,
-          ),
+          rescueSwapUsecase: RescueRestoredSwapUsecase(swaps),
           getRescueWalletsUsecase: GetSwapRescueWalletsUsecase(
             inventory: inventory,
             environment: preferences,
           ),
-          getLockupAmountsUsecase: GetRescueLockupAmountsUsecase(
-            swaps.resolver,
-          ),
+          getLockupAmountsUsecase: GetRescueLockupAmountsUsecase(swaps),
           restored: restorable.swap,
         ),
       ),
@@ -252,7 +259,7 @@ abstract interface class SwapFeature implements SwapActivity {
         RefreshPendingOrderSwapsUsecase(orders),
         ApplyCompletedOrderSwapLabelsUsecase(orders, transactions, labels),
       ),
-      RetryOngoingSwapsUsecase(swaps.watcher),
+      RetryOngoingSwapsUsecase(swaps.refresh),
       CreateReceiveOrderSwapUsecase(orders, addresses),
       OrderSwapWatcher(
         ScheduleOrderSwapRefreshUsecase(scheduler),
@@ -356,7 +363,7 @@ final class _SwapFeature implements SwapFeature {
   void resume() => _watchers.resume();
 
   @override
-  Future<void> retryOngoingSwaps() => _retry.execute();
+  Future<Result<void, SwapFailure>> retryOngoingSwaps() => _retry.execute();
 
   @override
   Future<Result<OrderSwapRefreshBatch, SwapFailure>>

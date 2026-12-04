@@ -47,6 +47,7 @@ final class BitcoinSpendGate {
     String? replacing,
     bool handoff = false,
     LeaseDiagnostics? diagnostics,
+    WalletCatalogPort? recoveryCatalog,
   }) async {
     if (key.network is! BitcoinNetwork) {
       return const BitcoinSpendRefused(BitcoinSpendStatus.unavailable);
@@ -68,7 +69,11 @@ final class BitcoinSpendGate {
     }
     final lock = (acquired as Ok<WriterLock, SyncFailure>).value;
     try {
-      final evaluated = await _evaluate(key, replacing: replacing);
+      final evaluated = await _evaluate(
+        key,
+        replacing: replacing,
+        recoveryCatalog: recoveryCatalog,
+      );
       final status = evaluated.status;
       if (!handoff && status != null) {
         evaluated.store.close();
@@ -119,7 +124,11 @@ final class BitcoinSpendGate {
       BitcoinSpendStatus? status,
     })
   >
-  _evaluate(WalletKey key, {String? replacing}) async {
+  _evaluate(
+    WalletKey key, {
+    String? replacing,
+    WalletCatalogPort? recoveryCatalog,
+  }) async {
     // Quarantined metadata: no spend until every wallet has been adopted.
     if (File(recoveryMarkerPath(documentsDirectory)).existsSync()) {
       throw const BitcoinSpendGateUnavailable();
@@ -133,7 +142,7 @@ final class BitcoinSpendGate {
         record.state.initializedSchema != writerSchemaVersion) {
       throw const BitcoinSpendGateUnavailable();
     }
-    final found = await catalog.find(key);
+    final found = await (recoveryCatalog ?? catalog).find(key);
     if (found case Err()) throw const BitcoinSpendGateUnavailable();
     final descriptor = (found as Ok<PublicWalletDescriptor, SyncFailure>).value;
     final path = spendGateStorePath(documentsDirectory);

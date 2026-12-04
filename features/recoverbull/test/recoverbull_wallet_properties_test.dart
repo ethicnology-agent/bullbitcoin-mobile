@@ -81,6 +81,32 @@ void main() {
     expect(prepared?.latestPhysicalBackup, isNull);
   });
 
+  test(
+    'preparing a shared wallet preserves verified backup evidence',
+    () async {
+      final draft = WalletPropertyDraft(
+        id: 'shared',
+        network: BitcoinNetwork.regtest,
+        secretFingerprint: Fingerprint('01234567'),
+        signerDevice: null,
+        preserveVerifiedEvidence: true,
+      );
+      const usage = (
+        walletId: 'shared',
+        secretFingerprint: '01234567',
+        encryptedVaultTested: true,
+        physicalBackupTested: true,
+        latestEncryptedBackup: 12,
+        latestPhysicalBackup: 13,
+      );
+      _ok(await writeWalletBackupForTesting(backups, usage));
+
+      _ok(await properties.prepareWallet(draft));
+
+      expect(_ok(await backups.read(draft.id)), usage);
+    },
+  );
+
   test('direct backup preparation can erase matching evidence', () async {
     const fingerprint = '01234567';
     const usage = (

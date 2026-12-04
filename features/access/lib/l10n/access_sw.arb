@@ -3,7 +3,6 @@
   "oopsSomethingWentWrong": "Lo! Hitilafu fulani imetokea",
   "pinCodeBackupRequiredWarning": "Tafadhali kamilisha nakala rudufu ya pochi kabla ya kuweka PIN",
   "pinCodeSaveError": "Imeshindwa kuhifadhi PIN yako. Tafadhali jaribu tena.",
-  "pinCodeDeleteError": "Imeshindwa kufuta PIN yako. Tafadhali jaribu tena.",
   "pinCodeNotSetError": "No PIN code has been set.",
   "appUnlockPinCheckError": "Imeshindwa kupakia mipangilio ya usalama. Tafadhali anzisha upya programu.",
   "appUnlockPinVerifyError": "Imeshindwa kuthibitisha PIN yako. Tafadhali jaribu tena.",
@@ -16,7 +15,6 @@
   "pinCodeManageTitle": "Simamia PIN yako ya usalama",
   "pinCodeChangeButton": "Badilisha PIN",
   "pinCodeCreateButton": "Unda PIN",
-  "pinCodeRemoveButton": "Ondoa PIN ya Usalama",
   "pinCodeContinue": "Endelea",
   "pinCodeConfirm": "Thibitisha",
   "pinCodeLoading": "Inapakia",
@@ -25,10 +23,8 @@
   "pinCodeSettingUp": "Inaweka msimbo wako wa PIN",
   "appUnlockScreenTitle": "Uthibitishaji",
   "appUnlockEnterPinMessage": "Weka msimbo wako wa PIN ili kufungua",
-  "appUnlockIncorrectPinError": "PIN si sahihi. Tafadhali jaribu tena. ({failedAttempts} {attemptsWord})",
-  "appUnlockAttemptSingular": "jaribio lililoshindwa",
-  "appUnlockAttemptPlural": "majaribio yaliyoshindwa",
   "appUnlockButton": "Fungua",
   "backupSettingsStartBackup": "Anza Nakala Rudufu",
-  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}"
+  "pinCodeLengthHint": "Weka tarakimu {min} hadi {max}",
+  "appUnlockIncorrectPin": "PIN si sahihi. Tafadhali jaribu tena."
 }

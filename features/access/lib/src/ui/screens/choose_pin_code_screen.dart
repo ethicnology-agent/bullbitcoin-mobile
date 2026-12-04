@@ -1,12 +1,16 @@
 import 'package:access/src/access_l10n.dart';
 import 'package:access/src/presentation/bloc/pin_code_setting_bloc.dart';
+import 'package:access/src/ui/pin_entry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
 import 'package:go_router/go_router.dart';
 
 class ChoosePinCodeScreen extends StatelessWidget {
-  const ChoosePinCodeScreen({super.key});
+  const ChoosePinCodeScreen({super.key, required this.entry});
+
+  /// The new PIN being typed, kept by the flow rather than the bloc.
+  final PinEntry entry;
 
   @override
   Widget build(BuildContext context) {
@@ -52,27 +56,23 @@ class ChoosePinCodeScreen extends StatelessWidget {
                       BlocSelector<
                         PinCodeSettingBloc,
                         PinCodeSettingState,
-                        (String, bool, int, int)
+                        (int, int)
                       >(
-                        selector: (state) => (
-                          state.pinCode,
-                          state.obscurePinCode,
-                          state.minPinCodeLength,
-                          state.maxPinCodeLength,
-                        ),
-                        builder: (context, data) {
-                          final (pinCode, obscurePinCode, min, max) = data;
-                          return BullPinDots(
-                            showLabel: context.loc.pinCodeShowPin,
-                            hint: context.loc.pinCodeLengthHint(min, max),
-                            hideLabel: context.loc.pinCodeHidePin,
-                            value: pinCode,
-                            obscure: obscurePinCode,
-                            semanticLabel: context.loc.pinCodeCreateTitle,
-                            onToggleObscure: () =>
-                                context.read<PinCodeSettingBloc>().add(
-                                  const PinCodeSettingPinCodeObscureToggled(),
-                                ),
+                        selector: (state) =>
+                            (state.minPinCodeLength, state.maxPinCodeLength),
+                        builder: (context, lengths) {
+                          final (min, max) = lengths;
+                          return ListenableBuilder(
+                            listenable: entry,
+                            builder: (context, _) => BullPinDots(
+                              showLabel: context.loc.pinCodeShowPin,
+                              hint: context.loc.pinCodeLengthHint(min, max),
+                              hideLabel: context.loc.pinCodeHidePin,
+                              value: entry.digits,
+                              obscure: entry.obscure,
+                              semanticLabel: context.loc.pinCodeCreateTitle,
+                              onToggleObscure: entry.toggleObscure,
+                            ),
                           );
                         },
                       ),
@@ -85,12 +85,8 @@ class ChoosePinCodeScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: BullPinPad(
                 scrambleHint: context.loc.pinCodeScrambleKeypadHint,
-                onDigit: (digit) => context.read<PinCodeSettingBloc>().add(
-                  PinCodeSettingPinCodeNumberAdded(digit),
-                ),
-                onBackspace: () => context.read<PinCodeSettingBloc>().add(
-                  const PinCodeSettingPinCodeNumberRemoved(),
-                ),
+                onDigit: entry.add,
+                onBackspace: entry.remove,
               ),
             ),
             const Gap(32),
@@ -106,7 +102,7 @@ class ChoosePinCodeScreen extends StatelessWidget {
             right: 16,
             bottom: MediaQuery.of(context).viewInsets.bottom + 10,
           ),
-          child: const _ConfirmButton(),
+          child: _ConfirmButton(entry: entry),
         ),
       ),
     );
@@ -114,15 +110,21 @@ class ChoosePinCodeScreen extends StatelessWidget {
 }
 
 class _ConfirmButton extends StatelessWidget {
-  const _ConfirmButton();
+  const _ConfirmButton({required this.entry});
+
+  final PinEntry entry;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: BlocSelector<PinCodeSettingBloc, PinCodeSettingState, bool>(
-        selector: (state) => state.isValidPinCode,
-        builder: (context, isValidPinCode) {
+      child: ListenableBuilder(
+        listenable: entry,
+        builder: (context, _) {
+          final isValidPinCode = context
+              .watch<PinCodeSettingBloc>()
+              .state
+              .isValidPinLength(entry.length);
           return BullButton.primary(
             label: context.loc.pinCodeContinue,
             textStyle: context.bullType.subtitle.copyWith(

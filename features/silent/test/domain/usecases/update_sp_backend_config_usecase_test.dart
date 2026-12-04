@@ -12,6 +12,8 @@ import '../../sp_fakes.dart';
 class _Session extends Mock implements EnsureSpSessionUsecase {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   const network = BitcoinNetwork.mainnet;
   const newUrl = 'https://blindbit.new';
   final previous = spBackendConfig(
@@ -35,11 +37,13 @@ void main() {
       account: account,
       files: account,
       configs: configs,
+      instances: resolveSpInstances(configs),
       ensureSession: session,
       isScanning: IsSpScanningUsecase(repository: account),
       guard: SpSessionGuard(),
     );
-    when(account.adoptNewestBackup).thenAnswer((_) async => const Ok(false));
+    when(() => account.adoptNewestBackup(owner: any(named: 'owner')))
+        .thenAnswer((_) async => const Ok(false));
     when(account.hasRevokedSentinel).thenAnswer((_) async => const Ok(false));
     when(account.accountDirExists).thenAnswer((_) async => const Ok(true));
     when(() => account.isScanningCached).thenReturn(false);

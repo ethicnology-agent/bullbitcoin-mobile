@@ -55,7 +55,7 @@ void main() {
     )[ScriptType.bip84];
     expect(descriptors, isNotNull);
     valueOf(
-      await phone.inventory.registerWallet(
+      await phone.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: 'wpkh([${secret.id.hex}/84h/0h/0h])',
           network: 'bitcoinMainnet',

@@ -18,6 +18,7 @@ import '../ui/widgets/recoverbull_widgets.dart' show ViewVaultKeyWarningSheet;
 import 'recoverbull_runtime.dart';
 
 import '../data/secrets_vault_repository.dart';
+import '../data/secrets_recoverbull_view_scope.dart';
 import '../domain/recoverbull_wallet_port.dart';
 import '../domain/usecases/create_vault_usecase.dart';
 import '../domain/usecases/restore_vault_usecase.dart';
@@ -49,9 +50,11 @@ final class RecoverBullFeature {
     required ActiveEnvironmentReader activeEnvironment,
     required RecoverBullWalletBackups backups,
   }) async {
+    final view = SecretsRecoverBullViewScope(inventory.viewScope);
     final runtime = await RecoverBullRuntime.open(
       secrets: secrets,
       wallets: wallets,
+      view: view,
       environment: environment,
       permission: permission,
       routes: routes,
@@ -62,9 +65,9 @@ final class RecoverBullFeature {
     final vaults = SecretsVaultRepository(secrets, inventory);
     return RecoverBullFeature._(
       RecoverBullFacade(
-        CreateVaultUsecase(vaults, wallets),
-        TestVaultUsecase(vaults, wallets),
-        RestoreVaultUsecase(vaults, wallets),
+        CreateVaultUsecase(vaults, wallets, view),
+        TestVaultUsecase(vaults, wallets, view),
+        RestoreVaultUsecase(vaults, wallets, view),
         runtime.readStatus,
         runtime.coldStart,
         runtime.checkServer,
@@ -149,12 +152,13 @@ final class RecoverBullFeature {
     required RecoverBullWalletPort wallets,
     required SecretsInventory inventory,
   }) {
+    final view = SecretsRecoverBullViewScope(inventory.viewScope);
     final vaults = SecretsVaultRepository(secrets, inventory);
     return RecoverBullFeature._(
       RecoverBullFacade(
-        CreateVaultUsecase(vaults, wallets),
-        TestVaultUsecase(vaults, wallets),
-        RestoreVaultUsecase(vaults, wallets),
+        CreateVaultUsecase(vaults, wallets, view),
+        TestVaultUsecase(vaults, wallets, view),
+        RestoreVaultUsecase(vaults, wallets, view),
       ),
     );
   }

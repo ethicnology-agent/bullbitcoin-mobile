@@ -392,7 +392,6 @@ void main() {
           catalog: catalog,
           reserved: _Reserved(),
           inputReservations: _InputReservations(),
-          deleteCatalogEntry: (_) => throw StateError('No delete expected'),
           sync: electrum,
           documentsDirectory: () => throw StateError('No wallet may be opened'),
           freezes: _Freezes(),

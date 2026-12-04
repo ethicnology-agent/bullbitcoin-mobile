@@ -28,6 +28,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:views/views.dart' show ViewsRouteData;
 import 'package:bull_ui/bull_ui.dart' show BullSettingsEntryItem;
 
 import '../settings_menu.dart';
@@ -58,6 +59,7 @@ enum SettingsItemId {
   testnetMode,
   seedViewer,
   bip85,
+  mirage,
   sp,
   language,
   theme,
@@ -655,6 +657,20 @@ List<SettingsItem> buildSettingsItems({
         open: (context) =>
             SilentNavigation.openSettings(context, isSetUp: isSpWalletSetup),
         isSuperuser: true,
+      ),
+    if (isDevModeEnabled)
+      SettingsItem(
+        id: SettingsItemId.mirage,
+        section: SettingsItemSection.wallet,
+        title: localization.settingsMirage,
+        path: path(SettingsItemSection.wallet, localization.settingsMirage),
+        icon: Icons.layers_outlined,
+        open: const ViewsRouteData().push,
+        keywords: _keywords(
+          localization.settingsSearchMirageKeywords,
+          english.settingsSearchMirageKeywords,
+          [english.settingsMirage],
+        ),
       ),
     SettingsItem(
       id: SettingsItemId.language,

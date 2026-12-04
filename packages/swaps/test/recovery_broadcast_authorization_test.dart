@@ -1,3 +1,8 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
 import 'package:preferences/preferences.dart' show Preferences;
 import 'package:primitives/primitives.dart'
     show BitcoinNetwork, NetworkEnv, NetworkPersistenceCode;
@@ -12,6 +17,7 @@ import 'package:preferences/preferences.dart' as settings;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart' as primitives;
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/src/data/models/swap_network.dart';
 import 'package:sync/sync.dart' as sync;

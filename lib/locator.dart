@@ -126,6 +126,13 @@ Future<void> refreshMountedWallets({bool user = false}) async {
   await home.waitForRefresh();
 }
 
+/// Completes the custody deletions an earlier removal recorded. Retried on
+/// every unlock: what still has a holder or an unknown dependency stays.
+Future<void> completeCustodyDeletions() async {
+  if (!locator.isRegistered<SeedReferences>()) return;
+  await locator<SeedReferences>().completeDeletions(locator<Secrets>());
+}
+
 class AppLocator {
   static Future<void> startWalletsAfterUnlock(GetIt locator) async {
     final startup = locator<ForegroundWalletStartup>();
@@ -426,7 +433,19 @@ class AppLocator {
       ),
     );
     locator.registerSingleton<ViewsFeature>(
-      ViewsFeature.mount(inventory: inventory, enabled: multiViewSupported),
+      ViewsFeature.mount(
+        inventory: inventory,
+        // Developer mode alone opens the list of views; an unreadable
+        // preference keeps it closed.
+        developerMode: () async =>
+            switch (await locator<Preferences>().fetch()) {
+              Ok(:final value) => value.isDevModeEnabled == true,
+              Err() => false,
+            },
+        fallback: WalletRoute.walletHome.path,
+        onBackUp: (context) =>
+            AppRouter.backupReturn.open(context, BackupsNavigation.open),
+      ),
     );
     locator.registerLazySingleton(
       () => StartupFeature.mount(
@@ -556,6 +575,7 @@ class AppLocator {
       TransactionsFeature.mount(
         locator,
         inventory: inventory,
+        captureView: inventory.viewScope.capture,
         loadWallet: (key) => locator<WalletNativeRuntime>().loadWallet(key),
         findDescriptor: (key) => locator<WalletCatalogPort>().find(key),
         synchronize: (descriptor) =>
@@ -667,6 +687,7 @@ class AppLocator {
         swaps: locator<Swaps>(),
         orders: locator<OrderSwaps>(),
         inventory: inventory,
+        session: inventory.foregroundSession,
         sync: locator<WalletNativeRuntime>(),
         synchronize: (key) => locator<ForegroundWalletSynchronization>()
             .executeKey(key, locator<WalletCatalogPort>()),
@@ -737,12 +758,12 @@ class AppLocator {
         initialize: () => walletRuntime().initialize(),
         balances: balances,
         startWatchers: () {
+          unawaited(completeCustodyDeletions());
           locator<SilentFeature>().startForegroundWatchers();
           locator<SwapFeature>().start(
             watchOrders: startOrderSwapWatcher,
             watchAutoswap: startAutoswapWatcher,
           );
-          SwapEngineSetup.followEnvironment(locator);
         },
         payjoin: startPayjoinRecovery
             ? () => locator<PayjoinLifecycle>()
@@ -758,10 +779,11 @@ class AppLocator {
               },
             ),
           SessionEngine(
-            name: 'swaps',
-            suspend: () => locator<Swaps>().suspend(),
-            resume: () => locator<Swaps>().resume(),
+            name: 'custody',
+            suspend: () => Future<void>.value(),
+            resume: () => unawaited(completeCustodyDeletions()),
           ),
+          // Boltz settlement keeps running independently of foreground grants.
           SessionEngine(
             name: 'swap-watchers',
             suspend: () => locator<SwapFeature>().suspend(),

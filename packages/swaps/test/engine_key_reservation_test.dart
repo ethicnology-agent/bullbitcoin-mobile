@@ -1,3 +1,9 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
 import 'package:primitives/primitives.dart' show NetworkEnv;
 
 import 'dart:async';
@@ -10,6 +16,7 @@ import 'package:rust_bindings/rust_bindings.dart';
 import 'package:rust_bindings/boltz.dart' as native;
 import 'package:drift/native.dart';
 import 'package:primitives/primitives.dart' show Err, Ok;
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
 

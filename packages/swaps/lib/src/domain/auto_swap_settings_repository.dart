@@ -1,10 +1,23 @@
-import 'package:primitives/primitives.dart' show LiquidNetwork;
+import 'package:meta/meta.dart';
+import 'package:primitives/primitives.dart' show LiquidNetwork, Result;
 
 import 'entities/auto_swap.dart';
+import 'entities/swap_failure.dart';
 
-/// Settings for one Liquid network's automatic swap.
+/// Settings for one Liquid network's automatic swap, owned by one wallet
+/// view: a view never reads or writes another view's settings. A storage
+/// failure is a [SwapsStorageFailure], never a thrown error.
 abstract interface class AutoSwapSettingsRepository {
-  Future<AutoSwap> getAutoSwapParams(LiquidNetwork network);
+  @useResult
+  Future<Result<AutoSwap, SwapsFailure>> getAutoSwapParams(
+    LiquidNetwork network, {
+    required String view,
+  });
 
-  Future<void> updateAutoSwapParams(LiquidNetwork network, AutoSwap params);
+  @useResult
+  Future<Result<void, SwapsFailure>> updateAutoSwapParams(
+    LiquidNetwork network,
+    AutoSwap params, {
+    required String view,
+  });
 }

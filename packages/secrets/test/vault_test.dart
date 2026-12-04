@@ -32,17 +32,21 @@ void main() {
     });
   });
 
+  Future<void> register(String fingerprint) async {
+    if (registered.add(fingerprint)) {
+      valueOf(
+        await inventory.registerProvedWalletForTesting(
+          localWallet(fingerprint, fingerprint),
+        ),
+      );
+    }
+  }
+
   Future<({EncryptedVault vault, VaultKey key})> seal(
     Secret secret, {
     Map<String, dynamic> metadata = const {},
   }) async {
-    if (registered.add(secret.id.hex)) {
-      valueOf(
-        await inventory.registerWallet(
-          localWallet(secret.id.hex, secret.id.hex),
-        ),
-      );
-    }
+    await register(secret.id.hex);
     return ok(
       await inventory.createRecoverbullBackup(
         secret: secret,
@@ -78,8 +82,13 @@ void main() {
     return Secrets(authority: authority, scratchDirectory: () async => '.');
   }
 
-  Future<Secret> secretIn(Secrets secrets) async =>
-      ok(await secrets.fetch(Fingerprint(plainFingerprint)));
+  Future<Secret> secretIn(
+    Secrets secrets, {
+    String fingerprint = plainFingerprint,
+  }) async {
+    await register(fingerprint);
+    return ok(await secrets.fetch(Fingerprint(fingerprint)));
+  }
 
   group('vault keys', () {
     test('normalizes case and whitespace without changing the key', () {
@@ -190,7 +199,7 @@ void main() {
           entries: {'seed_$passphraseFingerprint': entryWith('TREZOR')},
         ),
       );
-      final secret = ok(await source.fetch(Fingerprint(passphraseFingerprint)));
+      final secret = await secretIn(source, fingerprint: passphraseFingerprint);
       expect(ok(await secret.verify.passphrase('TREZOR')), isTrue);
       expect(ok(await secret.verify.passphrase('trezor')), isFalse);
       final vault = await seal(secret);

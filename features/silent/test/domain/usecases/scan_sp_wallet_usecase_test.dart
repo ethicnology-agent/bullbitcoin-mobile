@@ -36,6 +36,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).thenAnswer((_) async => const Ok<void, SilentFailure>(null));
 
@@ -46,6 +47,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).called(1);
     });
@@ -57,6 +59,7 @@ void main() {
           () => repository.scanOnce(
             startHeight: any(named: 'startHeight'),
             automatic: any(named: 'automatic'),
+            stillCurrent: any(named: 'stillCurrent'),
           ),
         ).thenAnswer((_) async => const Ok<void, SilentFailure>(null));
 
@@ -69,6 +72,7 @@ void main() {
           () => repository.scanOnce(
             startHeight: any(named: 'startHeight'),
             automatic: any(named: 'automatic'),
+            stillCurrent: any(named: 'stillCurrent'),
           ),
         ).called(2);
       },
@@ -80,6 +84,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).thenAnswer((_) async => throw scanError);
 
@@ -90,6 +95,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).called(1);
     });
@@ -99,6 +105,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).thenAnswer((_) async => const Ok<void, SilentFailure>(null));
 
@@ -108,6 +115,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).called(1);
       // The scan entry point must never stop a scan or tear down the session.
@@ -121,6 +129,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).thenAnswer((_) async => const Ok<void, SilentFailure>(null));
 
@@ -129,8 +138,13 @@ void main() {
         isA<Ok<void, SilentFailure>>(),
       );
 
-      verify(() => repository.scanOnce(startHeight: 800000, automatic: null))
-          .called(1);
+      verify(
+        () => repository.scanOnce(
+          startHeight: 800000,
+          automatic: null,
+          stillCurrent: any(named: 'stillCurrent'),
+        ),
+      ).called(1);
     });
 
     test('forwards an automatic admission untouched', () async {
@@ -138,6 +152,7 @@ void main() {
         () => repository.scanOnce(
           startHeight: any(named: 'startHeight'),
           automatic: any(named: 'automatic'),
+          stillCurrent: any(named: 'stillCurrent'),
         ),
       ).thenAnswer((_) async => const Ok<void, SilentFailure>(null));
 
@@ -147,8 +162,26 @@ void main() {
       );
 
       verify(
-        () => repository.scanOnce(startHeight: null, automatic: (revision: 7)),
+        () => repository.scanOnce(
+          startHeight: null,
+          automatic: (revision: 7),
+          stillCurrent: any(named: 'stillCurrent'),
+        ),
       ).called(1);
+    });
+
+    test('a view change while the gate reads refuses the scan', () async {
+      final gate = FakeSpFeatureGateUsecase();
+      gate.onCheck = () => gate.viewGeneration++;
+      final account = FakeSpAccountRepository();
+
+      final result = await ScanSpWalletUsecase(
+        getSpFeatureGateUsecase: gate,
+        repository: account,
+      ).execute(startHeight: 800000);
+
+      expect(result, isA<Err<void, SilentFailure>>());
+      expect(account.scanOnceCount, 0);
     });
   });
 }

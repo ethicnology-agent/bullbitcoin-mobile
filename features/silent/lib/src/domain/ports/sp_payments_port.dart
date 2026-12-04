@@ -23,8 +23,12 @@ abstract interface class SpPaymentsPort {
   /// finalize -> sign -> broadcast as one irreversible, simulation-pinned step.
   /// The [draft] round-trips its opaque FFI simulation UNCHANGED, so the tx is
   /// pinned to exactly what the confirm page showed. Returns the broadcast txid.
+  ///
+  /// [mayBroadcast] is asked once signing is done, right before anything is
+  /// sent: false refuses with nothing broadcast.
   @useResult
   Future<Result<String, SilentFailure>> finalizeSignBroadcast({
     required SilentTxDraft draft,
+    required bool Function() mayBroadcast,
   });
 }

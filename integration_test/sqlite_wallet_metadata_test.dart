@@ -32,11 +32,27 @@ Future<void> main({bool isInitialized = false}) async {
         birthday: null,
         isDefault: false,
       );
-      expect(await inventory.registerWallet(wallet), isA<Ok>());
+      expect(
+        await inventory.registerWallet(
+          wallet,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+        isA<Ok>(),
+      );
       addTearDown(() async {
         if (await inventory.findWallet(id) case Ok(value: final value?)
             when value.id == id) {
-          expect(await inventory.removeWallet(id), isA<Ok>());
+          expect(
+            await inventory.removeWallet(
+              id,
+              session:
+                  inventory.foregroundSession.capture() ??
+                  (throw StateError('Expected an unlocked test session')),
+            ),
+            isA<Ok>(),
+          );
         }
       });
       expect(
@@ -64,7 +80,15 @@ Future<void> main({bool isInitialized = false}) async {
           'Renamed',
         ),
       );
-      expect(await inventory.removeWallet(id), isA<Ok>());
+      expect(
+        await inventory.removeWallet(
+          id,
+          session:
+              inventory.foregroundSession.capture() ??
+              (throw StateError('Expected an unlocked test session')),
+        ),
+        isA<Ok>(),
+      );
       expect(
         await inventory.findWallet(id),
         isA<Ok<RegisteredWallet?, Failure>>().having(

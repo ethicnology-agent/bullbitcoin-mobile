@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primitives/primitives.dart';
 import 'package:provisioning/provisioning.dart';
@@ -7,6 +8,11 @@ import 'package:wallet_import/src/domain/import_failure.dart';
 import 'package:wallet_import/src/domain/watch_only/import_watch_only_descriptor_usecase.dart';
 import 'package:wallet_import/src/domain/watch_only/watch_only_wallet_entity.dart';
 
+final _session = Secrets(
+  authority: unlockedSessionAuthority(),
+  scratchDirectory: () async => throw StateError('Unexpected signing'),
+).foregroundSession;
+
 final class _Accounts implements WalletProvisioning {
   final List<WatchOnlyAccount> imported = [];
   final Result<void, WalletProvisioningFailure> outcome;
@@ -15,8 +21,9 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importDescriptor(
-    WatchOnlyAccount account,
-  ) async {
+    WatchOnlyAccount account, {
+    required SessionToken session,
+  }) async {
     imported.add(account);
     return outcome;
   }
@@ -29,11 +36,13 @@ final class _Accounts implements WalletProvisioning {
   Future<Result<String, WalletProvisioningFailure>> createDefault(
     Secret secret,
     Network network, {
+    required SessionToken session,
     DateTime? birthday,
   }) async => throw UnimplementedError();
 
   @override
   Future<Result<void, ParentCustodyFailure>> importMnemonic({
+    required SessionToken session,
     required Fingerprint parent,
     required Secrets secrets,
     required ParentCustodyAdmissionPort admission,
@@ -44,6 +53,7 @@ final class _Accounts implements WalletProvisioning {
 
   @override
   Future<Result<void, WalletProvisioningFailure>> importXpub({
+    required SessionToken session,
     required String xpub,
     required BitcoinNetwork network,
     required ScriptType scriptType,
@@ -69,7 +79,7 @@ void main() {
   final entity = _descriptor(satoshifier.Network.bitcoinMainnet);
   test('rejects Liquid descriptors before persistence', () async {
     final accounts = _Accounts(const Ok(null));
-    final usecase = ImportWatchOnlyDescriptorUsecase(accounts);
+    final usecase = ImportWatchOnlyDescriptorUsecase(accounts, _session);
     final result = await usecase.execute(
       watchOnlyDescriptor: _descriptor(satoshifier.Network.liquidMainnet),
     );
@@ -86,7 +96,7 @@ void main() {
 
   test('forwards the selected descriptor to provisioning', () async {
     final accounts = _Accounts(const Ok(null));
-    final usecase = ImportWatchOnlyDescriptorUsecase(accounts);
+    final usecase = ImportWatchOnlyDescriptorUsecase(accounts, _session);
     expect(
       await usecase.execute(
         watchOnlyDescriptor: entity.copyWith(label: 'Reviewed wallet'),
@@ -115,7 +125,10 @@ void main() {
     (const WalletProvisioningUnsupportedFailure(), isA<ImportFailedFailure>()),
   ]) {
     test('maps ${failure.runtimeType}', () async {
-      final usecase = ImportWatchOnlyDescriptorUsecase(_Accounts(Err(failure)));
+      final usecase = ImportWatchOnlyDescriptorUsecase(
+        _Accounts(Err(failure)),
+        _session,
+      );
       expect(
         await usecase.execute(watchOnlyDescriptor: entity),
         isA<Err<void, ImportWatchOnlyFailure>>().having(

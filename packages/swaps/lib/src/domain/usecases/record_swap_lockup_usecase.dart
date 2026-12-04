@@ -1,20 +1,14 @@
-import 'dart:async';
-
 import 'package:primitives/primitives.dart';
 import 'package:swaps/src/domain/entities/swap.dart';
 import 'package:swaps/src/domain/entities/swap_failure.dart';
 import 'package:swaps/src/domain/swap_resolver.dart';
-import 'package:swaps/src/domain/swap_watcher.dart';
 import 'package:swaps/src/log.dart';
 
-/// Records our broadcast lockup on the swap and hands the swap to the
-/// [SwapWatcher] at once, so claim/refund driving does not wait for the next
-/// provider event or heartbeat.
+/// Records our broadcast lockup and logs any receipt failure.
 class RecordSwapLockupUsecase {
-  final SwapResolver _resolver;
-  final SwapWatcher _swapWatcher;
+  final SwapLockupRecorder _resolver;
 
-  const RecordSwapLockupUsecase(this._resolver, this._swapWatcher);
+  const RecordSwapLockupUsecase(this._resolver);
 
   Future<Result<Swap, SwapsFailure>> execute({
     required String swapId,
@@ -27,9 +21,8 @@ class RecordSwapLockupUsecase {
       lockupFeeSat: lockupFeeSat,
     );
     switch (recorded) {
-      case Ok(:final value):
-        _swapWatcher.ensureRunning();
-        unawaited(_swapWatcher.processSwap(value));
+      case Ok():
+        break;
       case Err(:final failure):
         swapsLog.severe(
           'SWAPS: a broadcast lockup was not recorded',

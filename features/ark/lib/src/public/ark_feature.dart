@@ -10,6 +10,8 @@ import 'package:primitives/primitives.dart';
 import '../data/ark_operation_id.dart';
 import '../data/ark_repository_impl.dart';
 import '../data/create_ark_facade.dart';
+import '../data/view_scoped_ark.dart';
+import '../domain/ark_view_scope.dart';
 import '../domain/ark_account_selection_port.dart';
 import '../domain/ark_board_funding_port.dart';
 import '../domain/ark_display_data_port.dart';
@@ -144,7 +146,8 @@ final class ArkFeature {
   /// The app's confirmation arrow, so Ark's confirm screens match Send's.
   final Widget? _confirmIcon;
   final ReadArkPaymentAnimationsUsecase? _readPaymentAnimations;
-  final ArkRepositoryImpl _repository;
+  final ArkRepository _repository;
+  final ArkViewScope _scope;
   final ArkFacade facade;
   final _ownerListeners = <VoidCallback>{};
   bool _active = true;
@@ -163,6 +166,8 @@ final class ArkFeature {
       GoRoute(path: path, builder: (_, _) => const ArkUnavailableScreen()),
   ]);
 
+  /// Every account command, read and stream is admitted by [viewScope]: an
+  /// account follows its seed into the views holding it.
   ArkFeature(
     this._selection, {
     required this._config,
@@ -171,12 +176,13 @@ final class ArkFeature {
     required ArkProvisioningPort provisioning,
     required ArkAccountRegistryRepository registry,
     required ArkBoardFundingPort boardFunding,
-    this._displayData,
+    required ArkViewScope viewScope,
+    ArkDisplayDataPort? displayData,
     this._scanner,
     this._walletBackground,
     this._onHome,
     this._confirmIcon,
-    this._exitDestination,
+    ArkExitDestinationPort? exitDestination,
     this._exitFunding,
     this._fundInitialExit,
     this._savedExitDestination,
@@ -185,15 +191,26 @@ final class ArkFeature {
            ? null
            : ReadArkPaymentAnimationsUsecase(paymentAnimations),
        _client = client,
-       _preferences = preferences,
+       _scope = viewScope,
+       _preferences = ViewScopedArkPreferences(preferences, viewScope),
        _provisioning = provisioning,
-       _boardFunding = boardFunding,
-       _repository = ArkRepositoryImpl(client),
+       _boardFunding = ViewScopedArkBoardFunding(boardFunding, viewScope),
+       _displayData = displayData == null
+           ? null
+           : ViewScopedArkDisplayData(displayData, viewScope),
+       _exitDestination = exitDestination == null
+           ? null
+           : ViewScopedArkExitDestination(exitDestination, viewScope),
+       _repository = ViewScopedArkRepository(
+         ArkRepositoryImpl(client),
+         viewScope,
+       ),
        facade = createArkFacade(
          client: client,
          preferences: preferences,
          provisioning: provisioning,
          boardFunding: boardFunding,
+         viewScope: viewScope,
          registry: registry,
        );
 
@@ -239,7 +256,7 @@ final class ArkFeature {
   }
 
   LoadArkSettingsUsecase get _load =>
-      LoadArkSettingsUsecase(_ScopedSelection(this), _preferences);
+      LoadArkSettingsUsecase(_ScopedSelection(this), _preferences, _scope);
 }
 
 final class _ScopedSelection implements ArkAccountSelectionPort {
@@ -427,6 +444,7 @@ class _ArkPageState extends State<_ArkPage> {
           repository,
           feature._preferences,
           feature._provisioning,
+          feature._scope,
         ),
         SetArkEnabledUsecase(repository, feature._preferences),
       );

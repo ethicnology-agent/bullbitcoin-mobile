@@ -25,8 +25,12 @@ class RecoverOnboardingWalletUsecase {
     DefaultWalletObserver? observer,
     void Function(OnboardingBackupProgress)? onBackup,
   }) async {
+    final foreground = _defaultWallets.foregroundSession;
+    final session = foreground.capture();
+    if (session == null) return const Err(OnboardingWalletSetupFailure());
     final tracker = OnboardingSetupFailureTracker();
     final restored = await _defaultWallets.execute(
+      session: session,
       mnemonicWords: mnemonicWords,
       language: language,
       passphrase: passphrase,
@@ -35,6 +39,9 @@ class RecoverOnboardingWalletUsecase {
         observer?.call(event);
       },
     );
+    if (!foreground.isCurrent(session)) {
+      return const Err(OnboardingWalletSetupFailure());
+    }
     void notify(OnboardingBackupProgress value) {
       try {
         onBackup?.call(value);

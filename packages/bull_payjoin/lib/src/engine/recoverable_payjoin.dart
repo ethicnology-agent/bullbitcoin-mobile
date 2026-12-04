@@ -253,9 +253,12 @@ final class _RecoverablePayjoinSender implements PayjoinSender {
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> retryProposal(
-    String sessionId,
-  ) async {
-    return _owner._effect((payjoin) => payjoin.sender.retryProposal(sessionId));
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async {
+    return _owner._effect(
+      (payjoin) => payjoin.sender.retryProposal(sessionId, network: network),
+    );
   }
 
   @override
@@ -267,19 +270,22 @@ final class _RecoverablePayjoinSender implements PayjoinSender {
 
   @override
   Future<Result<PayjoinSession, PayjoinFailure>> broadcastOriginal(
-    String sessionId,
-  ) async {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async {
     return _owner._effect(
-      (payjoin) => payjoin.sender.broadcastOriginal(sessionId),
+      (payjoin) =>
+          payjoin.sender.broadcastOriginal(sessionId, network: network),
     );
   }
 
   @override
   Future<Result<bool, PayjoinFailure>> canBroadcastOriginal(
-    String sessionId,
-  ) async {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async {
     final payjoin = await _owner._admit();
-    return payjoin.sender.canBroadcastOriginal(sessionId);
+    return payjoin.sender.canBroadcastOriginal(sessionId, network: network);
   }
 }
 
@@ -296,9 +302,13 @@ final class _RecoverablePayjoinReceiver implements PayjoinReceiver {
   }
 
   @override
-  Future<Result<void, PayjoinFailure>> cancel(String sessionId) async {
+  Future<Result<void, PayjoinFailure>> cancel(
+    String sessionId, {
+    BitcoinNetwork? network,
+    PayjoinSettleAdmission? admit,
+  }) async {
     final payjoin = await _owner._admit();
-    return payjoin.receiver.cancel(sessionId);
+    return payjoin.receiver.cancel(sessionId, network: network, admit: admit);
   }
 
   @override
@@ -314,9 +324,20 @@ final class _RecoverablePayjoinSessions implements PayjoinSessions {
   const _RecoverablePayjoinSessions(this._owner);
 
   @override
-  Future<Result<PayjoinSession?, PayjoinFailure>> byId(String sessionId) async {
+  Future<PayjoinWalletHold> walletDeletionHold(Set<String> walletIds) async {
+    final generation = _owner._generation;
     final payjoin = await _owner._admit();
-    return payjoin.sessions.byId(sessionId);
+    final hold = await payjoin.sessions.walletDeletionHold(walletIds);
+    return _owner._live(generation) ? hold : PayjoinWalletHold.unknown;
+  }
+
+  @override
+  Future<Result<PayjoinSession?, PayjoinFailure>> byId(
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async {
+    final payjoin = await _owner._admit();
+    return payjoin.sessions.byId(sessionId, network: network);
   }
 
   @override
@@ -354,10 +375,11 @@ final class _RecoverablePayjoinSessions implements PayjoinSessions {
 
   @override
   Future<Result<String?, PayjoinFailure>> visibleTransaction(
-    String sessionId,
-  ) async {
+    String sessionId, {
+    BitcoinNetwork? network,
+  }) async {
     final payjoin = await _owner._admit();
-    return payjoin.sessions.visibleTransaction(sessionId);
+    return payjoin.sessions.visibleTransaction(sessionId, network: network);
   }
 
   @override
@@ -389,9 +411,16 @@ final class _RecoverablePayjoinPolicy implements PayjoinPolicyAccess {
   Future<Result<PayjoinPolicy, PayjoinFailure>> setActionEnabled(
     PayjoinAction action, {
     required bool enabled,
+    Set<String>? settleWalletIds,
+    PayjoinSettleAdmission? admitSettle,
   }) async {
     final payjoin = await _owner._admit();
-    return payjoin.policy.setActionEnabled(action, enabled: enabled);
+    return payjoin.policy.setActionEnabled(
+      action,
+      enabled: enabled,
+      settleWalletIds: settleWalletIds,
+      admitSettle: admitSettle,
+    );
   }
 
   @override

@@ -35,7 +35,7 @@ void main() {
       final good = '${vector.origin}:regtest';
       const bad = 'invalid:regtest';
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             good,
             network: 'bitcoinRegtest',
@@ -45,7 +45,7 @@ void main() {
         ),
       );
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           watchOnlyWallet(
             bad,
             network: 'bitcoinRegtest',
@@ -59,7 +59,6 @@ void main() {
         catalog: SecretsWalletCatalog.foreground(inventory),
         reserved: const NoReservedAddresses(),
         inputReservations: NoInputReservations(),
-        deleteCatalogEntry: SecretsWalletCatalog.removal(inventory),
         sync: ElectrumSync(
           connections: connections,
           documentsDirectory: () => throw StateError('Unexpected sync'),

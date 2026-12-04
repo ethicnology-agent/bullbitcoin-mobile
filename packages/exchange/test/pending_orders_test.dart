@@ -152,6 +152,75 @@ void main() {
     expect(http.requestedPages, isEmpty);
   });
 
+  test(
+    'settled mainnet orders and unused testnet allow custody deletion',
+    () async {
+      final unused = PendingOrders(
+        readSession: () async => const Ok(null),
+        openClient: (_, _) => fail('Unused testnet must not open a transport'),
+      );
+      final settled = _Pages([
+        _page([_order('settled', 'Completed')]),
+        _page([]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([build(settled), unused]),
+        isA<Ok<bool, ExchangeFailure>>().having(
+          (result) => result.value,
+          'custody',
+          isFalse,
+        ),
+      );
+      expect(settled.requestedPages, [1, 2]);
+    },
+  );
+
+  test(
+    'a missing credential prevents proving all environments settled',
+    () async {
+      final signedOut = PendingOrders(
+        readSession: () async => Ok((
+          endpoint: endpoint,
+          environment: ExchangeEnvironment.testnet,
+          epoch: 0,
+          apiKey: null,
+        )),
+        openClient: (_, _) =>
+            throw StateError('Unexpected signed-out transport'),
+      );
+      final pending = _Pages([
+        _page([_order('pending', 'In progress')]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(pending)]),
+        isA<Ok<bool, ExchangeFailure>>().having(
+          (result) => result.value,
+          'custody',
+          isTrue,
+        ),
+      );
+      final settled = _Pages([
+        _page([_order('pending', 'Completed')]),
+        _page([]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(settled)]),
+        isA<Err<bool, ExchangeFailure>>().having(
+          (result) => result.failure,
+          'failure',
+          isA<ExchangeNotAuthenticatedFailure>(),
+        ),
+      );
+      final unreadable = _Pages([
+        _page([_order('unknown', 'Unknown')]),
+      ]);
+      expect(
+        await hasPendingCustodyOrders([signedOut, build(unreadable)]),
+        isA<Err>(),
+      );
+    },
+  );
+
   test('consumer fake does not need a transport or credentials', () async {
     final exchange = exchangeForTesting(
       hasPendingOrders: () async => const Ok(true),

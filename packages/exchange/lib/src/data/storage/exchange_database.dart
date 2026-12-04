@@ -7,6 +7,9 @@ class ExchangeApiCredentials extends Table {
     "NOT NULL CHECK (environment IN ('mainnet', 'testnet'))",
   )();
   TextColumn get encodedRecord => text().nullable()();
+  TextColumn get accountIds => text().withDefault(const Constant('[]'))();
+  BoolColumn get hasUnattributedHistory =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {environment};

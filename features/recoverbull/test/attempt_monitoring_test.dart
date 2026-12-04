@@ -11,6 +11,7 @@ import 'package:bull_recoverbull/src/domain/entities/attempt_observation.dart';
 import 'package:bull_recoverbull/src/domain/entities/backup_monitoring.dart';
 import 'package:bull_recoverbull/src/domain/entities/backup_settings.dart';
 import 'package:bull_recoverbull/src/domain/entities/encrypted_vault.dart';
+import 'package:bull_recoverbull/src/domain/entities/vault_context.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_failure.dart';
 import 'package:bull_recoverbull/src/domain/recoverbull_permission_port.dart';
 import 'package:convert/convert.dart';
@@ -74,14 +75,17 @@ void main() {
     final a = ok(await repository.begin(settings, vault));
     final b = ok(await repository.begin(settings, vault));
     ok(await repository.complete(a, observation: observation(12, window)));
-    expect(ok(await repository.status()).alerts, isEmpty);
+    expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
     ok(await repository.complete(b, observation: observation(13, window)));
     expect(
-      ok(await repository.status()).alerts.single.kind,
+      ok(await repository.status()).wholeInstallation.alerts.single.kind,
       BackupAlertKind.unexplainedActivity,
     );
     await sample(13);
-    expect(ok(await repository.status()).alerts, hasLength(1));
+    expect(
+      ok(await repository.status()).wholeInstallation.alerts,
+      hasLength(1),
+    );
   });
 
   test(
@@ -92,12 +96,18 @@ void main() {
       await database.close();
       await open(); // Process lost its operation handle.
       await sample(11);
-      expect(ok(await repository.status()).alerts, isEmpty);
-      expect(ok(await repository.status()).unknown, isTrue);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.unknown, isTrue);
       await sample(12);
-      expect(ok(await repository.status()).alerts, hasLength(1));
+      expect(
+        ok(await repository.status()).wholeInstallation.alerts,
+        hasLength(1),
+      );
       await sample(13);
-      expect(ok(await repository.status()).alerts, hasLength(1));
+      expect(
+        ok(await repository.status()).wholeInstallation.alerts,
+        hasLength(1),
+      );
     },
   );
 
@@ -108,9 +118,12 @@ void main() {
       ok(await repository.complete(a, observation: observation(11, window)));
       await sample(10);
       await sample(11);
-      expect(ok(await repository.status()).alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
       await sample(12);
-      expect(ok(await repository.status()).alerts, hasLength(1));
+      expect(
+        ok(await repository.status()).wholeInstallation.alerts,
+        hasLength(1),
+      );
     },
   );
 
@@ -118,15 +131,21 @@ void main() {
     'alarm and acknowledgement survive reopen and duplicate samples',
     () async {
       await sample(11);
-      final alert = ok(await repository.status()).alerts.single;
+      final alert = ok(await repository.status())
+          .wholeInstallation
+          .alerts
+          .single;
       await database.close();
       await open();
-      expect(ok(await repository.status()).alerts.single.kind, alert.kind);
+      expect(
+        ok(await repository.status()).wholeInstallation.alerts.single.kind,
+        alert.kind,
+      );
       ok(await repository.acknowledge(alert.acknowledgement));
       await database.close();
       await open();
       await sample(11);
-      expect(ok(await repository.status()).alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
     },
   );
 
@@ -136,14 +155,14 @@ void main() {
       final check = ok(await repository.prepare());
       if (check == null) fail('Expected an eligible check');
       ok(await repository.observe(check, null));
-      expect(ok(await repository.status()).unknown, isTrue);
-      expect(ok(await repository.status()).alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.unknown, isTrue);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
       final operation = ok(await repository.begin(settings, vault));
       ok(await repository.complete(operation, lockout: true));
       await database.close();
       await open();
       expect(
-        ok(await repository.status()).alerts.single.kind,
+        ok(await repository.status()).wholeInstallation.alerts.single.kind,
         BackupAlertKind.lockout,
       );
     },
@@ -162,7 +181,7 @@ void main() {
         ),
       ),
     );
-    expect(ok(await repository.status()).alerts, isEmpty);
+    expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
   });
 
   test('consent changes fence replies but retain sent markers', () async {
@@ -179,8 +198,8 @@ void main() {
     ok(await metadata.acceptServer(settings.server));
     settings = ok(await metadata.settings());
     await sample(11);
-    expect(ok(await repository.status()).alerts, isEmpty);
-    expect(ok(await repository.status()).unknown, isTrue);
+    expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
+    expect(ok(await repository.status()).wholeInstallation.unknown, isTrue);
   });
 
   test(
@@ -193,7 +212,7 @@ void main() {
       ok(await metadata.setMonitoring(true));
       settings = ok(await metadata.settings());
       await sample(11);
-      expect(ok(await repository.status()).alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
     },
   );
 
@@ -201,8 +220,8 @@ void main() {
     ok(await repository.begin(settings, vault));
     await sample(0, at: window.add(const Duration(hours: 1)));
     await sample(1, at: window.add(const Duration(hours: 1)));
-    expect(ok(await repository.status()).alerts, isEmpty);
-    expect(ok(await repository.status()).unknown, isTrue);
+    expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
+    expect(ok(await repository.status()).wholeInstallation.unknown, isTrue);
   });
 
   test(
@@ -217,7 +236,7 @@ void main() {
       );
       await sample(12);
       expect(
-        ok(await repository.status()).alerts.single.kind,
+        ok(await repository.status()).wholeInstallation.alerts.single.kind,
         BackupAlertKind.unexplainedActivity,
       );
     },
@@ -230,7 +249,10 @@ void main() {
       final own = ok(await repository.begin(settings, vault));
       ok(await repository.complete(own, observation: observation(1, window)));
       await sample(2);
-      expect(ok(await repository.status()).alerts, hasLength(1));
+      expect(
+        ok(await repository.status()).wholeInstallation.alerts,
+        hasLength(1),
+      );
     },
   );
 
@@ -249,13 +271,13 @@ void main() {
     });
 
     test('is monitored from zero', () async {
-      expect(ok(await repository.status()).unknown, isFalse);
+      expect(ok(await repository.status()).wholeInstallation.unknown, isFalse);
     });
 
     test('raises an alert for its first foreign requests', () async {
       await sample(3);
       expect(
-        ok(await repository.status()).alerts.single.kind,
+        ok(await repository.status()).wholeInstallation.alerts.single.kind,
         BackupAlertKind.unexplainedActivity,
       );
     });
@@ -264,8 +286,8 @@ void main() {
       final own = ok(await repository.begin(settings, vault));
       ok(await repository.complete(own, observation: observation(1, window)));
       await sample(1);
-      expect(ok(await repository.status()).alerts, isEmpty);
-      expect(ok(await repository.status()).unknown, isFalse);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.unknown, isFalse);
     });
   });
 
@@ -275,7 +297,7 @@ void main() {
     test('a later window raises an alert for foreign requests', () async {
       await sample(3, at: later);
       expect(
-        ok(await repository.status()).alerts.single.kind,
+        ok(await repository.status()).wholeInstallation.alerts.single.kind,
         BackupAlertKind.unexplainedActivity,
       );
     });
@@ -284,7 +306,7 @@ void main() {
       final own = ok(await repository.begin(settings, vault));
       ok(await repository.complete(own, observation: observation(1, later)));
       await sample(1, at: later);
-      expect(ok(await repository.status()).alerts, isEmpty);
+      expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
     });
   });
 
@@ -295,8 +317,8 @@ void main() {
     if (check == null) fail('Expected an eligible check');
     ok(await repository.observe(check, null));
     await sample(3);
-    expect(ok(await repository.status()).alerts, isEmpty);
-    expect(ok(await repository.status()).unknown, isTrue);
+    expect(ok(await repository.status()).wholeInstallation.alerts, isEmpty);
+    expect(ok(await repository.status()).wholeInstallation.unknown, isTrue);
   });
 
   test('temporary storage never admits a counted operation', () async {
@@ -348,7 +370,7 @@ void main() {
 
       final states = <BackupMonitoring>[];
       final subscription = live.watchStatus().listen(
-        (event) => states.add(ok(event)),
+        (event) => states.add(ok(event).wholeInstallation),
       );
       addTearDown(subscription.cancel);
       Future<void> until(String reason, bool Function() done) async {
@@ -381,7 +403,8 @@ void main() {
   );
 
   test('a failing source publishes one typed failure then ends', () async {
-    final published = <Result<BackupMonitoring, RecoverBullFailure>>[];
+    final published =
+        <Result<AttributedBackupMonitoring, RecoverBullFailure>>[];
     Object? streamError;
     var done = false;
     final subscription = repository.watchStatus().listen(
@@ -418,8 +441,43 @@ void main() {
     await until(() => done || streamError != null);
 
     expect(streamError, isNull, reason: 'a recoverable Exception is an Err');
-    expect(published.last, isA<Err<BackupMonitoring, RecoverBullFailure>>());
+    expect(
+      published.last,
+      isA<Err<AttributedBackupMonitoring, RecoverBullFailure>>(),
+    );
     expect(done, isTrue, reason: 'the stream ends after the typed failure');
+  });
+
+  test('vaults and alerts name the seeds their vault was stored or tested '
+      'for, on any network', () async {
+    final a = ok(await repository.begin(settings, vault));
+    final b = ok(await repository.begin(settings, vault));
+    ok(await repository.complete(a, observation: observation(12, window)));
+    ok(await repository.complete(b, observation: observation(13, window)));
+    final discovered = ok(await repository.status());
+    expect(discovered.alerts.single.owners, isEmpty);
+    expect(discovered.vaults.single.owners, isEmpty);
+
+    final mainnet = Fingerprint('0000000a');
+    final testnet = Fingerprint('0000000b');
+    ok(
+      await metadata.markStored(
+        VaultContext(fingerprint: mainnet, network: BitcoinNetwork.mainnet),
+        vault,
+      ),
+    );
+    ok(
+      await metadata.markVerified(
+        VaultContext(fingerprint: testnet, network: BitcoinNetwork.testnet),
+        vault,
+      ),
+    );
+
+    final attributed = ok(await repository.status());
+    expect(attributed.alerts.single.owners, {mainnet, testnet});
+    expect(attributed.vaults.single.owners, {mainnet, testnet});
+    expect(attributed.heldBy({mainnet}).alerts, hasLength(1));
+    expect(attributed.heldBy({Fingerprint('0000000c')}).alerts, isEmpty);
   });
 }
 

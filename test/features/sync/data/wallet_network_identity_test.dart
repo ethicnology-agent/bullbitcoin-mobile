@@ -183,7 +183,7 @@ void main() {
       for (final (code, network, id, _) in vectors) {
         final liquid = network is LiquidNetwork;
         valueOf(
-          await fixture.inventory.registerWallet(
+          await fixture.inventory.registerProvedWalletForTesting(
             watchOnlyWallet(
               id,
               network: code,

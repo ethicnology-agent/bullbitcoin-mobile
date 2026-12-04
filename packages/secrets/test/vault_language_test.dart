@@ -38,7 +38,7 @@ void main() {
   Future<void> register(Secret secret) async {
     if (registered.add(secret.id.hex)) {
       valueOf(
-        await inventory.registerWallet(
+        await inventory.registerProvedWalletForTesting(
           localWallet(secret.id.hex, secret.id.hex),
         ),
       );

@@ -67,7 +67,7 @@ final class VaultInventoryFixture {
   }
 
   Future<void> add(Fingerprint id) async {
-    final result = await inventory.registerWallet(
+    final result = await inventory.registerProvedWalletForTesting(
       RegisteredWallet(
         id: id.hex,
         secretFingerprint: id.hex,

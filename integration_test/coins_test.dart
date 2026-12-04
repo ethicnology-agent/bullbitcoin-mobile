@@ -7,7 +7,8 @@ import 'package:fees/fees.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:labels/labels.dart';
 import 'package:labels/migration.dart';
-import 'package:labels/setup.dart';
+import 'package:labels/testing.dart';
+import 'package:labels/setup.dart' show LabelsSetup;
 import 'package:legacy_storage/coordination.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
@@ -126,6 +127,8 @@ Future<void> main({bool isInitialized = false}) async {
             openWallet: (_) async => fail('no wallet needed for freezes'),
             readInSession: (_) async =>
                 fail('no ownership read needed for freezes'),
+            // Freezes are installation-wide: no session is needed for them.
+            views: LabelViewsForTesting(null),
           );
           final labels = switch (opened) {
             Ok(:final value) => value,

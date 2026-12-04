@@ -108,6 +108,19 @@ void main() {
       .where((l) => !l.trimLeft().startsWith('//'))
       .join('\n');
 
+  test('only test support can wipe every credential', () {
+    // No operation removes a PIN: a wipe of every credential is a test
+    // fixture, never reachable from the production surface.
+    final offenders = [
+      for (final file in sources)
+        if (!file.path.startsWith('lib/src/testing/') &&
+            !file.path.endsWith('.drift.dart') &&
+            read(file.path).contains('DELETE FROM credentials'))
+          file.path,
+    ];
+    expect(offenders, isEmpty);
+  });
+
   test('every SecretFailure is constructed in the data layer', () {
     // The boundary carries the two rules that matter — a sealed keystore is never an absence, and no foreign message travels — so a failure built anywhere else bypasses both. `public/` in particular constructs none: it forwards `Result`s (AGENTS.md, rule 11).
     final failures = RegExp(r'final class (\w+Failure) extends SecretFailure')
@@ -123,6 +136,7 @@ void main() {
       'lib/src/data/database_key_repository.dart', // not-found on an open-only read
       'lib/src/data/backup_guard.dart', // typed outcomes from backup proof reads
       'lib/src/data/view_administration_repository.dart', // typed refusals read from the memberships
+      'lib/src/data/access_repository.dart', // typed refusals of the PIN rules
     };
 
     // Absence, unreadable records and duplicate identities are Results from
@@ -132,9 +146,6 @@ void main() {
       'UnreadableWalletFailure',
       'WalletRegistrationNotFoundFailure',
       'WalletAlreadyRegisteredFailure',
-      'SecretOwnedByAnotherViewFailure',
-      'SharedWithOtherViewFailure',
-      'ViewsUnsupportedFailure',
     };
     final offenders = <String>[];
     for (final file in sources) {
@@ -364,6 +375,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     const declared = {
       // lifecycle and handle
       'Secrets', 'Secret', 'SecretEntry', 'UnreadableSecret', 'RestoredVault',
+      'ForegroundSession', 'SessionToken',
       // scoped inventory reads expose wallet metadata, not descriptors
       'WalletInventory',
       'WalletRegistration',
@@ -417,22 +429,24 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
       'ViewSummary',
       'ViewNotOpenFailure',
       'ViewInUseFailure',
-      'ViewHoldsSecretsFailure',
       'LastViewFailure',
       'InvalidViewNameFailure',
-      'ViewsUnsupportedFailure',
-      'SharedWithOtherViewFailure',
       // the failure family
       'SecretFailure',
       'BackupRequiredFailure',
       'BackupStateUnavailableFailure',
       'BackupVerifierUnboundFailure',
       'SecretAlreadyExistsFailure',
-      'SecretOwnedByAnotherViewFailure',
       'SecretNotFoundFailure',
+      'SecretInUseFailure',
       'FetchSecretFailure',
       'StoreSecretFailure', 'TrashSecretFailure', 'KeystoreLockedFailure',
       'DatabaseKeyCorruptFailure', 'MnemonicRequiredFailure',
+      'FirstPinRequiredFailure',
+      'PinCooldownFailure',
+      'PinRejectedFailure',
+      'PinTooLongFailure',
+      'PinTooShortFailure',
       'InvalidMnemonicFailure',
       'InvalidVaultFailure',
       'VaultIdentityMismatchFailure',
@@ -531,12 +545,12 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     // 2026-09-16): matching `Future<Result<…>>` alone let a
     // `Future<String> exportMnemonic()` through all seven invariants. So
     // this reads each declaration at class-body indentation and keeps the
-    // ones that are not the constructor, the handle's two values, or
+    // ones that are not the constructor, the handle's metadata, or
     // `toString`; anything else must be inventoried with a verdict.
     // Read as Dart, not as text. Two regexes in a row let a
     // `Future<String>` and then a `dynamic exportMnemonic()` through
     // (Codex, M2/M3, 2026-09-16/17); the AST has no such blind spot. Every
-    // member of `Secret` that is not the constructor, the handle's two values
+    // member of `Secret` that is not the constructor, the handle's metadata
     // or `toString` is an operation: inventoried, with a verdict, returning
     // `Future<Result<…, SecretFailure>>`.
     final unit = parseString(
@@ -566,7 +580,12 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
         case MethodDeclaration(:final name, :final returnType, :final isGetter):
           if (name.lexeme.startsWith('_')) continue;
           if (isGetter) {
-            if (name.lexeme != 'id') others.add('getter ${name.lexeme}');
+            if (name.lexeme == 'id') continue;
+            if (name.lexeme == 'session' &&
+                returnType?.toSource() == 'SessionToken') {
+              continue;
+            }
+            others.add('getter ${name.lexeme}');
             continue;
           }
           if (name.lexeme == 'toString') continue;
@@ -587,7 +606,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart'
     expect(
       others,
       isEmpty,
-      reason: 'Secret exposes only `info`, `id`, `toString` and its operations',
+      reason: 'Secret exposes only `info`, `id`, `session`, `toString` and its operations',
     );
     expect(
       operations.keys.toSet(),

@@ -42,3 +42,5 @@ export 'src/domain/usecases/refresh_pending_order_swaps_usecase.dart';
 export 'src/domain/usecases/watch_transfer_settlement_usecase.dart';
 export 'src/swap_feature.dart' show swapSettingsRoute;
 export 'src/swap_watchers.dart';
+
+export 'src/data/swap_engine_setup.dart' show SecretsSwapsViewScope;

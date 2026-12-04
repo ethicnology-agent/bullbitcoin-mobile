@@ -1,3 +1,4 @@
+import 'package:secrets/testing.dart' show unlockedSessionAuthority;
 import 'package:onboarding/src/presentation/network_wallet_setup_failure_l10n.dart';
 import 'package:onboarding/onboarding.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,7 +45,15 @@ void main() {
 
   testWidgets('backup requirement has its dedicated message', (tester) async {
     final settings = _Settings();
+    final secrets = Secrets(
+      authority: unlockedSessionAuthority(),
+      scratchDirectory: () async => throw StateError('Unexpected signing'),
+    );
+    final session =
+        secrets.foregroundSession.capture() ?? fail('Expected an open session');
     final defaults = _Defaults();
+    when(() => defaults.foregroundSession)
+        .thenReturn(secrets.foregroundSession);
     when(() => settings.readDeveloperEnvironment()).thenAnswer(
       (_) async => const Ok((
         environment: Environment.regtest,
@@ -53,7 +62,10 @@ void main() {
       )),
     );
     when(
-      () => defaults.execute(expectedNetwork: NetworkEnv.regtest),
+      () => defaults.execute(
+        session: session,
+        expectedNetwork: NetworkEnv.regtest,
+      ),
     ).thenAnswer((_) async => const Err(DefaultWalletBackupRequiredFailure()));
     final result = await NetworkWalletProvisioning(
       settings: settings,

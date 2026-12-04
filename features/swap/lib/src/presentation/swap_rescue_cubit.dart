@@ -1,6 +1,8 @@
+import 'package:swap_feature/src/domain/usecases/get_rescue_lockup_amounts_usecase.dart';
 import 'package:swaps/swaps.dart';
 
 import '../domain/usecases/get_swap_rescue_wallets_usecase.dart';
+import '../domain/usecases/rescue_restored_swap_usecase.dart';
 
 import 'package:bull_logger/bull_logger.dart';
 import 'package:primitives/primitives.dart' show Ok, Err;
@@ -58,7 +60,7 @@ class SwapRescueState {
 }
 
 class SwapRescueCubit extends Cubit<SwapRescueState> {
-  final RescueSwapUsecase _rescueSwapUsecase;
+  final RescueRestoredSwapUsecase _rescueSwapUsecase;
   final GetSwapRescueWalletsUsecase _getRescueWalletsUsecase;
   final GetRescueLockupAmountsUsecase _getLockupAmountsUsecase;
   final RestoredSwap _restored;
@@ -142,11 +144,8 @@ class SwapRescueCubit extends Cubit<SwapRescueState> {
     );
     if (isClosed) return;
     switch (result) {
-      case Ok(:final value):
-        log.fine(
-          'SWAPS: rescue of ${value.id} finished with status '
-          '${value.status.name}',
-        );
+      case Ok():
+        log.fine('SWAPS: rescue of ${_restored.id} finished');
         emit(state.copyWith(status: SwapRescueStatus.success));
       case Err(:final failure):
         emit(state.copyWith(status: SwapRescueStatus.error, error: failure));

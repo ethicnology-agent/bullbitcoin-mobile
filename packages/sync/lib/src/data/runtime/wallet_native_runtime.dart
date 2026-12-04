@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:bull_logger/bull_logger.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:primitives/primitives.dart';
+import 'package:secrets/custody.dart' show NativeStoreRelease;
 import 'package:secrets/storage.dart'
     show WalletCatalogueSignal, WalletCatalogueStamp;
 
@@ -14,18 +15,20 @@ import '../../../sync.dart' as sync show Wallet;
 import '../../../write.dart';
 import '../freeze_authority.dart';
 import '../input_reservations.dart';
+import '../read/native_frame_source.dart';
 import '../../public/sync.dart' show SyncForegroundStores;
+import '../../domain/spend.dart' show signedForGeneration;
 import 'foreground_lifetime.dart';
 
 typedef _RevisionMount = ({Sync sync, WalletCatalogPort catalog});
 
 /// Coordinates provisioning and recovery of native stores. Catalog entries are
 /// supplied through [WalletCatalogPort]; their deletion remains with the owner.
+/// A store is deleted only through [NativeStoreRelease], once the custody
+/// coordinator has found no holder of its wallet.
 abstract interface class WalletNativeLifecycle {
   Future<Result<void, SyncFailure>> prepareCreate(WalletKey key);
   Future<Result<void, SyncFailure>> create(WalletKey key);
-  Future<Result<void, SyncFailure>> delete(WalletKey key);
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key);
   Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key);
   Future<Result<({String address, int index}), SyncFailure>> receive(
     WalletKey key, {
@@ -33,13 +36,12 @@ abstract interface class WalletNativeLifecycle {
   });
 }
 
-final class WalletNativeRuntime implements WalletNativeLifecycle {
+final class WalletNativeRuntime
+    implements WalletNativeLifecycle, NativeStoreRelease {
   final WalletCatalogPort _catalog;
   final ReservedAddressPort _reserved;
   final InputReservationPort _inputReservations;
   final FundingReservationPort? _fundingReservations;
-  final Future<Result<void, SyncFailure>> Function(WalletKey)
-  _deleteCatalogEntry;
   final ElectrumSync _sync;
   final Future<String> Function() _documentsDirectory;
   final _changes = StreamController<WalletRevisionState>.broadcast();
@@ -61,7 +63,6 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
     required this._reserved,
     required this._inputReservations,
     this._fundingReservations,
-    required this._deleteCatalogEntry,
     required this._sync,
     required this._documentsDirectory,
     required this._freezes,
@@ -93,7 +94,6 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
       catalog: const _ClosedCatalog(),
       reserved: reserved,
       inputReservations: inputReservations,
-      deleteCatalogEntry: (_) async => const Err(SyncClosedFailure()),
       sync: sync,
       documentsDirectory: documentsDirectory,
       freezes: freezes,
@@ -152,14 +152,69 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
   @override
   Future<Result<void, SyncFailure>> create(WalletKey key) =>
       _result(() => _create(key));
+
+  /// Deletes the store of a wallet no view holds any more, for the custody
+  /// coordinator alone. [stillReleased] is asked again under the writer lock.
   @override
-  Future<Result<void, SyncFailure>> delete(WalletKey key) =>
-      _result(() => _delete(key));
+  Future<Result<void, Failure>> release(
+    String walletId,
+    String network, {
+    required Future<bool> Function() stillReleased,
+  }) async {
+    final chain = SecretsWalletCatalog.networkOf(network);
+    if (chain == null) return const Err(SyncInvalidCatalogFailure());
+    final key = WalletKey(id: walletId, network: chain);
+    return _result(() => _delete(key, stillReleased));
+  }
+
   @override
   Future<Result<({String address, int index}), SyncFailure>> receive(
     WalletKey key, {
     bool advance = false,
   }) => _result(() => _receive(key, advance: advance));
+
+  /// Issues a destination for already committed funds using the recovery
+  /// catalog and the same native writer and address reservation rules.
+  @useResult
+  Future<Result<String, SyncFailure>> issueRecoveryAddress(
+    WalletKey key,
+    WalletCatalogPort catalog,
+  ) => _result(() async {
+    final services = await _services;
+    final state = await _state(services, key);
+    final issued = _value(
+      await services.stores
+          .recoveryWriter(catalog, _reserved)
+          .receive(
+            key,
+            expectedGeneration: state?.stamp.generation ?? 0,
+            advance: true,
+          ),
+    );
+    return issued.address;
+  });
+
+  /// Reads installed wallet history for settlement without the foreground
+  /// projections, optionally refreshing through the existing sync engine.
+  @useResult
+  Future<Result<ChainTransactionList, SyncFailure>> recoveryHistory(
+    WalletKey key,
+    WalletCatalogPort catalog, {
+    bool sync = false,
+  }) => _result(() async {
+    final descriptor = _value(await catalog.find(key));
+    final stores = (await _services).stores;
+    if (sync) {
+      _value(await _sync.execute(descriptor, allowInitialScan: false));
+    }
+    final source = NativeFrameSource(stores.reader, catalog);
+    final loaded = _value(await source.load(key, null));
+    if (sync && (!loaded.admitted || loaded.frame.stale)) {
+      throw const WalletSnapshotException(SyncBusyFailure());
+    }
+    return loaded.frame.data.transactions;
+  });
+
   @override
   Future<Result<int?, SyncFailure>> issuedReceiveIndex(WalletKey key) =>
       _result(() => _issuedReceiveIndex(key));
@@ -192,8 +247,9 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
 
   Future<Result<bool, SyncFailure>> protectObservedSpend(
     WalletKey key,
-    String txid,
-  ) => _result(() => _protectObservedSpend(key, txid));
+    String txid, {
+    WalletCatalogPort? recoveryCatalog,
+  }) => _result(() => _protectObservedSpend(key, txid, recoveryCatalog));
   Future<Result<sync.Wallet, SyncFailure>> loadWallet(WalletKey key) {
     final signal = _walletCatalogue;
     final stamp = signal?.capture();
@@ -235,9 +291,6 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
     WalletKey key, {
     bool catalogChanged = false,
   }) => _result(() => _refresh(key, catalogChanged: catalogChanged));
-  @override
-  Future<Result<void, SyncFailure>> catalogDeleted(WalletKey key) =>
-      _result(() => _catalogDeleted(key));
   Future<Result<void, SyncFailure>> refreshAll() => _result(_refreshAll);
   Future<Result<void, SyncFailure>> repair(WalletKey key) =>
       _result(() => _repair(key));
@@ -612,18 +665,22 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
     for (final descriptor in descriptors) {
       try {
         final state = await _state(services, descriptor.key);
+        var generation = state?.stamp.generation ?? 0;
         if (state?.lifecycle == WalletLifecycle.deleted) {
-          // A crash after the tombstone but before catalog removal must not resurrect.
-          final result = await services.writer.delete(
+          // A view lists the wallet again: its store was deleted only once no
+          // view held it, so this is a reimport, never a deletion to replay.
+          final prepared = await services.writer.prepareReimport(
             descriptor.key,
-            expectedGeneration: state?.stamp.generation ?? 0,
+            expectedGeneration: generation,
+            listed: true,
           );
-          if (result is Ok) {
-            _value(await _deleteCatalogEntry(descriptor.key));
-          } else if (result case Err(:final failure)) {
+          if (prepared case Err(:final failure)) {
             _unavailable[descriptor.key] = failure;
+            continue;
           }
-          continue;
+          generation =
+              (await _state(services, descriptor.key))?.stamp.generation ??
+              generation;
         }
         // A catalog-only row is resumable provisioning. Existing stores are always
         // adopted with load; only the writer may rebuild a known missing store.
@@ -635,13 +692,13 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
             FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound;
         var result = await services.writer.create(
           descriptor.key,
-          expectedGeneration: state?.stamp.generation ?? 0,
+          expectedGeneration: generation,
           existingOnly: services.stores.recoveredMetadata || existing,
         );
         if (result case Err(failure: SyncNeedsRepairFailure())) {
           result = await services.writer.repair(
             descriptor.key,
-            expectedGeneration: state?.stamp.generation ?? 0,
+            expectedGeneration: generation,
           );
           if (result is Ok) {
             final synced = await _sync.execute(descriptor);
@@ -710,16 +767,21 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
     _unavailable.remove(key);
   }
 
-  Future<void> _delete(WalletKey key) async {
+  Future<void> _delete(
+    WalletKey key,
+    Future<bool> Function() stillReleased,
+  ) async {
     final services = await _services;
     final state = await _state(services, key);
     _value(
       await services.writer.delete(
         key,
         expectedGeneration: state?.stamp.generation ?? 0,
+        stillReleased: stillReleased,
       ),
     );
     _unavailable.remove(key);
+    await _refresh(key, catalogChanged: true);
   }
 
   Future<({String address, int index})> _receive(
@@ -813,12 +875,52 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
     );
   }
 
+  /// Rebroadcasts a stored Payjoin transaction using the installation's
+  /// settlement catalog, with normal reservation and writer admission.
+  Future<Result<SpendReceipt, SyncFailure>> broadcastPayjoinRecovery(
+    WalletKey key,
+    SignedTransaction transaction, {
+    required Network network,
+    required SpendOwner owner,
+    required WalletCatalogPort recoveryCatalog,
+  }) async {
+    if (key.network is! BitcoinNetwork ||
+        key.network != network ||
+        owner.protocol != 'payjoin') {
+      return const Err(SyncNotFoundFailure());
+    }
+    try {
+      final stores = (await _services).stores;
+      return switch (stores.payjoinRecoveryGeneration(key)) {
+        Ok(:final value) => await stores.spend.broadcast(
+          signedForGeneration(
+            key: key,
+            generation: value,
+            transaction: transaction,
+            owner: owner,
+          ),
+          recoveryCatalog: recoveryCatalog,
+        ),
+        Err(:final failure) => Err(failure),
+      };
+    } on Exception {
+      return const Err(SyncStorageFailure());
+    }
+  }
+
   /// Called before a Payjoin terminal transition releases owned-input guards.
-  Future<bool> _protectObservedSpend(WalletKey key, String txid) async {
+  Future<bool> _protectObservedSpend(
+    WalletKey key,
+    String txid,
+    WalletCatalogPort? recoveryCatalog,
+  ) async {
     try {
       if (key.network is! BitcoinNetwork) return false;
-      _value(await _catalog.find(key));
-      final admission = await (await _spendGate).acquire(key, handoff: true);
+      final admission = await (await _spendGate).acquire(
+        key,
+        handoff: true,
+        recoveryCatalog: recoveryCatalog,
+      );
       if (admission is! BitcoinSpendAdmission) return false;
       try {
         return admission.accepted(txid).durable;
@@ -875,10 +977,6 @@ final class WalletNativeRuntime implements WalletNativeLifecycle {
       // the reader for that revision again, and only a read restores it.
       unawaited(services.sync.requestFrameRefresh(key));
     }
-  }
-
-  Future<void> _catalogDeleted(WalletKey key) async {
-    await _refresh(key, catalogChanged: true);
   }
 
   Future<void> _refreshAll() async {

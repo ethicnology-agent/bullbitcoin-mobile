@@ -1,0 +1,112 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart';
+import 'package:secrets/storage.dart' show RegisteredWallet;
+import 'package:views/src/data/secrets_views_port.dart'
+    show viewWalletsOf, viewsFailureOf;
+import 'package:views/src/domain/entities/view_wallet.dart';
+import 'package:views/src/domain/views_failure.dart';
+
+void main() {
+  test('every refusal of a proposed PIN maps to the same neutral failure', () {
+    for (final failure in const <SecretFailure>[
+      PinTooShortFailure(),
+      PinTooLongFailure(),
+      PinRejectedFailure(),
+      FirstPinRequiredFailure(),
+    ]) {
+      expect(
+        viewsFailureOf(failure),
+        isA<ViewsPinRefusedFailure>(),
+        reason: '${failure.runtimeType}',
+      );
+    }
+  });
+
+  test('a cooldown keeps its wait and nothing else', () {
+    final failure = viewsFailureOf(
+      const PinCooldownFailure(Duration(seconds: 240)),
+    );
+    expect(
+      (failure as ViewsPinCooldownFailure).remaining,
+      const Duration(seconds: 240),
+    );
+  });
+
+  test('a backup refusal keeps exactly the listed seeds', () {
+    final seed = Fingerprint('a3f291c0');
+    final failure = viewsFailureOf(BackupRequiredFailure([seed]));
+    expect((failure as ViewsBackupRequiredFailure).missing, [seed]);
+  });
+
+  test('a storage fault stays a visible, generic failure', () {
+    for (final failure in const <SecretFailure>[
+      BackupStateUnavailableFailure(),
+      StoreSecretFailure(),
+    ]) {
+      expect(
+        viewsFailureOf(failure),
+        isA<ViewsUnexpectedFailure>(),
+        reason: '${failure.runtimeType}',
+      );
+    }
+  });
+
+  test('view refusals keep their meaning', () {
+    expect(
+      viewsFailureOf(const LastViewFailure()),
+      isA<ViewsLastViewFailure>(),
+    );
+    expect(viewsFailureOf(const ViewInUseFailure()), isA<ViewsInUseFailure>());
+    expect(
+      viewsFailureOf(const InvalidViewNameFailure()),
+      isA<ViewsInvalidNameFailure>(),
+    );
+    expect(
+      viewsFailureOf(const ViewNotOpenFailure()),
+      isA<ViewsUnavailableFailure>(),
+    );
+  });
+
+  test('a custody hold on a view keeps a generic failure', () {
+    expect(
+      viewsFailureOf(const SecretInUseFailure()),
+      isA<ViewsUnexpectedFailure>(),
+    );
+  });
+
+  RegisteredWallet wallet(String id, String? fingerprint) => RegisteredWallet(
+    id: id,
+    secretFingerprint: fingerprint,
+    masterFingerprint: '00000000',
+    signer: 'local',
+    network: 'bitcoin',
+    xpub: '',
+    externalDescriptor: '',
+    internalDescriptor: '',
+    label: id,
+    birthday: null,
+    isDefault: false,
+  );
+
+  test('wallets keep their seed, and a watch-only wallet has none', () {
+    final result = viewWalletsOf([
+      wallet('seeded', 'a3f291c0'),
+      wallet('watch', null),
+    ]);
+    final wallets = (result as Ok<List<ViewWallet>, ViewsFailure>).value;
+    expect(wallets.map((wallet) => wallet.secret?.hex), ['a3f291c0', null]);
+  });
+
+  test('an unreadable seed fingerprint fails the read instead of hiding the '
+      'wallet', () {
+    final result = viewWalletsOf([
+      wallet('seeded', 'a3f291c0'),
+      wallet('broken', 'not-hex'),
+    ]);
+    expect(
+      (result as Err<List<ViewWallet>, ViewsFailure>).failure,
+      isA<ViewsUnexpectedFailure>(),
+    );
+  });
+}

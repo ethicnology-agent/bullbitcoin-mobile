@@ -243,12 +243,20 @@ Future<Result<void, LegacyImportFailure>> reconcileInventoryAccess(
             ),
             (final current, final historical) => current ?? historical,
           };
+          // The earned wait and decay anchor described the count before the
+          // import: cleared, the wait is derived again from the merged count
+          // and served in full, and decay starts from the next reading.
           next = next.copyWith(
             failedAttempts: math.max(
               state.failedAttempts,
               snapshot.failedAttempts,
             ),
             lockedUntil: Value(deadline),
+            cooldownMs: const Value(null),
+            cooldownBootMs: const Value(null),
+            cooldownBootId: const Value(null),
+            decayBootMs: const Value(null),
+            decayBootId: const Value(null),
           );
         }
       }
@@ -402,15 +410,21 @@ final class _PreparedInventory implements PreparedOwner {
         await _database.customStatement(
           '''
           INSERT INTO view_members (view_id, member)
-          SELECT DISTINCT ?, CASE
-            WHEN secret_fingerprint IS NULL THEN 'wallet:' || id
-            ELSE 'secret:' || secret_fingerprint
-          END
-          FROM wallets
+          SELECT DISTINCT ?, 'secret:' || secret_fingerprint
+          FROM wallets WHERE secret_fingerprint IS NOT NULL
           UNION
           SELECT ?, 'secret:' || parent_fingerprint FROM derivations
         ''',
           [defaultViewId, defaultViewId],
+        );
+        // The first view lists every wallet with the properties it had.
+        await _database.customStatement(
+          '''
+          INSERT INTO wallet_members
+            (view_id, wallet_id, label, birthday, is_default)
+          SELECT ?, id, label, birthday, is_default FROM wallets
+        ''',
+          [defaultViewId],
         );
         if (secretIds case Ok(:final value)) {
           await _database.batch((batch) {
@@ -426,6 +440,16 @@ final class _PreparedInventory implements PreparedOwner {
         final importReceipt = source == null
             ? _freshWithAccess
             : _importedWithAccess;
+        if (source == null) {
+          await _database
+              .into(_database.seedCustodyNetworks)
+              .insert(
+                SeedCustodyNetworksCompanion.insert(
+                  fingerprint: '',
+                  network: seedCustodyHistoryReceipt,
+                ),
+              );
+        }
         await _database
             .into(_database.accessState)
             .insert(

@@ -23,6 +23,16 @@ class DriftSwapRowStore implements SwapRowStore {
     await _db.into(_db.swaps).insertOnConflictUpdate(swapModel.toSqlite());
   }
 
+  @override
+  Future<void> storeRescuedWithClaimAmount(
+    SwapModel swap,
+    Network network,
+    int amountSat,
+  ) => _db.transaction(() async {
+    await store(swap);
+    await rememberRescuedClaimAmount(network, swap.id, amountSat);
+  });
+
   /// Migration-only write: inserts the row when absent and never overwrites
   /// an existing one, so a re-imported legacy row can't clobber state the
   /// engine has since written.
@@ -50,12 +60,28 @@ class DriftSwapRowStore implements SwapRowStore {
   }
 
   @override
-  Stream<SwapModel> watch(Network network, String swapId) => _db.managers.swaps
-      .filter((f) => f.network(_code(network)) & f.id(swapId))
-      .watchSingleOrNull()
-      .map((row) => row == null ? null : SwapRowMapper.fromSqlite(row))
-      .where((model) => model != null)
-      .cast<SwapModel>();
+  Stream<SwapModel> watch(Network network, String swapId) {
+    final swaps = _db.swaps;
+    final amounts = _db.rescuedClaimAmounts;
+    // The entity projection can change even while the swap row stays intact.
+    final query = _db.select(swaps).join([
+      leftOuterJoin(
+        amounts,
+        amounts.network.equalsExp(swaps.network) &
+            amounts.swapId.equalsExp(swaps.id),
+        useColumns: false,
+      ),
+    ])..where(swaps.network.equals(_code(network)) & swaps.id.equals(swapId));
+    return query
+        .watchSingleOrNull()
+        .map((row) {
+          return row == null
+              ? null
+              : SwapRowMapper.fromSqlite(row.readTable(swaps));
+        })
+        .where((model) => model != null)
+        .cast<SwapModel>();
+  }
 
   @override
   Future<List<SwapModel>> fetchAll({
@@ -100,11 +126,57 @@ class DriftSwapRowStore implements SwapRowStore {
   }
 
   @override
-  Future<void> trash(Network network, String swapId) async {
-    await _db.managers.swaps
-        .filter((f) => f.network(_code(network)) & f.id(swapId))
-        .delete();
+  Future<Set<(String, String)>> fetchIdentities(Set<Network> networks) async {
+    final codes = {for (final network in networks) _code(network)};
+    final query = _db.selectOnly(_db.swaps)
+      ..addColumns([_db.swaps.network, _db.swaps.id])
+      ..where(_db.swaps.network.isIn(codes));
+    return {
+      for (final row in await query.get())
+        if ((row.read(_db.swaps.network), row.read(_db.swaps.id)) case (
+          final String network,
+          final String id,
+        ))
+          (network, id),
+    };
   }
+
+  @override
+  Future<void> rememberRescuedClaimAmount(
+    Network network,
+    String swapId,
+    int amountSat,
+  ) async {
+    await _db
+        .into(_db.rescuedClaimAmounts)
+        .insert(
+          RescuedClaimAmountsCompanion.insert(
+            network: _code(network),
+            swapId: swapId,
+            amountSat: amountSat,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+  }
+
+  @override
+  Future<int?> rescuedClaimAmount(Network network, String swapId) async {
+    final row = await _db.managers.rescuedClaimAmounts
+        .filter((f) => f.network(_code(network)) & f.swapId(swapId))
+        .getSingleOrNull();
+    return row?.amountSat;
+  }
+
+  @override
+  Future<void> trash(Network network, String swapId) =>
+      _db.transaction(() async {
+        await _db.managers.rescuedClaimAmounts
+            .filter((f) => f.network(_code(network)) & f.swapId(swapId))
+            .delete();
+        await _db.managers.swaps
+            .filter((f) => f.network(_code(network)) & f.id(swapId))
+            .delete();
+      });
 }
 
 String _networkCode(Network network) => network.persistenceCode;

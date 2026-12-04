@@ -14,6 +14,8 @@ class _MockSpBackendConfigRepository extends Mock
     implements SpBackendConfigRepository {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(testSpOwner));
+
   late MockSpAccountRepository repository;
   late _MockSpBackendConfigRepository configRepository;
   late MockGetSpSecretUsecase getSpSecretUsecase;
@@ -29,21 +31,23 @@ void main() {
     secret = await spSecret();
     repository = MockSpAccountRepository();
     configRepository = _MockSpBackendConfigRepository();
+    stubStoredFromFetch(configRepository);
     getSpSecretUsecase = MockGetSpSecretUsecase();
     usecase = EnsureSpSessionUsecase(
       getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
       repository: repository,
       files: repository,
-      configRepository: configRepository,
+      instances: resolveSpInstances(configRepository),
       getSpSecretUsecase: getSpSecretUsecase,
     );
 
     when(() => repository.hasSession).thenReturn(false);
     when(() => repository.teardownInProgress).thenReturn(false);
-    when(() => repository.adoptNewestBackup())
+    when(() => repository.adoptNewestBackup(owner: any(named: 'owner')))
         .thenAnswer((_) async => const Ok(false));
     when(() => repository.hasRevokedSentinel())
         .thenAnswer((_) async => const Ok(false));
+    when(repository.accountDirExists).thenAnswer((_) async => const Ok(true));
     when(() => repository.dispose()).thenAnswer((_) async => const Ok(null));
     when(() => repository.network())
         .thenReturn(const Ok(BitcoinNetwork.mainnet));
@@ -255,4 +259,113 @@ void main() {
       },
     );
   });
+
+  group('EnsureSpSessionUsecase ownership', () {
+    late FakeSilentViewScope view;
+    late _OwnerRecordingSecretUsecase secrets;
+
+    EnsureSpSessionUsecase owned() => EnsureSpSessionUsecase(
+      getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
+      repository: repository,
+      files: repository,
+      instances: resolveSpInstances(
+        configRepository,
+        view: view,
+        // The view's default is another seed: the owner must still win.
+        readDefaultFingerprint: (_) async => Ok(Fingerprint('0badc0de')),
+      ),
+      getSpSecretUsecase: secrets,
+    );
+
+    setUp(() {
+      view = FakeSilentViewScope(seeds: {testSpOwner}, legacy: false);
+      secrets = _OwnerRecordingSecretUsecase();
+      when(() => secrets.execute(any())).thenAnswer((_) async => Ok(secret));
+    });
+
+    test('opens the account from the owner seed', () async {
+      final result = await owned().execute();
+
+      expect((result as Ok<SilentWallet?, SilentFailure>).value, isNotNull);
+      expect(secrets.owners, [testSpOwner]);
+    });
+
+    test('a view without the owner seed opens nothing', () async {
+      view.seeds = {};
+
+      final result = await owned().execute();
+
+      expect((result as Ok<SilentWallet?, SilentFailure>).value, isNull);
+      expect(secrets.owners, isEmpty);
+      verifyNever(
+        () => repository.createFromSecret(
+          network: any(named: 'network'),
+          blindbitUrl: any(named: 'blindbitUrl'),
+          electrumUrl: any(named: 'electrumUrl'),
+          secret: any(named: 'secret'),
+        ),
+      );
+    });
+
+    test('a view change while opening closes the account again', () async {
+      when(() => secrets.execute(any())).thenAnswer((_) async {
+        view.seeds = {};
+        return Ok(secret);
+      });
+
+      final result = await owned().execute();
+
+      expect((result as Ok<SilentWallet?, SilentFailure>).value, isNull);
+      verify(() => repository.dispose()).called(1);
+    });
+
+    test('a scope read failure after opening closes it and fails', () async {
+      when(() => secrets.execute(any())).thenAnswer((_) async {
+        view.failReads = true;
+        return Ok(secret);
+      });
+
+      final result = await owned().execute();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      verify(() => repository.dispose()).called(1);
+    });
+
+    test(
+      'a view change while opening inside a teardown still closes it',
+      () async {
+        when(() => secrets.execute(any())).thenAnswer((_) async {
+          view.seeds = {};
+          return Ok(secret);
+        });
+
+        final result = await owned().execute(allowDuringTeardown: true);
+
+        expect((result as Ok<SilentWallet?, SilentFailure>).value, isNull);
+        verify(() => repository.dispose()).called(1);
+      },
+    );
+
+    test('an unreadable view is a failure, never "not set up"', () async {
+      view.failReads = true;
+
+      final result = await owned().execute();
+
+      expect((result as Err).failure, isA<SilentUnexpected>());
+      expect(secrets.owners, isEmpty);
+    });
+  });
+}
+
+class _OwnerRecordingSecretUsecase extends MockGetSpSecretUsecase {
+  final owners = <Fingerprint>[];
+
+  @override
+  Future<Result<Secret, SilentFailure>> forOwner(
+    Fingerprint owner,
+    BitcoinNetwork network,
+  ) {
+    owners.add(owner);
+    return super.forOwner(owner, network);
+  }
 }

@@ -1,3 +1,5 @@
+import 'package:secrets/storage.dart' show defaultViewId;
+
 import 'dart:io';
 
 import 'package:bull_payjoin/bull_payjoin.dart' show PayjoinLabelsPort;
@@ -5,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:labels/labels.dart';
 import 'package:labels/setup.dart';
-import 'package:labels/testing.dart' show createLabelsForTesting;
+import 'package:labels/testing.dart'
+    show LabelViewsForTesting, createLabelsForTesting;
 import 'package:legacy_storage/coordination.dart';
 import 'package:legacy_storage/legacy_storage.dart';
 import 'package:labels/src/data/labels_import.dart';
@@ -126,15 +129,18 @@ void main() {
     return (opened as Ok<LabelsStore, DatabaseOpenFailure>).value;
   }
 
-  test('copies coherent labels and freezes with origins and deleted high-water', () async {
+  test('copies coherent labels into the legacy view and global freezes with origins and deleted high-water', () async {
     legacy();
     expect(await owner.importLegacy(source()), isA<Ok>());
     final current = await store();
     final old = sqlite3.open(source().file.path, mode: OpenMode.readOnly);
     try {
-      for (final table in ['labels', 'frozen_utxos']) {
+      for (final (table, columns) in [
+        ('labels', 'id,label,reference,type,origin'),
+        ('frozen_utxos', '*'),
+      ]) {
         final actual = await current.database
-            .customSelect('SELECT * FROM $table ORDER BY 1')
+            .customSelect('SELECT $columns FROM $table ORDER BY 1')
             .get();
         expect(
           actual.map((row) => row.data.values.toList()).toList(),
@@ -144,12 +150,21 @@ void main() {
               .toList(),
         );
       }
+      expect(
+        (await current.database
+                .customSelect('SELECT DISTINCT view_id FROM labels')
+                .get())
+            .map((row) => row.read<String>('view_id')),
+        [defaultViewId],
+      );
+      expect(defaultViewId, 'all');
       expect(await readLabelsSequence(current.database), 99);
       final labels = createLabelsForTesting(
         database: current.database,
         listAttributedFreezes: () => fail('Unexpected freeze read'),
         freezeAttributedOutpoints: (_) => fail('Unexpected freeze'),
         openWallet: (_) async => throw StateError('Wallet must remain lazy'),
+        views: LabelViewsForTesting('all'),
       );
       final freezes = labels.freezes;
       final frozen = await freezes.readAll();
@@ -168,7 +183,7 @@ void main() {
         isEmpty,
       );
       await current.database.customStatement(
-        "INSERT INTO labels(label,reference,type) VALUES ('next','next','tx')",
+        "INSERT INTO labels(view_id,label,reference,type) VALUES ('all','next','next','tx')",
       );
       expect(
         (await current.database
@@ -216,6 +231,7 @@ void main() {
       expect(importedLabels.map((row) => row.data), [
         {
           'id': 4,
+          'view_id': 'all',
           'label': 'exact label',
           'reference': 'same-reference',
           'type': 'unknown-future-type',
@@ -223,6 +239,7 @@ void main() {
         },
         {
           'id': 7,
+          'view_id': 'all',
           'label': 'other label',
           'reference': 'same-reference',
           'type': 'tx',
@@ -276,7 +293,7 @@ void main() {
         hasLength(4),
       );
       await current.database.customStatement(
-        "INSERT INTO labels(label,reference,type) VALUES ('next','next','tx')",
+        "INSERT INTO labels(view_id,label,reference,type) VALUES ('all','next','next','tx')",
       );
       expect(
         (await current.database
@@ -305,7 +322,7 @@ void main() {
         if (sequence == 9223372036854775807) {
           await expectLater(
             current.database.customStatement(
-              "INSERT INTO labels(label,reference,type) VALUES ('overflow','overflow','tx')",
+              "INSERT INTO labels(view_id,label,reference,type) VALUES ('all','overflow','overflow','tx')",
             ),
             throwsA(isA<SqliteException>()),
           );
@@ -462,8 +479,13 @@ void main() {
         listAttributedFreezes: () => fail('Unexpected freeze read'),
         freezeAttributedOutpoints: (_) => fail('Unexpected freeze'),
         openWallet: (_) async => throw StateError('Wallet must remain lazy'),
+        views: LabelViewsForTesting('all'),
       );
-      setupLabels(services, labels);
+      setupLabels(
+        services,
+        labels,
+        systemLabelDestinations: (_) async => const Ok(['all']),
+      );
       final key = WalletKey(
         id: 'different-wallet',
         network: BitcoinNetwork.mainnet,

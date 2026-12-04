@@ -11,14 +11,15 @@ class TrashLabelUsecase {
 
   @useResult
   Future<Result<void, LabelFailure>> execute(int id) async {
-    try {
-      await _labelRepository.trash(id);
-      return const Ok(null);
-    } catch (e, st) {
-      // Keep the technical reason in the logs; the failure carries only the
-      // logged-only reason and the UI maps it to a generic message.
-      log.severe(message: 'Failed to trash label $id', error: e, trace: st);
-      return Err(LabelUnexpectedFailure('$e'));
+    final trashed = await _labelRepository.trash(id);
+    if (trashed case Err(failure: LabelUnexpectedFailure())) {
+      const diagnostic = 'label_trash_failed category=unexpected';
+      log.severe(
+        message: diagnostic,
+        error: Exception(diagnostic),
+        trace: StackTrace.current,
+      );
     }
+    return trashed;
   }
 }

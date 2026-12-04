@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notifications/notifications.dart';
@@ -24,6 +25,23 @@ class _Android extends AndroidFlutterLocalNotificationsPlugin {
 
   @override
   Future<bool?> requestNotificationsPermission() async => granted;
+
+  final cancelled = <int>[];
+  int cancelledAll = 0;
+
+  @override
+  Future<void> cancel({required int id, String? tag}) async {
+    final error = failure;
+    if (error != null) throw error;
+    cancelled.add(id);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    final error = failure;
+    if (error != null) throw error;
+    cancelledAll++;
+  }
 }
 
 Matcher _ok(bool value) => isA<Ok<bool, NotificationsFailure>>().having(
@@ -103,5 +121,34 @@ void main() {
     );
     expect(await gateway.isEnabled(), undetermined);
     expect(await gateway.requestPermission(), undetermined);
+  });
+
+  test('cancel removes one notification and cancelAll every one', () async {
+    expect(await gateway.cancel(7), isA<Ok<void, NotificationsFailure>>());
+    expect(await gateway.cancelAll(), isA<Ok<void, NotificationsFailure>>());
+
+    expect(android.cancelled, [7]);
+    expect(android.cancelledAll, 1);
+  });
+
+  test('a platform failure to cancel is a gateway failure', () async {
+    android.failure = PlatformException(code: 'error');
+
+    expect(
+      await gateway.cancel(7),
+      isA<Err<void, NotificationsFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<NotificationsGatewayFailure>(),
+      ),
+    );
+    expect(
+      await gateway.cancelAll(),
+      isA<Err<void, NotificationsFailure>>().having(
+        (r) => r.failure,
+        'failure',
+        isA<NotificationsGatewayFailure>(),
+      ),
+    );
   });
 }

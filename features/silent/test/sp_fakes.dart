@@ -3,6 +3,7 @@ import 'package:silent/src/domain/usecases/get_sp_feature_gate_usecase.dart';
 import 'dart:async';
 
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 import 'package:silent/src/domain/entities/sp_backend_kind.dart';
 import 'package:silent/src/domain/entities/sp_backend_defaults.dart';
 import 'package:silent/src/domain/entities/sp_coin.dart';
@@ -12,6 +13,7 @@ import 'package:silent/src/domain/entities/sp_payment.dart';
 import 'package:silent/src/domain/entities/sp_recipient.dart';
 import 'package:silent/src/domain/entities/sp_tx_draft.dart';
 import 'package:silent/src/domain/ports/sp_account_files_port.dart';
+import 'package:silent/src/domain/ports/silent_view_scope.dart';
 import 'package:silent/src/domain/ports/sp_payments_port.dart';
 import 'package:silent/src/domain/ports/sp_scan_control_port.dart';
 import 'package:silent/src/domain/ports/sp_scan_port.dart';
@@ -42,7 +44,20 @@ class MockSpAccountRepository extends Mock
         SpScanControlPort,
         SpPaymentsPort {}
 
-class MockGetSpSecretUsecase extends Mock implements GetSpSecretUsecase {}
+/// Every account resolves through the mocked [execute], owned by [testSpOwner],
+/// so a test stubs and verifies the secret lookup in one place.
+class MockGetSpSecretUsecase extends Mock implements GetSpSecretUsecase {
+  @override
+  Future<Result<Fingerprint, SilentFailure>> defaultOwner(
+    BitcoinNetwork network,
+  ) async => Ok(testSpOwner);
+
+  @override
+  Future<Result<Secret, SilentFailure>> forOwner(
+    Fingerprint owner,
+    BitcoinNetwork network,
+  ) => execute(network);
+}
 
 /// A real handle over an in-memory keystore: `Secret` is final, so it cannot
 /// be mocked, and a handle carries no words anyway.
@@ -226,8 +241,9 @@ class FakeSpAccountRepository
   }
 
   @override
-  Future<Result<bool, SilentFailure>> backupAccountDir() async =>
-      const Ok(false);
+  Future<Result<bool, SilentFailure>> backupAccountDir({
+    required Fingerprint owner,
+  }) async => const Ok(false);
 
   @override
   Future<Result<bool, SilentFailure>> restoreAccountDir() async =>
@@ -237,12 +253,35 @@ class FakeSpAccountRepository
   Future<Result<void, SilentFailure>> discardBackup() async => const Ok(null);
 
   @override
-  Future<Result<bool, SilentFailure>> adoptNewestBackup() async =>
-      const Ok(false);
+  Future<Result<bool, SilentFailure>> adoptNewestBackup({
+    required Fingerprint owner,
+  }) async => const Ok(false);
+
+  int orphanBackupDeletes = 0;
+
+  /// Whether a recreate backup sits next to the account dir.
+  bool hasBackupDirs = false;
+
+  /// The seed those backups are recorded for; null when unrecorded.
+  Fingerprint? backupOwner;
 
   @override
-  Future<Result<void, SilentFailure>> deleteOrphanBackups() async =>
-      const Ok(null);
+  Future<Result<bool, SilentFailure>> hasBackups({Fingerprint? owner}) async =>
+      Ok(hasBackupDirs && (owner == null || owner == backupOwner));
+
+  bool backupDeleteShouldFail = false;
+
+  @override
+  Future<Result<void, SilentFailure>> deleteOrphanBackups({
+    required Fingerprint owner,
+  }) async {
+    orphanBackupDeletes++;
+    if (backupDeleteShouldFail) {
+      return const Err(SilentUnexpected('backup delete failed on disk'));
+    }
+    if (owner == backupOwner) hasBackupDirs = false;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<bool, SilentFailure>> hasRevokedSentinel() async =>
@@ -312,8 +351,12 @@ class FakeSpAccountRepository
   Future<Result<void, SilentFailure>> scanOnce({
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
+    bool Function()? stillCurrent,
   }) async {
     beforeScanOnce?.call();
+    if (stillCurrent?.call() == false) {
+      return const Err(SilentUnexpected('scan requested by a stale view'));
+    }
     // Same admission the live repository applies, so a test that moves the
     // state must see the scan refused rather than merely unrecorded.
     if (automatic != null &&
@@ -383,6 +426,7 @@ class FakeSpAccountRepository
   @override
   Future<Result<String, SilentFailure>> finalizeSignBroadcast({
     required SilentTxDraft draft,
+    required bool Function() mayBroadcast,
   }) async => const Err<String, SilentFailure>(
     SilentUnexpected('not supported in fake'),
   );
@@ -429,9 +473,9 @@ class FakeSpAccountRepository
       _updates.add(SilentChainTipChanged(tip));
 }
 
-/// In-memory fake of [SpBackendConfigRepository]. Holds one config; [fetch]
-/// returns it (or `Ok(null)` when absent). Set [failFetch] to model a corrupt
-/// stored config.
+/// In-memory fake of [SpBackendConfigRepository]. Holds one config and its
+/// owner; [fetch] returns it (or `Ok(null)` when absent). Set [failFetch] to
+/// model a corrupt stored config.
 class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   bool _isSetUp = false;
 
@@ -441,7 +485,30 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   @override
   void setIsSetUpNow({required bool isSetUp}) => _isSetUp = isSetUp;
 
+  @override
+  int setUpGeneration = 0;
+
+  @override
+  void invalidateSetUpNow() {
+    setUpGeneration++;
+    _isSetUp = false;
+  }
+
   SpBackendConfig? _config;
+
+  /// The seed the stored instance belongs to; null for a legacy record.
+  Fingerprint? owner;
+
+  /// Whether a revoke has marked the stored instance.
+  bool revoked = false;
+
+  @override
+  Future<Result<bool, SilentFailure>> markRevoked() async {
+    if (readShouldFail) return const Err(SilentUnexpected('mark failed'));
+    if (_config == null) return const Ok(false);
+    revoked = true;
+    return const Ok(true);
+  }
 
   /// Model a corrupt stored config: callers fold this to "not configured".
   bool failFetch = false;
@@ -453,6 +520,8 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   /// Model a save that fails on disk (used by the setup use case tests).
   bool saveShouldFail = false;
 
+  int deleteCount = 0;
+
   @override
   Future<Result<void, SilentFailure>> save(SpBackendConfig config) async {
     if (saveShouldFail) {
@@ -463,26 +532,112 @@ class FakeSpBackendConfigRepository implements SpBackendConfigRepository {
   }
 
   @override
-  Future<Result<SpBackendConfig?, SilentFailure>> fetch() async {
+  Future<Result<void, SilentFailure>> saveOwned(
+    SpBackendConfig config,
+    Fingerprint owner,
+  ) async {
+    if (saveShouldFail) {
+      return const Err(SilentUnexpected('save failed on disk'));
+    }
+    _config = config;
+    this.owner = owner;
+    revoked = false;
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<bool, SilentFailure>> claim(
+    Fingerprint owner, {
+    required Future<bool> Function() stillProvable,
+  }) async {
+    if (readShouldFail) return const Err(SilentUnexpected('claim failed'));
+    if (failFetch || _config == null || this.owner != null) {
+      return const Ok(false);
+    }
+    if (!await stillProvable()) return const Ok(false);
+    this.owner = owner;
+    return const Ok(true);
+  }
+
+  @override
+  Future<Result<SpBackendConfig?, SilentFailure>> fetch() async =>
+      switch (await fetchStored()) {
+        Ok(:final value) => Ok(value?.config),
+        Err(:final failure) => Err(failure),
+      };
+
+  @override
+  Future<Result<SpStoredBackend?, SilentFailure>> fetchStored() async {
     if (readShouldFail) {
-      return const Err<SpBackendConfig?, SilentFailure>(
-        SilentUnexpected('config read failed'),
-      );
+      return const Err(SilentUnexpected('config read failed'));
     }
     if (failFetch) {
-      return const Err<SpBackendConfig?, SilentFailure>(
-        SilentConfigInvalid('corrupt stored config'),
-      );
+      return const Err(SilentConfigInvalid('corrupt stored config'));
     }
-    return Ok<SpBackendConfig?, SilentFailure>(_config);
+    final config = _config;
+    return Ok(
+      config == null ? null : (config: config, owner: owner, revoked: revoked),
+    );
   }
 
   @override
   Future<Result<void, SilentFailure>> delete() async {
+    deleteCount++;
     _config = null;
+    owner = null;
+    revoked = false;
     return const Ok(null);
   }
 }
+
+/// The seed the test defaults resolve to.
+final testSpOwner = Fingerprint('73c5da0a');
+
+/// In-memory [SilentViewScope]. By default the active view is the legacy view
+/// and holds every seed, as in an installation without views.
+class FakeSilentViewScope implements SilentViewScope {
+  /// Seeds the view holds; null holds every seed.
+  Set<Fingerprint>? seeds;
+  bool legacy;
+
+  /// Whether the active view is the installation's only view.
+  bool sole;
+  bool failReads = false;
+
+  FakeSilentViewScope({this.seeds, this.legacy = true, bool? sole})
+    : sole = sole ?? legacy;
+
+  @override
+  Future<Result<bool, SilentFailure>> holdsSeed(Fingerprint fingerprint) async {
+    if (failReads) return const Err(SilentUnexpected('view read failed'));
+    return Ok(seeds?.contains(fingerprint) ?? true);
+  }
+
+  @override
+  Future<Result<bool, SilentFailure>> isLegacyView() async {
+    if (failReads) return const Err(SilentUnexpected('view read failed'));
+    return Ok(legacy);
+  }
+
+  @override
+  Future<Result<bool, SilentFailure>> isSoleView() async {
+    if (failReads) return const Err(SilentUnexpected('view read failed'));
+    return Ok(sole);
+  }
+}
+
+/// The ownership resolver over [configs], for use case tests that do not
+/// exercise ownership: a legacy record is adopted by [testSpOwner].
+ResolveSpInstanceUsecase resolveSpInstances(
+  SpBackendConfigRepository configs, {
+  SilentViewScope? view,
+  ReadSilentFingerprint? readDefaultFingerprint,
+}) => ResolveSpInstanceUsecase(
+  configs: configs,
+  view: view ?? FakeSilentViewScope(),
+  readDefaultFingerprint:
+      readDefaultFingerprint ?? (_) async => Ok(testSpOwner),
+);
 
 /// In-memory fake of [SpBackendProbePort]. Connecting always succeeds; the
 /// regtest fetch resolves to whatever the test set.
@@ -544,18 +699,47 @@ class FakeSpAutoScanRepository implements SpAutoScanRepository {
 
 class FakeSpFeatureGateUsecase implements GetSpFeatureGateUsecase {
   bool allowed;
+
+  @override
+  int viewGeneration = 0;
+
+  /// Runs inside the gate read, to change the view while a command waits.
+  void Function()? onCheck;
+
   FakeSpFeatureGateUsecase({this.allowed = true});
   @override
   Future<bool> execute({
     BitcoinNetwork? network,
     SpBackendConfig? config,
     bool allowUnconfigured = false,
-  }) async => allowed;
+  }) async {
+    onCheck?.call();
+    return allowed;
+  }
 
   @override
   Future<Result<bool, SilentFailure>> check({
     BitcoinNetwork? network,
     SpBackendConfig? config,
     bool allowUnconfigured = false,
-  }) async => Ok(allowed);
+  }) async {
+    onCheck?.call();
+    return Ok(allowed);
+  }
+}
+
+/// Answers [SpBackendConfigRepository.fetchStored] from the mocked `fetch()`,
+/// with every stored config owned by [testSpOwner].
+void stubStoredFromFetch(SpBackendConfigRepository mock) {
+  when(() => mock.setUpGeneration).thenReturn(0);
+  when(mock.fetchStored).thenAnswer(
+    (_) async => switch (await mock.fetch()) {
+      Ok(:final value) => Ok(
+        value == null
+            ? null
+            : (config: value, owner: testSpOwner, revoked: false),
+      ),
+      Err(:final failure) => Err(failure),
+    },
+  );
 }

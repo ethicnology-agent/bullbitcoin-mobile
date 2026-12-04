@@ -30,9 +30,14 @@ abstract interface class SpScanPort {
   /// its revision and a paused marker before spawning anything, and reports
   /// `Ok(null)` for a decision that no longer applies. An automatic launch
   /// never writes a persistent resume marker.
+  ///
+  /// [stillCurrent] is asked right before the resume marker is written and
+  /// right before the scan starts: false refuses with the marker as it was
+  /// and nothing started.
   @useResult
   Future<Result<void, SilentFailure>> scanOnce({
     int? startHeight,
     SpAutomaticScanAdmission? automatic,
+    bool Function()? stillCurrent,
   });
 }

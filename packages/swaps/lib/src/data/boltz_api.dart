@@ -22,6 +22,8 @@ import 'package:swaps/src/domain/entities/derived_swap_master_key.dart';
 import 'package:swaps/src/domain/entities/restored_swap.dart'
     show RescueLockupAmounts;
 import 'package:swaps/src/domain/entities/swap.dart' as swap_entity;
+import 'package:swaps/src/domain/entities/swap_failure.dart'
+    show SwapsAuthorizationFailure;
 import 'package:swaps/src/domain/entities/swap_server.dart';
 import 'package:swaps/src/domain/entities/swap_tx_outspend.dart';
 import 'package:swaps/src/log.dart';
@@ -189,12 +191,15 @@ class BoltzDatasource {
   /// Resolves the row first, including ambiguity, then reads key material only
   /// from its network. A keychain failure can never fall through to the other
   /// chain and a duplicate provider id cannot select an arbitrary blob.
-  Future<ChainSwap> _requireChainSwap(String swapId) async {
+  Future<ChainSwap> _requireChainSwap(
+    String swapId, {
+    bool forClaim = false,
+  }) async {
     final model = await _boltzStore.fetchUnique(_networks, swapId);
     if (model == null) {
       throw SwapsException('chain swap $swapId is not stored');
     }
-    return fetchChainSwap(model.networkObject, swapId);
+    return fetchChainSwap(model.networkObject, swapId, forClaim: forClaim);
   }
 
   /// A stored blob as this datasource reads it: pointed at the server it talks
@@ -208,25 +213,37 @@ class BoltzDatasource {
       _boltzStore.readSwapBlob(network, swapId, onLoad: _blobOnLoad);
 
   /// The stored Bitcoin Lightning swap, read under this engine's server.
-  Future<BtcLnSwap> fetchBtcLnSwap(String swapId) => _boltzStore.fetchBtcLnSwap(
-    _swapNetwork(isLiquid: false),
-    swapId,
-    onLoad: _blobOnLoad,
-  );
+  Future<BtcLnSwap> fetchBtcLnSwap(String swapId, {bool forClaim = false}) =>
+      _boltzStore.fetchBtcLnSwap(
+        _swapNetwork(isLiquid: false),
+        swapId,
+        onLoad: _blobOnLoad,
+        forClaim: forClaim,
+      );
 
   /// The stored Liquid Lightning swap, read under this engine's server.
-  Future<LbtcLnSwap> fetchLbtcLnSwap(String swapId) =>
+  Future<LbtcLnSwap> fetchLbtcLnSwap(String swapId, {bool forClaim = false}) =>
       _boltzStore.fetchLbtcLnSwap(
         _swapNetwork(isLiquid: true),
         swapId,
         onLoad: _blobOnLoad,
+        forClaim: forClaim,
       );
 
   /// The stored chain swap on [network], read under this engine's server.
   /// Refuses a network of another environment instead of reading its key.
-  Future<ChainSwap> fetchChainSwap(Network network, String swapId) {
+  Future<ChainSwap> fetchChainSwap(
+    Network network,
+    String swapId, {
+    bool forClaim = false,
+  }) {
     _requireEnvironment(network.env);
-    return _boltzStore.fetchChainSwap(network, swapId, onLoad: _blobOnLoad);
+    return _boltzStore.fetchChainSwap(
+      network,
+      swapId,
+      onLoad: _blobOnLoad,
+      forClaim: forClaim,
+    );
   }
 
   /// The native client takes credentials only inside the address. The
@@ -455,12 +472,14 @@ class BoltzDatasource {
     required String walletFingerprint,
     required String keyFingerprint,
     required NetworkEnv environment,
+    bool Function()? isCurrent,
   }) async {
     _requireEnvironment(environment);
     final deleted = await _boltzStore.deleteSwapMasterKeyIfMatches(
       BoltzNetwork.fromEnvironment(environment),
       walletFingerprint: walletFingerprint,
       keyFingerprint: keyFingerprint,
+      isCurrent: isCurrent,
     );
     if (deleted && _swapMasterKeyWalletFingerprint == walletFingerprint) {
       _swapMasterKeyWalletFingerprint = null;
@@ -651,7 +670,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final btcLnSwap = await fetchBtcLnSwap(swapId);
+      final btcLnSwap = await fetchBtcLnSwap(swapId, forClaim: true);
       effectAdmission?.call();
 
       return await btcLnSwap.claim(
@@ -757,7 +776,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final lbtcLnSwap = await fetchLbtcLnSwap(swapId);
+      final lbtcLnSwap = await fetchLbtcLnSwap(swapId, forClaim: true);
       effectAdmission?.call();
 
       return await lbtcLnSwap.claim(
@@ -1179,6 +1198,7 @@ class BoltzDatasource {
     required ElectrumConnection lbtcElectrum,
     String? receiveWalletId,
     String? externalRecipientAddress,
+    bool Function()? isCurrent,
   }) async {
     final attempt = SwapCreationAttempt();
     try {
@@ -1188,6 +1208,9 @@ class BoltzDatasource {
 
       final swapMasterKey = (await getSwapMasterKey(environment: environment))
           .toBoltz();
+      if (isCurrent?.call() == false) {
+        throw const SwapsAuthorizationFailure();
+      }
       final chainSwap = await attempt.send(
         () => ChainSwap.newSwap(
           swapMasterKey: swapMasterKey,
@@ -1301,7 +1324,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final chainSwap = await _requireChainSwap(swapId);
+      final chainSwap = await _requireChainSwap(swapId, forClaim: true);
       effectAdmission?.call();
       // The claim spends the server lockup on the RECEIVING chain (Liquid).
       return await chainSwap.claim(
@@ -1329,7 +1352,7 @@ class BoltzDatasource {
     ElectrumConnection? electrum,
   }) async {
     try {
-      final chainSwap = await _requireChainSwap(swapId);
+      final chainSwap = await _requireChainSwap(swapId, forClaim: true);
       effectAdmission?.call();
       // The claim spends the server lockup on the RECEIVING chain (Bitcoin).
       return await chainSwap.claim(

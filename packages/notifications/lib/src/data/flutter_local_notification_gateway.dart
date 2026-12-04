@@ -83,4 +83,24 @@ final class FlutterLocalNotificationGateway implements LocalNotificationPort {
       return const Err(NotificationsGatewayFailure());
     }
   }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancel(int platformId) async {
+    try {
+      await _plugin.cancel(id: platformId);
+      return const Ok(null);
+    } on Exception catch (_) {
+      return const Err(NotificationsGatewayFailure());
+    }
+  }
+
+  @override
+  Future<Result<void, NotificationsFailure>> cancelAll() async {
+    try {
+      await _plugin.cancelAll();
+      return const Ok(null);
+    } on Exception catch (_) {
+      return const Err(NotificationsGatewayFailure());
+    }
+  }
 }

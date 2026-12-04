@@ -21,6 +21,7 @@ export 'src/domain/ports/backup_secrets_port.dart'
         BackupSecretsPort,
         BackupSessionRef,
         OpenedBackup,
-        SecretsRestoreReport;
+        SecretsRestoreReport,
+        WalletExclusivity;
 export 'src/domain/repositories/backup_metadata_codec.dart'
     show BackupMetadataCodec, PreparedBackup;

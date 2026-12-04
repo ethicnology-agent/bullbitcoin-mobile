@@ -36,4 +36,9 @@ abstract class SpStorageNames {
   /// it, and deleted when the scan completes or the cursor is cleared. Not a
   /// bwk file: the app owns its name and format.
   static const String pendingScanFile = '.pending-scan';
+
+  /// Fingerprint of the seed that owns the account, written into the account
+  /// dir right before it is moved to a backup, so a recovery never reopens
+  /// another seed's backup. Not a bwk file.
+  static const String ownerFile = '.owner';
 }

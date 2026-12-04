@@ -1,6 +1,8 @@
+import 'package:notifications/setup.dart';
 import 'package:startup/setup.dart' show AppBlocObserver;
 import 'package:labels/labels.dart';
 import 'package:labels/migration.dart';
+import 'package:labels/setup.dart' show SessionLabelViews;
 import 'package:electrum/electrum.dart';
 import 'package:electrum/migration.dart';
 
@@ -9,10 +11,14 @@ import 'dart:io';
 
 import 'package:announcements/migration.dart';
 import 'package:announcements/setup.dart' show AnnouncementDismissals;
+import 'package:bb_mobile/native_runtime_setup.dart'
+    show registerPaymentNotificationStore;
+import 'package:bb_mobile/view_scope_adapters.dart';
 import 'package:bb_mobile/storage_owner_manifest.dart';
 import 'package:bull_payjoin/migration.dart';
 import 'package:bull_recoverbull/migration.dart';
 import 'package:swaps/migration.dart';
+import 'package:swap_feature/setup.dart' show SwapEngineSetup;
 import 'package:legacy_storage/coordination.dart';
 import 'package:secrets/migration.dart' show SecretsImport;
 import 'package:secrets/secrets.dart';
@@ -81,6 +87,12 @@ List<LegacyImportParticipant> unifiedNetworkStorageParticipants({
   payjoin.participant,
   recoverBull.participant,
 ];
+
+@visibleForTesting
+StreamSubscription<void> watchMirageNotificationWithdrawal(
+  ActiveViewScope scope,
+  Future<void> Function() withdrawAll,
+) => scope.mirageActivationChanges.listen((_) => unawaited(withdrawAll()));
 
 class Bull {
   static Future<Result<void, Failure>> init({
@@ -280,6 +292,11 @@ class Bull {
             .value;
     var initialized = false;
     try {
+      final notificationPolicy = viewNotificationPolicy(inventory.viewScope);
+      locator.registerSingleton(
+        await ForegroundNotificationPolicyBridge.open(notificationPolicy),
+        dispose: (bridge) => bridge.close(),
+      );
       final protection = await inventory.isProtected();
       if (protection case Err(:final failure)) return Err(failure);
       final pinProtected = (protection as Ok<bool, SecretFailure>).value;
@@ -340,6 +357,9 @@ class Bull {
           freezeAttributedOutpoints: freeze,
           openWallet: openWallet,
           readInSession: (read) => inventory.readInSession(read),
+          // Labels follow the view the session authority granted, captured
+          // per operation; no session means no labels, never a default view.
+          views: SessionLabelViews(inventory.viewScope),
         ),
         openElectrum: (readPreferences, tor) => Electrum.open(
           file: electrumFile,
@@ -378,6 +398,22 @@ class Bull {
               },
       );
       if (setup case Err()) return setup;
+      if (_arkProfileAdmitted &&
+          !locator.isRegistered<PaymentNotificationStore>()) {
+        registerPaymentNotificationStore(locator);
+      }
+      if (locator.isRegistered<PaymentNotificationStore>()) {
+        // Keep withdrawing on policy changes after launch. The session UI
+        // independently awaits confirmation before its first render.
+        final withdrawal = watchMirageNotificationWithdrawal(
+          inventory.viewScope,
+          locator<PaymentNotificationStore>().withdrawAll,
+        );
+        locator.registerSingleton<StreamSubscription<void>>(
+          withdrawal,
+          dispose: (subscription) => subscription.cancel(),
+        );
+      }
       if (!pinProtected) await locator<ForegroundWalletStartup>().start();
       // Custody inventory is already installed, independently of this profile.
       await _setupArkRegtestProfile();
@@ -425,6 +461,7 @@ class Bull {
         // Statistics are optional and must not block wallet startup.
       }
       await Report.recordMigration();
+      SwapEngineSetup.startSettlement(locator);
       initialized = true;
       return const Ok(null);
     } finally {
@@ -488,6 +525,9 @@ Future<void> _setupArkRegtestProfile() async {
   await ArkForegroundHost.setup(
     locator,
     inventory: locator<SecretsInventory>(),
+    notificationPolicy: viewNotificationPolicy(
+      locator<SecretsInventory>().viewScope,
+    ),
     boardFunding: () => arkBoardFundingBinding(
       authority: locator<SqliteArkFundingReservations>(),
       runtime: locator<WalletNativeRuntime>(),

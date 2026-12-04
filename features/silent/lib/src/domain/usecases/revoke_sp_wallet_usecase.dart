@@ -5,17 +5,21 @@ import 'package:silent/src/domain/repositories/sp_account_repository.dart';
 import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/domain/silent_failure.dart';
 import 'package:silent/src/domain/sp_session_guard.dart';
+import 'package:silent/src/domain/entities/sp_instance.dart';
+import 'package:silent/src/domain/usecases/resolve_sp_instance_usecase.dart';
 
 class RevokeSpWalletUsecase {
   final SpAccountRepository _repository;
   final SpAccountFilesPort _files;
   final SpBackendConfigRepository _configRepository;
+  final ResolveSpInstanceUsecase _instances;
   final SpSessionGuard _guard;
 
   RevokeSpWalletUsecase({
     required this._repository,
     required this._files,
     required this._configRepository,
+    required this._instances,
     required this._guard,
   });
 
@@ -45,13 +49,51 @@ class RevokeSpWalletUsecase {
   ///
   /// Idempotent: safe to re-run when already revoked or the dir is already gone.
   ///
+  /// Only an instance the active view owns is destroyed. Otherwise the revoke
+  /// succeeds as it does when nothing is set up and leaves every file in place:
+  /// a view never destroys an instance it cannot prove is its own.
+  ///
   /// Returns `Err` when the on-disk delete failed; the `.revoked` sentinel is
   /// already written and observers already dropped the SP card, so the caller
   /// only needs to surface a retry prompt.
-  Future<Result<void, SilentFailure>> execute() => _guard.exclusive(() async {
+  Future<Result<void, SilentFailure>> execute() {
+    // The view that asked, captured before waiting for the guard: a view
+    // change during the wait must not let the next view's rights run it.
+    final generation = _configRepository.setUpGeneration;
+    return _guard.exclusive(() => _revoke(generation));
+  }
+
+  Future<Result<void, SilentFailure>> _revoke(int generation) async {
+    if (_configRepository.setUpGeneration != generation) {
+      return const Err(SilentUnexpected('SP revoke failed'));
+    }
+    final Fingerprint owner;
+    switch (await _instances.execute()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: SpInstanceOwned(owner: final owned)):
+        owner = owned;
+      case Ok(value: SpInstanceAbsent()):
+        // Nothing this view owns is set up. Files left without a readable
+        // owner are not provably this view's to destroy, so they stay.
+        _configRepository.setIsSetUpNow(isSetUp: false);
+        return const Ok(null);
+      case Ok(value: SpInstanceHidden()):
+        return const Ok(null);
+    }
+    // Resolving the instance awaited: the view must still be the one that
+    // asked before anything is torn down.
+    if (_configRepository.setUpGeneration != generation) {
+      return const Err(SilentUnexpected('SP revoke failed'));
+    }
+    // The durable proof comes first: until the record is deleted it says the
+    // instance is revoked, whatever happens to the files below.
+    if (await _configRepository.markRevoked() case Err(:final failure)) {
+      return Err(failure);
+    }
     _repository.beginTeardown();
     try {
-      final revoked = await _revokeOnDisk();
+      final revoked = await _revokeOnDisk(owner);
       // The sentinel is on disk now, so the wallet is unloadable even if the
       // delete failed.
       _configRepository.setIsSetUpNow(isSetUp: false);
@@ -71,9 +113,9 @@ class RevokeSpWalletUsecase {
     } finally {
       _repository.endTeardown();
     }
-  });
+  }
 
-  Future<Result<void, SilentFailure>> _revokeOnDisk() async {
+  Future<Result<void, SilentFailure>> _revokeOnDisk(Fingerprint owner) async {
     final bool accountDirExists;
     switch (await _files.accountDirExists()) {
       case Ok(:final value):
@@ -102,7 +144,9 @@ class RevokeSpWalletUsecase {
       }
     }
 
-    if (await _files.deleteOrphanBackups() case Err(:final failure)) {
+    if (await _files.deleteOrphanBackups(owner: owner) case Err(
+      :final failure,
+    )) {
       return _afterFailedDelete(failure);
     }
     if (await _files.deleteAccountDir() case Err(:final failure)) {

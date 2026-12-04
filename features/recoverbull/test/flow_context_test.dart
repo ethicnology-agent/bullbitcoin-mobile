@@ -1,4 +1,5 @@
 import 'package:bull_recoverbull/bull_recoverbull.dart';
+import 'package:bull_recoverbull/setup.dart';
 import 'package:bull_recoverbull/src/data/secrets_vault_repository.dart';
 import 'package:bull_recoverbull/src/domain/usecases/create_vault_usecase.dart';
 import 'package:bull_recoverbull/src/domain/usecases/start_vault_flow_usecase.dart';
@@ -6,6 +7,8 @@ import 'package:bull_recoverbull/src/domain/usecases/test_vault_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secrets/secrets.dart' as custody;
 import 'package:secrets/testing.dart';
+import 'package:bull_recoverbull/testing.dart'
+    show wholeInstallationViewForTesting;
 
 import 'support/inventory.dart';
 
@@ -38,7 +41,11 @@ void main() {
         _Environment(),
       ).execute(RecoverBullFlow.testVault);
       final scoped = CapturedRecoverBullWalletPort(wallets, captured);
-      final backup = await CreateVaultUsecase(vaults, scoped).execute();
+      final backup = await CreateVaultUsecase(
+        vaults,
+        scoped,
+        wholeInstallationViewForTesting(),
+      ).execute();
       final vault = (backup as Ok<VaultBackup, RecoverBullFailure>).value;
       // A settings/default change while a file or a key is being retrieved.
       wallets.context = VaultContext(
@@ -48,6 +55,7 @@ void main() {
       final tested = await TestVaultUsecase(
         vaults,
         scoped,
+        wholeInstallationViewForTesting(),
       ).execute(vault: vault.vault, key: vault.key);
       expect(tested, isA<Ok<VaultContext, RecoverBullFailure>>());
       expect(
@@ -95,6 +103,7 @@ final class _Wallets implements RecoverBullWalletPort {
   @override
   Future<Result<VaultContext, RecoverBullFailure>> restoreDefaults(
     VaultContext requested,
+    RecoverBullView view,
   ) async => Ok(requested);
 }
 

@@ -25,7 +25,7 @@ void main() {
           ),
         );
         valueOf(
-          await opened.inventory.registerWallet(
+          await opened.inventory.registerProvedWalletForTesting(
             localWallet('one', secret.id.hex),
           ),
         );

@@ -6,7 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
+import 'package:secrets/custody.dart' show CustodyHold;
+import 'package:silent/src/domain/repositories/sp_backend_config_repository.dart';
 import 'package:silent/src/data/bwk_sp_account_repository.dart';
+import 'package:silent/src/domain/ports/silent_view_scope.dart';
+import 'package:silent/src/domain/ports/sp_account_files_port.dart';
+import 'package:silent/src/domain/usecases/close_sp_for_view_change_usecase.dart';
 import 'package:silent/src/domain/usecases/get_sp_secret_usecase.dart';
 import 'package:silent/src/presentation/sp_cubit.dart';
 import 'package:silent/src/presentation/sp_settings_cubit.dart';
@@ -49,6 +54,7 @@ final class SilentFeature {
     required Preferences preferences,
     required Secrets secrets,
     required ReadSilentFingerprint readDefaultFingerprint,
+    required SilentViewScope viewScope,
     required SilentRouteAccess Function(BuildContext) readRouteAccess,
     required String walletHomePath,
     required void Function(BuildContext) openSend,
@@ -59,7 +65,11 @@ final class SilentFeature {
     final services = GetIt.asNewInstance();
     services.registerSingleton(preferences);
     services.registerSingleton(secrets);
-    SilentGraph.setup(services, readDefaultFingerprint: readDefaultFingerprint);
+    SilentGraph.setup(
+      services,
+      readDefaultFingerprint: readDefaultFingerprint,
+      viewScope: viewScope,
+    );
     final feature = SilentFeature._(
       services,
       walletHomePath,
@@ -93,6 +103,40 @@ final class SilentFeature {
   }
 
   SilentMetadata get metadata => _services<SilentMetadata>();
+
+  /// Installation-owned custody decision. Legacy ownership ambiguity keeps
+  /// the seed until ownership is proved or the instance is removed.
+  Future<CustodyHold> seedDeletionHold(Fingerprint seed) async {
+    final stored = await _services<SpBackendConfigRepository>().fetchStored();
+    switch (stored) {
+      case Ok(value: (owner: final owner?, config: _, revoked: _)):
+        if (owner == seed) return CustodyHold.held;
+      case Ok(value: null):
+        break;
+      default:
+        return CustodyHold.unknown;
+    }
+    final files = _services<SpAccountFilesPort>();
+    switch (await files.hasBackups(owner: seed)) {
+      case Ok(value: true):
+        return CustodyHold.held;
+      case Ok():
+        break;
+      case Err():
+        return CustodyHold.unknown;
+    }
+    if (stored case Ok(value: null)) {
+      final account = await files.accountDirExists();
+      if (account is! Ok<bool, SilentFailure> || account.value) {
+        return CustodyHold.unknown;
+      }
+    }
+    // A backup without a proved owner could belong to the departing seed.
+    return switch (await files.hasBackups()) {
+      Ok(value: false) => CustodyHold.none,
+      _ => CustodyHold.unknown,
+    };
+  }
 
   Silent get silent => _services<SilentCapability>();
 
@@ -152,6 +196,12 @@ final class SilentFeature {
     _services<BwkSpAccountRepository>().endTeardown();
     if (_restartWatchers) startForegroundWatchers();
   }
+
+  /// Call when the active wallet view changes: closes the live account and
+  /// drops the cached setup state, leaving the instance on disk untouched. The
+  /// next read decides afresh whether the new view holds its owner seed.
+  Future<Result<void, SilentFailure>> closeForViewChange() =>
+      _services<CloseSpForViewChangeUsecase>().execute();
 
   Future<Result<void, SilentFailure>> close() async {
     if (_foregroundWatchers) {

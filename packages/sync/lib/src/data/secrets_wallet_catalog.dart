@@ -12,27 +12,18 @@ import '../domain/wallet_key.dart';
 final class SecretsWalletCatalog implements WalletCatalogPort {
   final SecretsInventory? _inventory;
   final SessionToken? _token;
-  final BackgroundWalletDescriptors? _background;
   final Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>>
   Function()?
-  _testRead;
+  _readDescriptors;
   int _invalidCount = 0;
 
   SecretsWalletCatalog._foreground(SecretsInventory inventory, [this._token])
     : _inventory = inventory,
-      _background = null,
-      _testRead = null;
+      _readDescriptors = null;
 
-  SecretsWalletCatalog._background(BackgroundWalletDescriptors background)
+  SecretsWalletCatalog._system(this._readDescriptors)
     : _inventory = null,
-      _token = null,
-      _background = background,
-      _testRead = null;
-
-  SecretsWalletCatalog._testing(this._testRead)
-    : _inventory = null,
-      _token = null,
-      _background = null;
+      _token = null;
 
   factory SecretsWalletCatalog.foreground(SecretsInventory inventory) =>
       SecretsWalletCatalog._foreground(inventory);
@@ -60,18 +51,13 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
     return SecretsWalletCatalog._foreground(inventory, token);
   }
 
-  /// Removes the catalog entry of a deletion the native writer finishes
-  /// after an interruption.
-  static Future<Result<void, SyncFailure>> Function(WalletKey) removal(
-    SecretsInventory inventory,
-  ) =>
-      (key) async =>
-          (await inventory.removeWallet(key.id))
-              .mapErr((_) => const SyncStorageFailure());
-
   factory SecretsWalletCatalog.background(
     BackgroundWalletDescriptors catalog,
-  ) => SecretsWalletCatalog._background(catalog);
+  ) => SecretsWalletCatalog._system(catalog.list);
+
+  /// Catalog for settlement of obligations already stored by the installation.
+  factory SecretsWalletCatalog.recovery(SecretsInventory inventory) =>
+      SecretsWalletCatalog._system(inventory.listRecoveryDescriptors);
 
   Future<Result<T, SyncFailure>> _readCatalog<T>(
     Result<T, SyncFailure> Function(List<RegisteredWalletDescriptor>) project,
@@ -86,9 +72,7 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
       }
       rows = await inventory.listDescriptorsFor(token);
       if (!session.isCurrent(token)) return const Err(SyncClosedFailure());
-    } else if (_background case final background?) {
-      rows = await background.list();
-    } else if (_testRead case final read?) {
+    } else if (_readDescriptors case final read?) {
       rows = await read();
     } else {
       return const Err(SyncClosedFailure());
@@ -137,16 +121,19 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
     r'\[([a-fA-F0-9]+)/(\d+h)/(\d+h)/(\d+h)\]',
   );
 
+  /// The network a catalog row's stored code names, or null.
+  static Network? networkOf(String code) => switch (code) {
+    'bitcoinMainnet' => BitcoinNetwork.mainnet,
+    'bitcoinTestnet' => BitcoinNetwork.testnet,
+    'bitcoinRegtest' => BitcoinNetwork.regtest,
+    'liquidMainnet' => LiquidNetwork.mainnet,
+    'liquidTestnet' => LiquidNetwork.testnet,
+    'liquidRegtest' => LiquidNetwork.regtest,
+    _ => null,
+  };
+
   static PublicWalletDescriptor? _descriptor(RegisteredWalletDescriptor row) {
-    final Network? network = switch (row.network) {
-      'bitcoinMainnet' => BitcoinNetwork.mainnet,
-      'bitcoinTestnet' => BitcoinNetwork.testnet,
-      'bitcoinRegtest' => BitcoinNetwork.regtest,
-      'liquidMainnet' => LiquidNetwork.mainnet,
-      'liquidTestnet' => LiquidNetwork.testnet,
-      'liquidRegtest' => LiquidNetwork.regtest,
-      _ => null,
-    };
+    final network = networkOf(row.network);
     if (network == null) return null;
 
     const suffix = ':regtest';
@@ -195,4 +182,4 @@ final class SecretsWalletCatalog implements WalletCatalogPort {
 WalletCatalogPort catalogForTesting(
   Future<Result<List<RegisteredWalletDescriptor>, SecretFailure>> Function()
   read,
-) => SecretsWalletCatalog._testing(read);
+) => SecretsWalletCatalog._system(read);

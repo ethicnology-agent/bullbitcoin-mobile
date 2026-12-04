@@ -6,6 +6,7 @@ import 'package:bull_logger/bull_logger.dart';
 import 'package:legacy_storage/coordination.dart';
 import 'package:notifications/notifications.dart'
     show NotificationsFailure, ScheduledNotificationPort;
+import 'package:notifications/setup.dart' show NotificationPolicyPort;
 import 'package:notifications/payment_store.dart';
 import 'package:primitives/primitives.dart';
 
@@ -39,6 +40,7 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
   required String directory,
   required Locale locale,
   required RuntimeAdmission admission,
+  required NotificationPolicyPort policy,
   Future<Result<ScheduledNotificationPort, NotificationsFailure>> Function(
         Locale,
       )
@@ -48,6 +50,7 @@ Future<OwnedArkExitNotifier> openForegroundArkExitNotifier({
   final allocator = PaymentNotificationStore(
     () async => documents,
     () async => PaymentNotifications.gateway(locale),
+    policy,
   );
   final allocatorHandle = admission.track(allocator.close);
   try {

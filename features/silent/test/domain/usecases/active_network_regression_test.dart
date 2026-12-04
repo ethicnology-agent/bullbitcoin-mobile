@@ -1,5 +1,6 @@
 import 'package:preferences/preferences.dart';
 import 'package:silent/src/domain/silent_failure.dart';
+import 'package:silent/src/domain/sp_session_guard.dart';
 import 'package:silent/src/domain/usecases/create_sp_wallet_usecase.dart';
 import 'package:silent/src/domain/usecases/scan_sp_wallet_usecase.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,7 +36,10 @@ void main() {
           (_) async =>
               const Err(SilentUnexpected('Custody must not be reached')),
         );
-        final account = FakeSpAccountRepository(hasSessionValue: false);
+        final account = FakeSpAccountRepository(
+          hasSessionValue: false,
+          accountDir: false,
+        );
         final config = FakeSpBackendConfigRepository();
         final usecase = CreateSpWalletUsecase(
           getSpSecretUsecase: secret,
@@ -43,10 +47,12 @@ void main() {
           repository: account,
           files: account,
           configRepository: config,
+          instances: resolveSpInstances(config),
           scanSpWalletUsecase: ScanSpWalletUsecase(
             getSpFeatureGateUsecase: FakeSpFeatureGateUsecase(),
             repository: account,
           ),
+          guard: SpSessionGuard(),
         );
 
         final result = await usecase.execute(

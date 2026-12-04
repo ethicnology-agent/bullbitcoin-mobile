@@ -2,6 +2,7 @@ import 'package:access/src/access_l10n.dart';
 import 'package:access/src/presentation/access_failure_l10n.dart';
 import 'package:access/src/presentation/bloc/app_unlock_bloc.dart';
 import 'package:access/src/locator.dart';
+import 'package:access/src/ui/pin_entry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bull_ui/bull_ui.dart';
@@ -54,13 +55,46 @@ class PinCodeUnlockScreen extends StatelessWidget {
   }
 }
 
-class PinCodeUnlockInputScreen extends StatelessWidget {
+class PinCodeUnlockInputScreen extends StatefulWidget {
   const PinCodeUnlockInputScreen({super.key, this.canPop = false});
 
   final bool canPop;
 
   @override
+  State<PinCodeUnlockInputScreen> createState() =>
+      _PinCodeUnlockInputScreenState();
+}
+
+class _PinCodeUnlockInputScreenState extends State<PinCodeUnlockInputScreen> {
+  // The PIN being typed lives here, not in the bloc's state.
+  late final PinEntry _entry = PinEntry(
+    maxLength: context.read<AppUnlockBloc>().state.maxPinCodeLength,
+  );
+
+  @override
+  void dispose() {
+    _entry
+      ..clear()
+      ..dispose();
+    super.dispose();
+  }
+
+  void _digit(int digit) {
+    final bloc = context.read<AppUnlockBloc>();
+    if (!bloc.state.acceptsEntry) return;
+    _entry.add(digit);
+    bloc.add(const AppUnlockEntryEdited());
+  }
+
+  void _submit() {
+    final bloc = context.read<AppUnlockBloc>();
+    if (!bloc.state.canSubmit(_entry.length)) return;
+    bloc.add(AppUnlockSubmitted(_entry.take()));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final canPop = widget.canPop;
     return PopScope(
       canPop: canPop,
       child: Scaffold(
@@ -94,46 +128,33 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
                           maxLines: 3,
                         ),
                         const Gap(30),
-                        BlocSelector<
-                          AppUnlockBloc,
-                          AppUnlockState,
-                          (String, bool)
-                        >(
-                          selector: (state) =>
-                              (state.pinCode, state.obscurePinCode),
-                          builder: (context, data) {
-                            final (pinCode, obscurePinCode) = data;
-                            return BullPinDots(
-                              showLabel: context.loc.pinCodeShowPin,
-                              hideLabel: context.loc.pinCodeHidePin,
-                              value: pinCode,
-                              obscure: obscurePinCode,
-                              semanticLabel:
-                                  context.loc.appUnlockEnterPinMessage,
-                              onToggleObscure: () => context
-                                  .read<AppUnlockBloc>()
-                                  .add(AppUnlockPinCodeObscureToggled()),
-                            );
-                          },
+                        ListenableBuilder(
+                          listenable: _entry,
+                          builder: (context, _) => BullPinDots(
+                            showLabel: context.loc.pinCodeShowPin,
+                            hideLabel: context.loc.pinCodeHidePin,
+                            value: _entry.digits,
+                            obscure: _entry.obscure,
+                            semanticLabel: context.loc.appUnlockEnterPinMessage,
+                            onToggleObscure: _entry.toggleObscure,
+                          ),
                         ),
                         const Gap(2),
                         BlocSelector<
                           AppUnlockBloc,
                           AppUnlockState,
-                          (bool, int, int)
+                          (bool, int)
                         >(
-                          selector: (state) => (
-                            state.showError,
-                            state.failedAttempts,
-                            state.timeoutSeconds,
-                          ),
+                          selector: (state) =>
+                              (state.showError, state.timeoutSeconds),
                           builder: (context, data) {
-                            final (showError, failedAttempts, timeoutSeconds) =
-                                data;
+                            final (showError, timeoutSeconds) = data;
                             // During a cooldown the countdown replaces the
                             // incorrect-PIN line: the last attempt was never
                             // verified, so calling it incorrect would leak
-                            // nothing but confuse the user.
+                            // nothing but confuse the user. No count is ever
+                            // shown: it would tell how much of the budget
+                            // shared by every PIN was spent.
                             if (timeoutSeconds > 0) {
                               return Text(
                                 context.loc.appUnlockTryAgainIn(timeoutSeconds),
@@ -143,14 +164,9 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
                                 ),
                               );
                             }
-                            return showError && failedAttempts > 0
+                            return showError
                                 ? Text(
-                                    context.loc.appUnlockIncorrectPinError(
-                                      failedAttempts,
-                                      failedAttempts == 1
-                                          ? context.loc.appUnlockAttemptSingular
-                                          : context.loc.appUnlockAttemptPlural,
-                                    ),
+                                    context.loc.appUnlockIncorrectPin,
                                     textAlign: .start,
                                     style: context.bullType.caption.copyWith(
                                       color: context.bull.error,
@@ -167,20 +183,18 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: BlocSelector<AppUnlockBloc, AppUnlockState, bool>(
-                  selector: (state) =>
-                      state.status != AppUnlockStatus.success &&
-                      state.timeoutSeconds == 0 &&
-                      !state.isVerifying,
+                  selector: (state) => state.acceptsEntry,
                   builder: (context, padEnabled) {
                     return BullPinPad(
                       scrambleHint: context.loc.pinCodeScrambleKeypadHint,
                       enabled: padEnabled,
-                      onDigit: (digit) => context.read<AppUnlockBloc>().add(
-                        AppUnlockPinCodeNumberAdded(digit),
-                      ),
-                      onBackspace: () => context.read<AppUnlockBloc>().add(
-                        const AppUnlockPinCodeNumberRemoved(),
-                      ),
+                      onDigit: _digit,
+                      onBackspace: () {
+                        if (context.read<AppUnlockBloc>().state.isVerifying) {
+                          return;
+                        }
+                        _entry.remove();
+                      },
                     );
                   },
                 ),
@@ -198,25 +212,25 @@ class PinCodeUnlockInputScreen extends StatelessWidget {
               right: 16,
               bottom: MediaQuery.of(context).viewInsets.bottom + 10,
             ),
-            child: BlocSelector<AppUnlockBloc, AppUnlockState, bool>(
-              selector: (state) => state.canSubmit,
-              builder: (context, canSubmit) {
-                return BullButton.primary(
-                  label: context.loc.appUnlockButton,
-                  textStyle: context.bullType.subtitle.copyWith(
-                    fontWeight: FontWeight.w700,
+            child: ListenableBuilder(
+              listenable: _entry,
+              builder: (context, _) =>
+                  BlocBuilder<AppUnlockBloc, AppUnlockState>(
+                    buildWhen: (previous, current) =>
+                        previous.acceptsEntry != current.acceptsEntry ||
+                        previous.minPinCodeLength != current.minPinCodeLength ||
+                        previous.maxPinCodeLength != current.maxPinCodeLength,
+                    builder: (context, state) {
+                      final canSubmit = state.canSubmit(_entry.length);
+                      return BullButton.primary(
+                        label: context.loc.appUnlockButton,
+                        textStyle: context.bullType.subtitle.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onPressed: canSubmit ? _submit : null,
+                      );
+                    },
                   ),
-                  onPressed: (!canSubmit)
-                      ? null
-                      : () {
-                          if (canSubmit) {
-                            context.read<AppUnlockBloc>().add(
-                              const AppUnlockSubmitted(),
-                            );
-                          }
-                        },
-                );
-              },
             ),
           ),
         ),

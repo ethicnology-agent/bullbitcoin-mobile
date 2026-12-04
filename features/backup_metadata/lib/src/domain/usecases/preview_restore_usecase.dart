@@ -16,7 +16,7 @@ final class PreviewRestoreUsecase {
   Future<Result<MergePlan, BackupMetadataFailure>> execute(
     DiscoveredBackup backup,
   ) async {
-    if (backup.group.ambiguous) {
+    if (backup.group.ambiguous || backup.group.excluded) {
       return const Err(BackupMetadataIncompatibleFailure());
     }
     if (!backup.scope.isCurrent) {

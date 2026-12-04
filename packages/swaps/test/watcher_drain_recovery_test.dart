@@ -1,9 +1,17 @@
+import 'package:swaps/src/data/db/boltz_swaps_database.dart'
+    show BoltzSwapsDatabase;
+import 'package:swaps/src/data/db/drift_swap_row_store.dart'
+    show DriftSwapRowStore;
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
+import 'package:swaps/src/data/swap_store_impl.dart' show SwapStoreImpl;
+import 'package:swaps/src/domain/swap_watcher.dart' show SwapWatcher;
 import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;
 
 import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:primitives/primitives.dart';
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:swaps/src/data/models/swap_network.dart';
 import 'package:test/test.dart';
@@ -51,6 +59,7 @@ void main() {
             environment: NetworkEnv.testnet,
           ),
           resolvers: {SwapProvider.boltz: provider},
+          providerUpdates: [provider.updates],
         );
         final model = SwapModel.lnSend(
           id: 'R40000000002',

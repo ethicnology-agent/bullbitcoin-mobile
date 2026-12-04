@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'backup_return.dart';
+
 import 'package:address_view/address_view.dart' show AddressView;
 import 'package:address_view/routes.dart';
 import 'package:all_seed_view/setup.dart' show AllSeedViewFeature;
@@ -8,7 +10,7 @@ import 'package:receive/receive.dart' show Receive;
 import 'package:secrets/custody.dart' show SeedReferences;
 import 'package:signers/storage.dart' show SignerDevices;
 import 'package:silent/silent.dart' show Silent;
-import 'package:swaps/swaps.dart' show SwapStore, Swaps;
+import 'package:swaps/swaps.dart' show Swaps;
 import 'package:sync/sync.dart' show WalletCatalogPort, WalletKey;
 import 'package:sync/write.dart'
     show ElectrumSync, ForegroundWalletSynchronization, WalletNativeRuntime;
@@ -51,6 +53,7 @@ import 'package:announcements/setup.dart';
 import 'package:views/setup.dart' show ViewsFeature;
 import 'package:swaps/order_swaps.dart' show OrderSwaps;
 import 'package:access/setup.dart';
+import 'package:access/access.dart' show AppUnlockRouteData;
 import 'package:label_editor/setup.dart';
 import 'package:labels/labels.dart';
 import 'package:bip85/bip85.dart';
@@ -178,6 +181,7 @@ class AppRouter {
     preferences: locator(),
     secrets: locator(),
     readDefaultFingerprint: readDefaultFingerprint,
+    viewScope: SecretsSilentViewScope(locator<SecretsInventory>().viewScope),
     readRouteAccess: (context) {
       final settings = Settings.readEnvironment(context);
       return (
@@ -212,7 +216,7 @@ class AppRouter {
       color: context.bull.onSurface,
     ),
   );
-  static final GlobalKey<NavigatorState> rootNavigatorKey =
+  static GlobalKey<NavigatorState> _rootNavigatorKey =
       GlobalKey<NavigatorState>(debugLabel: 'rootNav');
 
   static final exchangeSettingsHost = ExchangeSettingsHost(
@@ -365,8 +369,11 @@ class AppRouter {
     ),
   );
 
+  static final backupReturn = BackupReturn();
+
   static void _onBackupTestSucceeded(BuildContext context) {
     unawaited(locator<OverviewHomeController>().verifyBackup());
+    if (backupReturn.returnToOrigin()) return;
     router.goNamed(WalletRoute.walletHome.name);
   }
 
@@ -413,7 +420,26 @@ class AppRouter {
     orderUnderReview: (order) => OrderSwapUnderReviewCard(orderSwap: order),
   );
 
-  static final GoRouter router = GoRouter(
+  static GlobalKey<NavigatorState> get rootNavigatorKey => _rootNavigatorKey;
+
+  static GoRouter _router = _buildRouter(WalletRoute.walletHome.path);
+
+  static GoRouter get router => _router;
+
+  /// Called after the previous navigator and all its routes were unmounted.
+  static void replaceSession({required bool locked}) {
+    _router.dispose();
+    _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'rootNav');
+    _router = _buildRouter(
+      locked ? AppUnlockRouteData.path : WalletRoute.walletHome.path,
+      replacingSession: true,
+    );
+  }
+
+  static GoRouter _buildRouter(
+    String initialLocation, {
+    bool replacingSession = false,
+  }) => GoRouter(
     navigatorKey: rootNavigatorKey,
     onEnter: ExchangeRouteGuard(
       navigatorKey: rootNavigatorKey,
@@ -424,13 +450,21 @@ class AppRouter {
           ExchangeGuardedPaths.mounted +
           ExchangeGuardedPaths.settingsUnder(SettingsNavigation.homePath),
     ).onEnter,
-    initialLocation: WalletRoute.walletHome.path,
+    initialLocation: initialLocation,
+    overridePlatformDefaultLocation: replacingSession,
     // Breadcrumbs only — `enableAutoTransactions: false` skips the
     // performance/TTID instrumentation so we stay within the
     // error-reporting scope (consent-gated) rather than perf tracing.
     observers: [SentryNavigatorObserver(enableAutoTransactions: false)],
-    redirect: (context, state) =>
-        locator<SilentFeature>().redirect(context, state.uri.path),
+    redirect: (context, state) {
+      if (replacingSession &&
+          locator<SecretsInventory>().foregroundSession.capture() == null) {
+        return state.uri.path == AppUnlockRouteData.path
+            ? null
+            : AppUnlockRouteData.path;
+      }
+      return locator<SilentFeature>().redirect(context, state.uri.path);
+    },
     routes: [
       // An admitted regtest Ark profile serves the feature; others stay closed.
       ...(locator.isRegistered<ArkForegroundHost>()
@@ -476,6 +510,7 @@ class AppRouter {
                 ExchangeSessionScope.watchUnreadSupportMessages,
             networkWalletProvisioning: locator.call<NetworkWalletProvisioning>,
             announcements: () => _announcements.carousel(),
+            views: locator<ViewsFeature>(),
           ),
           ?_exchangeFeature.dashboardRoute,
           ..._exchangeFeature.routes,
@@ -542,9 +577,6 @@ class AppRouter {
             SettingsFeature.walletDetails(
               inventory: locator<SecretsInventory>(),
               devices: locator<SignerDevices>(),
-              native: locator<WalletNativeRuntime>(),
-              swaps: locator<SwapStore>(),
-              orders: locator<OrderSwaps>(),
               references: locator<SeedReferences>(),
               secrets: locator<Secrets>(),
               discover: (walletId) => locator<OverviewSynchronization>()

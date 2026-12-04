@@ -50,6 +50,7 @@ export 'src/domain/payjoin_requests.dart'
     show
         PreparedPayjoinOriginal,
         PayjoinOriginalAdmission,
+        PayjoinSettleAdmission,
         StartPayjoinSender,
         StartPayjoinReceiver,
         PayjoinSessionFilter;
@@ -63,6 +64,7 @@ export 'src/domain/payjoin_session.dart'
         PayjoinInputReservation,
         PayjoinStatus;
 export 'src/domain/payjoin_session_window.dart' show PayjoinSessionWindow;
+export 'src/domain/payjoin_view_scope.dart' show PayjoinViewScope;
 export 'src/public/payjoin.dart' show Payjoin;
 export 'src/public/payjoin_lifecycle.dart' show PayjoinLifecycle;
 export 'src/engine/payjoin_runtime.dart' show openPayjoin;
@@ -73,6 +75,7 @@ export 'src/public/payjoin_roles.dart'
         PayjoinSender,
         PayjoinReceiver,
         PayjoinSessions,
+        PayjoinWalletHold,
         PayjoinPolicyAccess,
         PayjoinDiagnostics;
 export 'src/engine/recoverable_payjoin.dart'

@@ -176,7 +176,6 @@ jobs:
       unit-test-mode: ${{ steps.unit-tests.outputs.mode }}
       unit-test-packages: ${{ steps.unit-tests.outputs.packages }}
       unit-test-jobs: ${{ steps.unit-test-matrix.outputs.jobs }}
-      unit-test-multi-view: ${{ steps.unit-test-matrix.outputs.multi_view }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -373,25 +372,7 @@ jobs:
           TEST_PACKAGES: ${{ matrix.package }}
         # FVM adds its SDK directory to PATH for each nested invocation.
         # Keep Access aligned with the single FVM invocation in prepare-x64.
-        run: ACCESS_UNIT_TEST_PATH="$PATH" make unit-test TEST_RUN_MULTIVIEW=0 TEST_TOTAL_SHARDS=${{ matrix.shards }} TEST_SHARD_INDEX=${{ matrix.shard }}
-
-  unit-multiview:
-    needs: prepare-x64
-    if: ${{ !cancelled() && needs.prepare-x64.result == 'success' && needs.prepare-x64.outputs.unit-test-multi-view == 'true' }}
-    name: Unit tests / secrets and sync (multiple views)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Flutter setup
-        uses: ./.github/actions/flutter-setup
-        with:
-          codegen-artifact: ${{ needs.prepare-x64.outputs.artifact }}
-
-      - name: Multiple-view tests must pass
-        run: make secrets-multiview-test
+        run: ACCESS_UNIT_TEST_PATH="$PATH" make unit-test TEST_TOTAL_SHARDS=${{ matrix.shards }} TEST_SHARD_INDEX=${{ matrix.shard }}
 
   integration:
     needs: [classification, action-pins, readiness]
@@ -476,7 +457,7 @@ jobs:
   ci:
     name: CI
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [classification, action-pins, readiness, prepare-x64, checks, unit-tests, unit-multiview, integration]
+    needs: [classification, action-pins, readiness, prepare-x64, checks, unit-tests, integration]
     runs-on: ubuntu-24.04
     steps:
       - name: Require the expected checks
@@ -488,8 +469,6 @@ jobs:
           PREPARE_RESULT: ${{ needs.prepare-x64.result }}
           CHECKS_RESULT: ${{ needs.checks.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
-          MULTI_VIEW_RESULT: ${{ needs.unit-multiview.result }}
-          MULTI_VIEW_REQUIRED: ${{ needs.prepare-x64.outputs.unit-test-multi-view }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
         run: |
           set -euo pipefail
@@ -522,32 +501,14 @@ jobs:
                 echo "Per-member unit tests result was ${UNIT_TESTS_RESULT}, expected success" >&2
                 exit 1
               }
-              case "$MULTI_VIEW_REQUIRED" in
-                true)
-                  [[ "$MULTI_VIEW_RESULT" == success ]] || {
-                    echo "Multiple-view result was ${MULTI_VIEW_RESULT}, expected success" >&2
-                    exit 1
-                  }
-                  ;;
-                false)
-                  [[ "$MULTI_VIEW_RESULT" == skipped ]] || {
-                    echo "Multiple-view result was ${MULTI_VIEW_RESULT}, expected skipped" >&2
-                    exit 1
-                  }
-                  ;;
-                *)
-                  echo "Multiple-view requirement was '${MULTI_VIEW_REQUIRED}', expected true or false" >&2
-                  exit 1
-                  ;;
-              esac
               [[ "$INTEGRATION_RESULT" == success ]] || {
                 echo "Integration result was ${INTEGRATION_RESULT}, expected success" >&2
                 exit 1
               }
               ;;
             false)
-              [[ "$PREPARE_RESULT" == skipped && "$CHECKS_RESULT" == skipped && "$UNIT_TESTS_RESULT" == skipped && "$MULTI_VIEW_RESULT" == skipped && "$INTEGRATION_RESULT" == skipped ]] || {
-                echo "Docs-only PR expected every application job to be skipped; got prepare=${PREPARE_RESULT}, checks=${CHECKS_RESULT}, unit-tests=${UNIT_TESTS_RESULT}, unit-multiview=${MULTI_VIEW_RESULT}, integration=${INTEGRATION_RESULT}" >&2
+              [[ "$PREPARE_RESULT" == skipped && "$CHECKS_RESULT" == skipped && "$UNIT_TESTS_RESULT" == skipped && "$INTEGRATION_RESULT" == skipped ]] || {
+                echo "Docs-only PR expected every application job to be skipped; got prepare=${PREPARE_RESULT}, checks=${CHECKS_RESULT}, unit-tests=${UNIT_TESTS_RESULT}, integration=${INTEGRATION_RESULT}" >&2
                 exit 1
               }
               ;;

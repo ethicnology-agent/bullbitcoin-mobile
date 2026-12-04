@@ -24,7 +24,7 @@ void main() {
         });
         final writeStarted = Completer<void>();
         final writeRelease = Completer<void>();
-        final write = inventory.registerWallet(
+        final write = inventory.registerProvedWalletForTesting(
           watchOnlyWallet('wpkh([01234567/84h/1h/0h])'),
           prepareProperties: (_) async {
             writeStarted.complete();

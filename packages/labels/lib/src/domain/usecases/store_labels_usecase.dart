@@ -16,16 +16,15 @@ class StoreLabelUsecase {
   Future<Result<ApplicationLabel, LabelFailure>> execute(
     NewApplicationLabel label,
   ) async {
-    try {
-      final newLabel = NewLabel(
+    final stored = await _labelRepository.store(
+      NewLabel(
         type: label.type,
         label: label.label,
         reference: label.reference,
         origin: label.origin,
-      );
-      final storedLabel = await _labelRepository.store(newLabel);
-      return Ok(ApplicationLabel.fromEntity(storedLabel));
-    } catch (_) {
+      ),
+    );
+    if (stored case Err(failure: LabelUnexpectedFailure())) {
       const diagnostic = 'label_store_failed category=unexpected';
       log.severe(
         message: diagnostic,
@@ -34,5 +33,6 @@ class StoreLabelUsecase {
       );
       return const Err(LabelUnexpectedFailure(diagnostic));
     }
+    return stored.map(ApplicationLabel.fromEntity);
   }
 }

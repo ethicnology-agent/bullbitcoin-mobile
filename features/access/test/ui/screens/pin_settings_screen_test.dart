@@ -16,7 +16,6 @@ import 'package:primitives/primitives.dart';
 import '../../presentation/bloc/pin_code_setting_bloc_test.dart'
     show
         MockCheckPinBackupUsecase,
-        MockDeletePinCodeUsecase,
         MockIsPinCodeSetUsecase,
         MockSetPinCodeUsecase;
 
@@ -33,7 +32,6 @@ void main() {
         .thenAnswer((_) async => const Err(AccessBackupRequiredFailure(1)));
     final bloc = PinCodeSettingBloc(
       setPinCodeUsecase: MockSetPinCodeUsecase(),
-      deletePinCodeUsecase: MockDeletePinCodeUsecase(),
       lockChanges: const Stream.empty(),
       isPinCodeSetUsecase: isPinCodeSet,
       checkBackupUsecase: checkBackup,
@@ -103,4 +101,46 @@ void main() {
     await tester.tap(find.text('Start Backup'));
     expect(backUpOpened, isTrue);
   });
+
+  // The screen takes nothing about views or Mirage: every installation shows
+  // the same explanation and offers only a change.
+  for (final pinSet in [false, true]) {
+    testWidgets('the PIN cannot be removed, and the screen says why '
+        '(PIN set: $pinSet)', (tester) async {
+      final bloc = _MockPinCodeSettingBloc();
+      when(() => bloc.state).thenReturn(
+        PinCodeSettingState(
+          status: PinCodeSettingStatus.settings,
+          isPinCodeSet: pinSet,
+          choosePinKeyboardNumbers: const [],
+          confirmPinKeyboardNumbers: const [],
+        ),
+      );
+      when(() => bloc.stream).thenAnswer((_) => const Stream.empty());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: accessTestTheme(Brightness.light),
+          localizationsDelegates: const [
+            bullUiLocalizationsDelegate,
+            AccessLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AccessLocalizations.supportedLocales,
+          home: BlocProvider<PinCodeSettingBloc>.value(
+            value: bloc,
+            child: PinSettingsScreen(onBackUp: () {}),
+          ),
+        ),
+      );
+      final loc = AccessLocalizations.of(
+        tester.element(find.byType(PinSettingsScreen)),
+      );
+      expect(find.text(loc.pinCodeRemovalExplanation), findsOneWidget);
+      expect(find.byType(BullButton), findsOneWidget);
+      expect(
+        find.text(pinSet ? loc.pinCodeChangeButton : loc.pinCodeCreateButton),
+        findsOneWidget,
+      );
+    });
+  }
 }

@@ -81,7 +81,7 @@ void main() {
     final seedId = 'wpkh([${secret.id.hex}/84h/1h/0h])';
     const watchId = 'wpkh([0a1b2c3d/84h/1h/0h])';
     valueOf(
-      await a.inventory.registerWallet(
+      await a.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: seedId,
           network: 'bitcoinTestnet',
@@ -95,7 +95,7 @@ void main() {
       ),
     );
     valueOf(
-      await a.inventory.registerWallet(
+      await a.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: watchId,
           network: 'bitcoinTestnet',
@@ -194,7 +194,7 @@ void main() {
       ),
     );
     valueOf(
-      await b.inventory.registerWallet(
+      await b.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: 'wpkh([${secret.id.hex}/84h/1h/0h])',
           network: 'bitcoinTestnet',
@@ -206,7 +206,7 @@ void main() {
       ),
     );
     valueOf(
-      await b.inventory.registerWallet(
+      await b.inventory.registerProvedWalletForTesting(
         registeredWallet(
           id: watchId,
           network: 'bitcoinTestnet',
@@ -461,7 +461,7 @@ void main() {
   );
 
   test(
-    'a public key in another view does not disqualify the active seed',
+    'a key held by another view silently prevents publication and restore',
     () async {
       final a = await sourcePhone();
       final b = await freshPhone(seed: a.seed, watch: a.watch);
@@ -492,8 +492,11 @@ void main() {
         (entry) => !entry.group.isWatchOnly,
       );
       expect(seedGroup.failure, isNull);
-      expect(storage.created, before + 1);
-      expect(await discover(b), isNotEmpty);
+      expect(seedGroup.group.ambiguous, isFalse);
+      expect(seedGroup.group.excluded, isTrue);
+      expect(seedGroup.actionNeeded, isNull);
+      expect(storage.created, before);
+      expect(await discover(b), isEmpty);
     },
   );
 

@@ -91,6 +91,45 @@ void main() {
       }
     },
   );
+  test(
+    'an unsigned seal is undone once; signed bytes are never undone',
+    () async {
+      final binding = await fixture.reserve('op');
+      sourceOk(await fixture.store.saveBoardReview('op', '{"public":true}'));
+      Future<void> seal() async => sourceOk(
+        await fixture.store.admitBoardSigning(
+          expected: binding,
+          admittedRevision: fundingStamp,
+        ),
+      );
+      await seal();
+
+      sourceOk(await fixture.store.releaseUnsignedBoardSeal(expected: binding));
+      expect(
+        sourceOk(await fixture.store.readBoardReview('op')).phase,
+        'prepared',
+      );
+      expect(
+        await fixture.store.releaseUnsignedBoardSeal(expected: binding),
+        isA<Err>(),
+        reason: 'nothing is sealed any more',
+      );
+
+      // Sealed again, then signed: the signature is kept, never undone.
+      await seal();
+      sourceOk(
+        await fixture.store.recordSigned('op', structuralFinalWitness()),
+      );
+      expect(
+        await fixture.store.releaseUnsignedBoardSeal(expected: binding),
+        isA<Err>(),
+      );
+      expect(
+        sourceOk(await fixture.store.readBoardReview('op')).phase,
+        'signing',
+      );
+    },
+  );
   test('delivery phases survive reopen and never permit rebroadcast admission twice', () async {
     final binding = await fixture.reserve('op');
     sourceOk(await fixture.store.saveBoardReview('op', '{"public":true}'));

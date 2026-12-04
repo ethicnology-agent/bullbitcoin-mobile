@@ -61,7 +61,7 @@ void main() {
       Err() => throw StateError('seed generation failed'),
     };
     expect(
-      await fixture.inventory.registerWallet(
+      await fixture.inventory.registerProvedWalletForTesting(
         RegisteredWallet(
           id: 'wpkh([${parent.hex}/84h/1h/0h]):regtest',
           secretFingerprint: parent.hex,
@@ -102,7 +102,7 @@ void main() {
       );
 
   test('a view protected by a PIN is admitted for refresh', () async {
-    expect(await fixture.inventory.setCredential('1234'), isA<Ok>());
+    expect(await fixture.inventory.setCredential('582039'), isA<Ok>());
     expect(await fixture.inventory.lock(), isTrue);
     final subject = admission();
 

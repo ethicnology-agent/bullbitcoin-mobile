@@ -25,8 +25,12 @@ extension LabelFailureL10n on LabelFailure {
     LabelsFileReservedNameFailure() =>
       context.labelLoc.labelsErrorFileReservedName,
     LabelsExportFailure() => context.labelLoc.labelsErrorExportFailed,
+    // Freezes protect coins: the user must learn they were not applied.
+    LabelsFreezesNotAppliedFailure() =>
+      context.labelLoc.labelsErrorFreezesNotApplied,
     LabelBackupRevokedFailure() ||
     LabelBackupStalePlanFailure() ||
+    LabelsSessionFailure() ||
     LabelUnexpectedFailure() ||
     LabelsStorageNotReadyFailure() => context.labelLoc.oopsSomethingWentWrong,
   };

@@ -190,7 +190,8 @@ final class BackupMetadataRepositoryImpl implements BackupMetadataRepository {
           continue;
         }
         if (group.ambiguous) {
-          // The visible inventory contains duplicate account descriptors.
+          // Its public key is carried by another wallet of this view: it is
+          // never captured nor published.
           groups.add(
             BackupGroupStatus(
               group: group,
@@ -200,6 +201,13 @@ final class BackupMetadataRepositoryImpl implements BackupMetadataRepository {
               actionNeeded: BackupActionReason.ambiguous,
             ),
           );
+          continue;
+        }
+        if (group.excluded) {
+          // Another view shares one of its keys. The safety decision holds
+          // (never captured nor published), and this view is shown nothing
+          // of the other: the group reads as any included one.
+          groups.add(BackupGroupStatus(group: group, included: true));
           continue;
         }
         final scope = (
@@ -735,7 +743,9 @@ final class BackupMetadataRepositoryImpl implements BackupMetadataRepository {
                     ),
           );
     final groups = inventory.groups
-        .where((group) => !group.isWatchOnly && !group.ambiguous)
+        .where(
+          (group) => !group.isWatchOnly && !group.ambiguous && !group.excluded,
+        )
         .toList();
     final eligibleParents = groups
         .map((group) => group.secretReference)

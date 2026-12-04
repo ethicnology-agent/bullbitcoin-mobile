@@ -1,3 +1,4 @@
+import 'package:swaps/src/data/swap_storage.dart' show SwapStorage;
 import 'package:mocktail/mocktail.dart';
 import 'package:primitives/primitives.dart'
     show
@@ -7,6 +8,7 @@ import 'package:primitives/primitives.dart'
         NetworkEnv,
         NetworkPersistenceCode;
 import 'package:rust_bindings/boltz.dart' as native;
+import 'package:swaps/src/data/boltz_swap_repository.dart';
 import 'package:swaps/swaps.dart';
 import 'package:test/test.dart';
 
@@ -80,6 +82,7 @@ void main() {
             chainNetwork,
             'swap',
             onLoad: any(named: 'onLoad'),
+            forClaim: false,
           ),
         ).thenAnswer((_) async => chain);
         when(() => chain.direction).thenReturn(
