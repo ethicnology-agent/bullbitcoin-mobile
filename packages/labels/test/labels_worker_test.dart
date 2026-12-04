@@ -63,7 +63,9 @@ void main() {
       expect(opened, isA<Ok>());
       final store = (opened as Ok<LabelsStore, DatabaseOpenFailure>).value;
       await store.database.customStatement(
-        "INSERT INTO frozen_utxos VALUES ('origin', 'tx', 0)",
+        "INSERT INTO labels "
+        "(view_id, label, reference, type, origin, spendable) "
+        "VALUES ('all', '', 'tx:0', 'output', 'origin', 0)",
       );
       await store.database.customStatement('DROP TABLE legacy_import_receipts');
       expect(

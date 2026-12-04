@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:drift/native.dart';
-import 'package:labels/frozen_utxos_table.drift.dart';
 import 'package:labels/labels_table.dart' show LabelTypeColumn;
 import 'package:labels/labels_table.drift.dart';
+import 'package:secrets/storage.dart' show defaultViewId;
 
 import '../data/labels_database.dart';
 import '../domain/wallet_freeze_port.dart';
@@ -77,12 +77,21 @@ final class LabelBackupsFixture {
 
   /// The labels of the view in use.
   Future<List<({String label, String reference, String? origin})>>
-  labels() async => [
-    for (final row in await (_database.select(
+  labels() async {
+    final rows = await (_database.select(
       _database.labelsTable,
-    )..where((row) => row.viewId.equals(_view))).get())
-      (label: row.label, reference: row.reference, origin: row.origin),
-  ];
+    )..where((row) => row.viewId.equals(_view))).get();
+    return [
+      for (final row in rows)
+        // A textless `spendable: false` row is a freeze marker, not a label.
+        if (!(row.spendable == false && row.label.isEmpty))
+          (
+            label: row.label,
+            reference: row.reference,
+            origin: row.origin.isEmpty ? null : row.origin,
+          ),
+    ];
+  }
 
   Future<void> close() => _database.close();
 }
@@ -100,12 +109,15 @@ final class _Freezes implements WalletFreezePort {
   ) async {
     for (final output in outputs) {
       await _db
-          .into(_db.frozenUtxos)
+          .into(_db.labelsTable)
           .insert(
-            FrozenUtxosCompanion.insert(
-              walletId: output.walletId ?? '',
-              txId: output.txId,
-              vout: output.vout,
+            LabelsTableCompanion.insert(
+              viewId: defaultViewId,
+              label: '',
+              reference: '${output.txId}:${output.vout}',
+              type: LabelTypeColumn.output,
+              origin: Value(output.walletId ?? ''),
+              spendable: const Value(false),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -116,8 +128,14 @@ final class _Freezes implements WalletFreezePort {
   @override
   Future<List<({String walletId, String txId, int vout})>>
   getAllFrozen() async => [
-    for (final row in await _db.select(_db.frozenUtxos).get())
-      (walletId: row.walletId, txId: row.txId, vout: row.vout),
+    for (final row in await (_db.select(
+      _db.labelsTable,
+    )..where((row) => row.spendable.equals(false))).get())
+      (
+        walletId: row.origin,
+        txId: row.reference.split(':').first,
+        vout: int.parse(row.reference.split(':')[1]),
+      ),
   ];
 
   @override
