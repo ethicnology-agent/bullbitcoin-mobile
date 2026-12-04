@@ -605,6 +605,46 @@ final class SecretsInventory implements WalletInventory {
     Map<String, dynamic> metadata = const {},
   }) {
     final snapshot = Map<String, dynamic>.unmodifiable(metadata);
+    return _createRecoverbullBackup(
+      secret: secret,
+      seal: (path) => secret.backupRecoverbull(path: path, metadata: snapshot),
+    );
+  }
+
+  /// Creates a version 2 vault bound to [backupId], [rpId] and [credentialId] after committing the same reservation as [createRecoverbullBackup]. The file keeps the ordinary BIP85 key; the passkey protects only the server copy of that key.
+  @useResult
+  Future<Result<({EncryptedVault vault, VaultKey key}), SecretFailure>>
+  createRecoverbullPasskeyBackup({
+    required Secret secret,
+    required List<int> backupId,
+    required String rpId,
+    required List<int> credentialId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final snapshot = Map<String, dynamic>.unmodifiable(metadata);
+    final id = List<int>.of(backupId);
+    final credential = List<int>.of(credentialId);
+    return _createRecoverbullBackup(
+      secret: secret,
+      seal: (path) => secret.backupRecoverbullPasskey(
+        path: path,
+        backupId: id,
+        rpId: rpId,
+        credentialId: credential,
+        metadata: snapshot,
+      ),
+    );
+  }
+
+  Future<Result<({EncryptedVault vault, VaultKey key}), SecretFailure>>
+  _createRecoverbullBackup({
+    required Secret secret,
+    required Future<
+      Result<({EncryptedVault vault, VaultKey key}), SecretFailure>
+    >
+    Function(String path)
+    seal,
+  }) {
     return _inSession((session, view) async {
       if (!secretBelongsToSession(secret, _authority)) {
         return const Err(inventorySessionChangedFailure);
@@ -623,9 +663,8 @@ final class SecretsInventory implements WalletInventory {
       );
       if (reserved case Err(:final failure)) return Err(failure);
       if (session != _session) return const Err(inventorySessionChangedFailure);
-      final sealed = await secret.backupRecoverbull(
-        path: (reserved as Ok<RecordedDerivation, SecretFailure>).value.path,
-        metadata: snapshot,
+      final sealed = await seal(
+        (reserved as Ok<RecordedDerivation, SecretFailure>).value.path,
       );
       if (sealed case Err(:final failure)) return Err(failure);
       final current = await _access.backupSeedMembers(view);

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_system/file_system.dart';
 import 'package:primitives/primitives.dart';
+import 'package:recoverbull/recoverbull.dart' show RecoverBullException;
 
 import '../../data/mappers/encrypted_vault_mapper.dart';
 import '../entities/encrypted_vault.dart';
@@ -33,6 +34,8 @@ final class PickVaultUsecase {
         try {
           return Ok(EncryptedVaultMapper.parse(utf8.decode(value)));
         } on FormatException {
+          return const Err(VaultInvalidFailure());
+        } on RecoverBullException {
           return const Err(VaultInvalidFailure());
         } on ArgumentError {
           return const Err(VaultInvalidFailure());

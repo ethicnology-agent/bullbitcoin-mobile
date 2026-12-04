@@ -380,6 +380,7 @@ const _unresolvedSensitiveMembers = {
   'signPset',
   'silentPaymentsAccount',
   'backupRecoverbull',
+  'backupRecoverbullPasskey',
   'restoreRecoverbull',
 };
 

@@ -11,6 +11,7 @@ import 'package:secrets/secrets.dart' show VaultKey;
 
 import '../domain/entities/attempt_observation.dart';
 import '../domain/entities/encrypted_vault.dart';
+import '../domain/entities/passkey_server_keys.dart';
 import '../domain/entities/vault_key_fetch.dart';
 import '../domain/recoverbull_failure.dart';
 import '../domain/repositories/key_server_repository.dart';
@@ -45,43 +46,110 @@ final class KeyServerRepositoryImpl implements KeyServerRepository {
     EncryptedVault vault,
     String password,
     VaultKey key,
-  ) => _guard(
-    () => _server.storeBackupKey(
-      backupId: hex.decode(vault.id),
-      password: utf8.encode(password),
-      salt: hex.decode(vault.salt),
-      backupKey: hex.decode(key.hex),
-    ),
-  );
+  ) {
+    final salt = vault.salt;
+    if (salt == null) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () => _server.storeBackupKey(
+        backupId: hex.decode(vault.id),
+        password: utf8.encode(password),
+        salt: hex.decode(salt),
+        backupKey: hex.decode(key.hex),
+      ),
+    );
+  }
 
   @override
   Future<Result<VaultKeyFetch, RecoverBullFailure>> fetch(
     EncryptedVault vault,
     String password,
-  ) => _guard(
-    () async => _fetchResult(
-      await _server.fetchBackupKeyWithStatus(
-        backupId: hex.decode(vault.id),
-        password: utf8.encode(password),
-        salt: hex.decode(vault.salt),
+  ) {
+    final salt = vault.salt;
+    if (salt == null) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () async => _fetchResult(
+        await _server.fetchBackupKeyWithStatus(
+          backupId: hex.decode(vault.id),
+          password: utf8.encode(password),
+          salt: hex.decode(salt),
+        ),
       ),
-    ),
-    targeted: true,
-  );
+      targeted: true,
+    );
+  }
 
   @override
   Future<Result<VaultKeyFetch, RecoverBullFailure>> trash(
     EncryptedVault vault,
     String password,
-  ) => _guard(
-    () async => _fetchResult(
-      await _server.trashBackupKeyWithStatus(
-        backupId: hex.decode(vault.id),
-        password: utf8.encode(password),
-        salt: hex.decode(vault.salt),
+  ) {
+    final salt = vault.salt;
+    if (salt == null) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () async => _fetchResult(
+        await _server.trashBackupKeyWithStatus(
+          backupId: hex.decode(vault.id),
+          password: utf8.encode(password),
+          salt: hex.decode(salt),
+        ),
       ),
-    ),
-    targeted: true,
+      targeted: true,
+    );
+  }
+
+  @override
+  Future<Result<void, RecoverBullFailure>> storeWithKeys(
+    EncryptedVault vault,
+    PasskeyServerKeys keys,
+    VaultKey key,
+  ) {
+    if (!vault.isPasskey) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () => _server.storeBackupKeyWithKeys(
+        backupId: hex.decode(vault.id),
+        keys: _backupKeys(keys),
+        backupKey: hex.decode(key.hex),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<VaultKeyFetch, RecoverBullFailure>> fetchWithKeys(
+    EncryptedVault vault,
+    PasskeyServerKeys keys,
+  ) {
+    if (!vault.isPasskey) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () async => _fetchResult(
+        await _server.fetchBackupKeyWithStatusWithKeys(
+          backupId: hex.decode(vault.id),
+          keys: _backupKeys(keys),
+        ),
+      ),
+      targeted: true,
+    );
+  }
+
+  @override
+  Future<Result<VaultKeyFetch, RecoverBullFailure>> trashWithKeys(
+    EncryptedVault vault,
+    PasskeyServerKeys keys,
+  ) {
+    if (!vault.isPasskey) return Future.value(const Err(VaultInvalidFailure()));
+    return _guard(
+      () async => _fetchResult(
+        await _server.trashBackupKeyWithStatusWithKeys(
+          backupId: hex.decode(vault.id),
+          keys: _backupKeys(keys),
+        ),
+      ),
+      targeted: true,
+    );
+  }
+
+  static client.BackupKeys _backupKeys(PasskeyServerKeys keys) => (
+    authenticationKey: keys.authenticationKey,
+    encryptionKey: keys.encryptionKey,
   );
 
   @override
