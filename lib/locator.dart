@@ -452,15 +452,9 @@ class AppLocator {
           unawaited(refreshMountedWallets());
           context.goNamed(WalletRoute.walletHome.name);
         },
-        languageOf: (context) =>
-            Settings.languageOf(context) ?? Language.unitedStatesEnglish,
-        changeLanguage: Settings.changeLanguage,
         logo: SuperuserTapUnlocker(
-          child: Image.asset(Assets.logos.bbLogoWhite.path, height: 127),
+          child: Image.asset(Assets.logos.bbLogoWhite.path, width: 48),
         ),
-        background: AssetImage(Assets.backgrounds.bgLong.path),
-        encryptedBackupIcon: AssetImage(Assets.misc.encryptedVault.path),
-        physicalBackupIcon: AssetImage(Assets.misc.physicalBackup.path),
       ),
     );
     final bip85 = inventory.bip85(locator<Secrets>());

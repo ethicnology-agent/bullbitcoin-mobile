@@ -67,8 +67,6 @@ flowchart TD
   pkg_network --> pkg_silent
   pkg_onboarding --> pkg_bull_recoverbull
   pkg_onboarding --> pkg_mnemonic_entry
-  pkg_onboarding --> pkg_network
-  pkg_onboarding --> pkg_settings
   pkg_onboarding --> pkg_wallet_import
   pkg_overview --> pkg_bitcoin_price
   pkg_overview --> pkg_bull_quick_actions
@@ -306,7 +304,7 @@ flowchart TD
 | [`legacy_rescue`](features/legacy_rescue/pubspec.yaml) | `bull_ui`, `preferences`, `primitives`, `screen_privacy`, `secrets` | — |
 | [`mnemonic_entry`](features/mnemonic_entry/pubspec.yaml) | `bull_logger`, `bull_ui`, `primitives` | — |
 | [`network`](features/network/pubspec.yaml) | `bull_logger`, `bull_payjoin`, `bull_pricer`, `bull_tor`, `bull_ui`, `electrum`, `fees`, `mempool`, `preferences`, `primitives`, `secrets` | — |
-| [`onboarding`](features/onboarding/pubspec.yaml) | `bull_logger`, `bull_ui`, `novlang`, `preferences`, `primitives`, `provisioning`, `screen_privacy`, `secrets` | — |
+| [`onboarding`](features/onboarding/pubspec.yaml) | `bull_logger`, `bull_ui`, `novlang`, `primitives`, `provisioning`, `screen_privacy`, `secrets` | `preferences` |
 | [`overview`](features/overview/pubspec.yaml) | `bull_logger`, `bull_ui`, `preferences`, `primitives`, `secrets`, `swaps`, `sync` | — |
 | [`physical_backup_verification`](features/physical_backup_verification/pubspec.yaml) | `bull_ui`, `primitives`, `screen_privacy`, `secrets` | — |
 | [`receive`](features/receive/pubspec.yaml) | `bull_logger`, `bull_payjoin`, `bull_pricer`, `bull_ui`, `labels`, `preferences`, `primitives`, `secrets`, `swaps`, `sync` | — |

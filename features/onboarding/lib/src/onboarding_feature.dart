@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meta/meta.dart';
-import 'package:preferences/preferences.dart' show Language;
 import 'package:primitives/primitives.dart' show Network;
 import 'package:provisioning/provisioning.dart';
 import 'package:wallet_import/wallet_import.dart';
@@ -18,7 +17,6 @@ import 'onboarding_navigation.dart';
 import 'presentation/bloc/onboarding_bloc.dart';
 import 'presentation/await_finale.dart';
 import 'presentation/onboarding_failure_l10n.dart';
-import 'views/advanced_options.dart';
 import 'views/empty_network_wallets.dart';
 import 'views/onboarding_physical_recovery.dart';
 import 'views/onboarding_splash.dart';
@@ -38,12 +36,7 @@ final class OnboardingFeature {
     required RecoverBullWalletBackups Function(Network) records,
     required ImportFeature walletImport,
     required void Function(BuildContext) onWalletReady,
-    required Language Function(BuildContext) languageOf,
-    required void Function(BuildContext, Language) changeLanguage,
     required Widget logo,
-    required ImageProvider background,
-    required ImageProvider encryptedBackupIcon,
-    required ImageProvider physicalBackupIcon,
   }) => mountOnboardingRoutes(
     createWallet: CreateOnboardingWalletUsecase(defaultWallets: defaultWallets)
         .execute,
@@ -54,12 +47,7 @@ final class OnboardingFeature {
     ).execute,
     walletImport: walletImport,
     onWalletReady: onWalletReady,
-    languageOf: languageOf,
-    changeLanguage: changeLanguage,
     logo: logo,
-    background: background,
-    encryptedBackupIcon: encryptedBackupIcon,
-    physicalBackupIcon: physicalBackupIcon,
   );
 
   /// The startup view can be rendered before any onboarding route is active.
@@ -93,21 +81,10 @@ OnboardingFeature mountOnboardingRoutes({
   required RecoverOnboardingWallet recoverWallet,
   required ImportFeature walletImport,
   required void Function(BuildContext) onWalletReady,
-  required Language Function(BuildContext) languageOf,
-  required void Function(BuildContext, Language) changeLanguage,
   required Widget logo,
-  required ImageProvider background,
-  required ImageProvider encryptedBackupIcon,
-  required ImageProvider physicalBackupIcon,
 }) {
   final shellNavigatorKey = GlobalKey<NavigatorState>();
-  Widget splash(bool loading) => OnboardingSplash(
-    loading: loading,
-    logo: logo,
-    background: background,
-    advancedOptions: (_) =>
-        AdvancedOptions(languageOf: languageOf, changeLanguage: changeLanguage),
-  );
+  Widget splash(bool loading) => OnboardingSplash(loading: loading, logo: logo);
 
   return OnboardingFeature._(
     ShellRoute(
@@ -179,10 +156,7 @@ OnboardingFeature mountOnboardingRoutes({
                 GoRoute(
                   name: OnboardingRoute.recoverOptions.name,
                   path: OnboardingRoute.recoverOptions.path,
-                  builder: (_, _) => OnboardingRecoverOptions(
-                    encryptedBackupIcon: encryptedBackupIcon,
-                    physicalBackupIcon: physicalBackupIcon,
-                  ),
+                  builder: (_, _) => const OnboardingRecoverOptions(),
                 ),
               ],
             ),

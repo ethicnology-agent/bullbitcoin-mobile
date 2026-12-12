@@ -16,14 +16,10 @@ class OnboardingSplash extends StatelessWidget {
     super.key,
     required this.loading,
     required this.logo,
-    required this.background,
-    required this.advancedOptions,
   });
 
   final bool loading;
   final Widget logo;
-  final ImageProvider background;
-  final WidgetBuilder advancedOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -50,20 +46,13 @@ class OnboardingSplash extends StatelessWidget {
       creating: creating,
       provisioning: provisioning,
       setupScene: const OnboardingSetupScene(),
-      brandName: context.loc.onboardingBullBitcoin,
-      tagline: context.loc.onboardingOwnYourMoney,
-      description: context.loc.onboardingSplashDescription,
+      headline: context.loc.onboardingOwnYourMoney,
       logo: logo,
-      background: background,
-      createLabel: context.loc.onboardingCreateNewWallet,
-      recoverLabel: context.loc.onboardingRecoverWalletButton,
-      advancedOptionsLabel: context.loc.onboardingAdvancedOptionsTitle,
+      createLabel: context.loc.onboardingStartCreateWallet,
+      recoverLabel: context.loc.onboardingStartImportWallet,
       onCreate: () =>
           context.read<OnboardingBloc>().add(const OnboardingCreateNewWallet()),
       onRecover: () => context.goNamed(OnboardingRoute.recoverOptions.name),
-      onAdvancedOptions: () =>
-          Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: advancedOptions)),
     );
   }
 }
