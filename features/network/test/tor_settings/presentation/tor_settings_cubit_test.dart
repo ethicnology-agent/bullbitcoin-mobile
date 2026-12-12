@@ -125,6 +125,45 @@ void main() {
     registerFallbackValue(TorProxyEndpoint(host: '127.0.0.1', port: 9050));
   });
 
+  test(
+    'does not start embedded Tor before the selected source is loaded',
+    () async {
+      final embedded = _MockEmbeddedTor();
+      when(embedded.ensureReady)
+          .thenAnswer((_) async => const TorUninitialized());
+      final preferences = _MockGetSettingsUsecase();
+      final read = Completer<Result<TorPreferences, NetworkFailure>>();
+      when(preferences.execute).thenAnswer((_) => read.future);
+      final watch = _MockWatchTorConnectionUsecase();
+      when(watch.execute).thenAnswer((_) => const Stream.empty());
+      final cubit = TorSettingsCubit(
+        loadPreferences: preferences,
+        startEmbeddedTorUsecase: StartEmbeddedTorUsecase(embedded),
+        updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
+        updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
+        watchSettingsUsecase: watch,
+        checkExternalTorConnectionUsecase: _resolverFromPort(
+          _FakeExternalTorPort(),
+        ),
+      );
+      addTearDown(cubit.close);
+      final loading = cubit.init();
+      await cubit.startEmbeddedTor();
+      read.complete(
+        const Ok((
+          useTorProxy: true,
+          torProxyPort: 9050,
+          torTransportMode: TorTransportMode.automatic,
+          lastSuccessfulTorTransport: null,
+        )),
+      );
+      await loading;
+      expect(cubit.state.useTorProxy, isTrue);
+      await cubit.startEmbeddedTor();
+      verifyZeroInteractions(embedded);
+    },
+  );
+
   for (final connection in [
     const TorUninitialized(),
     const TorStopped(TorSource.embedded),
