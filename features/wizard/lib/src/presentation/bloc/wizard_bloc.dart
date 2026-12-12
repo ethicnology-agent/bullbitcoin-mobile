@@ -1,4 +1,5 @@
 import 'package:preferences/preferences.dart';
+import 'package:wizard/src/domain/entity/wizard_server_choice.dart';
 import 'package:wizard/src/domain/entity/wizard_choices.dart';
 import 'package:wizard/src/domain/usecase/mark_wizard_complete_usecase.dart';
 import 'package:wizard/src/domain/usecase/notification_permission_usecase.dart';
@@ -75,6 +76,30 @@ class WizardBloc extends Bloc<WizardEvent, WizardState> {
       );
     });
     on<_WizardConsentPicked>(_onConsentPicked);
+    on<_WizardElectrumServerPicked>(
+      (event, emit) => emit(
+        state.copyWith(
+          choices: state.choices.copyWith(
+            electrumServer: WizardServerChoice.tryCreate(
+              event.url,
+              enableSsl: event.enableSsl,
+            ),
+          ),
+        ),
+      ),
+    );
+    on<_WizardMempoolServerPicked>(
+      (event, emit) => emit(
+        state.copyWith(
+          choices: state.choices.copyWith(
+            mempoolServer: WizardServerChoice.tryCreate(
+              event.url,
+              enableSsl: event.enableSsl,
+            ),
+          ),
+        ),
+      ),
+    );
     on<_WizardThemeDetected>(_onThemeDetected);
     on<_WizardExchangeConfirmed>(
       (event, emit) => emit(

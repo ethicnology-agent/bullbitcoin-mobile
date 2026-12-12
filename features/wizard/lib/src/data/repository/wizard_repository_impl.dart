@@ -1,6 +1,7 @@
 import 'package:preferences/preferences.dart';
 import 'package:wizard/src/data/datasource/wizard_local_datasource.dart';
 import 'package:wizard/src/domain/entity/wizard_choices.dart';
+import 'package:wizard/src/domain/entity/wizard_server_choice.dart';
 import 'package:wizard/src/domain/repository/wizard_repository.dart';
 
 /// Bump this integer whenever the wizard gains new mandatory questions.
@@ -60,6 +61,22 @@ class WizardRepositoryImpl implements WizardRepository {
     if (choices.touched.contains(WizardField.backgroundTasks)) {
       await _datasource.writePendingBackgroundTasks(choices.backgroundTasks);
     }
+    if (choices.touched.contains(WizardField.electrumServer)) {
+      if (choices.electrumServer case final server?) {
+        await _datasource.writePendingElectrumServer(
+          server.url,
+          server.enableSsl,
+        );
+      }
+    }
+    if (choices.touched.contains(WizardField.mempoolServer)) {
+      if (choices.mempoolServer case final server?) {
+        await _datasource.writePendingMempoolServer(
+          server.url,
+          server.enableSsl,
+        );
+      }
+    }
     final consent = choices.reportingConsent;
     if (choices.touched.contains(WizardField.reportingConsent) &&
         consent != null) {
@@ -81,6 +98,12 @@ class WizardRepositoryImpl implements WizardRepository {
     final backgroundTasks = await _datasource.readPendingBackgroundTasks();
     final network = await _datasource.readPendingNetwork();
     final screenPrivacy = await _datasource.readPendingScreenPrivacy();
+    // Read only current fields. Any legacy staged Tor value is ignored
+    // regardless of its contents or type.
+    final electrumUrl = await _datasource.readPendingElectrumUrl();
+    final electrumSsl = await _datasource.readPendingElectrumSsl();
+    final mempoolUrl = await _datasource.readPendingMempoolUrl();
+    final mempoolSsl = await _datasource.readPendingMempoolSsl();
     if (languageName == null &&
         themeName == null &&
         currency == null &&
@@ -88,7 +111,9 @@ class WizardRepositoryImpl implements WizardRepository {
         exchangeAccess == null &&
         backgroundTasks == null &&
         network == null &&
-        screenPrivacy == null) {
+        screenPrivacy == null &&
+        electrumUrl == null &&
+        mempoolUrl == null) {
       return null;
     }
     final pendingVersion = await _datasource.readPendingVersion() ?? 0;
@@ -110,11 +135,25 @@ class WizardRepositoryImpl implements WizardRepository {
     if (backgroundTasks != null) touched.add(WizardField.backgroundTasks);
     if (network != null) touched.add(WizardField.network);
     if (screenPrivacy != null) touched.add(WizardField.screenPrivacy);
+    if (electrumUrl != null) touched.add(WizardField.electrumServer);
+    if (mempoolUrl != null) touched.add(WizardField.mempoolServer);
     return WizardChoices(
       exchangeAccess: exchangeAccess ?? true,
       backgroundTasks: backgroundTasks ?? true,
       network: network == null ? null : Environment.fromName(network),
       screenPrivacy: screenPrivacy ?? true,
+      electrumServer: electrumUrl == null
+          ? null
+          : WizardServerChoice.tryCreate(
+              electrumUrl,
+              enableSsl: electrumSsl ?? true,
+            ),
+      mempoolServer: mempoolUrl == null
+          ? null
+          : WizardServerChoice.tryCreate(
+              mempoolUrl,
+              enableSsl: mempoolSsl ?? true,
+            ),
       language: languageName == null
           ? Language.unitedStatesEnglish
           : Language.fromName(languageName),

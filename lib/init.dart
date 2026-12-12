@@ -53,6 +53,7 @@ import 'package:preferences/migration.dart';
 import 'package:legacy_storage/app_database.dart' show SqliteDatabase;
 import 'package:bull_reporting/bull_reporting.dart';
 import 'package:bull_reporting/statistics.dart';
+import 'package:network/network.dart' show NetworkPrivacy;
 import 'package:network/setup.dart';
 import 'package:bb_mobile/locator.dart';
 import 'package:bb_mobile/native_libraries.dart';
@@ -428,6 +429,28 @@ class Bull {
       // Last, under the setup animation: the app then opens on its first
       // destination instead of a loading screen.
       await locator<StartupFeature>().prepare();
+      // Probe the staged servers through the network capability, off the critical path. A rejected value stays pending for the next launch.
+      final networkPrivacy = locator<NetworkPrivacy>();
+      unawaited(
+        startupWizard.applyPendingNetworkPrivacy(
+          applyElectrumServer: (url, {required enableSsl}) async =>
+              switch (await networkPrivacy.addElectrumServer(
+                url: url,
+                enableSsl: enableSsl,
+              )) {
+                Ok() => true,
+                Err() => false,
+              },
+          applyMempoolServer: (url, {required enableSsl}) async =>
+              switch (await networkPrivacy.setMempoolServer(
+                url: url,
+                enableSsl: enableSsl,
+              )) {
+                Ok() => true,
+                Err() => false,
+              },
+        ),
+      );
       initialized = true;
       return const Ok(null);
     } finally {

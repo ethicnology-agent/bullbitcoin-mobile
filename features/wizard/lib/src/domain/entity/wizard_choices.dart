@@ -1,4 +1,5 @@
 import 'package:preferences/preferences.dart';
+import 'package:wizard/src/domain/entity/wizard_server_choice.dart';
 
 /// One per user-controllable wizard field. Used as the membership type
 /// of [WizardChoices.touched] so that `ApplyPendingWizardChoicesUsecase`
@@ -15,6 +16,8 @@ enum WizardField {
   backgroundTasks,
   network,
   screenPrivacy,
+  electrumServer,
+  mempoolServer,
 }
 
 /// Tagged variant for the `reportingConsent` parameter of
@@ -51,6 +54,8 @@ class WizardChoices {
     this.backgroundTasks = true,
     this.network,
     this.screenPrivacy = true,
+    this.electrumServer,
+    this.mempoolServer,
     this.touched = const <WizardField>{},
   });
 
@@ -68,6 +73,11 @@ class WizardChoices {
   /// Explicitly confirmed developer-network choice, or null when untouched.
   final Environment? network;
   final bool screenPrivacy;
+
+  /// Custom servers typed in the wizard. They are probed after the app is
+  /// initialised; a failed probe keeps the address pending for the next launch.
+  final WizardServerChoice? electrumServer;
+  final WizardServerChoice? mempoolServer;
 
   /// Tracks which fields the user explicitly picked via the wizard's UI
   /// controls (theme/language/currency pickers, consent switches).
@@ -91,6 +101,8 @@ class WizardChoices {
     bool clearNetwork = false,
     bool? screenPrivacy,
     bool clearScreenPrivacy = false,
+    WizardServerChoice? electrumServer,
+    WizardServerChoice? mempoolServer,
   }) {
     final t = Set<WizardField>.from(touched);
     if (language != null) t.add(WizardField.language);
@@ -105,6 +117,8 @@ class WizardChoices {
     if (clearNetwork) t.remove(WizardField.network);
     if (screenPrivacy != null) t.add(WizardField.screenPrivacy);
     if (clearScreenPrivacy) t.remove(WizardField.screenPrivacy);
+    if (electrumServer != null) t.add(WizardField.electrumServer);
+    if (mempoolServer != null) t.add(WizardField.mempoolServer);
     return WizardChoices(
       exchangeAccess: exchangeAccess,
       backgroundTasks: backgroundTasks ?? this.backgroundTasks,
@@ -112,6 +126,8 @@ class WizardChoices {
       screenPrivacy: clearScreenPrivacy
           ? true
           : screenPrivacy ?? this.screenPrivacy,
+      electrumServer: electrumServer ?? this.electrumServer,
+      mempoolServer: mempoolServer ?? this.mempoolServer,
       language: language ?? this.language,
       themeMode: themeMode ?? this.themeMode,
       defaultCurrency: defaultCurrency ?? this.defaultCurrency,
@@ -136,6 +152,8 @@ class WizardChoices {
       backgroundTasks: backgroundTasks ?? this.backgroundTasks,
       network: network,
       screenPrivacy: screenPrivacy,
+      electrumServer: electrumServer,
+      mempoolServer: mempoolServer,
       language: language,
       themeMode: themeMode ?? this.themeMode,
       defaultCurrency: defaultCurrency,

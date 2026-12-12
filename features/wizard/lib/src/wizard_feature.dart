@@ -11,6 +11,7 @@ import 'package:primitives/primitives.dart';
 import 'package:wizard/src/data/datasource/wizard_local_datasource.dart';
 import 'package:wizard/src/data/repository/wizard_repository_impl.dart';
 import 'package:wizard/src/domain/repository/wizard_repository.dart';
+import 'package:wizard/src/domain/usecase/apply_pending_network_privacy_usecase.dart';
 import 'package:wizard/src/domain/usecase/apply_pending_wizard_choices_usecase.dart';
 import 'package:wizard/src/domain/usecase/is_wizard_complete_usecase.dart';
 import 'package:wizard/src/domain/usecase/read_pending_wizard_choices_usecase.dart';
@@ -156,6 +157,33 @@ final class WizardFeature {
       return const Ok(null);
     } on Exception {
       log.warning('Wizard could not apply its pending choices');
+      return const Err(WizardStorageFailure());
+    }
+  }
+
+  /// Applies the custom servers staged in the wizard.
+  ///
+  /// Probes run off the startup critical path. A field that fails stays pending and is retried on the next launch.
+  Future<Result<void, WizardFailure>> applyPendingNetworkPrivacy({
+    required WizardServerApplier applyElectrumServer,
+    required WizardServerApplier applyMempoolServer,
+  }) async {
+    try {
+      final failed = await ApplyPendingNetworkPrivacyUsecase(
+        wizardRepository: _repository,
+        applyElectrumServer: applyElectrumServer,
+        applyMempoolServer: applyMempoolServer,
+      ).execute();
+      if (failed.isNotEmpty) {
+        // Kept for the next launch; nothing to show yet, the app is starting.
+        log.warning(
+          'Wizard network privacy choices left pending: '
+          '${failed.map((field) => field.name).join(', ')}',
+        );
+      }
+      return const Ok(null);
+    } on Exception {
+      log.warning('Wizard could not apply its pending network privacy');
       return const Err(WizardStorageFailure());
     }
   }

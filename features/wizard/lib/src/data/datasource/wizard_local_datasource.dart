@@ -32,6 +32,14 @@ abstract class WizardLocalDatasource {
   Future<bool?> readPendingScreenPrivacy();
   Future<void> writePendingScreenPrivacy(bool enabled);
 
+  Future<String?> readPendingElectrumUrl();
+  Future<bool?> readPendingElectrumSsl();
+  Future<void> writePendingElectrumServer(String url, bool enableSsl);
+
+  Future<String?> readPendingMempoolUrl();
+  Future<bool?> readPendingMempoolSsl();
+  Future<void> writePendingMempoolServer(String url, bool enableSsl);
+
   Future<String?> readPendingNetwork();
   Future<void> writePendingNetwork(String name);
   Future<void> clearPendingNetwork();
@@ -50,6 +58,40 @@ class WizardLocalDatasourceImpl implements WizardLocalDatasource {
   static const _pendingBackgroundTasksKey = 'wizard_pending_background_tasks';
   static const _pendingScreenPrivacyKey = 'wizard_pending_screen_privacy';
   static const _pendingNetworkKey = 'wizard_pending_network';
+  static const _pendingElectrumUrlKey = 'wizard_pending_electrum_url';
+  static const _pendingElectrumSslKey = 'wizard_pending_electrum_ssl';
+  static const _pendingMempoolUrlKey = 'wizard_pending_mempool_url';
+  static const _pendingMempoolSslKey = 'wizard_pending_mempool_ssl';
+
+  @override
+  Future<String?> readPendingElectrumUrl() async =>
+      (await SharedPreferences.getInstance()).getString(_pendingElectrumUrlKey);
+
+  @override
+  Future<bool?> readPendingElectrumSsl() async =>
+      (await SharedPreferences.getInstance()).getBool(_pendingElectrumSslKey);
+
+  @override
+  Future<void> writePendingElectrumServer(String url, bool enableSsl) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _requireWrite(prefs.setString(_pendingElectrumUrlKey, url));
+    await _requireWrite(prefs.setBool(_pendingElectrumSslKey, enableSsl));
+  }
+
+  @override
+  Future<String?> readPendingMempoolUrl() async =>
+      (await SharedPreferences.getInstance()).getString(_pendingMempoolUrlKey);
+
+  @override
+  Future<bool?> readPendingMempoolSsl() async =>
+      (await SharedPreferences.getInstance()).getBool(_pendingMempoolSslKey);
+
+  @override
+  Future<void> writePendingMempoolServer(String url, bool enableSsl) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _requireWrite(prefs.setString(_pendingMempoolUrlKey, url));
+    await _requireWrite(prefs.setBool(_pendingMempoolSslKey, enableSsl));
+  }
 
   @override
   Future<bool?> readPendingScreenPrivacy() async =>
@@ -193,6 +235,10 @@ class WizardLocalDatasourceImpl implements WizardLocalDatasource {
     await _requireWrite(prefs.remove(_pendingErrorReportingKey));
     await _requireWrite(prefs.remove(_pendingNetworkKey));
     await _requireWrite(prefs.remove(_pendingScreenPrivacyKey));
+    await _requireWrite(prefs.remove(_pendingElectrumUrlKey));
+    await _requireWrite(prefs.remove(_pendingElectrumSslKey));
+    await _requireWrite(prefs.remove(_pendingMempoolUrlKey));
+    await _requireWrite(prefs.remove(_pendingMempoolSslKey));
   }
 
   Future<void> _requireWrite(Future<bool> result) async {

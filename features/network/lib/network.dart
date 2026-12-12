@@ -1,8 +1,12 @@
-/// Settings screens and connectivity diagnostics for the wallet app.
+/// Network privacy settings, settings screens and connectivity diagnostics.
 library;
+
+export 'package:bull_tor/tor.dart' show TorTransportMode;
 
 export 'src/network_feature.dart' show NetworkFeature, NetworkRoutes;
 export 'src/network_navigation.dart' show NetworkNavigation, NetworkSection;
+export 'src/privacy/network_privacy.dart' show NetworkPrivacy;
+export 'src/privacy/network_privacy_failure.dart';
 export 'src/status_check/domain/network_failure.dart';
 export 'src/status_check/domain/service_status.dart';
 export 'src/status_check/external_tor_proxy_diagnostic.dart'
