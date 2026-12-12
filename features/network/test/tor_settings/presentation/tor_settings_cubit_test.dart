@@ -1,5 +1,6 @@
 import 'package:network/src/status_check/domain/network_failure.dart';
 import 'package:network/src/tor_settings/domain/load_tor_preferences_usecase.dart';
+import 'package:network/src/tor_settings/domain/start_embedded_tor_usecase.dart';
 import 'package:preferences/preferences.dart';
 import 'package:primitives/primitives.dart';
 
@@ -67,6 +68,8 @@ class _MockTor extends Mock implements Tor {}
 
 class _MockExternalTor extends Mock implements ExternalTor {}
 
+class _MockEmbeddedTor extends Mock implements EmbeddedTor {}
+
 class _FakeExternalTorPort implements ExternalTorPort {
   bool available = true;
 
@@ -117,9 +120,76 @@ class _SignalingExternalTorPort implements ExternalTorPort {
 }
 
 void main() {
+  final unusedStart = StartEmbeddedTorUsecase(_MockEmbeddedTor());
   setUpAll(() {
     registerFallbackValue(TorProxyEndpoint(host: '127.0.0.1', port: 9050));
   });
+
+  for (final connection in [
+    const TorUninitialized(),
+    const TorStopped(TorSource.embedded),
+    const TorUnavailable(
+      source: TorSource.embedded,
+      failure: TorStorageFailure(),
+    ),
+    const TorConnecting(source: TorSource.embedded),
+    TorReady(
+      TorRoute(
+        source: TorSource.embedded,
+        endpoint: TorProxyEndpoint(host: '127.0.0.1', port: 9050),
+        evidence: TorReadinessEvidence.embeddedBootstrap,
+        transport: TorTransport.direct,
+      ),
+    ),
+  ]) {
+    test(
+      'uses the matching embedded Tor command for ${connection.runtimeType}',
+      () async {
+        final embedded = _MockEmbeddedTor();
+        when(embedded.ensureReady).thenAnswer((_) async => connection);
+        when(() => embedded.retry()).thenAnswer((_) async => connection);
+        final preferences = _MockGetSettingsUsecase();
+        when(preferences.execute).thenAnswer(
+          (_) async => const Ok((
+            useTorProxy: false,
+            torProxyPort: 9050,
+            torTransportMode: TorTransportMode.automatic,
+            lastSuccessfulTorTransport: null,
+          )),
+        );
+        final watch = _MockWatchTorConnectionUsecase();
+        final connections = StreamController<TorConnectionState>(sync: true);
+        addTearDown(connections.close);
+        when(watch.execute).thenAnswer((_) => connections.stream);
+        final cubit = TorSettingsCubit(
+          loadPreferences: preferences,
+          startEmbeddedTorUsecase: StartEmbeddedTorUsecase(embedded),
+          updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
+          updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
+          watchSettingsUsecase: watch,
+          checkExternalTorConnectionUsecase: _resolverFromPort(
+            _FakeExternalTorPort(),
+          ),
+        );
+        addTearDown(cubit.close);
+        await cubit.init();
+        connections.add(connection);
+        expect(cubit.state.embeddedConnection, connection);
+        await cubit.startEmbeddedTor();
+
+        switch (connection) {
+          case TorUninitialized() || TorStopped():
+            verify(embedded.ensureReady).called(1);
+          case TorUnavailable():
+            verify(() => embedded.retry()).called(1);
+          case TorConnecting() || TorReady():
+            break;
+        }
+        verifyNoMoreInteractions(embedded);
+      },
+    );
+  }
+
   test('does not emit when settings finish loading after close', () async {
     final getSettings = _MockGetSettingsUsecase();
     final settings = Completer<Result<TorPreferences, NetworkFailure>>();
@@ -127,6 +197,7 @@ void main() {
 
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
       updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
       watchSettingsUsecase: _MockWatchTorConnectionUsecase(),
@@ -171,6 +242,7 @@ void main() {
 
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
         updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
         watchSettingsUsecase: watchTor,
@@ -211,6 +283,7 @@ void main() {
       when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: UpdateTorProxyUsecase(
           settingsRepository,
           ExternalTor(VerifyExternalTorUsecase(externalPort)),
@@ -300,6 +373,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
       updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
       watchSettingsUsecase: watchTor,
@@ -332,6 +406,7 @@ void main() {
       when(() => watchTor.execute()).thenAnswer((_) => embeddedStates.stream);
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
         updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
         watchSettingsUsecase: watchTor,
@@ -381,6 +456,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: UpdateTorProxyUsecase(
         settingsRepository,
         ExternalTor(VerifyExternalTorUsecase(externalPort)),
@@ -433,6 +509,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: UpdateTorProxyUsecase(
         settingsRepository,
         ExternalTor(verifier),
@@ -482,6 +559,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: UpdateTorProxyUsecase(
         settingsRepository,
         ExternalTor(VerifyExternalTorUsecase(externalPort)),
@@ -532,6 +610,7 @@ void main() {
       when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: UpdateTorProxyUsecase(
           settingsRepository,
           ExternalTor(VerifyExternalTorUsecase(externalPort)),
@@ -578,6 +657,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: UpdateTorProxyUsecase(
         settingsRepository,
         ExternalTor(VerifyExternalTorUsecase(externalPort)),
@@ -618,6 +698,7 @@ void main() {
     when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
     final cubit = TorSettingsCubit(
       loadPreferences: getSettings,
+      startEmbeddedTorUsecase: unusedStart,
       updateTorProxyUsecase: updateProxy,
       updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
       watchSettingsUsecase: watchTor,
@@ -670,6 +751,7 @@ void main() {
       final verifier = VerifyExternalTorUsecase(externalPort);
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: UpdateTorProxyUsecase(
           settingsRepository,
           ExternalTor(verifier),
@@ -717,6 +799,7 @@ void main() {
       final verifier = VerifyExternalTorUsecase(externalPort);
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: UpdateTorProxyUsecase(
           settingsRepository,
           ExternalTor(verifier),
@@ -754,6 +837,7 @@ void main() {
       when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
         updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
         watchSettingsUsecase: watchTor,
@@ -785,6 +869,7 @@ void main() {
       when(() => watchTor.execute()).thenAnswer((_) => const Stream.empty());
       final cubit = TorSettingsCubit(
         loadPreferences: getSettings,
+        startEmbeddedTorUsecase: unusedStart,
         updateTorProxyUsecase: _MockUpdateTorProxyUsecase(),
         updateTorTransportModeUsecase: _MockUpdateTorTransportModeUsecase(),
         watchSettingsUsecase: watchTor,

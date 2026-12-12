@@ -84,6 +84,7 @@ void main() {
     when(() => electrumBloc.stream)
         .thenAnswer((_) => const Stream<ElectrumSettingsState>.empty());
     final torCubit = _MockTorSettingsCubit();
+    when(torCubit.refreshSettings).thenAnswer((_) async {});
     when(() => torCubit.state).thenReturn(const TorSettingsState());
     when(() => torCubit.stream)
         .thenAnswer((_) => const Stream<TorSettingsState>.empty());
@@ -124,5 +125,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tor Settings'), findsOneWidget);
+    expect(find.text('External proxy (Orbot)'), findsOneWidget);
+    expect(find.text('Advanced'), findsOneWidget);
+    expect(find.text('CONNECT'), findsOneWidget);
+    verify(torCubit.refreshSettings).called(1);
+    await tester.tap(find.byTooltip('Close').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Tor Settings'), findsNothing);
+    expect(find.text('hidden.onion:50002'), findsOneWidget);
   });
 }
