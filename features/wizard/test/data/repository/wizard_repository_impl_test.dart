@@ -2,6 +2,7 @@ import 'package:preferences/preferences.dart';
 import 'package:wizard/src/data/datasource/wizard_local_datasource.dart';
 import 'package:wizard/src/data/repository/wizard_repository_impl.dart';
 import 'package:wizard/src/domain/entity/wizard_choices.dart';
+import 'package:wizard/src/domain/entity/wizard_server_choice.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,6 +54,73 @@ void main() {
     expect(pending?.touched, contains(WizardField.network));
     await repo.clearPending();
     expect(await repo.readPending(), isNull);
+  });
+
+  test(
+    'network privacy choices round-trip and clear their stored keys',
+    () async {
+      await _build().savePending(
+        const WizardChoices().copyWith(
+          electrumServer: WizardServerChoice.tryCreate(
+            ' electrum.example:50001 ',
+            enableSsl: false,
+          ),
+          mempoolServer: WizardServerChoice.tryCreate(
+            ' mempool.example ',
+            enableSsl: true,
+          ),
+        ),
+      );
+      final repo = _build();
+      final pending = await repo.readPending();
+      expect(pending?.touched, {
+        WizardField.electrumServer,
+        WizardField.mempoolServer,
+      });
+      expect(pending?.electrumServer?.url, 'electrum.example:50001');
+      expect(pending?.electrumServer?.enableSsl, isFalse);
+      expect(pending?.mempoolServer?.url, 'mempool.example');
+      expect(pending?.mempoolServer?.enableSsl, isTrue);
+
+      final prefs = await SharedPreferences.getInstance();
+      const keys = {
+        'wizard_pending_electrum_url',
+        'wizard_pending_electrum_ssl',
+        'wizard_pending_mempool_url',
+        'wizard_pending_mempool_ssl',
+      };
+      expect(prefs.getKeys(), containsAll(keys));
+      expect(prefs.containsKey('wizard_pending_tor_transport'), isFalse);
+      await repo.clearPending();
+      expect(prefs.getKeys().intersection(keys), isEmpty);
+      expect(await repo.readPending(), isNull);
+    },
+  );
+
+  for (final legacyMode in <Object>['snowflake', 'unknown-mode', false]) {
+    test(
+      'ignores a legacy Tor value ($legacyMode) alongside Mempool',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'wizard_pending_version': kCurrentWizardVersion,
+          'wizard_pending_tor_transport': legacyMode,
+          'wizard_pending_mempool_url': 'mempool.example',
+          'wizard_pending_mempool_ssl': false,
+        });
+        final pending = await _build().readPending();
+        expect(pending?.touched, {WizardField.mempoolServer});
+        expect(pending?.mempoolServer?.url, 'mempool.example');
+        expect(pending?.mempoolServer?.enableSsl, isFalse);
+      },
+    );
+  }
+
+  test('a legacy Tor-only payload is not a pending wizard choice', () async {
+    SharedPreferences.setMockInitialValues({
+      'wizard_pending_version': kCurrentWizardVersion,
+      'wizard_pending_tor_transport': 'snowflake',
+    });
+    expect(await _build().readPending(), isNull);
   });
 
   test('does not discard a staged network from an unknown version', () async {
