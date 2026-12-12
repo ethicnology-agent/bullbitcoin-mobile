@@ -83,7 +83,7 @@ void main() {
         final decoration = tester
             .widget<InputDecorator>(find.byType(InputDecorator))
             .decoration;
-        expect(decoration.fillColor, colors.surface);
+        expect(decoration.fillColor, colors.cardBackground);
         expect(decoration.filled, isTrue);
         for (final states in [
           <WidgetState>{},
