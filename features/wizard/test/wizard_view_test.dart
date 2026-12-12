@@ -68,6 +68,39 @@ Future<void> _showNetworkPrivacy(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('the welcome button has its own tappable bounds', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpView(tester, FakeWizardRepository());
+
+    final button = find.semantics.byLabel('Get started');
+    final visibleButton = find.byType(BullButton).hitTestable();
+    expect(button, findsOne);
+    final node = button.evaluate().single;
+    expect(
+      node,
+      isSemantics(label: 'Get started', isButton: true, hasTapAction: true),
+    );
+    var bounds = node.rect;
+    for (var ancestor = node; ;) {
+      if (ancestor.transform case final transform?) {
+        bounds = MatrixUtils.transformRect(transform, bounds);
+      }
+      final parent = ancestor.parent;
+      if (parent == null) break;
+      ancestor = parent;
+    }
+    expect(bounds, tester.getRect(visibleButton));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Own your Money')),
+      isSemantics(label: 'Own your Money', isHeader: true, hasTapAction: false),
+    );
+
+    await tester.tapAt(bounds.center);
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupStep), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('the wizard is the welcome page then the setup page', (
     tester,
   ) async {
