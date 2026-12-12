@@ -470,5 +470,18 @@
   "torSettingsDescNoInternetOrBlocked": "এই নেটৱৰ্কত ইণ্টাৰনেট নাই, বা ই Tor অৱৰোধ কৰে।",
   "torSettingsExternalProxyUnavailableDescription": "Bull-এ কনফিগাৰ কৰা SOCKS5 প্ৰক্সিত সংযোগ কৰিব নোৱাৰিলে।",
   "serverEncrypted": "এনক্ৰিপ্ট কৰা",
-  "serverUnencrypted": "এনক্ৰিপ্ট নকৰা"
+  "serverUnencrypted": "এনক্ৰিপ্ট নকৰা",
+  "torSettingsOptions": "ছেটিংছ",
+  "torSettingsAdvanced": "উন্নত",
+  "torSettingsExternalProxyTitle": "বাহ্যিক প্ৰক্সি (Orbot)",
+  "torSettingsProxySelected": "বাছনি কৰা হৈছে",
+  "torSettingsProxyNotSelected": "বাছনি কৰা হোৱা নাই",
+  "torSettingsModeRecommended": "স্বয়ংক্ৰিয় · পৰামৰ্শ দিয়া হৈছে",
+  "torSettingsConnect": "সংযোগ কৰক",
+  "torSettingsVerify": "যাচাই কৰক",
+  "torSettingsRetryOrbot": "Orbot পুনৰ চেষ্টা কৰক",
+  "torSettingsSnowflakeAdvice": "«উন্নত»ত Snowflake চেষ্টা কৰক।",
+  "torSettingsOrbotVpnNote": "Orbotৰ VPN মোডে এপৰ সকলো ট্ৰেফিক Torৰ মাজেৰে পঠিয়াব পাৰে।",
+  "torSettingsProxyKeptPort": "ৰাখি থোৱা প’ৰ্ট: {port}",
+  "torSettingsHelp": "সহায়"
 }

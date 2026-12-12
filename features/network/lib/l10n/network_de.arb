@@ -263,5 +263,18 @@
   "torSettingsStatusNoInternetOrBlocked": "Kein Internet oder zensiertes Netzwerk",
   "torSettingsDescNoInternetOrBlocked": "Dieses Netzwerk hat keinen Internetzugang oder blockiert Tor.",
   "serverEncrypted": "Verschlüsselt",
-  "serverUnencrypted": "Unverschlüsselt"
+  "serverUnencrypted": "Unverschlüsselt",
+  "torSettingsOptions": "Einstellungen",
+  "torSettingsAdvanced": "Erweitert",
+  "torSettingsExternalProxyTitle": "Externer Proxy (Orbot)",
+  "torSettingsProxySelected": "Ausgewählt",
+  "torSettingsProxyNotSelected": "Nicht ausgewählt",
+  "torSettingsModeRecommended": "Automatisch · empfohlen",
+  "torSettingsConnect": "Verbinden",
+  "torSettingsVerify": "Prüfen",
+  "torSettingsRetryOrbot": "Orbot erneut versuchen",
+  "torSettingsSnowflakeAdvice": "Probiere Snowflake unter „Erweitert“ aus.",
+  "torSettingsOrbotVpnNote": "Im VPN-Modus kann Orbot den gesamten Datenverkehr der App über Tor leiten.",
+  "torSettingsProxyKeptPort": "Beibehaltener Port: {port}",
+  "torSettingsHelp": "Hilfe"
 }

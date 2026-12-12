@@ -495,5 +495,18 @@
   "torSettingsDescNoInternetOrBlocked": "এই নেটওয়ার্কে ইন্টারনেট নেই, অথবা এটি Tor ব্লক করে।",
   "torSettingsExternalProxyUnavailableDescription": "Bull কনফিগার করা SOCKS5 প্রক্সিতে সংযোগ করতে পারেনি।",
   "serverEncrypted": "এনক্রিপ্ট করা",
-  "serverUnencrypted": "এনক্রিপ্ট করা নয়"
+  "serverUnencrypted": "এনক্রিপ্ট করা নয়",
+  "torSettingsOptions": "সেটিংস",
+  "torSettingsAdvanced": "উন্নত",
+  "torSettingsExternalProxyTitle": "বাহ্যিক প্রক্সি (Orbot)",
+  "torSettingsProxySelected": "নির্বাচিত",
+  "torSettingsProxyNotSelected": "নির্বাচিত নয়",
+  "torSettingsModeRecommended": "স্বয়ংক্রিয় · প্রস্তাবিত",
+  "torSettingsConnect": "সংযোগ করুন",
+  "torSettingsVerify": "যাচাই করুন",
+  "torSettingsRetryOrbot": "Orbot আবার চেষ্টা করুন",
+  "torSettingsSnowflakeAdvice": "‘উন্নত’ থেকে Snowflake চেষ্টা করুন।",
+  "torSettingsOrbotVpnNote": "Orbot-এর VPN মোড অ্যাপের সব ট্রাফিক Tor-এর মাধ্যমে পাঠাতে পারে।",
+  "torSettingsProxyKeptPort": "রাখা পোর্ট: {port}",
+  "torSettingsHelp": "সহায়তা"
 }

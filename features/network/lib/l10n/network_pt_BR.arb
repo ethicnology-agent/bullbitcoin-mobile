@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "Esta rede não tem acesso à internet ou bloqueia o Tor.",
   "torSettingsExternalProxyUnavailableDescription": "O Bull não conseguiu se conectar ao proxy SOCKS5 configurado.",
   "serverEncrypted": "Criptografado",
-  "serverUnencrypted": "Não criptografado"
+  "serverUnencrypted": "Não criptografado",
+  "torSettingsOptions": "Configurações",
+  "torSettingsAdvanced": "Avançado",
+  "torSettingsExternalProxyTitle": "Proxy externo (Orbot)",
+  "torSettingsProxySelected": "Selecionado",
+  "torSettingsProxyNotSelected": "Não selecionado",
+  "torSettingsModeRecommended": "Automático · recomendado",
+  "torSettingsConnect": "Conectar",
+  "torSettingsVerify": "Verificar",
+  "torSettingsRetryOrbot": "Tentar Orbot novamente",
+  "torSettingsSnowflakeAdvice": "Experimente Snowflake em Avançado.",
+  "torSettingsOrbotVpnNote": "O modo VPN do Orbot pode encaminhar todo o tráfego do app pelo Tor.",
+  "torSettingsProxyKeptPort": "Porta mantida: {port}",
+  "torSettingsHelp": "Ajuda"
 }

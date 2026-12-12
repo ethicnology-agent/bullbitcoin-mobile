@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "เครือข่ายนี้ไม่มีการเข้าถึงอินเทอร์เน็ต หรือบล็อก Tor",
   "torSettingsExternalProxyUnavailableDescription": "Bull ไม่สามารถเชื่อมต่อกับพร็อกซี SOCKS5 ที่ตั้งค่าไว้ได้",
   "serverEncrypted": "เข้ารหัสแล้ว",
-  "serverUnencrypted": "ไม่ได้เข้ารหัส"
+  "serverUnencrypted": "ไม่ได้เข้ารหัส",
+  "torSettingsOptions": "การตั้งค่า",
+  "torSettingsAdvanced": "ขั้นสูง",
+  "torSettingsExternalProxyTitle": "พร็อกซีภายนอก (Orbot)",
+  "torSettingsProxySelected": "เลือกแล้ว",
+  "torSettingsProxyNotSelected": "ยังไม่ได้เลือก",
+  "torSettingsModeRecommended": "อัตโนมัติ · แนะนำ",
+  "torSettingsConnect": "เชื่อมต่อ",
+  "torSettingsVerify": "ตรวจสอบ",
+  "torSettingsRetryOrbot": "ลอง Orbot อีกครั้ง",
+  "torSettingsSnowflakeAdvice": "ลองใช้ Snowflake ในขั้นสูง",
+  "torSettingsOrbotVpnNote": "โหมด VPN ของ Orbot สามารถส่งการรับส่งข้อมูลทั้งหมดของแอปผ่าน Tor ได้",
+  "torSettingsProxyKeptPort": "พอร์ตที่เก็บไว้: {port}",
+  "torSettingsHelp": "ความช่วยเหลือ"
 }

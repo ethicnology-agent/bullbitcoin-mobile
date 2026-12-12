@@ -165,5 +165,18 @@
   "torSettingsDescNoInternetOrBlocked": "Тази мрежа няма достъп до интернет или блокира Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull не успя да се свърже с конфигурирания SOCKS5 прокси.",
   "serverEncrypted": "Криптирано",
-  "serverUnencrypted": "Некриптирано"
+  "serverUnencrypted": "Некриптирано",
+  "torSettingsOptions": "Настройки",
+  "torSettingsAdvanced": "Разширени",
+  "torSettingsExternalProxyTitle": "Външно прокси (Orbot)",
+  "torSettingsProxySelected": "Избрано",
+  "torSettingsProxyNotSelected": "Не е избрано",
+  "torSettingsModeRecommended": "Автоматично · препоръчително",
+  "torSettingsConnect": "Свържи се",
+  "torSettingsVerify": "Провери",
+  "torSettingsRetryOrbot": "Опитай Orbot отново",
+  "torSettingsSnowflakeAdvice": "Опитай Snowflake в „Разширени“.",
+  "torSettingsOrbotVpnNote": "Режимът VPN на Orbot може да насочи целия трафик на приложението през Tor.",
+  "torSettingsProxyKeptPort": "Запазен порт: {port}",
+  "torSettingsHelp": "Помощ"
 }

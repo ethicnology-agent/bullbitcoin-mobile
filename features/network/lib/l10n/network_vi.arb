@@ -135,5 +135,18 @@
   "torSettingsDescNoInternetOrBlocked": "Mạng này không có truy cập internet, hoặc đang chặn Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull không thể kết nối tới proxy SOCKS5 đã cấu hình.",
   "serverEncrypted": "Đã mã hóa",
-  "serverUnencrypted": "Chưa mã hóa"
+  "serverUnencrypted": "Chưa mã hóa",
+  "torSettingsOptions": "Cài đặt",
+  "torSettingsAdvanced": "Nâng cao",
+  "torSettingsExternalProxyTitle": "Proxy bên ngoài (Orbot)",
+  "torSettingsProxySelected": "Đã chọn",
+  "torSettingsProxyNotSelected": "Chưa chọn",
+  "torSettingsModeRecommended": "Tự động · đề xuất",
+  "torSettingsConnect": "Kết nối",
+  "torSettingsVerify": "Kiểm tra",
+  "torSettingsRetryOrbot": "Thử lại Orbot",
+  "torSettingsSnowflakeAdvice": "Thử Snowflake trong phần Nâng cao.",
+  "torSettingsOrbotVpnNote": "Chế độ VPN của Orbot có thể định tuyến toàn bộ lưu lượng của ứng dụng qua Tor.",
+  "torSettingsProxyKeptPort": "Cổng được giữ lại: {port}",
+  "torSettingsHelp": "Trợ giúp"
 }

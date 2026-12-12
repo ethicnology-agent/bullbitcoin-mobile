@@ -280,5 +280,18 @@
   "statusCheckTor": "Tor",
   "statusCheckRecoverBull": "RecoverBull",
   "torCloseTooltip": "Cerrar",
-  "networkRefreshServers": "Actualizar servidores"
+  "networkRefreshServers": "Actualizar servidores",
+  "torSettingsOptions": "Ajustes",
+  "torSettingsAdvanced": "Avanzado",
+  "torSettingsExternalProxyTitle": "Proxy externo (Orbot)",
+  "torSettingsProxySelected": "Seleccionado",
+  "torSettingsProxyNotSelected": "No seleccionado",
+  "torSettingsModeRecommended": "Automático · recomendado",
+  "torSettingsConnect": "Conectar",
+  "torSettingsVerify": "Verificar",
+  "torSettingsRetryOrbot": "Reintentar con Orbot",
+  "torSettingsSnowflakeAdvice": "Prueba Snowflake en Avanzado.",
+  "torSettingsOrbotVpnNote": "El modo VPN de Orbot puede dirigir todo el tráfico de la app a través de Tor.",
+  "torSettingsProxyKeptPort": "Puerto conservado: {port}",
+  "torSettingsHelp": "Ayuda"
 }

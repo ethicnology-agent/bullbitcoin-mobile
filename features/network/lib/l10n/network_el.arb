@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "Αυτό το δίκτυο δεν έχει πρόσβαση στο internet ή μπλοκάρει το Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Το Bull δεν μπόρεσε να συνδεθεί στον ρυθμισμένο διακομιστή μεσολάβησης SOCKS5.",
   "serverEncrypted": "Κρυπτογραφημένο",
-  "serverUnencrypted": "Μη κρυπτογραφημένο"
+  "serverUnencrypted": "Μη κρυπτογραφημένο",
+  "torSettingsOptions": "Ρυθμίσεις",
+  "torSettingsAdvanced": "Για προχωρημένους",
+  "torSettingsExternalProxyTitle": "Εξωτερικός διακομιστής μεσολάβησης (Orbot)",
+  "torSettingsProxySelected": "Επιλεγμένο",
+  "torSettingsProxyNotSelected": "Μη επιλεγμένο",
+  "torSettingsModeRecommended": "Αυτόματα · συνιστάται",
+  "torSettingsConnect": "Σύνδεση",
+  "torSettingsVerify": "Έλεγχος",
+  "torSettingsRetryOrbot": "Δοκιμή Orbot ξανά",
+  "torSettingsSnowflakeAdvice": "Δοκίμασε το Snowflake στην ενότητα «Για προχωρημένους».",
+  "torSettingsOrbotVpnNote": "Η λειτουργία VPN του Orbot μπορεί να δρομολογήσει όλη την κίνηση της εφαρμογής μέσω Tor.",
+  "torSettingsProxyKeptPort": "Θύρα που διατηρήθηκε: {port}",
+  "torSettingsHelp": "Βοήθεια"
 }

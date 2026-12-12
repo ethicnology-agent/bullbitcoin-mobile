@@ -483,5 +483,18 @@
   "torSettingsDescNoInternetOrBlocked": "इस नेटवर्क में इंटरनेट नहीं है, या यह Tor को ब्लॉक करता है।",
   "torSettingsExternalProxyUnavailableDescription": "Bull कॉन्फ़िगर किए गए SOCKS5 प्रॉक्सी से कनेक्ट नहीं कर सका।",
   "serverEncrypted": "एन्क्रिप्टेड",
-  "serverUnencrypted": "एन्क्रिप्टेड नहीं"
+  "serverUnencrypted": "एन्क्रिप्टेड नहीं",
+  "torSettingsOptions": "सेटिंग्स",
+  "torSettingsAdvanced": "उन्नत",
+  "torSettingsExternalProxyTitle": "बाहरी प्रॉक्सी (Orbot)",
+  "torSettingsProxySelected": "चुना गया",
+  "torSettingsProxyNotSelected": "नहीं चुना गया",
+  "torSettingsModeRecommended": "स्वचालित · अनुशंसित",
+  "torSettingsConnect": "कनेक्ट करें",
+  "torSettingsVerify": "जाँचें",
+  "torSettingsRetryOrbot": "Orbot फिर से आज़माएँ",
+  "torSettingsSnowflakeAdvice": "उन्नत सेटिंग्स में Snowflake आज़माएँ।",
+  "torSettingsOrbotVpnNote": "Orbot का VPN मोड ऐप का सारा ट्रैफ़िक Tor से भेज सकता है।",
+  "torSettingsProxyKeptPort": "बनाए रखा गया पोर्ट: {port}",
+  "torSettingsHelp": "मदद"
 }

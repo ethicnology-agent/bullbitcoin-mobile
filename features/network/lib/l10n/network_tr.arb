@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "Bu ağın internet erişimi yok veya Tor'u engelliyor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull, yapılandırılan SOCKS5 proxy'sine bağlanamadı.",
   "serverEncrypted": "Şifreli",
-  "serverUnencrypted": "Şifresiz"
+  "serverUnencrypted": "Şifresiz",
+  "torSettingsOptions": "Ayarlar",
+  "torSettingsAdvanced": "Gelişmiş",
+  "torSettingsExternalProxyTitle": "Harici proxy (Orbot)",
+  "torSettingsProxySelected": "Seçili",
+  "torSettingsProxyNotSelected": "Seçili değil",
+  "torSettingsModeRecommended": "Otomatik · önerilen",
+  "torSettingsConnect": "Bağlan",
+  "torSettingsVerify": "Doğrula",
+  "torSettingsRetryOrbot": "Orbot’u yeniden dene",
+  "torSettingsSnowflakeAdvice": "Gelişmiş bölümünde Snowflake’i dene.",
+  "torSettingsOrbotVpnNote": "Orbot’un VPN modu tüm uygulama trafiğini Tor üzerinden yönlendirebilir.",
+  "torSettingsProxyKeptPort": "Korunan bağlantı noktası: {port}",
+  "torSettingsHelp": "Yardım"
 }

@@ -239,5 +239,18 @@
   "torSettingsDescNoInternetOrBlocked": "Ця мережа не має доступу до інтернету або блокує Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull не вдалося підключитися до налаштованого проксі SOCKS5.",
   "serverEncrypted": "Зашифровано",
-  "serverUnencrypted": "Не зашифровано"
+  "serverUnencrypted": "Не зашифровано",
+  "torSettingsOptions": "Налаштування",
+  "torSettingsAdvanced": "Додатково",
+  "torSettingsExternalProxyTitle": "Зовнішній проксі (Orbot)",
+  "torSettingsProxySelected": "Вибрано",
+  "torSettingsProxyNotSelected": "Не вибрано",
+  "torSettingsModeRecommended": "Автоматично · рекомендовано",
+  "torSettingsConnect": "Підключитися",
+  "torSettingsVerify": "Перевірити",
+  "torSettingsRetryOrbot": "Повторити спробу з Orbot",
+  "torSettingsSnowflakeAdvice": "Спробуйте Snowflake у розділі «Додатково».",
+  "torSettingsOrbotVpnNote": "Режим VPN в Orbot може спрямовувати весь трафік застосунку через Tor.",
+  "torSettingsProxyKeptPort": "Збережений порт: {port}",
+  "torSettingsHelp": "Довідка"
 }

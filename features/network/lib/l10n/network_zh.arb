@@ -239,5 +239,18 @@
   "torSettingsDescNoInternetOrBlocked": "此网络无法访问互联网，或屏蔽了 Tor。",
   "torSettingsExternalProxyUnavailableDescription": "Bull 无法连接到已配置的 SOCKS5 代理。",
   "serverEncrypted": "已加密",
-  "serverUnencrypted": "未加密"
+  "serverUnencrypted": "未加密",
+  "torSettingsOptions": "设置",
+  "torSettingsAdvanced": "高级",
+  "torSettingsExternalProxyTitle": "外部代理 (Orbot)",
+  "torSettingsProxySelected": "已选择",
+  "torSettingsProxyNotSelected": "未选择",
+  "torSettingsModeRecommended": "自动 · 推荐",
+  "torSettingsConnect": "连接",
+  "torSettingsVerify": "验证",
+  "torSettingsRetryOrbot": "重试 Orbot",
+  "torSettingsSnowflakeAdvice": "请在高级设置中尝试 Snowflake。",
+  "torSettingsOrbotVpnNote": "Orbot 的 VPN 模式可通过 Tor 路由应用的全部流量。",
+  "torSettingsProxyKeptPort": "保留的端口：{port}",
+  "torSettingsHelp": "帮助"
 }

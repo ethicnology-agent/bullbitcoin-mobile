@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "هذه الشبكة لا تملك اتصالًا بالإنترنت، أو أنها تحظر Tor.",
   "torSettingsExternalProxyUnavailableDescription": "تعذّر على Bull الاتصال بوكيل SOCKS5 المُعدّ.",
   "serverEncrypted": "مشفّر",
-  "serverUnencrypted": "غير مشفّر"
+  "serverUnencrypted": "غير مشفّر",
+  "torSettingsOptions": "الإعدادات",
+  "torSettingsAdvanced": "متقدم",
+  "torSettingsExternalProxyTitle": "وكيل خارجي (Orbot)",
+  "torSettingsProxySelected": "محدد",
+  "torSettingsProxyNotSelected": "غير محدد",
+  "torSettingsModeRecommended": "تلقائي · موصى به",
+  "torSettingsConnect": "اتصال",
+  "torSettingsVerify": "تحقق",
+  "torSettingsRetryOrbot": "أعد محاولة Orbot",
+  "torSettingsSnowflakeAdvice": "جرّب Snowflake في قسم «متقدم».",
+  "torSettingsOrbotVpnNote": "يمكن لوضع VPN في Orbot توجيه كل حركة مرور التطبيق عبر Tor.",
+  "torSettingsProxyKeptPort": "المنفذ المحتفظ به: {port}",
+  "torSettingsHelp": "مساعدة"
 }

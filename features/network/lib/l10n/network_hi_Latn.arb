@@ -537,5 +537,18 @@
   "torSettingsDescNoInternetOrBlocked": "Is network mein internet nahin hai, ya yeh Tor ko block karta hai.",
   "torSettingsExternalProxyUnavailableDescription": "Bull configured SOCKS5 proxy se connect nahin kar saka.",
   "serverEncrypted": "Encrypted",
-  "serverUnencrypted": "Encrypted nahi"
+  "serverUnencrypted": "Encrypted nahi",
+  "torSettingsOptions": "Settings",
+  "torSettingsAdvanced": "Advanced",
+  "torSettingsExternalProxyTitle": "Baahari proxy (Orbot)",
+  "torSettingsProxySelected": "Chuna gaya",
+  "torSettingsProxyNotSelected": "Nahin chuna gaya",
+  "torSettingsModeRecommended": "Automatic · sujhaaya gaya",
+  "torSettingsConnect": "Connect karein",
+  "torSettingsVerify": "Jaanchein",
+  "torSettingsRetryOrbot": "Orbot phir azmaayein",
+  "torSettingsSnowflakeAdvice": "Advanced mein Snowflake azmaayein.",
+  "torSettingsOrbotVpnNote": "Orbot ka VPN mode app ka saara traffic Tor se bhej sakta hai.",
+  "torSettingsProxyKeptPort": "Rakha gaya port: {port}",
+  "torSettingsHelp": "Madad"
 }

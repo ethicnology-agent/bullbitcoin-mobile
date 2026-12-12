@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "이 네트워크는 인터넷에 연결되어 있지 않거나 Tor를 차단합니다.",
   "torSettingsExternalProxyUnavailableDescription": "Bull이 설정된 SOCKS5 프록시에 연결하지 못했습니다.",
   "serverEncrypted": "암호화됨",
-  "serverUnencrypted": "암호화되지 않음"
+  "serverUnencrypted": "암호화되지 않음",
+  "torSettingsOptions": "설정",
+  "torSettingsAdvanced": "고급",
+  "torSettingsExternalProxyTitle": "외부 프록시 (Orbot)",
+  "torSettingsProxySelected": "선택됨",
+  "torSettingsProxyNotSelected": "선택되지 않음",
+  "torSettingsModeRecommended": "자동 · 권장",
+  "torSettingsConnect": "연결",
+  "torSettingsVerify": "확인",
+  "torSettingsRetryOrbot": "Orbot 다시 시도",
+  "torSettingsSnowflakeAdvice": "고급에서 Snowflake를 사용해 보세요.",
+  "torSettingsOrbotVpnNote": "Orbot의 VPN 모드는 모든 앱 트래픽을 Tor로 보낼 수 있습니다.",
+  "torSettingsProxyKeptPort": "유지된 포트: {port}",
+  "torSettingsHelp": "도움말"
 }

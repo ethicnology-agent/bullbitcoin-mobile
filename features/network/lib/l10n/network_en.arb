@@ -784,5 +784,62 @@
   "statusCheckTor": "Tor",
   "statusCheckRecoverBull": "RecoverBull",
   "torCloseTooltip": "Close",
-  "networkRefreshServers": "Refresh servers"
+  "networkRefreshServers": "Refresh servers",
+  "torSettingsOptions": "Settings",
+  "@torSettingsOptions": {
+    "description": "Section heading for the Tor configuration rows"
+  },
+  "torSettingsAdvanced": "Advanced",
+  "@torSettingsAdvanced": {
+    "description": "Row opening embedded Tor transport options"
+  },
+  "torSettingsExternalProxyTitle": "External proxy (Orbot)",
+  "@torSettingsExternalProxyTitle": {
+    "description": "Row and sheet for configuring the external Orbot proxy"
+  },
+  "torSettingsProxySelected": "Selected",
+  "@torSettingsProxySelected": {
+    "description": "Status of Orbot when selected as the proxy"
+  },
+  "torSettingsProxyNotSelected": "Not selected",
+  "@torSettingsProxyNotSelected": {
+    "description": "Status of Orbot when it is not the selected proxy"
+  },
+  "torSettingsModeRecommended": "Automatic · recommended",
+  "@torSettingsModeRecommended": {
+    "description": "Recommended option in the transport picker"
+  },
+  "torSettingsConnect": "Connect",
+  "@torSettingsConnect": {
+    "description": "Action to start embedded Tor"
+  },
+  "torSettingsVerify": "Verify",
+  "@torSettingsVerify": {
+    "description": "Action to check the selected external proxy for the first time"
+  },
+  "torSettingsRetryOrbot": "Retry Orbot",
+  "@torSettingsRetryOrbot": {
+    "description": "Action to retry a failed external proxy setup"
+  },
+  "torSettingsSnowflakeAdvice": "Try Snowflake in Advanced.",
+  "@torSettingsSnowflakeAdvice": {
+    "description": "Advice when direct Tor appears blocked; Advanced is the name of the settings row"
+  },
+  "torSettingsOrbotVpnNote": "Orbot’s VPN mode can route all app traffic through Tor.",
+  "@torSettingsOrbotVpnNote": {
+    "description": "Explanation of Orbot VPN mode, which is separate from selecting its local proxy"
+  },
+  "torSettingsProxyKeptPort": "Kept port: {port}",
+  "@torSettingsProxyKeptPort": {
+    "description": "Previously configured SOCKS5 port, not necessarily reachable; {port} is its number",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "torSettingsHelp": "Help",
+  "@torSettingsHelp": {
+    "description": "Help section heading in the external proxy sheet"
+  }
 }

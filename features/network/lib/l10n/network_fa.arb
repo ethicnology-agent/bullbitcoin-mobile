@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "این شبکه به اینترنت دسترسی ندارد یا Tor را مسدود می‌کند.",
   "torSettingsExternalProxyUnavailableDescription": "Bull نتوانست به پراکسی SOCKS5 پیکربندی‌شده وصل شود.",
   "serverEncrypted": "رمزگذاری‌شده",
-  "serverUnencrypted": "رمزگذاری‌نشده"
+  "serverUnencrypted": "رمزگذاری‌نشده",
+  "torSettingsOptions": "تنظیمات",
+  "torSettingsAdvanced": "پیشرفته",
+  "torSettingsExternalProxyTitle": "پراکسی خارجی (Orbot)",
+  "torSettingsProxySelected": "انتخاب شده",
+  "torSettingsProxyNotSelected": "انتخاب نشده",
+  "torSettingsModeRecommended": "خودکار · پیشنهادی",
+  "torSettingsConnect": "اتصال",
+  "torSettingsVerify": "بررسی",
+  "torSettingsRetryOrbot": "تلاش دوباره با Orbot",
+  "torSettingsSnowflakeAdvice": "در بخش «پیشرفته» Snowflake را امتحان کنید.",
+  "torSettingsOrbotVpnNote": "حالت VPN در Orbot می‌تواند تمام ترافیک برنامه را از طریق Tor عبور دهد.",
+  "torSettingsProxyKeptPort": "درگاه حفظ‌شده: {port}",
+  "torSettingsHelp": "راهنما"
 }

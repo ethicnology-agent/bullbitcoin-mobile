@@ -147,5 +147,18 @@
   "torSettingsDescNoInternetOrBlocked": "ამ ქსელს არ აქვს ინტერნეტთან წვდომა, ან ის ბლოკავს Tor-ს.",
   "torSettingsExternalProxyUnavailableDescription": "Bull-მა ვერ დაუკავშირდა კონფიგურირებულ SOCKS5 პროქსის.",
   "serverEncrypted": "დაშიფრული",
-  "serverUnencrypted": "დაუშიფრავი"
+  "serverUnencrypted": "დაუშიფრავი",
+  "torSettingsOptions": "პარამეტრები",
+  "torSettingsAdvanced": "გაფართოებული",
+  "torSettingsExternalProxyTitle": "გარე პროქსი (Orbot)",
+  "torSettingsProxySelected": "არჩეულია",
+  "torSettingsProxyNotSelected": "არ არის არჩეული",
+  "torSettingsModeRecommended": "ავტომატური · რეკომენდებული",
+  "torSettingsConnect": "დაკავშირება",
+  "torSettingsVerify": "შემოწმება",
+  "torSettingsRetryOrbot": "Orbot-ის ხელახლა ცდა",
+  "torSettingsSnowflakeAdvice": "სცადეთ Snowflake გაფართოებულ პარამეტრებში.",
+  "torSettingsOrbotVpnNote": "Orbot-ის VPN რეჟიმს შეუძლია აპის მთელი ტრაფიკი Tor-ის გავლით გაატაროს.",
+  "torSettingsProxyKeptPort": "შენარჩუნებული პორტი: {port}",
+  "torSettingsHelp": "დახმარება"
 }

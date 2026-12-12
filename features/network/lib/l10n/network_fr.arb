@@ -280,5 +280,18 @@
   "statusCheckSilentPayments": "Silent Payments",
   "statusCheckDisabled": "Désactivé",
   "torTitle": "Tor",
-  "electrumOnionUsesTorDescription": "La connexion à ce serveur .onion passe par Tor."
+  "electrumOnionUsesTorDescription": "La connexion à ce serveur .onion passe par Tor.",
+  "torSettingsOptions": "Réglages",
+  "torSettingsAdvanced": "Avancé",
+  "torSettingsExternalProxyTitle": "Proxy externe (Orbot)",
+  "torSettingsProxySelected": "Sélectionné",
+  "torSettingsProxyNotSelected": "Non sélectionné",
+  "torSettingsModeRecommended": "Automatique · recommandé",
+  "torSettingsConnect": "Connecter",
+  "torSettingsVerify": "Vérifier",
+  "torSettingsRetryOrbot": "Réessayer Orbot",
+  "torSettingsSnowflakeAdvice": "Essayez Snowflake dans Avancé.",
+  "torSettingsOrbotVpnNote": "Le mode VPN d’Orbot peut acheminer tout le trafic de l’application via Tor.",
+  "torSettingsProxyKeptPort": "Port conservé : {port}",
+  "torSettingsHelp": "Aide"
 }

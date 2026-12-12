@@ -135,5 +135,18 @@
   "torSettingsDescNoInternetOrBlocked": "Mtandao huu hauna intaneti, au unazuia Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull haikuweza kuunganisha kwenye proksi ya SOCKS5 iliyowekwa.",
   "serverEncrypted": "Imesimbwa kwa njia fiche",
-  "serverUnencrypted": "Haijasimbwa kwa njia fiche"
+  "serverUnencrypted": "Haijasimbwa kwa njia fiche",
+  "torSettingsOptions": "Mipangilio",
+  "torSettingsAdvanced": "Mahiri",
+  "torSettingsExternalProxyTitle": "Proksi ya nje (Orbot)",
+  "torSettingsProxySelected": "Imechaguliwa",
+  "torSettingsProxyNotSelected": "Haijachaguliwa",
+  "torSettingsModeRecommended": "Kiotomatiki · inapendekezwa",
+  "torSettingsConnect": "Unganisha",
+  "torSettingsVerify": "Thibitisha",
+  "torSettingsRetryOrbot": "Jaribu Orbot tena",
+  "torSettingsSnowflakeAdvice": "Jaribu Snowflake katika Mahiri.",
+  "torSettingsOrbotVpnNote": "Hali ya VPN ya Orbot inaweza kupitisha trafiki yote ya programu kupitia Tor.",
+  "torSettingsProxyKeptPort": "Mlango uliohifadhiwa: {port}",
+  "torSettingsHelp": "Msaada"
 }

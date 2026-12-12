@@ -240,5 +240,18 @@
   "torSettingsDescNoInternetOrBlocked": "Tällä verkolla ei ole internetyhteyttä, tai se estää Torin.",
   "torSettingsExternalProxyUnavailableDescription": "Bull ei saanut yhteyttä määritettyyn SOCKS5-välityspalvelimeen.",
   "serverEncrypted": "Salattu",
-  "serverUnencrypted": "Salaamaton"
+  "serverUnencrypted": "Salaamaton",
+  "torSettingsOptions": "Asetukset",
+  "torSettingsAdvanced": "Lisäasetukset",
+  "torSettingsExternalProxyTitle": "Ulkoinen välityspalvelin (Orbot)",
+  "torSettingsProxySelected": "Valittu",
+  "torSettingsProxyNotSelected": "Ei valittu",
+  "torSettingsModeRecommended": "Automaattinen · suositeltu",
+  "torSettingsConnect": "Yhdistä",
+  "torSettingsVerify": "Tarkista",
+  "torSettingsRetryOrbot": "Yritä Orbotia uudelleen",
+  "torSettingsSnowflakeAdvice": "Kokeile Snowflakea lisäasetuksissa.",
+  "torSettingsOrbotVpnNote": "Orbotin VPN-tila voi ohjata kaiken sovelluksen liikenteen Torin kautta.",
+  "torSettingsProxyKeptPort": "Säilytetty portti: {port}",
+  "torSettingsHelp": "Ohje"
 }

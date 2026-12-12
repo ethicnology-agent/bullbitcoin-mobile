@@ -473,5 +473,18 @@
   "torSettingsDescNoInternetOrBlocked": "Tato síť nemá přístup k internetu, nebo blokuje Tor.",
   "torSettingsExternalProxyUnavailableDescription": "Bull se nepodařilo připojit k nastavenému proxy SOCKS5.",
   "serverEncrypted": "Šifrováno",
-  "serverUnencrypted": "Nešifrováno"
+  "serverUnencrypted": "Nešifrováno",
+  "torSettingsOptions": "Nastavení",
+  "torSettingsAdvanced": "Pokročilé",
+  "torSettingsExternalProxyTitle": "Externí proxy (Orbot)",
+  "torSettingsProxySelected": "Vybráno",
+  "torSettingsProxyNotSelected": "Nevybráno",
+  "torSettingsModeRecommended": "Automaticky · doporučeno",
+  "torSettingsConnect": "Připojit",
+  "torSettingsVerify": "Ověřit",
+  "torSettingsRetryOrbot": "Zkusit Orbot znovu",
+  "torSettingsSnowflakeAdvice": "Zkuste Snowflake v části Pokročilé.",
+  "torSettingsOrbotVpnNote": "Režim VPN v Orbotu může směrovat veškerý provoz aplikace přes Tor.",
+  "torSettingsProxyKeptPort": "Ponechaný port: {port}",
+  "torSettingsHelp": "Nápověda"
 }
