@@ -1331,11 +1331,13 @@ void main() {
       'settings-tor',
       [
         'Tor Settings',
-        'Local SOCKS5 proxy (advanced)',
-        'Tor Proxy Port',
-        'Embedded Tor',
-        'Connection method',
-        'Connection Status',
+        'CONNECTION',
+        'Tor is ready',
+        'Active transport: Direct',
+        'SETTINGS',
+        'External proxy (Orbot)',
+        'Advanced',
+        'Connection method · Automatic',
       ],
     ),
     ('settings-logs', ['Logs', 'Showing 3 of 3 logs', 'Wrap all']),
@@ -1347,6 +1349,33 @@ void main() {
       }
     });
   }
+
+  testWidgets('Tor atlas opens the transport and external proxy sheets', (
+    tester,
+  ) async {
+    const id = 'settings-tor';
+    await pumpFrame(tester, frameOf(id)(entryOf(id)));
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+    expect(find.text('Automatic · recommended'), findsOneWidget);
+    expect(
+      find.text('Uses volunteer Snowflake proxies to reach Tor.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Snowflake'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connection method · Snowflake'), findsOneWidget);
+
+    await tester.tap(find.text('External proxy (Orbot)'));
+    await tester.pumpAndSettle();
+    expect(find.text('SOCKS5 port'), findsOneWidget);
+    await tester.tap(find.text('Orbot'));
+    await tester.tap(find.text('SAVE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Proxy not checked'), findsOneWidget);
+    expect(find.text('VERIFY'), findsOneWidget);
+    expect(find.text('Advanced'), findsNothing);
+  });
 
   testWidgets('wallet settings opens Ark and Back restores wallet settings', (
     tester,
