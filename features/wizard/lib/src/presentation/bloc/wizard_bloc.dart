@@ -212,6 +212,13 @@ class WizardBloc extends Bloc<WizardEvent, WizardState> {
       return;
     }
     emit(state.copyWith(completion: WizardCompletion.saving));
+    // Asked once on Continue, before the wizard hands over to the app.
+    if (event.requestNotifications && !state.notificationsAllowed) {
+      _emitNotifications(
+        emit,
+        await _notificationPermission.execute(request: true),
+      );
+    }
     try {
       await _savePending.execute(state.choices);
       await _markComplete.execute();

@@ -173,11 +173,7 @@ Future<bool> _prepareStartup() async {
   final startup = await wizard.runIfNeeded(
     allowDeveloperNetwork: allowDeveloperNetwork,
     notificationChannelId: PaymentNotifications.channelId,
-    branding: WizardBranding(
-      headerLogo: AssetImage(Assets.logos.bbLogoSmall.path),
-      welcomeLogo: AssetImage(Assets.logos.bbLogoWhite.path),
-      welcomePattern: AssetImage(Assets.backgrounds.bgLong.path),
-    ),
+    branding: WizardBranding(logo: AssetImage(Assets.logos.bbLogoWhite.path)),
     exchangeAllowed: ExchangeAvailability.platformAllowed(
       defaultTargetPlatform == TargetPlatform.iOS
           ? ExchangePlatform.ios

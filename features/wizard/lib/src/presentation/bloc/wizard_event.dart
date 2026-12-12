@@ -25,6 +25,11 @@ sealed class WizardEvent with _$WizardEvent {
       _WizardNotificationsPicked;
   const factory WizardEvent.notificationsRefreshed() =
       _WizardNotificationsRefreshed;
-  const factory WizardEvent.completed() = _WizardCompleted;
+
+  /// [requestNotifications] asks the system for the notification permission
+  /// before the choices are saved (the setup page's Continue).
+  const factory WizardEvent.completed({
+    @Default(false) bool requestNotifications,
+  }) = _WizardCompleted;
   const WizardEvent._();
 }

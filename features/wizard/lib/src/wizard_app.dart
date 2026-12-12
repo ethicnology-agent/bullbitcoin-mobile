@@ -6,6 +6,7 @@ import 'package:notifications/notifications.dart'
     show NotificationPermissionsFacade, notificationPermissions;
 import 'package:preferences/preferences.dart';
 import 'package:bull_ui/app_theme.dart';
+import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegate;
 import 'package:wizard/src/data/datasource/wizard_local_datasource.dart';
 import 'package:wizard/src/data/repository/wizard_repository_impl.dart';
 import 'package:wizard/src/domain/entity/wizard_choices.dart';
@@ -143,6 +144,9 @@ class _WizardAppView extends StatelessWidget {
             ),
             ExchangeLocalizations.delegate,
             SettingsLocalizations.delegate,
+            // The wizard's own sheets are built on the kit, which resolves its
+            // labels through its delegate.
+            bullUiLocalizationsDelegate,
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: WizardLocalizations.supportedLocales,
