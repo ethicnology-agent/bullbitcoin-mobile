@@ -1081,7 +1081,7 @@ void main() {
   ) async {
     await pumpFrame(tester, frameOf('start-splash')(entryOf('start-splash')));
 
-    await tester.tap(find.text('Recover Wallet'));
+    await tester.tap(find.text('IMPORT WALLET'));
     await tester.pumpAndSettle();
     expect(_location(tester), '/onboarding/recover-options');
 
@@ -1089,7 +1089,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_location(tester), '/onboarding/splash');
 
-    await tester.tap(find.text('Create New Wallet'));
+    await tester.tap(find.text('CREATE WALLET'));
     await tester.pumpAndSettle();
     expect(_location(tester), '/wallet');
   });
@@ -1099,7 +1099,7 @@ void main() {
   ) async {
     final entry = entryOf('start-onboarding');
     await pumpFrame(tester, frameOf(entry.id)(entry));
-    await tester.tap(find.text('Recover Wallet'));
+    await tester.tap(find.text('IMPORT WALLET'));
     await tester.pumpAndSettle();
     expect(_location(tester), '/onboarding/recover-options');
 
@@ -1107,7 +1107,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_location(tester), '/onboarding/recover-options');
 
-    await tester.tap(find.text('Physical backup'));
+    await tester.tap(find.text('Recovery phrase'));
     await tester.pumpAndSettle();
     expect(_location(tester), '/onboarding/recover-from-physical');
     expect(find.text('Words'), findsOneWidget);
@@ -1397,7 +1397,9 @@ void main() {
       await pumpFrame(tester, frameOf(id)(entry));
       await tester.pumpAndSettle();
       expect(_location(tester), entry.path);
-      expect(find.text('Receive'), findsOneWidget);
+      // The kit's top bar renders titles in caps and keeps the original
+      // casing in semantics.
+      expect(find.text('RECEIVE'), findsOneWidget);
 
       final control = findControl();
       await tester.tap(control);
@@ -1452,7 +1454,7 @@ void main() {
     await pumpFrame(tester, frameOf(entry.id)(entry));
     final page = find.byType(ReceiveQrPage);
     expect(page, findsOneWidget);
-    expect(find.text('Receive'), findsOneWidget);
+    expect(find.text('RECEIVE'), findsOneWidget);
     expect(find.text('Advanced settings'), findsOneWidget);
     final router = GoRouter.of(tester.element(page));
     expect(router.routerDelegate.currentConfiguration.uri.path, entry.path);

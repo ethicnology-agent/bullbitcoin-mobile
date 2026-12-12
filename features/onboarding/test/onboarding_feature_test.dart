@@ -1,10 +1,14 @@
-import 'dart:convert';
 import 'dart:async';
 
 import 'package:bip39_mnemonic/bip39_mnemonic.dart' as bip39;
 import 'package:bull_ui/app_theme.dart';
 import 'package:bull_ui/bull_ui.dart'
-    show BullPaymentPhase, BullPaymentTransition, bullUiLocalizationsDelegates;
+    show
+        BullButton,
+        BullFadingLinearProgress,
+        BullPaymentPhase,
+        BullPaymentTransition,
+        bullUiLocalizationsDelegates;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +19,6 @@ import 'package:novlang/novlang.dart';
 import 'package:onboarding/onboarding.dart';
 import 'package:onboarding/src/domain/onboarding_operations.dart';
 import 'package:onboarding/src/onboarding_feature.dart';
-import 'package:preferences/preferences.dart' show Language;
 import 'package:primitives/primitives.dart';
 import 'package:wallet_import/wallet_import.dart';
 
@@ -92,9 +95,8 @@ void main() {
     expect(find.text('Wallet ready'), findsOneWidget);
   });
 
-  testWidgets('loading splash keeps Apple wording without starting a wallet', (
-    tester,
-  ) async {
+  testWidgets('loading splash renders through the store delegate without '
+      'starting a wallet', (tester) async {
     var commands = 0;
     final feature = _mount(
       create: ({observer}) async {
@@ -130,8 +132,10 @@ void main() {
     // The store delegate loads asynchronously, and the loading line never
     // settles. Pump a second frame instead of waiting for all animations.
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('Bitcoin-only services'), findsOneWidget);
-    expect(find.text('Create New Wallet'), findsNothing);
+    expect(find.text('OWN\nYOUR\nMONEY'), findsOneWidget);
+    expect(find.byType(BullFadingLinearProgress), findsOneWidget);
+    expect(find.byType(BullButton), findsNothing);
+    expect(find.text('CREATE WALLET'), findsNothing);
     expect(commands, 0);
   });
 
@@ -218,21 +222,11 @@ OnboardingFeature _mount({
   required RecoverOnboardingWallet recover,
   required void Function(BuildContext) ready,
 }) {
-  final image = MemoryImage(
-    base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=',
-    ),
-  );
   return mountOnboardingRoutes(
     createWallet: create,
     recoverWallet: recover,
     walletImport: _Import(),
     onWalletReady: ready,
-    languageOf: (_) => Language.unitedStatesEnglish,
-    changeLanguage: (_, _) {},
     logo: const SizedBox.shrink(),
-    background: image,
-    encryptedBackupIcon: image,
-    physicalBackupIcon: image,
   );
 }
