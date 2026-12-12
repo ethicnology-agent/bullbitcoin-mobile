@@ -35,6 +35,7 @@ class TorSettingsCubit extends Cubit<TorSettingsState> {
   /// Discards the answer of a check that a newer one has already superseded.
   int _checkGeneration = 0;
   int _settingsGeneration = 0;
+  bool _hasConfirmedSource = false;
   bool _startingEmbedded = false;
 
   Future<void> init() async {
@@ -69,6 +70,7 @@ class TorSettingsCubit extends Cubit<TorSettingsState> {
     }
     final settings = result.fold((value) => value, (_) => null);
     if (settings == null) return false;
+    _hasConfirmedSource = true;
     emit(
       state.copyWith(
         useTorProxy: settings.useTorProxy,
@@ -88,7 +90,13 @@ class TorSettingsCubit extends Cubit<TorSettingsState> {
   }
 
   Future<void> startEmbeddedTor() async {
-    if (isClosed || state.useTorProxy || _startingEmbedded) return;
+    // The default state is not evidence that an external proxy is disabled.
+    if (isClosed ||
+        !_hasConfirmedSource ||
+        state.useTorProxy ||
+        _startingEmbedded) {
+      return;
+    }
     final retry = switch (state.embeddedConnection) {
       TorUnavailable() => true,
       TorStopped() || TorUninitialized() => false,
@@ -124,6 +132,7 @@ class TorSettingsCubit extends Cubit<TorSettingsState> {
     );
     if (isClosed || generation != _settingsGeneration) return;
     final accepted = connection is TorReady || connection is TorStopped;
+    if (accepted) _hasConfirmedSource = true;
     emit(
       state.copyWith(
         useTorProxy: accepted ? useTorProxy : state.useTorProxy,
