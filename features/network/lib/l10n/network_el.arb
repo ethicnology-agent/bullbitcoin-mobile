@@ -52,7 +52,7 @@
   "@electrumServerOnline": {
     "description": "Status text for online servers"
   },
-  "torSettingsStatusConnected": "Έτοιμο",
+  "torSettingsStatusConnected": "Το Tor είναι έτοιμο",
   "@torSettingsStatusConnected": {
     "description": "Status title when Tor is connected"
   },
@@ -72,7 +72,7 @@
   "@mempoolSettingsTitle": {
     "description": "Title for mempool settings screen"
   },
-  "torSettingsConnectionStatus": "Κατάσταση σύνδεσης",
+  "torSettingsConnectionStatus": "Σύνδεση",
   "@torSettingsConnectionStatus": {
     "description": "Title for connection status card"
   },
@@ -275,10 +275,6 @@
       }
     }
   },
-  "torSettingsStatusDisconnected": "Αποσυνδεδεδεμένοι",
-  "@torSettingsStatusDisconnected": {
-    "description": "Status title when Tor is disconnected"
-  },
   "electrumSavePriorityFailedError": "Απέτυχε να σώσει την προτεραιότητα του διακομιστή ",
   "@electrumSavePriorityFailedError": {
     "description": "Error message when saving server priority fails"
@@ -311,7 +307,7 @@
   "@electrumProtocolError": {
     "description": "Validation error when protocol is included in server URL"
   },
-  "torSettingsProxyPort": "Tor Proxy Port",
+  "torSettingsProxyPort": "Θύρα SOCKS5",
   "@torSettingsProxyPort": {
     "description": "Title for Tor proxy port settings"
   },
@@ -323,7 +319,7 @@
   "@electrumStopGapEmptyError": {
     "description": "Validation error for empty Stop Gap field"
   },
-  "torSettingsStatusUnknown": "Άγνωστη κατάσταση",
+  "torSettingsStatusUnknown": "Το Tor δεν έχει συνδεθεί ακόμα",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -458,7 +454,7 @@
   "torSettingsDescCensored": "Το Tor δεν μπόρεσε να φτάσει στο δίκτυο. Αυτό συνήθως σημαίνει ότι η σύνδεση φιλτράρεται.",
   "torSettingsBootstrapProgress": "Σύνδεση… {percent}%",
   "torSettingsEmbeddedTitle": "Ενσωματωμένο Tor",
-  "torSettingsEmbeddedDescription": "Το ενσωματωμένο Tor χρησιμοποιείται από το RecoverBull και τους διακομιστές Bitcoin Electrum με διεύθυνση .onion. Η υπόλοιπη κίνηση της εφαρμογής παραμένει άμεση.",
+  "torSettingsEmbeddedDescription": "Το Tor χρησιμοποιείται για το RecoverBull και τους διακομιστές Bitcoin Electrum με διεύθυνση .onion. Η υπόλοιπη κίνηση του Bull γίνεται απευθείας.",
   "torSettingsTransportMode": "Μέθοδος σύνδεσης",
   "torSettingsModeAutomatic": "Αυτόματα",
   "torSettingsModeDirect": "Άμεση",

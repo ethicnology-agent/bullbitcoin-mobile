@@ -382,7 +382,7 @@
   "@torSettingsTitle": {
     "description": "AppBar title for the Tor settings screen"
   },
-  "torSettingsProxyPort": "Tor Proxy Port",
+  "torSettingsProxyPort": "SOCKS5 প’ৰ্ট",
   "@torSettingsProxyPort": {
     "description": "Title for Tor proxy port settings"
   },
@@ -419,11 +419,11 @@
   "@torSettingsSaveButton": {
     "description": "Save button label for Tor port settings"
   },
-  "torSettingsConnectionStatus": "সংযোগৰ স্থিতি",
+  "torSettingsConnectionStatus": "সংযোগ",
   "@torSettingsConnectionStatus": {
     "description": "Title for connection status card"
   },
-  "torSettingsStatusConnected": "সাজু",
+  "torSettingsStatusConnected": "Tor সাজু",
   "@torSettingsStatusConnected": {
     "description": "Status title when Tor is connected"
   },
@@ -431,11 +431,7 @@
   "@torSettingsStatusConnecting": {
     "description": "Status title when Tor is connecting"
   },
-  "torSettingsStatusDisconnected": "বিচ্ছিন্ন",
-  "@torSettingsStatusDisconnected": {
-    "description": "Status title when Tor is disconnected"
-  },
-  "torSettingsStatusUnknown": "স্থিতি অজ্ঞাত",
+  "torSettingsStatusUnknown": "Tor এতিয়াও সংযুক্ত হোৱা নাই",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -455,7 +451,7 @@
   "torSettingsDescCensored": "Tor নেটৱৰ্কলৈ পাব পৰা নাই। সাধাৰণতে ইয়াৰ অৰ্থ হ'ল সংযোগটো ফিল্টাৰ কৰা হৈছে।",
   "torSettingsBootstrapProgress": "সংযোগ কৰি আছে… {percent}%",
   "torSettingsEmbeddedTitle": "অন্তৰ্নিহিত Tor",
-  "torSettingsEmbeddedDescription": "অন্তৰ্নিহিত Tor ব্যৱহাৰ কৰে RecoverBull আৰু Bitcoin Electrum-ৰ .onion ছাৰ্ভাৰসমূহে। এপৰ বাকী ট্ৰেফিক পোনপটীয়াকৈয়ে থাকে।",
+  "torSettingsEmbeddedDescription": "RecoverBull আৰু Bitcoin Electrumৰ .onion ছাৰ্ভাৰৰ বাবে Tor ব্যৱহাৰ কৰা হয়। Bullৰ বাকী ট্ৰেফিক পোনপটীয়াকৈ যায়।",
   "torSettingsTransportMode": "সংযোগৰ পদ্ধতি",
   "torSettingsModeAutomatic": "স্বয়ংক্ৰিয়",
   "torSettingsModeDirect": "পোনপটীয়া",

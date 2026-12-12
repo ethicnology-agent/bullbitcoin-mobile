@@ -52,7 +52,7 @@
   "@electrumServerOnline": {
     "description": "Status text for online servers"
   },
-  "torSettingsStatusConnected": "جاهز",
+  "torSettingsStatusConnected": "Tor جاهز",
   "@torSettingsStatusConnected": {
     "description": "Status title when Tor is connected"
   },
@@ -72,7 +72,7 @@
   "@mempoolSettingsTitle": {
     "description": "Title for mempool settings screen"
   },
-  "torSettingsConnectionStatus": "الحالة",
+  "torSettingsConnectionStatus": "الاتصال",
   "@torSettingsConnectionStatus": {
     "description": "Title for connection status card"
   },
@@ -275,10 +275,6 @@
       }
     }
   },
-  "torSettingsStatusDisconnected": "منفصلة",
-  "@torSettingsStatusDisconnected": {
-    "description": "Status title when Tor is disconnected"
-  },
   "electrumSavePriorityFailedError": "Failed to save server priority",
   "@electrumSavePriorityFailedError": {
     "description": "Error message when saving server priority fails"
@@ -311,7 +307,7 @@
   "@electrumProtocolError": {
     "description": "Validation error when protocol is included in server URL"
   },
-  "torSettingsProxyPort": "Tor Proxy Port",
+  "torSettingsProxyPort": "منفذ SOCKS5",
   "@torSettingsProxyPort": {
     "description": "Title for Tor proxy port settings"
   },
@@ -323,7 +319,7 @@
   "@electrumStopGapEmptyError": {
     "description": "Validation error for empty Stop Gap field"
   },
-  "torSettingsStatusUnknown": "الوضع غير معروف",
+  "torSettingsStatusUnknown": "لم يتصل Tor بعد",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -458,7 +454,7 @@
   "torSettingsDescCensored": "تعذّر على Tor الوصول إلى الشبكة. غالبًا ما يعني هذا أن الاتصال يخضع للترشيح.",
   "torSettingsBootstrapProgress": "جارٍ الاتصال… {percent}%",
   "torSettingsEmbeddedTitle": "Tor المدمج",
-  "torSettingsEmbeddedDescription": "يُستخدم Tor المدمج من قِبل RecoverBull وخوادم Bitcoin Electrum التي تنتهي بـ .onion. تبقى بقية حركة التطبيق مباشرة.",
+  "torSettingsEmbeddedDescription": "يُستخدم Tor مع RecoverBull وخوادم Bitcoin Electrum ذات عناوين .onion. تبقى بقية حركة مرور Bull مباشرة.",
   "torSettingsTransportMode": "طريقة الاتصال",
   "torSettingsModeAutomatic": "تلقائي",
   "torSettingsModeDirect": "مباشر",

@@ -445,7 +445,7 @@
   "@torSettingsTitle": {
     "description": "AppBar title for the Tor settings screen"
   },
-  "torSettingsProxyPort": "Tor Proxy Port",
+  "torSettingsProxyPort": "SOCKS5 port",
   "@torSettingsProxyPort": {
     "description": "Title for Tor proxy port settings"
   },
@@ -482,11 +482,11 @@
   "@torSettingsSaveButton": {
     "description": "Save button label for Tor port settings"
   },
-  "torSettingsConnectionStatus": "Connection Status",
+  "torSettingsConnectionStatus": "Connection",
   "@torSettingsConnectionStatus": {
     "description": "Title for connection status card"
   },
-  "torSettingsStatusConnected": "Taiyaar",
+  "torSettingsStatusConnected": "Tor taiyaar hai",
   "@torSettingsStatusConnected": {
     "description": "Status title when Tor is connected"
   },
@@ -494,11 +494,7 @@
   "@torSettingsStatusConnecting": {
     "description": "Status title when Tor is connecting"
   },
-  "torSettingsStatusDisconnected": "Disconnected",
-  "@torSettingsStatusDisconnected": {
-    "description": "Status title when Tor is disconnected"
-  },
-  "torSettingsStatusUnknown": "Status Unknown",
+  "torSettingsStatusUnknown": "Tor abhi connected nahin hai",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -522,7 +518,7 @@
   "torSettingsDescCensored": "Tor network tak nahi pahunch paaya. Aksar iska matlab hai ki connection filter ho raha hai.",
   "torSettingsBootstrapProgress": "Connect ho raha hai… {percent}%",
   "torSettingsEmbeddedTitle": "Embedded Tor",
-  "torSettingsEmbeddedDescription": "Embedded Tor ka istemal RecoverBull aur Bitcoin Electrum ke .onion servers karte hain. App ka baaki traffic seedha rehta hai.",
+  "torSettingsEmbeddedDescription": "Tor ka istemaal RecoverBull aur Bitcoin Electrum ke .onion servers ke liye hota hai. Bull ka baaki traffic seedha jaata hai.",
   "torSettingsTransportMode": "Connection ka tarika",
   "torSettingsModeAutomatic": "Automatic",
   "torSettingsModeDirect": "Direct",

@@ -21,12 +21,12 @@
   "electrumNetworkLiquid": "Líquido",
   "electrumEmptyFieldError": "Este campo não pode estar vazio",
   "electrumServerOnline": "Online",
-  "torSettingsStatusConnected": "Pronto",
+  "torSettingsStatusConnected": "O Tor está pronto",
   "statusCheckUnknown": "Desconhecido",
   "mempoolCustomServerBottomSheetDescription": "Digite a URL do seu servidor de mempool personalizado. O servidor será validado antes de salvar.",
   "electrumAddCustomServer": "Adicionar Servidor Personalizado",
   "mempoolSettingsTitle": "Servidor de Mempool",
-  "torSettingsConnectionStatus": "Estado de conexão",
+  "torSettingsConnectionStatus": "Ligação",
   "torSettingsPortValidationEmpty": "Digite um número de porta",
   "electrumPrivacyNoticeCancel": "Cancelar",
   "statusCheckOffline": "Offline",
@@ -138,7 +138,6 @@
       }
     }
   },
-  "torSettingsStatusDisconnected": "Desconectado",
   "electrumSavePriorityFailedError": "Falhado para salvar a prioridade do servidor",
   "@electrumSavePriorityFailedError": {
     "placeholders": {
@@ -154,7 +153,7 @@
   "cancel": "Cancelar",
   "electrumDefaultServersInfo": "Para proteger sua privacidade, os servidores padrão não são usados quando os servidores personalizados são configurados.",
   "electrumProtocolError": "Não inclua protocolo (ssl:// ou tcp://).",
-  "torSettingsProxyPort": "Porto Proxy de Tor",
+  "torSettingsProxyPort": "Porta SOCKS5",
   "electrumAddServer": "Adicionar Servidor",
   "electrumStopGapEmptyError": "O Gap não pode estar vazio",
   "electrumAddFailedError": "Falhado em adicionar servidor personalizado",
@@ -198,7 +197,7 @@
   "@torSettingsDescConnecting": {
     "description": "Description when Tor is connecting"
   },
-  "torSettingsStatusUnknown": "Status Desconhecido",
+  "torSettingsStatusUnknown": "O Tor ainda não está ligado",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -236,7 +235,7 @@
   "torSettingsDescCensored": "O Tor não conseguiu alcançar a rede. Isto indica muitas vezes uma ligação filtrada.",
   "torSettingsBootstrapProgress": "A ligar… {percent}%",
   "torSettingsEmbeddedTitle": "Tor integrado",
-  "torSettingsEmbeddedDescription": "O Tor integrado é usado pelo RecoverBull e pelos servidores Bitcoin Electrum .onion. O restante tráfego da aplicação continua direto.",
+  "torSettingsEmbeddedDescription": "O Tor é usado para o RecoverBull e os servidores Bitcoin Electrum com endereço .onion. O restante tráfego da Bull segue diretamente.",
   "torSettingsTransportMode": "Método de ligação",
   "torSettingsModeAutomatic": "Automático",
   "torSettingsModeDirect": "Direta",

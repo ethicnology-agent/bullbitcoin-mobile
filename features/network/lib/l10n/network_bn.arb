@@ -41,7 +41,7 @@
   "@electrumServerOnline": {
     "description": "Status text for online servers"
   },
-  "torSettingsStatusConnected": "প্রস্তুত",
+  "torSettingsStatusConnected": "Tor প্রস্তুত",
   "@torSettingsStatusConnected": {
     "description": "Status title when Tor is connected"
   },
@@ -61,7 +61,7 @@
   "@mempoolSettingsTitle": {
     "description": "Title for mempool settings screen"
   },
-  "torSettingsConnectionStatus": "সংযোগ অবস্থা",
+  "torSettingsConnectionStatus": "সংযোগ",
   "@torSettingsConnectionStatus": {
     "description": "Title for connection status card"
   },
@@ -208,10 +208,6 @@
       }
     }
   },
-  "torSettingsStatusDisconnected": "সংযোগ বিচ্ছিন্ন",
-  "@torSettingsStatusDisconnected": {
-    "description": "Status title when Tor is disconnected"
-  },
   "electrumSavePriorityFailedError": "সার্ভারের অগ্রাধিকার সংরক্ষণ করতে ব্যর্থ হয়েছে",
   "@electrumSavePriorityFailedError": {
     "description": "Error message when saving server priority fails"
@@ -232,7 +228,7 @@
   "@electrumProtocolError": {
     "description": "Validation error when protocol is included in server URL"
   },
-  "torSettingsProxyPort": "Tor প্রক্সি পোর্ট",
+  "torSettingsProxyPort": "SOCKS5 পোর্ট",
   "@torSettingsProxyPort": {
     "description": "Title for Tor proxy port settings"
   },
@@ -244,7 +240,7 @@
   "@electrumStopGapEmptyError": {
     "description": "Validation error for empty Stop Gap field"
   },
-  "torSettingsStatusUnknown": "অবস্থা অজানা",
+  "torSettingsStatusUnknown": "Tor এখনও সংযুক্ত নয়",
   "@torSettingsStatusUnknown": {
     "description": "Status title when Tor status is unknown"
   },
@@ -480,7 +476,7 @@
   "torSettingsDescCensored": "Tor নেটওয়ার্কে পৌঁছাতে পারেনি। সাধারণত এর মানে সংযোগ ফিল্টার করা হচ্ছে।",
   "torSettingsBootstrapProgress": "সংযোগ করা হচ্ছে… {percent}%",
   "torSettingsEmbeddedTitle": "অন্তর্নির্মিত Tor",
-  "torSettingsEmbeddedDescription": "অন্তর্নির্মিত Tor ব্যবহার করে RecoverBull এবং Bitcoin Electrum-এর .onion সার্ভারগুলি। অ্যাপের বাকি ট্রাফিক সরাসরিই থাকে।",
+  "torSettingsEmbeddedDescription": "RecoverBull এবং Bitcoin Electrum-এর .onion সার্ভারের জন্য Tor ব্যবহৃত হয়। Bull-এর বাকি ট্রাফিক সরাসরি যায়।",
   "torSettingsTransportMode": "সংযোগের পদ্ধতি",
   "torSettingsModeAutomatic": "স্বয়ংক্রিয়",
   "torSettingsModeDirect": "সরাসরি",
