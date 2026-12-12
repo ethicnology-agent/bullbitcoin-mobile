@@ -13,7 +13,7 @@ import 'test_branding.dart';
 import 'wizard_test_support.dart';
 
 void main() {
-  testWidgets('statistics on and declining error reports stay independent', (
+  testWidgets('usage statistics and crash reports stay independent', (
     tester,
   ) async {
     final directory = await tester.runAsync(
@@ -44,21 +44,18 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
+    await openSetup(tester);
 
     final reports = find.descendant(
       of: find.ancestor(
-        of: find.text('Send error reports'),
+        of: find.text('Crash reports'),
         matching: find.byType(ListTile),
       ),
       matching: find.byType(BullSwitch),
     );
     final statistics = find.descendant(
       of: find.ancestor(
-        of: find.text('Share usage statistics'),
+        of: find.text('Usage statistics'),
         matching: find.byType(ListTile),
       ),
       matching: find.byType(BullSwitch),
@@ -74,9 +71,7 @@ void main() {
     await _toggle(tester, statistics, false);
     expect(tester.widget<BullSwitch>(reports).value, isTrue);
     expect(repository.pending, isNull);
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Get started'));
+    await tester.tap(find.text('CONTINUE'));
     await tester.pump();
     expect(repository.pending?.reportingConsent, isTrue);
   });

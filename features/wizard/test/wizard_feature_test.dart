@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wizard/wizard.dart';
 
 import 'test_branding.dart';
+import 'wizard_test_support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -39,13 +40,10 @@ void main() {
       );
       await tester.pump();
       await tester.pumpAndSettle();
-      for (var step = 0; step < 2; step++) {
-        await tester.tap(find.text('Next'));
-        await tester.pumpAndSettle();
-      }
+      await openSetup(tester);
       final reports = find.descendant(
         of: find.ancestor(
-          of: find.text('Send error reports'),
+          of: find.text('Crash reports'),
           matching: find.byType(ListTile),
         ),
         matching: find.byType(BullSwitch),
@@ -54,7 +52,7 @@ void main() {
       await tester.ensureVisible(reports);
       await tester.tap(reports);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Skip'));
+      await tester.tap(find.text('SKIP'));
       await tester.pump();
       expect(
         await startup,

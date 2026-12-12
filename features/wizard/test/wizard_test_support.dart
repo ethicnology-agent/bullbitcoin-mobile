@@ -1,5 +1,6 @@
 import 'package:background_tasks/background_tasks.dart';
 import 'package:bull_ui/app_theme.dart';
+import 'package:bull_ui/bull_ui.dart' show bullUiLocalizationsDelegates;
 import 'package:wizard/src/domain/entity/wizard_choices.dart';
 import 'package:wizard/src/domain/repository/wizard_repository.dart';
 import 'package:wizard/src/domain/usecase/mark_wizard_complete_usecase.dart';
@@ -88,9 +89,10 @@ Future<void> pumpWizard(WidgetTester tester, Widget home) async {
     MaterialApp(
       theme: AppTheme.themeData(AppThemeType.light),
       localizationsDelegates: [
-        ...WizardLocalizations.localizationsDelegates,
+        WizardLocalizations.delegate,
         ExchangeLocalizations.delegate,
         SettingsLocalizations.delegate,
+        ...bullUiLocalizationsDelegates,
       ],
       supportedLocales: WizardLocalizations.supportedLocales,
       home: home,
@@ -99,8 +101,16 @@ Future<void> pumpWizard(WidgetTester tester, Widget home) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openSetup(WidgetTester tester) async {
+  await tester.tap(find.text('GET STARTED'));
+  await tester.pumpAndSettle();
+}
+
 /// Taps the welcome logo seven times, which toggles the superuser mode.
-Future<void> unlockSuperuser(WidgetTester tester) async {
+Future<void> unlockSuperuser(
+  WidgetTester tester, {
+  bool dismissNotice = true,
+}) async {
   final logo = find.byWidgetPredicate(
     (widget) =>
         widget is Semantics &&
@@ -111,6 +121,7 @@ Future<void> unlockSuperuser(WidgetTester tester) async {
     await tester.pump();
   }
   await tester.pumpAndSettle();
+  if (!dismissNotice) return;
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();
 }
