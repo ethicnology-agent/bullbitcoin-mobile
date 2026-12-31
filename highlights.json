@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Import · Wallet label with empty word grid",
+    "rule": "Label inside the box: the wallet label sits above the hint within the field border.",
+    "slug": "extra-mnemonic-label"
+  },
+  {
+    "title": "Receive · Renew address",
+    "rule": "Field action compartment: the renew button has its own trailing cell within the address row.",
+    "slug": "extra-receive-renew"
+  },
+  {
+    "title": "Setup · Custom Electrum server",
+    "rule": "Italic hint: the example server address is visually distinct from a value you type.",
+    "slug": "extra-wizard-server"
+  },
+  {
+    "title": "Exchange · New recipient (Country / Method selectors)",
+    "rule": "Choice chevron only: the country and method fields use a trailing chevron without a separate action compartment.",
+    "slug": "extra-exchange-new-recipient-host"
+  },
+  {
+    "title": "Send · Replace by fee",
+    "rule": "Pinned action: Broadcast stays at the bottom of the fee editor.",
+    "slug": "viewport-send-replace-by-fee"
+  },
+  {
+    "title": "Exchange · Interac Email CAD form",
+    "rule": "Segmented choice: Mine and Someone Else share one control, with the selected segment filled.",
+    "slug": "extra-exchange-form-interac-cad"
+  },
+  {
+    "title": "Ark · Receive Lightning amount",
+    "rule": "Amount hero: the Lightning request amount is the largest element on the screen.",
+    "slug": "viewport-ark-receive"
+  },
+  {
+    "title": "Send · Amount above available balance",
+    "rule": "Hero amount error: the digits turn red while the unit stays muted.",
+    "slug": "extra-send-over-balance"
+  },
+  {
+    "title": "Autoswap settings (Target below minimum)",
+    "rule": "Boxed amount error: the target digits turn red while the unit stays muted.",
+    "slug": "move-autoswap--target-too-low"
+  },
+  {
+    "title": "Focus · Focused text field",
+    "rule": "Focused label: the label brightens with the field border.",
+    "slug": "extra-focus-focused"
+  },
+  {
+    "title": "Swap · Internal transfer",
+    "rule": "Swap wallet network: Bitcoin and Liquid are written beneath the wallet names instead of signaled by color markers.",
+    "slug": "viewport-swap"
+  },
+  {
+    "title": "Send payment (Amount)",
+    "rule": "Send wallet network: the source row reads From · Bitcoin instead of relying on a color marker.",
+    "slug": "send-payment--amount"
+  },
+  {
+    "title": "Wallet home",
+    "rule": "Wallet cards: network or watch-only status is written below each wallet name, with no colored square.",
+    "slug": "home-wallet"
+  },
+  {
+    "title": "Receive · Options sheet with a filled amount and label",
+    "rule": "Grouped Receive options: amount, private label, Payjoin, and address share one card.",
+    "slug": "extra-receive-grouped-sheet"
+  },
+  {
+    "title": "Silent Payments · Last scan note",
+    "rule": "Note without an info icon: the last-scan message and Scan action use a text-only callout.",
+    "slug": "extra-silent-scan-note"
+  },
+  {
+    "title": "Send payment",
+    "rule": "Centered recipient field: the empty destination box sits in the middle of the screen, above the bottom action.",
+    "slug": "send-payment"
+  }
+]
