@@ -193,3 +193,51 @@ Centered recipient field: the empty destination box sits in the middle of the sc
 <td><img src="after/send-payment.png" width="360" alt="After — Send payment"></td>
 </tr></tbody>
 </table>
+
+### Send · Recognised Lightning destination
+
+Recognised destinations: show the network and the invoice amount within the field label.
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-payment--address-recognized-invoice.png" width="360" alt="Before — Send · Recognised Lightning destination"></td>
+<td><img src="after/send-payment--address-recognized-invoice.png" width="360" alt="After — Send · Recognised Lightning destination"></td>
+</tr></tbody>
+</table>
+
+### Coins · Shortcut bar
+
+Shortcut bar: keep selection actions in a single bar at the bottom of the screen.
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/accounts-coins.png" width="360" alt="Before — Coins · Shortcut bar"></td>
+<td><img src="after/accounts-coins.png" width="360" alt="After — Coins · Shortcut bar"></td>
+</tr></tbody>
+</table>
+
+### Ark · Recognised payment destination
+
+Shared payment screen: Ark uses the same destination step as Send.
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/ark-pay--address-filled.png" width="360" alt="Before — Ark · Recognised payment destination"></td>
+<td><img src="after/ark-pay--address-filled.png" width="360" alt="After — Ark · Recognised payment destination"></td>
+</tr></tbody>
+</table>
+
+### Send · Standalone display units
+
+Standalone amounts: use the display font for units without changing digits, signs or fiat approximations.
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-payment--confirm.png" width="360" alt="Before — Send · Standalone display units"></td>
+<td><img src="after/send-payment--confirm.png" width="360" alt="After — Send · Standalone display units"></td>
+</tr></tbody>
+</table>

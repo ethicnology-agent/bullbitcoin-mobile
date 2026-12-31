@@ -81,3 +81,43 @@
 <td><img src="after/extra-send-over-balance.png" width="360" alt="After — Send · Amount above available balance"></td>
 </tr></tbody>
 </table>
+
+### Broadcast signed transaction (Empty field)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-broadcast.png" width="360" alt="Before — Broadcast signed transaction (Empty field)"></td>
+<td><img src="after/send-broadcast.png" width="360" alt="After — Broadcast signed transaction (Empty field)"></td>
+</tr></tbody>
+</table>
+
+### Broadcast signed transaction (Invalid transaction)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-broadcast--invalid.png" width="360" alt="Before — Broadcast signed transaction (Invalid transaction)"></td>
+<td><img src="after/send-broadcast--invalid.png" width="360" alt="After — Broadcast signed transaction (Invalid transaction)"></td>
+</tr></tbody>
+</table>
+
+### Send payment (Recognised Bitcoin destination)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-payment--address-recognized.png" width="360" alt="Before — Send payment (Recognised Bitcoin destination)"></td>
+<td><img src="after/send-payment--address-recognized.png" width="360" alt="After — Send payment (Recognised Bitcoin destination)"></td>
+</tr></tbody>
+</table>
+
+### Send payment (Recognised Lightning invoice with an amount)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/send-payment--address-recognized-invoice.png" width="360" alt="Before — Send payment (Recognised Lightning invoice with an amount)"></td>
+<td><img src="after/send-payment--address-recognized-invoice.png" width="360" alt="After — Send payment (Recognised Lightning invoice with an amount)"></td>
+</tr></tbody>
+</table>

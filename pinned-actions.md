@@ -555,3 +555,33 @@ This state looks the same on both sides.
 <td><img src="after/viewport-physical-passphrase.png" width="360" alt="After — Physical backup · Empty passphrase field"></td>
 </tr></tbody>
 </table>
+
+### Ark payment (Pinned action)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/viewport-ark-pay.png" width="360" alt="Before — Ark payment (Pinned action)"></td>
+<td><img src="after/viewport-ark-pay.png" width="360" alt="After — Ark payment (Pinned action)"></td>
+</tr></tbody>
+</table>
+
+### Board to Ark (Pinned action)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/viewport-ark-board.png" width="360" alt="Before — Board to Ark (Pinned action)"></td>
+<td><img src="after/viewport-ark-board.png" width="360" alt="After — Board to Ark (Pinned action)"></td>
+</tr></tbody>
+</table>
+
+### Ark exit request (Pinned action)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/viewport-ark-exit-request.png" width="360" alt="Before — Ark exit request (Pinned action)"></td>
+<td><img src="after/viewport-ark-exit-request.png" width="360" alt="After — Ark exit request (Pinned action)"></td>
+</tr></tbody>
+</table>

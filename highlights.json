@@ -78,5 +78,25 @@
     "title": "Send payment",
     "rule": "Centered recipient field: the empty destination box sits in the middle of the screen, above the bottom action.",
     "slug": "send-payment"
+  },
+  {
+    "title": "Send · Recognised Lightning destination",
+    "rule": "Recognised destinations: show the network and the invoice amount within the field label.",
+    "slug": "send-payment--address-recognized-invoice"
+  },
+  {
+    "title": "Coins · Shortcut bar",
+    "rule": "Shortcut bar: keep selection actions in a single bar at the bottom of the screen.",
+    "slug": "accounts-coins"
+  },
+  {
+    "title": "Ark · Recognised payment destination",
+    "rule": "Shared payment screen: Ark uses the same destination step as Send.",
+    "slug": "ark-pay--address-filled"
+  },
+  {
+    "title": "Send · Standalone display units",
+    "rule": "Standalone amounts: use the display font for units without changing digits, signs or fiat approximations.",
+    "slug": "send-payment--confirm"
   }
 ]

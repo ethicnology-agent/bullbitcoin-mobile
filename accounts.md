@@ -31,3 +31,13 @@
 <td><img src="after/extra-wallet-picker-cards.png" width="360" alt="After — Wallet picker · Three wallet cards"></td>
 </tr></tbody>
 </table>
+
+### Coins (Shortcut bar without a selection)
+
+<table>
+<thead><tr><th>Before (develop)</th><th>After (PR)</th></tr></thead>
+<tbody><tr>
+<td><img src="before/accounts-coins.png" width="360" alt="Before — Coins (Shortcut bar without a selection)"></td>
+<td><img src="after/accounts-coins.png" width="360" alt="After — Coins (Shortcut bar without a selection)"></td>
+</tr></tbody>
+</table>
